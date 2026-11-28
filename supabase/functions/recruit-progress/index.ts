@@ -169,10 +169,12 @@ Deno.serve(async (req: Request) => {
       });
       const result = await mailResponse.json().catch(() => ({}));
       if (!mailResponse.ok || result?.ok !== true) {
-        await admin.from('recruit_progress_challenges').delete().eq('qq_email', qqEmail).eq('code_hash', codeHash);
+        // Keep the challenge row so failed mail delivery cannot reset the per-email send counter.
+        console.warn('Recruit progress verification email was not accepted by the mail service.');
       }
     } catch {
-      await admin.from('recruit_progress_challenges').delete().eq('qq_email', qqEmail).eq('code_hash', codeHash);
+      // Keep the challenge row so failed mail delivery cannot reset the per-email send counter.
+      console.warn('Recruit progress verification email could not reach the mail service.');
     }
 
     return genericRequestResponse();

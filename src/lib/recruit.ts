@@ -234,11 +234,25 @@ export function describeCloseAtError(message: string): string {
   return '保存关闭时间失败，请稍后重试。';
 }
 
-/** 凭 QQ 邮箱查自己的申请进度。 */
-export async function myApplications(qqEmail: string): Promise<RecruitMyApplication[]> {
-  const { data, error } = await db.rpc('recruit_my_applications', { p_qq_email: qqEmail });
+/** 请求招聘进度查询验证码。服务端不会透露该邮箱是否存在申请记录。 */
+export async function requestRecruitProgressCode(qqEmail: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('recruit-progress', {
+    body: { action: 'request_code', qqEmail },
+  });
   if (error) throw new Error(error.message);
-  return (data ?? []) as RecruitMyApplication[];
+  if (!data || data.ok !== true) throw new Error('验证码暂时无法发送，请稍后重试。');
+}
+
+/** 验证邮箱验证码后读取申请进度；验证码由服务端一次性消费。 */
+export async function myApplications(qqEmail: string, code: string): Promise<RecruitMyApplication[]> {
+  const { data, error } = await supabase.functions.invoke('recruit-progress', {
+    body: { action: 'verify_code', qqEmail, code },
+  });
+  if (error) throw new Error(error.message);
+  if (!data || data.ok !== true || !Array.isArray(data.applications)) {
+    throw new Error('验证码错误或已过期，请重新申请验证码。');
+  }
+  return data.applications as RecruitMyApplication[];
 }
 
 /** 管理端：统计。 */

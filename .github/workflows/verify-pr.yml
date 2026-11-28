@@ -31,6 +31,7 @@ jobs:
           deno check supabase/functions/admin-bulk-email/index.ts
           deno check supabase/functions/recruit-notify/index.ts
           deno check supabase/functions/recruit-apply/index.ts
+          deno check supabase/functions/recruit-progress/index.ts
           deno check supabase/functions/maintenance-notify/index.ts
           deno check supabase/functions/dev-feedback/index.ts
           deno check supabase/functions/location-reverse-geocode/index.ts
@@ -48,3 +49,4 @@ jobs:
       - run: npm run check:priority-fixes
       - run: npm run test:admin-secondary-pin-sql
       - run: npm run check:admin-security
+      - run: npm run test:recruit-security-sql

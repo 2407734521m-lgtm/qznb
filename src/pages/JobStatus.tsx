@@ -8,6 +8,7 @@ import {
   formatDate,
   formatDateTime,
   myApplications,
+  requestRecruitProgressCode,
   type RecruitMyApplication,
 } from '../lib/recruit';
 import './Jobs.css';
@@ -32,10 +33,12 @@ function Timeline({ app }: { app: RecruitMyApplication }) {
 
 export default function JobStatus() {
   const [qqEmail, setQqEmail] = useState('');
-  const [searchedEmail, setSearchedEmail] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [codeRequested, setCodeRequested] = useState(false);
   const [rows, setRows] = useState<RecruitMyApplication[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [notice, setNotice] = useState('');
   const [searched, setSearched] = useState(false);
 
   async function onSearch(e: FormEvent) {
@@ -45,15 +48,37 @@ export default function JobStatus() {
     setErr('');
     setLoading(true);
     try {
-      const data = await myApplications(trimmed);
-      setRows(data);
-      setSearchedEmail(trimmed);
-      setSearched(true);
+      if (!codeRequested) {
+        await requestRecruitProgressCode(trimmed);
+        setCodeRequested(true);
+        setVerificationCode('');
+        setRows([]);
+        setSearched(false);
+        setNotice('如果这个邮箱存在申请记录，验证码已发送至该邮箱；验证码 10 分钟内有效。');
+      } else {
+        if (!/^\d{8}$/.test(verificationCode.trim())) {
+          setErr('请输入邮件中的 8 位数字验证码。');
+          return;
+        }
+        const data = await myApplications(trimmed, verificationCode.trim());
+        setRows(data);
+        setSearched(true);
+        setNotice('');
+      }
     } catch {
-      setErr('查询失败，请稍后重试。');
+      setErr(codeRequested ? '验证码错误、已过期或暂时无法查询，请检查后重试。' : '验证码请求失败，请稍后重试。');
     } finally {
       setLoading(false);
     }
+  }
+
+  function changeEmail() {
+    setCodeRequested(false);
+    setVerificationCode('');
+    setRows([]);
+    setSearched(false);
+    setNotice('');
+    setErr('');
   }
 
   return (
@@ -61,7 +86,7 @@ export default function JobStatus() {
       <header className="rj-hero rj-hero--compact">
         <p className="rj-hero-kicker">{RECRUIT_COMPANY} · 招聘中心</p>
         <h1>查询申请进度</h1>
-        <p className="rj-hero-sub">输入你应聘时填的 QQ 邮箱，就能查到申请进度。</p>
+        <p className="rj-hero-sub">输入应聘时使用的 QQ 邮箱，完成邮箱验证码验证后即可查看进度。</p>
         <nav className="rj-nav" aria-label="招聘导航">
           <NavLink to="/jobs">职位列表</NavLink>
           <NavLink to="/jobs/status" aria-current="page">查询申请进度</NavLink>
@@ -77,13 +102,33 @@ export default function JobStatus() {
             type="email"
             value={qqEmail}
             maxLength={254}
+            disabled={codeRequested || loading}
             onChange={e => setQqEmail(e.target.value)}
             placeholder="例如：123456@qq.com"
             autoComplete="email"
           />
         </div>
+        {codeRequested ? (
+          <>
+            <div className="rj-field">
+              <label htmlFor="rj-status-code">邮箱验证码</label>
+              <input
+                id="rj-status-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={verificationCode}
+                maxLength={8}
+                onChange={e => setVerificationCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
+                placeholder="输入 8 位数字验证码"
+              />
+            </div>
+            {notice ? <p className="rj-field-hint" role="status">{notice}</p> : null}
+            <button type="button" className="rj-icon-btn" onClick={changeEmail}>更换邮箱</button>
+          </>
+        ) : null}
         <button className="rj-submit" type="submit" disabled={loading}>
-          {loading ? '正在查询…' : '查询我的申请'}
+          {loading ? (codeRequested ? '正在验证…' : '正在发送…') : codeRequested ? '验证并查询' : '发送验证码'}
         </button>
       </form>
 
@@ -92,7 +137,7 @@ export default function JobStatus() {
           <div className="rj-status-results-head">
             <div>
               <h2>查询结果</h2>
-              <p>你的申请记录与当前审核进度</p>
+              <p>已通过邮箱验证码验证的申请记录与当前进度</p>
             </div>
             <span>{rows.length} 条记录</span>
           </div>

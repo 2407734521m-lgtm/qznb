@@ -16,7 +16,8 @@
     "test:login-sql": "node scripts/test-username-login-sql.mjs",
     "check:priority-fixes": "node scripts/check-priority-fixes.mjs",
     "test:admin-secondary-pin-sql": "node scripts/test-admin-secondary-pin-sql.mjs",
-    "check:admin-security": "node scripts/check-admin-security.mjs"
+    "check:admin-security": "node scripts/check-admin-security.mjs",
+    "test:recruit-security-sql": "node scripts/test-recruit-security-sql.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

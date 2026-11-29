@@ -123,7 +123,7 @@ content = replaceRange(
 content = replaceRange(
     content,
     '    return (\n        <CompactExpandedView',
-    '    );\n};\n\nexport default CompactCapsuleContent;',
+    '\n};\n\nexport default CompactCapsuleContent;',
     `    const seekBy = (delta: number) => {
         if (controlsDisabled || duration <= 0) return;
         const current = currentTime.get();

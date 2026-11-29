@@ -37,6 +37,7 @@ export default function DiscoverSwipeCard({
   const saveOpacity = useTransform(x, [18, 118], [0, 1]);
   const skipOpacity = useTransform(x, [-118, -18], [1, 0]);
   const suppressClickRef = useRef(false);
+  const decisionInFlightRef = useRef(false);
   const suppressTimerRef = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -45,6 +46,7 @@ export default function DiscoverSwipeCard({
 
   const bind = useDrag(
     ({ active, movement: [movementX], direction: [directionX], velocity: [velocityX] }) => {
+      if (decisionInFlightRef.current) return;
       if (active) {
         x.set(movementX);
         return;
@@ -63,6 +65,7 @@ export default function DiscoverSwipeCard({
         return;
       }
 
+      decisionInFlightRef.current = true;
       suppressClickRef.current = true;
       if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current);
       suppressTimerRef.current = window.setTimeout(() => {

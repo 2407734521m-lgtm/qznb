@@ -42,19 +42,19 @@ const controlsPath = resolve(root, 'src/components/FloatingPlayerControls.tsx');
 let controls = await read(controlsPath);
 controls = replaceOnce(
     controls,
-    'interface FloatingPlayerControlsProps {\n    currentSong: { name: string; } | null;\n    trackArtist?: string | null;\n    trackAlbum?: string | null;\n    trackCoverUrl?: string | null;\n    playerState: PlayerState;',
+    'interface FloatingPlayerControlsProps {\n    currentSong: { name: string; } | null;\n    playerState: PlayerState;',
     'interface FloatingPlayerControlsProps {\n    currentSong: { name: string; } | null;\n    trackArtist?: string | null;\n    trackAlbum?: string | null;\n    trackCoverUrl?: string | null;\n    playerState: PlayerState;',
     'floating controls metadata props',
 );
 controls = replaceOnce(
     controls,
-    'const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({\n    currentSong,\n    trackArtist,\n    trackAlbum,\n    trackCoverUrl,\n    playerState,\n    currentTime,',
+    'const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({\n    currentSong,\n    playerState,\n    currentTime,',
     'const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({\n    currentSong,\n    trackArtist,\n    trackAlbum,\n    trackCoverUrl,\n    playerState,\n    currentTime,',
     'floating controls metadata destructuring',
 );
 controls = replaceOnce(
     controls,
-    '                                <CompactCapsuleContent\n                                    expanded={renderCompactExpanded}\n                                    info={compactInfo}\n                                    card={card}\n                                    cardSong={cardSong}\n                                    locate={compactLocate}\n                                    hasCompanion={hasCompanion}\n                                    currentSong={currentSong}\n                                    trackArtist={trackArtist}\n                                    trackAlbum={trackAlbum}\n                                    trackCoverUrl={trackCoverUrl}\n                                    playerState={playerState}',
+    '                                <CompactCapsuleContent\n                                    expanded={renderCompactExpanded}\n                                    info={compactInfo}\n                                    card={card}\n                                    cardSong={cardSong}\n                                    locate={compactLocate}\n                                    hasCompanion={hasCompanion}\n                                    currentSong={currentSong}\n                                    playerState={playerState}',
     '                                <CompactCapsuleContent\n                                    expanded={renderCompactExpanded}\n                                    info={compactInfo}\n                                    card={card}\n                                    cardSong={cardSong}\n                                    locate={compactLocate}\n                                    hasCompanion={hasCompanion}\n                                    currentSong={currentSong}\n                                    trackArtist={trackArtist}\n                                    trackAlbum={trackAlbum}\n                                    trackCoverUrl={trackCoverUrl}\n                                    playerState={playerState}',
     'compact capsule metadata props',
 );

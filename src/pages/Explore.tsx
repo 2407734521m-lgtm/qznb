@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { logAppClick } from '../lib/appClicks';
+import { logAppClick, type AppClickApp } from '../lib/appClicks';
+import { SPRING_GENTLE } from '../lib/motion';
 import LargeTitleBar from '../components/LargeTitleBar';
 import PullToRefresh from '../components/PullToRefresh';
 import DiscoverSwipeCard, {
@@ -9,7 +11,6 @@ import DiscoverSwipeCard, {
 } from '../components/DiscoverSwipeCard';
 import './Explore.css';
 import bloomPhoto from '../assets/discover/card-bloom.jpg';
-import fatePhoto from '../assets/discover/card-fate.jpg';
 import hotPhoto from '../assets/discover/card-hot.jpg';
 import inkPhoto from '../assets/discover/card-ink.jpg';
 import lovePhoto from '../assets/discover/card-love.jpg';
@@ -20,11 +21,8 @@ import signaturePhoto from '../assets/discover/card-signature.jpg';
 const SAVED_STORAGE_KEY = 'qz-discover-saved-v1';
 const RECENT_STORAGE_KEY = 'qz-discover-recent-v1';
 
-type CategoryFilter = '全部' | '互动' | '社区' | '创作' | '音乐' | '日常';
 type ViewMode = 'all' | 'saved' | 'recent';
 type DecisionHistory = { id: string; addedToSaved: boolean };
-
-const categories: CategoryFilter[] = ['全部', '互动', '社区', '创作', '音乐', '日常'];
 
 const discoverCards: DiscoverSwipeCardData[] = [
   {
@@ -144,6 +142,87 @@ const discoverCards: DiscoverSwipeCardData[] = [
   },
 ];
 
+type DiscoverCard = {
+  to: string;
+  external?: boolean;
+  className: string;
+  photo: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  action: string;
+  // 单独软件入口卡才填：点一次记一次 entry_click（软件点击统计）。
+  app?: AppClickApp;
+};
+
+const sections: {
+  title: string;
+  description: string;
+  cards: DiscoverCard[];
+}[] = [
+  {
+    title: '互动体验',
+    description: '可以直接参与的轻量互动与创意体验。',
+    cards: [
+      {
+        to: '/particle-flower',
+        className: 'discover-card--bloom',
+        photo: bloomPhoto,
+        eyebrow: '互动体验',
+        title: '指尖生花',
+        description: '用手势画出一朵花，看看它如何回应你的动作。',
+        action: '试试看',
+      },
+      {
+        to: '/air-ink',
+        className: 'discover-card--ink',
+        photo: inkPhoto,
+        eyebrow: '创作工具',
+        title: '空中书写',
+        description: '不需要触屏，在空中写下简单的笔画。',
+        action: '开始创作',
+      },
+      {
+        to: '/hot',
+        className: 'discover-card--hot',
+        photo: hotPhoto,
+        eyebrow: '精选效果',
+        title: '热门特效',
+        description: '体验社区精选的网页互动效果。',
+        action: '打开特效',
+      },
+    ],
+  },
+  {
+    title: '创作空间',
+    description: '制作作品，或进入独立的音乐空间。',
+    cards: [
+      {
+        to: 'https://qianzhi.pw/signature/',
+        external: true,
+        className: 'discover-card--signature',
+        photo: signaturePhoto,
+        eyebrow: '创作工具',
+        title: '动态签名',
+        description: '逐笔书写中英文名字，切换字体并导出视频。',
+        action: '开始写名',
+        app: 'signature',
+      },
+      {
+        to: '/music',
+        className: 'discover-card--music',
+        photo: musicPhoto,
+        eyebrow: '独立音乐空间',
+        title: '音乐',
+        description: '搜索曲目、发现音乐，创建自己的播放体验。',
+        action: '进入音乐空间',
+        app: 'music',
+      },
+    ],
+  },
+];
+
+
 function readStoredIds(key: string): string[] {
   try {
     const value = window.localStorage.getItem(key);
@@ -166,7 +245,6 @@ function writeStoredIds(key: string, ids: string[]) {
 
 export default function Explore() {
   const reduceMotion = useReducedMotion();
-  const [category, setCategory] = useState<CategoryFilter>('全部');
   const [mode, setMode] = useState<ViewMode>('all');
   const [query, setQuery] = useState('');
   const [savedIds, setSavedIds] = useState<string[]>(() => readStoredIds(SAVED_STORAGE_KEY));
@@ -188,20 +266,19 @@ export default function Explore() {
       result = discoverCards;
     }
 
-    if (category !== '全部') result = result.filter(card => card.category === category);
     const needle = query.trim().toLocaleLowerCase();
     if (needle) {
       result = result.filter(card =>
-        (card.title + ' ' + card.description + ' ' + card.category).toLocaleLowerCase().includes(needle),
+        (card.title + ' ' + card.description).toLocaleLowerCase().includes(needle),
       );
     }
     return result;
-  }, [category, mode, query, savedIds, recentIds]);
+  }, [mode, query, savedIds, recentIds]);
 
   useEffect(() => {
     setIndex(0);
     setHistory([]);
-  }, [category, mode, query]);
+  }, [mode, query]);
 
   const activeCard = visibleCards[index] ?? null;
   const nextCards = activeCard ? visibleCards.slice(index + 1, index + 3) : [];
@@ -269,20 +346,6 @@ export default function Explore() {
         />
 
         <div className="discover-controls">
-          <div className="discover-categories" aria-label="功能分类">
-            {categories.map(item => (
-              <button
-                key={item}
-                type="button"
-                className={'discover-filter-chip' + (category === item ? ' is-active' : '')}
-                aria-pressed={category === item}
-                onClick={() => setCategory(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-
           <div className="discover-tools-row">
             <label className="discover-search">
               <span aria-hidden="true">⌕</span>
@@ -316,7 +379,7 @@ export default function Explore() {
         </div>
 
         <div className="discover-deck-heading">
-          <span>{mode === 'saved' ? '我的收藏' : mode === 'recent' ? '最近浏览' : category === '全部' ? '全部功能' : category + '功能'}</span>
+          <span>{mode === 'saved' ? '我的收藏' : mode === 'recent' ? '最近浏览' : '左右滑动选择'}</span>
           <span>{visibleCards.length === 0 ? '0 / 0' : Math.min(index + 1, visibleCards.length) + ' / ' + visibleCards.length}</span>
         </div>
 
@@ -337,7 +400,6 @@ export default function Explore() {
                   >
                     <div className="discover-swipe-media">
                       <img src={card.photo} alt="" />
-                      <span className="discover-swipe-category">{card.category}</span>
                     </div>
                     <div className="discover-swipe-copy">
                       <span className="discover-swipe-eyebrow">QIANZHI · EXPLORE</span>
@@ -369,15 +431,14 @@ export default function Explore() {
             <strong>{visibleCards.length === 0 ? '没有找到对应功能' : '这一组已经浏览完了'}</strong>
             <p>
               {visibleCards.length === 0
-                ? '试试其他关键词或切换分类。'
-                : '可以重新浏览，也可以切换分类继续探索。'}
+                ? '试试其他关键词，或清除搜索条件。'
+                : '可以重新浏览，也可以继续向下浏览更多功能。'}
             </p>
             <button
               type="button"
               onClick={() => {
                 if (visibleCards.length === 0) {
                   setQuery('');
-                  setCategory('全部');
                   setMode('all');
                   setIndex(0);
                   setHistory([]);
@@ -423,6 +484,55 @@ export default function Explore() {
             <small>收藏</small>
           </button>
         </div>
+
+        <Link to="/questions" className="discover-featured">
+          <img src={questionsPhoto} alt="" aria-hidden="true" />
+          <span className="discover-featured-shade" />
+          <span className="discover-featured-copy">
+            <span className="discover-featured-eyebrow">COMMUNITY · ANONYMOUS</span>
+            <strong>匿名提问</strong>
+            <span className="discover-featured-description">向成员匿名提问，也可以在自己的提问箱里回答。</span>
+            <span className="discover-featured-action">进入提问箱 <span aria-hidden="true">↗</span></span>
+          </span>
+        </Link>
+
+        {sections.map((section, sectionIndex) => (
+          <section className="discover-section" key={section.title} aria-label={section.title}>
+            <header className="discover-section-heading">
+              <div><h2>{section.title}</h2><p>{section.description}</p></div>
+              <span className="discover-section-count">{String(section.cards.length).padStart(2, '0')}</span>
+            </header>
+            <div className="discover-grid">
+              {section.cards.map((card, cardIndex) => {
+                const sequence = sectionIndex * 3 + cardIndex;
+                const content = (
+                  <>
+                    <img className="discover-photo" src={card.photo} alt="" loading="lazy" decoding="async" aria-hidden="true" />
+                    <span className="discover-card-copy">
+                      <span className="discover-card-eyebrow">{card.eyebrow}</span>
+                      <strong>{card.title}</strong>
+                      <span className="discover-card-description">{card.description}</span>
+                      <span className="discover-card-action">{card.action}<span aria-hidden="true">↗</span></span>
+                    </span>
+                  </>
+                );
+                return (
+                  <motion.article key={card.to} className={`discover-card ${card.className}`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                    whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.12 }}
+                    whileHover={reduceMotion ? undefined : { y: -3 }}
+                    whileTap={reduceMotion ? undefined : { scale: 0.985 }}
+                    transition={reduceMotion ? { duration: 0.01 } : { ...SPRING_GENTLE, delay: sequence * 0.025 }}>
+                    {card.external
+                      ? <a href={card.to} target="_blank" rel="noopener noreferrer" className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</a>
+                      : <Link to={card.to} className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</Link>}
+                  </motion.article>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </motion.main>
     </PullToRefresh>
   );

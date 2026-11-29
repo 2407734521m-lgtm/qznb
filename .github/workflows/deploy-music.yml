@@ -7,6 +7,7 @@ on:
       - feat/music-vendored-open-source-modules
       - feat/music-first-run-login-tour
       - feat/music-screenshot-player-card
+      - feat/music-fullscreen-haloflux-style
   workflow_dispatch:
     inputs:
       target:
@@ -141,6 +142,9 @@ jobs:
       - name: Apply safe-area insets (viewport-fit, capsule, subtitle, settings sheet)
         run: node music/scripts/apply-folia-safe-area.mjs
 
+      - name: Apply haloflux-style fullscreen toggle (button, F key, visualizer double-click)
+        run: node music/scripts/apply-folia-fullscreen.mjs
+
       - name: Apply visualizer motion (opacity-only style switch, single capsule layout spring)
         run: node music/scripts/apply-folia-visualizer-motion.mjs
 
@@ -195,6 +199,10 @@ jobs:
       - name: Test Qianzhi album-art background default
         working-directory: music/folia
         run: npm run test:unit -- test/unit/visualizer/qianzhiDefaultCoverBackground.test.ts
+
+      - name: Test haloflux-style fullscreen helpers
+        working-directory: music/folia
+        run: npm run test:unit -- test/unit/qianzhiFullscreen/qianzhiFullscreen.test.ts
 
       - name: Test Folia mobile camera and empty-wall recovery
         working-directory: music/folia

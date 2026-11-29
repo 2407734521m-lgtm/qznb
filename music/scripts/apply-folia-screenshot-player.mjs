@@ -130,10 +130,10 @@ content = replaceRange(
         const target = Math.max(0, Math.min(duration, current + delta));
         onSeek(target);
     };
-    const isPlaying = playerState === PlayerState.PLAYING;
+    const isExpandedPlaying = playerState === PlayerState.PLAYING;
 
     return (
-        <div className="qznb-screenshot-player" data-compact-capsule="expanded" data-playing={isPlaying ? 'true' : 'false'}>
+        <div className="qznb-screenshot-player" data-compact-capsule="expanded" data-playing={isExpandedPlaying ? 'true' : 'false'}>
             {quick && (
                 <div className="qznb-player-quick">
                     <CapsuleQuickActions
@@ -194,10 +194,10 @@ content = replaceRange(
                     className="qznb-player-play"
                     onClick={event => { event.stopPropagation(); onTogglePlay(); }}
                     disabled={!canTogglePlay || controlsDisabled}
-                    aria-label={isPlaying ? t('player.pause') : t('player.play')}
-                    title={isPlaying ? t('player.pause') : t('player.play')}
+                    aria-label={isExpandedPlaying ? t('player.pause') : t('player.play')}
+                    title={isExpandedPlaying ? t('player.pause') : t('player.play')}
                 >
-                    {isPlaying ? <Pause size={34} fill="currentColor" strokeWidth={1.5} /> : <Play size={34} fill="currentColor" strokeWidth={1.5} />}
+                    {isExpandedPlaying ? <Pause size={34} fill="currentColor" strokeWidth={1.5} /> : <Play size={34} fill="currentColor" strokeWidth={1.5} />}
                 </button>
 
                 <button

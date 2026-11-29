@@ -115,14 +115,16 @@ export const MusicCompactContent = () => {
   );
 };
 
-/** The live equalizer. In the expanded card it renders larger (a real
-    visualizer in the middle column); in the compact pill it stays small. */
+/** The live equalizer: seven bars, mirroring the four measured bands like the
+    fullscreen player (bars 5-7 reuse lowMid, bass, vocal). In the expanded card
+    it renders larger (a real visualizer in the middle column); in the compact
+    pill it stays small. */
 export const MusicSpectrumContent = ({ size = 'compact' }: { size?: 'compact' | 'expanded' }) => {
   const { track } = useMusicIslandState();
   if (!track) return null;
   return (
     <span className={'qz-island-wave' + (size === 'expanded' ? ' qz-island-wave-expanded' : '') + (track.isPlaying ? ' is-playing' : '')} aria-label={track.isPlaying ? '音乐正在播放' : '音乐已暂停'}>
-      <i /><i /><i /><i />
+      <i /><i /><i /><i /><i /><i /><i />
     </span>
   );
 };

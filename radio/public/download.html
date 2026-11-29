@@ -165,6 +165,60 @@
     .track-actions { flex-direction:column; align-items:stretch; }
     .track-actions button { min-width:76px; }
   }
+
+  /* Download results: real album artwork, scoped to the download page. */
+  .track {
+    display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 0;
+  }
+  .track-art {
+    width:58px;height:58px;overflow:hidden;display:grid;place-items:center;flex:none;
+    border-radius:13px;background:linear-gradient(145deg,#f2f4f7,#e8edf5);color:#667085;
+  }
+  .track-cover { display:block;width:100%;height:100%;object-fit:cover; }
+  .track-art-fallback { font-size:21px;line-height:1; }
+  .track-actions { flex-wrap:wrap; }
+  .lyrics-save-btn {
+    min-height:36px;border:1px solid #c7d7fe;border-radius:10px;background:#f8faff;
+    color:#2459c5;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer;
+  }
+  .lyrics-save-btn[hidden] { display:none !important; }
+  .download-options-card { max-width:400px;text-align:left; }
+  .download-options-card h2 { text-align:left;margin-bottom:14px; }
+  .download-track-summary {
+    display:flex;align-items:center;gap:12px;min-width:0;padding:12px;margin-bottom:12px;
+    border:1px solid #eaecf0;border-radius:14px;background:#f8fafc;
+  }
+  .download-track-summary img,.download-cover-fallback {
+    width:52px;height:52px;flex:none;object-fit:cover;border-radius:11px;background:#eef2f6;
+  }
+  .download-track-summary .download-cover-fallback {
+    display:grid;place-items:center;color:#667085;font-size:20px;
+  }
+  .download-track-copy { min-width:0; }
+  .download-track-copy strong {
+    display:block;overflow:hidden;color:#101828;font-size:14px;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .download-track-copy small {
+    display:block;overflow:hidden;margin-top:4px;color:#667085;font-size:12px;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .download-lyrics-option {
+    display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #dbe5ff;
+    border-radius:13px;background:#f8faff;cursor:pointer;
+  }
+  .download-lyrics-option input { width:18px;height:18px;flex:none;margin:2px 0 0;accent-color:#2459c5; }
+  .download-lyrics-copy { display:grid;gap:4px; }
+  .download-lyrics-copy strong { color:#1d2939;font-size:13px; }
+  .download-lyrics-copy span { color:#667085;font-size:12px;line-height:1.55; }
+  .download-options-hint { min-height:34px;margin:10px 1px 13px;color:#667085;font-size:12px;line-height:1.6; }
+  .download-options-actions { display:flex;gap:8px; }
+  .download-options-actions .btn { flex:1; }
+  @media (max-width:520px) {
+    .track { grid-template-columns:52px minmax(0,1fr);align-items:center;gap:10px; }
+    .track-art { width:52px;height:52px; }
+    .track-actions { grid-column:2;flex-direction:row;align-items:center;flex-wrap:wrap; }
+    .track-actions button { min-width:0; }
+  }
+
 </style>
 </head>
 <body>
@@ -185,6 +239,32 @@
     <div class="upd-notes" id="updateNotes"></div>
     <button class="btn" id="updateGoBtn" type="button">立即更新</button>
     <button class="btn ghost" id="updateIgnoreBtn" type="button">忽略</button>
+  </div>
+</div>
+<div class="gate-modal" id="downloadOptionsModal" role="dialog" aria-modal="true" aria-labelledby="downloadOptionsTitle">
+  <div class="gate-card download-options-card">
+    <button class="upd-close" id="downloadOptionsClose" type="button" aria-label="关闭">×</button>
+    <h2 id="downloadOptionsTitle">下载选项</h2>
+    <div class="download-track-summary">
+      <img id="downloadOptionsCover" alt="" hidden>
+      <span class="download-cover-fallback" id="downloadCoverFallback" aria-hidden="true">♫</span>
+      <div class="download-track-copy">
+        <strong id="downloadOptionsName">歌曲名称</strong>
+        <small id="downloadOptionsMeta">歌手 · 专辑</small>
+      </div>
+    </div>
+    <label class="download-lyrics-option" for="downloadLyricsCheckbox">
+      <input id="downloadLyricsCheckbox" type="checkbox">
+      <span class="download-lyrics-copy">
+        <strong>同时下载歌词（LRC）</strong>
+        <span>歌词会作为独立的 .lrc 文件保存，不会修改 MP3 音频。</span>
+      </span>
+    </label>
+    <p class="download-options-hint" id="downloadOptionsHint" role="status" aria-live="polite">默认只下载 MP3；勾选后会额外准备歌词文件。</p>
+    <div class="download-options-actions">
+      <button class="btn ghost" id="downloadOptionsCancel" type="button">取消</button>
+      <button class="btn seal" id="downloadOptionsStart" type="button">仅下载 MP3</button>
+    </div>
   </div>
 </div>
 <div class="wrap">
@@ -259,6 +339,8 @@
   var playlists = [];
   var currentPlaylistId = '';
   var tracks = [];
+  var pendingDownload = null;
+  var pendingLyrics = Object.create(null);
   var mode = 'lists';
   var offset = 0;
   var hasMore = false;
@@ -602,10 +684,99 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmtDur(ms) { ms = Number(ms) || 0; var s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-  function fileName(t) {
-    var n = (t.name + ' - ' + t.artist).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  function fileStem(t) {
+    var n = (t.name + ' - ' + t.artist).replace(/[\\\\/:*?\"<>|]/g, '').replace(/\s+/g, ' ').trim();
     if (!n) n = 'song-' + t.id;
-    return n.slice(0, 120) + '.mp3';
+    return n.slice(0, 120);
+  }
+  function fileName(t) { return fileStem(t) + '.mp3'; }
+  function lyricFileName(t) { return fileStem(t) + '.lrc'; }
+
+  function downloadTextFile(filename, text) {
+    try {
+      var blob = new Blob(['\uFEFF', String(text || '')], { type:'text/plain;charset=utf-8' });
+      var objectUrl = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 30000);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function fetchLyrics(id) {
+    return apiFetch('/lyric?id=' + encodeURIComponent(id), { credentials:'same-origin' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('歌词接口暂不可用');
+        return r.json();
+      })
+      .then(function (data) {
+        var text = String(data && (data.lyric || data.tlyric) || '').trim();
+        if (!text) throw new Error('这首歌暂时没有可下载的 LRC 歌词');
+        return text;
+      });
+  }
+
+  function downloadPendingLyrics(id, btn) {
+    var pending = pendingLyrics[String(id)];
+    if (!pending || !pending.text) return false;
+    if (btn) btn.disabled = true;
+    var saved = downloadTextFile(pending.filename, pending.text);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = saved ? '再次下载歌词' : '重试下载歌词';
+    }
+    if (saved) setTrackStatus(id, '歌词文件已导出 ✓');
+    else setTrackStatus(id, '歌词导出失败，请重试');
+    return saved;
+  }
+
+  function updateDownloadOptions() {
+    var includeLyrics = $('downloadLyricsCheckbox').checked;
+    $('downloadOptionsStart').textContent = includeLyrics ? '下载 MP3 + 歌词' : '仅下载 MP3';
+    $('downloadOptionsHint').textContent = includeLyrics
+      ? '下载 MP3 后还会保存一份独立的 .lrc 歌词文件。'
+      : '只保存 MP3 音频，不会请求或下载歌词。';
+  }
+
+  function closeDownloadOptions() {
+    $('downloadOptionsModal').classList.remove('open');
+    pendingDownload = null;
+  }
+
+  function openDownloadOptions(id, btn) {
+    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
+    if (!loggedIn) { setTrackStatus(id, '请先扫码登录网易云。'); return; }
+    var t = tracks.find(function (item) { return String(item.id) === String(id); });
+    if (!t) return;
+    pendingDownload = { id:String(id), button:btn };
+    $('downloadOptionsName').textContent = t.name || '未知歌曲';
+    $('downloadOptionsMeta').textContent = [t.artist, t.album].filter(Boolean).join(' · ') || '未知歌手';
+    var cover = $('downloadOptionsCover');
+    var fallback = $('downloadCoverFallback');
+    cover.onerror = function () {
+      cover.hidden = true;
+      fallback.hidden = false;
+    };
+    if (t.cover) {
+      cover.hidden = false;
+      fallback.hidden = true;
+      cover.src = '/api/cover?url=' + encodeURIComponent(t.cover);
+    } else {
+      cover.removeAttribute('src');
+      cover.hidden = true;
+      fallback.hidden = false;
+    }
+    $('downloadLyricsCheckbox').checked = false;
+    updateDownloadOptions();
+    $('downloadOptionsModal').classList.add('open');
   }
   function deviceLabel() { return inApp ? 'QianzhiMusicDL/1.0' : 'web'; }
 
@@ -627,7 +798,7 @@
     var list = getFavorites();
     var index = list.findIndex(function (item) { return String(item.id) === String(id); });
     if (index >= 0) list.splice(index, 1);
-    else list.unshift({ id:String(t.id), name:t.name || '', artist:t.artist || '', album:t.album || '', duration:Number(t.duration) || 0 });
+    else list.unshift({ id:String(t.id), name:t.name || '', artist:t.artist || '', album:t.album || '', cover:t.cover || '', duration:Number(t.duration) || 0 });
     setLocal(localMusicKey('qz_music_favorites_v1'), JSON.stringify(list.slice(0, 300)));
     if (mode === 'favorites') renderSavedTracks();
     else {
@@ -863,14 +1034,27 @@
   // 原生 App 回调：下载进度 / 完成 / 失败
   window.__musicdlProgress = function (songId, pct) { setTrackProgress(String(songId), Number(pct) || 0); };
   window.__musicdlDone = function (songId, bytes) {
-    var t = tracks.find(function (x) { return String(x.id) === String(songId); });
-    setTrackStatus(songId, '已下载 ✓');
-    setTrackProgress(songId, 100);
+    var id = String(songId);
+    var t = tracks.find(function (x) { return String(x.id) === id; });
+    setTrackStatus(id, '已下载 ✓');
+    setTrackProgress(id, 100);
     if (t) logDownload(t, 'success', Number(bytes) || null, '');
+    var pending = pendingLyrics[id];
+    if (pending && pending.button) {
+      pending.button.hidden = false;
+      pending.button.disabled = false;
+      pending.button.textContent = '下载歌词';
+      setTrackStatus(id, 'MP3 已下载 ✓ · 歌词已准备好');
+    }
   };
   window.__musicdlError = function (songId, message) {
-    var t = tracks.find(function (x) { return String(x.id) === String(songId); });
-    setTrackStatus(songId, '下载失败：' + (message || '未知错误'));
+    var id = String(songId);
+    var t = tracks.find(function (x) { return String(x.id) === id; });
+    delete pendingLyrics[id];
+    var rowButton = document.querySelector('[data-dl="' + id + '"]');
+    var lyricsBtn = rowButton && rowButton.parentNode.querySelector('[data-lyrics-save]');
+    if (lyricsBtn) lyricsBtn.hidden = true;
+    setTrackStatus(id, '下载失败：' + (message || '未知错误'));
     if (t) logDownload(t, 'failed', null, message || 'download failed');
   };
 
@@ -881,24 +1065,38 @@
       var div = document.createElement('div');
       div.className = 'track';
       var fav = isFavorite(t.id);
-      div.innerHTML = '<div class="tinfo"><div class="tname">' + esc(t.name) + '</div>' +
+      div.innerHTML = '<div class="track-art"><img class="track-cover" alt="" loading="lazy"><span class="track-art-fallback"' + (t.cover ? ' hidden' : '') + '>♫</span></div>' +
+        '<div class="tinfo"><div class="tname">' + esc(t.name) + '</div>' +
         '<div class="tmeta">' + esc(t.artist || '') + ' · ' + fmtDur(t.duration) + (t.album ? ' · ' + esc(t.album) : '') + '</div>' +
         '<div class="tstat" data-stat="' + esc(t.id) + '"></div>' +
         '<div class="prog" data-prog="' + esc(t.id) + '"><i></i></div></div>' +
         '<div class="track-actions">' +
         '<button class="previewbtn" type="button" data-preview="' + esc(t.id) + '">试听 30 秒</button>' +
         '<button class="fav-track-btn' + (fav ? ' active' : '') + '" type="button" data-fav="' + esc(t.id) + '" aria-pressed="' + (fav ? 'true' : 'false') + '">' + (fav ? '已收藏' : '收藏') + '</button>' +
-        '<button class="dlbtn" type="button" data-dl="' + esc(t.id) + '">下载 MP3</button></div>';
+        '<button class="dlbtn" type="button" data-dl="' + esc(t.id) + '">下载 MP3</button>' +
+        '<button class="lyrics-save-btn" type="button" data-lyrics-save="' + esc(t.id) + '" hidden>下载歌词</button></div>';
       box.appendChild(div);
+      var cover = div.querySelector('.track-cover');
+      var fallback = div.querySelector('.track-art-fallback');
+      if (t.cover) {
+        cover.src = '/api/cover?url=' + encodeURIComponent(t.cover);
+        cover.addEventListener('error', function () {
+          cover.hidden = true;
+          fallback.hidden = false;
+        });
+      } else {
+        cover.hidden = true;
+      }
       var dl = div.querySelector('[data-dl]');
       var preview = div.querySelector('[data-preview]');
       var favBtn = div.querySelector('[data-fav]');
-      dl.addEventListener('click', function () { downloadTrack(String(t.id), dl); });
+      var lyricsSave = div.querySelector('[data-lyrics-save]');
+      dl.addEventListener('click', function () { openDownloadOptions(String(t.id), dl); });
       preview.addEventListener('click', function () { previewTrack(String(t.id), preview); });
       favBtn.addEventListener('click', function () { toggleFavorite(String(t.id)); });
+      lyricsSave.addEventListener('click', function () { downloadPendingLyrics(String(t.id), lyricsSave); });
     });
   }
-
   function setLocked(locked) {
     $('kw').disabled = locked;
     $('searchBtn').disabled = locked;
@@ -1004,13 +1202,21 @@
       .catch(function () { $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
   }
 
-  function downloadTrack(id, btn) {
+  function downloadTrack(id, btn, includeLyrics) {
     if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
     if (!loggedIn) { setTrackStatus(id, '请先扫码登录。'); return; }
     var t = tracks.find(function (x) { return String(x.id) === String(id); });
     if (!t) return;
+    var row = btn && btn.closest ? btn.closest('.track') : null;
+    var lyricsBtn = row ? row.querySelector('[data-lyrics-save]') : null;
+    if (lyricsBtn) {
+      lyricsBtn.hidden = true;
+      lyricsBtn.disabled = false;
+      lyricsBtn.textContent = '下载歌词';
+    }
+    delete pendingLyrics[String(id)];
     btn.disabled = true;
-    setTrackStatus(id, '正在确认这首能不能下…');
+    setTrackStatus(id, includeLyrics ? '正在确认音源并准备歌词…' : '正在确认这首能不能下…');
     apiFetch('/song/url?id=' + encodeURIComponent(id) + '&quality=standard&name=' + encodeURIComponent(t.name || '') + '&artist=' + encodeURIComponent(t.artist || ''), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
@@ -1021,22 +1227,67 @@
           btn.disabled = false;
           return;
         }
-        var fname = fileName(t);
-        if (inApp) {
-          setTrackStatus(id, '请选择保存位置…');
-          try { window.MusicDL.download(d.url, fname, String(t.id), t.name || '', t.artist || ''); }
-          catch (e) { setTrackStatus(id, '下载失败：' + (e && e.message)); logDownload(t, 'failed', null, String(e && e.message || e)); }
+        var lyricsPromise = includeLyrics
+          ? fetchLyrics(id).then(function (text) { return { text:text }; })
+              .catch(function () { return { text:'' }; })
+          : Promise.resolve({ text:'' });
+
+        return lyricsPromise.then(function (lyrics) {
+          var fname = fileName(t);
+          if (includeLyrics && lyrics.text && lyricsBtn) {
+            pendingLyrics[String(id)] = {
+              text:lyrics.text,
+              filename:lyricFileName(t),
+              button:lyricsBtn,
+            };
+          }
+
+          if (inApp) {
+            setTrackStatus(id, '请选择保存位置…');
+            try {
+              window.MusicDL.download(d.url, fname, String(t.id), t.name || '', t.artist || '');
+              if (includeLyrics && lyrics.text) {
+                setTrackStatus(id, 'MP3 已提交；下载完成后可点“下载歌词”另存 LRC。');
+              } else if (includeLyrics) {
+                setTrackStatus(id, 'MP3 已提交；这首歌暂时没有可下载的歌词。');
+              }
+            } catch (e) {
+              delete pendingLyrics[String(id)];
+              if (lyricsBtn) lyricsBtn.hidden = true;
+              setTrackStatus(id, '下载失败：' + (e && e.message || '未知错误'));
+              logDownload(t, 'failed', null, String(e && e.message || e));
+            }
+            btn.disabled = false;
+            return;
+          }
+
+          setTrackStatus(id, '正在下载到浏览器默认文件夹…');
+          var a = document.createElement('a');
+          a.href = d.url;
+          a.download = fname;
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          logDownload(t, 'success', null, '');
+
+          if (includeLyrics && lyrics.text && lyricsBtn) {
+            lyricsBtn.hidden = false;
+            lyricsBtn.textContent = '下载歌词';
+            window.setTimeout(function () {
+              if (downloadPendingLyrics(String(id), lyricsBtn)) {
+                setTrackStatus(id, 'MP3 与歌词下载已开始 ✓');
+              } else {
+                setTrackStatus(id, 'MP3 已开始下载；点“下载歌词”可重试。');
+              }
+            }, 350);
+          } else if (includeLyrics) {
+            setTrackStatus(id, 'MP3 已开始下载；歌词暂不可用。');
+          } else {
+            setTrackStatus(id, '已开始下载 ✓（浏览器默认文件夹）');
+          }
           btn.disabled = false;
-          return;
-        }
-        // 浏览器兜底：直接下到默认下载文件夹
-        setTrackStatus(id, '正在下载到浏览器默认文件夹…');
-        var a = document.createElement('a');
-        a.href = d.url; a.download = fname; a.rel = 'noopener';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTrackStatus(id, '已开始下载 ✓（浏览器默认文件夹）');
-        logDownload(t, 'success', null, '');
-        btn.disabled = false;
+        });
       })
       .catch(function (e) {
         setTrackStatus(id, '确认失败：' + (e && e.message || '网络错误'));
@@ -1044,7 +1295,6 @@
         btn.disabled = false;
       });
   }
-
   function showLoggedIn(info) {
     renderSearchHistory();
     var box = $('loginBox');
@@ -1396,6 +1646,21 @@
       window.MusicDL.cancelNcmConversion();
       $('ncmStatus').textContent = '正在停止当前任务…';
     }
+  });
+
+  $('downloadOptionsClose').addEventListener('click', closeDownloadOptions);
+  $('downloadOptionsCancel').addEventListener('click', closeDownloadOptions);
+  $('downloadOptionsModal').addEventListener('click', function (event) {
+    if (event.target === $('downloadOptionsModal')) closeDownloadOptions();
+  });
+  $('downloadLyricsCheckbox').addEventListener('change', updateDownloadOptions);
+  $('downloadOptionsStart').addEventListener('click', function () {
+    if (!pendingDownload) return;
+    var selected = pendingDownload;
+    var includeLyrics = $('downloadLyricsCheckbox').checked;
+    $('downloadOptionsModal').classList.remove('open');
+    pendingDownload = null;
+    downloadTrack(selected.id, selected.button, includeLyrics);
   });
 
   $('searchBtn').addEventListener('click', doSearch);

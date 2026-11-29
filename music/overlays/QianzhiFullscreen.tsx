@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Maximize, Minimize } from 'lucide-react';
+import { hasBlockingWindow, isTextEntryTarget } from '../../utils/keyboardTargets';
 import {
+    ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID,
     isEditableTarget,
     isFullscreenToggleKey,
+    shouldSwallowFullscreenEscape,
 } from './qianzhiFullscreen';
+import type { QianzhiFullscreenMode } from './qianzhiFullscreen';
 
 // Haloflux-style fullscreen for the web player: a visible toggle button, F key and
 // double-click / double-tap on the visualizer all toggle it, like haloflux's
@@ -18,12 +22,17 @@ import {
 // is unmounted, the chrome is only hidden by CSS while the class is present.
 // Browsers without the Fullscreen API (older iOS Safari) get the fallback
 // immersive mode: same hidden chrome, same exit paths, no browser fullscreen.
-type FullscreenMode = 'off' | 'fullscreen' | 'fallback';
+type FullscreenMode = QianzhiFullscreenMode;
 
 const QianzhiFullscreen: React.FC = () => {
     const { t } = useTranslation();
     const [mode, setModeState] = useState<FullscreenMode>('off');
     const modeRef = useRef<FullscreenMode>('off');
+    // After the browser leaves fullscreen, the Escape press that exited it
+    // can still be delivered to the page: Folia's playback bridge then reads
+    // a null fullscreenElement and turns the press into navigate-back. Arm a
+    // short window in which such a press is swallowed instead.
+    const suppressEscUntilRef = useRef(0);
     // A requestFullscreen() call resolves asynchronously: a second toggle pressed
     // before the fullscreenchange event fires must not fire a second request.
     // A duplicate request rejects, and the rejection must not flip the mode to
@@ -109,6 +118,12 @@ const QianzhiFullscreen: React.FC = () => {
             // Esc in real fullscreen reaches here; the fallback mode has no
             // browser event, so it is only cleared by its own key handler.
             if (modeRef.current === 'fullscreen') {
+                // The Escape press that exited fullscreen may still be
+                // delivered after this event: swallow it for a short window
+                // so Folia's playback bridge does not turn it into
+                // navigate-back. Exiting via the button arms the same window;
+                // a deliberate second Escape after it expires still goes back.
+                suppressEscUntilRef.current = Date.now() + ESCAPE_SUPPRESSION_WINDOW_MS;
                 setMode('off');
             }
         };
@@ -117,12 +132,35 @@ const QianzhiFullscreen: React.FC = () => {
     }, [setMode]);
 
     useEffect(() => {
+        // Capture phase, before Folia's window bubble-phase key handlers:
+        // swallow an Escape that only means "exit fullscreen", so it never
+        // reaches the playback bridge as navigate-back. Deliberately no
+        // preventDefault: the navigation is caused by Folia's handler, not
+        // by a default action, so stopping propagation is enough — and a
+        // preventDefault on Escape must never be the thing standing between
+        // the user and the browser leaving fullscreen.
+        const onKeyDownCapture = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            if (!shouldSwallowFullscreenEscape({
+                hasBlockingWindow: hasBlockingWindow(),
+                isTextEntryTarget: isTextEntryTarget(event.target),
+                mode: modeRef.current,
+                nowMs: Date.now(),
+                suppressUntilMs: suppressEscUntilRef.current,
+            })) return;
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            if (modeRef.current === 'fallback') {
+                setMode('off');
+            }
+        };
+        document.addEventListener('keydown', onKeyDownCapture, true);
+        return () => document.removeEventListener('keydown', onKeyDownCapture, true);
+    }, [setMode]);
+
+    useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-            if (event.key === 'Escape' && modeRef.current === 'fallback') {
-                setMode('off');
-                return;
-            }
             if (isFullscreenToggleKey(event.key, isEditableTarget(event.target))) {
                 event.preventDefault();
                 toggleFullscreen();
@@ -130,7 +168,7 @@ const QianzhiFullscreen: React.FC = () => {
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
-    }, [setMode, toggleFullscreen]);
+    }, [toggleFullscreen]);
 
     useEffect(() => {
         const onDoubleClick = (event: MouseEvent) => {

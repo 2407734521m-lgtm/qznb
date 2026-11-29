@@ -114,10 +114,12 @@ await fs.writeFile(indexPath, index, 'utf8');
 const testPath = path.join(foliaDir, 'test/unit/qianzhiFullscreen/qianzhiFullscreen.test.ts');
 const testSource = `import { describe, expect, it } from 'vitest';
 import {
+    ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     isFullscreenToggleKey,
     resolveFullscreenToggleAction,
+    shouldSwallowFullscreenEscape,
 } from '@/components/qianzhi/qianzhiFullscreen';
 
 describe('Qianzhi haloflux-style fullscreen helpers', () => {
@@ -140,6 +142,25 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
     it('keeps the immersive class and toggle test id stable for the overlay CSS and UI tests', () => {
         expect(QIANZHI_FULLSCREEN_CLASS).toBe('qz-immersive-fullscreen');
         expect(QIANZHI_FULLSCREEN_TOGGLE_TESTID).toBe('qz-fullscreen-toggle');
+    });
+
+    it('swallows Escape while fullscreen or in fallback mode', () => {
+        const base = { hasBlockingWindow: false, isTextEntryTarget: false, nowMs: 1000, suppressUntilMs: 0 };
+        expect(shouldSwallowFullscreenEscape({ ...base, mode: 'fullscreen' })).toBe(true);
+        expect(shouldSwallowFullscreenEscape({ ...base, mode: 'fallback' })).toBe(true);
+    });
+
+    it('swallows the Escape that just exited fullscreen, but only inside the window', () => {
+        const base = { hasBlockingWindow: false, isTextEntryTarget: false, mode: 'off' as const };
+        expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 1000, suppressUntilMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS - 1 })).toBe(true);
+        expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS, suppressUntilMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS })).toBe(false);
+        expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 2000, suppressUntilMs: 0 })).toBe(false);
+    });
+
+    it('never swallows Escape for a blocking window or a text-entry target', () => {
+        const base = { mode: 'fullscreen' as const, nowMs: 1000, suppressUntilMs: 0 };
+        expect(shouldSwallowFullscreenEscape({ ...base, hasBlockingWindow: true, isTextEntryTarget: false })).toBe(false);
+        expect(shouldSwallowFullscreenEscape({ ...base, hasBlockingWindow: false, isTextEntryTarget: true })).toBe(false);
     });
 });
 `;

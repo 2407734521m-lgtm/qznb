@@ -2,20 +2,29 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Maximize, Minimize } from 'lucide-react';
 import { hasBlockingWindow, isTextEntryTarget } from '../../utils/keyboardTargets';
+import { setIsPanelOpen, useAppViewStore } from '../../stores/useAppViewStore';
+import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { PlayerState } from '../../types';
 import {
+    AUTO_ENTER_GESTURE_WINDOW_MS,
+    DOUBLE_CLICK_GESTURE_WINDOW_MS,
     ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID,
-    isEditableTarget,
+    isCoarsePointerDevice,
     isFullscreenToggleKey,
+    shouldAutoEnterFullscreen,
     shouldSwallowFullscreenEscape,
 } from './qianzhiFullscreen';
 import type { QianzhiFullscreenMode } from './qianzhiFullscreen';
 
 // Haloflux-style fullscreen for the web player: a visible toggle button, F key and
 // double-click / double-tap on the visualizer all toggle it, like haloflux's
-// double-click / F toggle. The browser Fullscreen API hides the address bar and
+// double-click / F toggle. On touch-first devices playback starting also
+// enters fullscreen by itself ("play = fullscreen"); pausing never exits,
+// and a manual exit holds for the song that was playing, so the player never
+// fights the user. The browser Fullscreen API hides the address bar and
 // the immersive class hides the home/lattice walls, wall tools and scratchpad,
 // so only the visualizer, the player capsule and the open player panel fill
 // the viewport at 100dvh. Exiting restores the exact previous layout: nothing
@@ -28,6 +37,21 @@ const QianzhiFullscreen: React.FC = () => {
     const { t } = useTranslation();
     const [mode, setModeState] = useState<FullscreenMode>('off');
     const modeRef = useRef<FullscreenMode>('off');
+    // Playback state drives the mobile auto-enter below (play = fullscreen).
+    const playerState = usePlaybackStore(state => state.playerState);
+    const currentSongId = usePlaybackStore(state => state.currentSong?.id ?? null);
+    // Last real tap/keypress, for the auto-enter gesture check: a play tap
+    // reaches the store through async audio work, so the effect checks
+    // recency instead of requiring the request to sit in the handler.
+    const lastInteractionMsRef = useRef(0);
+    // Song that was playing when the user last left fullscreen by hand.
+    // Auto-enter stays off for this song until the song changes or playback
+    // stops (no current song); a different song plus a deliberate play tap
+    // enters again. Null means no manual exit is being held against anyone.
+    const manualExitSongIdRef = useRef<string | number | null>(null);
+    const noteManualExit = useCallback(() => {
+        manualExitSongIdRef.current = usePlaybackStore.getState().currentSong?.id ?? null;
+    }, []);
     // After the browser leaves fullscreen, the Escape press that exited it
     // can still be delivered to the page: Folia's playback bridge then reads
     // a null fullscreenElement and turns the press into navigate-back. Arm a
@@ -38,6 +62,14 @@ const QianzhiFullscreen: React.FC = () => {
     // A duplicate request rejects, and the rejection must not flip the mode to
     // the fallback while the browser is actually fullscreen.
     const enteringRef = useRef(false);
+    // Whether the player panel was open when the current click gesture on the
+    // visual surface started. A double-click is two clicks before dblclick
+    // fires, and each click's bubble onClick closes the open panel — so the
+    // panel must be snapshotted on the gesture's first click (capture phase,
+    // before React's onClick runs) and re-opened after the dblclick toggle,
+    // or double-clicking would always shut a panel the user had open.
+    const panelOpenAtGestureStartRef = useRef(false);
+    const lastSurfaceClickMsRef = useRef(0);
 
     const setMode = useCallback((next: FullscreenMode) => {
         modeRef.current = next;
@@ -55,14 +87,22 @@ const QianzhiFullscreen: React.FC = () => {
             // Sync immediately instead of waiting for fullscreenchange: under
             // load the event can lag the element state by hundreds of ms.
             if (!document.fullscreenElement) {
+                // Arm the window here, not only in the fullscreenchange
+                // handler: by the time that event fires the mode is already
+                // 'off', so its "still fullscreen" branch never runs and the
+                // Escape that exited fullscreen would reach Folia's bridge
+                // as navigate-back.
+                suppressEscUntilRef.current = Date.now() + ESCAPE_SUPPRESSION_WINDOW_MS;
                 setMode('off');
+                noteManualExit();
             }
             return;
         }
         setMode('off');
-    }, [setMode]);
+        noteManualExit();
+    }, [noteManualExit, setMode]);
 
-    const enterFullscreen = useCallback(async () => {
+    const enterFullscreen = useCallback(async (options?: { fallbackOnFailure?: boolean }) => {
         if (document.fullscreenElement) {
             setMode('fullscreen');
             return;
@@ -73,6 +113,8 @@ const QianzhiFullscreen: React.FC = () => {
         };
         const request = element.requestFullscreen ?? element.webkitRequestFullscreen;
         if (!request) {
+            // No Fullscreen API at all (older iOS Safari): the class-only
+            // fallback is the only way in, for manual and auto entry alike.
             setMode('fallback');
             return;
         }
@@ -92,7 +134,11 @@ const QianzhiFullscreen: React.FC = () => {
             console.warn('[QianzhiFullscreen] Failed to enter browser fullscreen:', error);
             // A duplicate request can reject after the first one already put
             // the browser fullscreen: only fall back when it really is not.
-            if (!document.fullscreenElement) {
+            // Auto-enter passes fallbackOnFailure: false — a rejection there
+            // means the browser refused (no gesture, or the iframe has no
+            // fullscreen allowance), and silently hiding the chrome would
+            // leave a half state the user never asked for. Stay as-is.
+            if (options?.fallbackOnFailure !== false && !document.fullscreenElement) {
                 setMode('fallback');
             }
         } finally {
@@ -121,15 +167,20 @@ const QianzhiFullscreen: React.FC = () => {
                 // The Escape press that exited fullscreen may still be
                 // delivered after this event: swallow it for a short window
                 // so Folia's playback bridge does not turn it into
-                // navigate-back. Exiting via the button arms the same window;
-                // a deliberate second Escape after it expires still goes back.
+                // navigate-back. This branch covers the browser exiting on
+                // its own (the user pressed Escape); exiting via the button
+                // or F arms the same window in exitFullscreen() instead,
+                // since the mode is already 'off' by the time this fires.
+                // A deliberate second Escape after the window expires still
+                // goes back.
                 suppressEscUntilRef.current = Date.now() + ESCAPE_SUPPRESSION_WINDOW_MS;
                 setMode('off');
+                noteManualExit();
             }
         };
         document.addEventListener('fullscreenchange', syncFromBrowser);
         return () => document.removeEventListener('fullscreenchange', syncFromBrowser);
-    }, [setMode]);
+    }, [noteManualExit, setMode]);
 
     useEffect(() => {
         // Capture phase, before Folia's window bubble-phase key handlers:
@@ -152,16 +203,61 @@ const QianzhiFullscreen: React.FC = () => {
             event.stopImmediatePropagation();
             if (modeRef.current === 'fallback') {
                 setMode('off');
+                noteManualExit();
             }
         };
         document.addEventListener('keydown', onKeyDownCapture, true);
         return () => document.removeEventListener('keydown', onKeyDownCapture, true);
-    }, [setMode]);
+    }, [noteManualExit, setMode]);
+
+    useEffect(() => {
+        // Timestamp every real tap/keypress for the auto-enter gesture check.
+        const markInteraction = () => {
+            lastInteractionMsRef.current = Date.now();
+        };
+        window.addEventListener('pointerdown', markInteraction, true);
+        window.addEventListener('keydown', markInteraction, true);
+        return () => {
+            window.removeEventListener('pointerdown', markInteraction, true);
+            window.removeEventListener('keydown', markInteraction, true);
+        };
+    }, []);
+
+    useEffect(() => {
+        // Mobile auto-enter: playing means fullscreen. The user asked for
+        // "play = fullscreen" on their phone, so a play tap hides the
+        // browser chrome and the site chrome. Pausing never exits — exiting
+        // stays manual (button / Esc / double-click) — and a track starting
+        // on its own (auto-advance, autoplay) has no gesture behind it, so
+        // it never yanks the user in. A play tap that takes longer than the
+        // gesture window to reach the store (slow network) simply does not
+        // auto-enter; the toggle button is still there.
+        if (currentSongId === null) {
+            manualExitSongIdRef.current = null;
+        }
+        if (playerState !== PlayerState.PLAYING) return;
+        const activation = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
+        if (!shouldAutoEnterFullscreen({
+            currentSongId,
+            hasBlockingWindow: hasBlockingWindow(),
+            hasUserGesture: activation?.isActive === true
+                || Date.now() - lastInteractionMsRef.current < AUTO_ENTER_GESTURE_WINDOW_MS,
+            isCoarsePointer: isCoarsePointerDevice(),
+            isFullscreen: modeRef.current !== 'off',
+            manualExitSongId: manualExitSongIdRef.current,
+        })) return;
+        void enterFullscreen({ fallbackOnFailure: false });
+    }, [currentSongId, enterFullscreen, playerState]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-            if (isFullscreenToggleKey(event.key, isEditableTarget(event.target))) {
+            // A modal, sheet or the command palette owns the keyboard: F there
+            // belongs to it, not to fullscreen — same guard as the Escape path.
+            // isTextEntryTarget (upstream) also covers combobox/menu/key-capture
+            // targets, which the local isEditableTarget check missed.
+            if (hasBlockingWindow()) return;
+            if (isFullscreenToggleKey(event.key, isTextEntryTarget(event.target))) {
                 event.preventDefault();
                 toggleFullscreen();
             }
@@ -171,11 +267,41 @@ const QianzhiFullscreen: React.FC = () => {
     }, [toggleFullscreen]);
 
     useEffect(() => {
+        // Capture phase, before React's root-bubble onClick: snapshot whether
+        // the player panel is open when a click gesture on the visual surface
+        // starts. Only the gesture's first click is snapshotted — the second
+        // click of a double-click arrives after the first click already
+        // closed the panel, so reading the state then would always see it
+        // shut. Clicks arriving inside the gesture window belong to the same
+        // gesture and leave the snapshot alone.
+        const onSurfaceClickCapture = (event: MouseEvent) => {
+            const target = event.target as Element | null;
+            if (!target || typeof target.closest !== 'function') return;
+            if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
+            const now = Date.now();
+            if (now - lastSurfaceClickMsRef.current > DOUBLE_CLICK_GESTURE_WINDOW_MS) {
+                panelOpenAtGestureStartRef.current = useAppViewStore.getState().isPanelOpen;
+            }
+            lastSurfaceClickMsRef.current = now;
+        };
+        document.addEventListener('click', onSurfaceClickCapture, true);
+        return () => document.removeEventListener('click', onSurfaceClickCapture, true);
+    }, []);
+
+    useEffect(() => {
         const onDoubleClick = (event: MouseEvent) => {
             const target = event.target as Element | null;
             if (!target || typeof target.closest !== 'function') return;
             if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
+            // The two clicks before this event already closed an open panel
+            // via the surface onClick; put it back so double-clicking to
+            // toggle fullscreen never shuts a panel the user had open.
+            const wasPanelOpen = panelOpenAtGestureStartRef.current;
+            panelOpenAtGestureStartRef.current = false;
             toggleFullscreen();
+            if (wasPanelOpen) {
+                setIsPanelOpen(true);
+            }
         };
         document.addEventListener('dblclick', onDoubleClick);
         return () => document.removeEventListener('dblclick', onDoubleClick);

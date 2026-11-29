@@ -45,6 +45,7 @@ await writeCopiedSource(
 
 const appPath = path.join(foliaDir, 'src/App.tsx');
 let app = await fs.readFile(appPath, 'utf8');
+const originalApp = app;
 const importAnchor = "import PlayerPanel from './components/app/PlayerPanel';";
 const importLine = "import QianzhiFullscreen from './components/qianzhi/QianzhiFullscreen';";
 if (!app.includes(importLine)) {
@@ -59,7 +60,9 @@ const mountReplacement = mountAnchor + '\n\n            {/* Haloflux-style fulls
 if (!app.includes('<QianzhiFullscreen />')) {
     app = replaceOnce(app, mountAnchor, mountReplacement, 'App fullscreen mount');
 }
-await fs.writeFile(appPath, app, 'utf8');
+if (app !== originalApp) {
+    await fs.writeFile(appPath, app, 'utf8');
+}
 
 // The immersive class only hides chrome; the player, capsule, lyrics, queue and
 // volume all stay mounted and keep working in and out of fullscreen.
@@ -90,6 +93,7 @@ html.qz-immersive-fullscreen .scratchpad-root {
 // overlay when it runs first, so only add what is still missing here.
 const indexPath = path.join(foliaDir, 'index.html');
 let index = await fs.readFile(indexPath, 'utf8');
+const originalIndex = index;
 if (!index.includes('viewport-fit=cover')) {
     index = replaceOnce(index,
         '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
@@ -107,18 +111,26 @@ for (const meta of requiredMetas) {
         index = replaceOnce(index, '</head>', '    ' + meta + '\n  </head>', 'head for ' + meta);
     }
 }
-await fs.writeFile(indexPath, index, 'utf8');
+if (index !== originalIndex) {
+    await fs.writeFile(indexPath, index, 'utf8');
+}
 
 // Focused regression test for the toggle decision logic (enter vs exit, and the
 // typing guard that keeps F from hijacking text input).
 const testPath = path.join(foliaDir, 'test/unit/qianzhiFullscreen/qianzhiFullscreen.test.ts');
-const testSource = `import { describe, expect, it } from 'vitest';
+const testSource = `// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
 import {
+    AUTO_ENTER_GESTURE_WINDOW_MS,
+    DOUBLE_CLICK_GESTURE_WINDOW_MS,
     ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
+    isCoarsePointerDevice,
+    isEditableTarget,
     isFullscreenToggleKey,
     resolveFullscreenToggleAction,
+    shouldAutoEnterFullscreen,
     shouldSwallowFullscreenEscape,
 } from '@/components/qianzhi/qianzhiFullscreen';
 
@@ -155,6 +167,64 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
         expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 1000, suppressUntilMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS - 1 })).toBe(true);
         expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS, suppressUntilMs: 1000 + ESCAPE_SUPPRESSION_WINDOW_MS })).toBe(false);
         expect(shouldSwallowFullscreenEscape({ ...base, nowMs: 2000, suppressUntilMs: 0 })).toBe(false);
+    });
+
+    it('detects editable targets for the typing guard', () => {
+        expect(isEditableTarget(document.createElement('input'))).toBe(true);
+        expect(isEditableTarget(document.createElement('textarea'))).toBe(true);
+        expect(isEditableTarget(document.createElement('select'))).toBe(true);
+        // No contenteditable assertion: jsdom 24 does not implement
+        // isContentEditable at all, so that branch is only exercisable in a
+        // real browser (covered by the Playwright fullscreen pass).
+        expect(isEditableTarget(document.createElement('div'))).toBe(false);
+        expect(isEditableTarget(document.createElement('button'))).toBe(false);
+        expect(isEditableTarget(null)).toBe(false);
+    });
+
+    it('keeps the double-click gesture window at the OS double-click interval', () => {
+        expect(DOUBLE_CLICK_GESTURE_WINDOW_MS).toBe(500);
+    });
+
+    it('auto-enters on a phone play tap with a gesture behind it', () => {
+        const base = {
+            currentSongId: 'song-1',
+            hasBlockingWindow: false,
+            hasUserGesture: true,
+            isCoarsePointer: true,
+            isFullscreen: false,
+            manualExitSongId: null,
+        };
+        expect(shouldAutoEnterFullscreen(base)).toBe(true);
+        expect(shouldAutoEnterFullscreen({ ...base, isFullscreen: true })).toBe(false);
+        expect(shouldAutoEnterFullscreen({ ...base, isCoarsePointer: false })).toBe(false);
+        expect(shouldAutoEnterFullscreen({ ...base, hasBlockingWindow: true })).toBe(false);
+        expect(shouldAutoEnterFullscreen({ ...base, hasUserGesture: false })).toBe(false);
+    });
+
+    it('auto-enter stays off for the song the user just left fullscreen on', () => {
+        const base = {
+            currentSongId: 'song-1',
+            hasBlockingWindow: false,
+            hasUserGesture: true,
+            isCoarsePointer: true,
+            isFullscreen: false,
+            manualExitSongId: 'song-1',
+        };
+        expect(shouldAutoEnterFullscreen(base)).toBe(false);
+        // A different song plus a deliberate play tap enters again.
+        expect(shouldAutoEnterFullscreen({ ...base, currentSongId: 'song-2' })).toBe(true);
+        // No manual exit held: nothing is suppressed.
+        expect(shouldAutoEnterFullscreen({ ...base, manualExitSongId: null })).toBe(true);
+    });
+
+    it('keeps the auto-enter gesture window short', () => {
+        expect(AUTO_ENTER_GESTURE_WINDOW_MS).toBe(3000);
+    });
+
+    it('reports a coarse pointer only where the device has one', () => {
+        // jsdom has no touch primary input, so this is false here; the true
+        // branch is exercised by the Playwright mobile-width pass.
+        expect(isCoarsePointerDevice()).toBe(false);
     });
 
     it('never swallows Escape for a blocking window or a text-entry target', () => {

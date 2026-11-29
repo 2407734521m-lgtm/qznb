@@ -12,8 +12,8 @@ export const resolveFullscreenToggleAction = (isFullscreen: boolean): 'enter' | 
 );
 
 // 'f' toggles fullscreen like haloflux, but never while the user is typing.
-export const isFullscreenToggleKey = (key: string, isEditableTarget: boolean): boolean => (
-    !isEditableTarget && (key === 'f' || key === 'F')
+export const isFullscreenToggleKey = (key: string, isTextEntryTarget: boolean): boolean => (
+    !isTextEntryTarget && (key === 'f' || key === 'F')
 );
 
 export type QianzhiFullscreenMode = 'off' | 'fullscreen' | 'fallback';
@@ -21,6 +21,56 @@ export type QianzhiFullscreenMode = 'off' | 'fullscreen' | 'fallback';
 // How long after the browser leaves fullscreen an Escape press is still
 // treated as the same press that exited it, rather than a fresh "go back".
 export const ESCAPE_SUPPRESSION_WINDOW_MS = 500;
+
+// How long after a tap/keypress a playback start still counts as the user's
+// own play action. requestFullscreen needs transient user activation, and a
+// play tap reaches the store through async audio work, so the auto-enter
+// effect checks recency instead of requiring the call to sit inside the
+// event handler.
+export const AUTO_ENTER_GESTURE_WINDOW_MS = 3000;
+
+// True on touch-first devices (phones/tablets). Auto-enter is mobile-only:
+// on desktop an automatic fullscreen on every play would surprise.
+export const isCoarsePointerDevice = (): boolean => (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: coarse)').matches
+);
+
+// Should playback starting right now pull the player into fullscreen?
+// Suppressed when already in, when a window owns the keyboard, when the
+// user just left fullscreen by hand on this same song, and when the start
+// had no user gesture behind it (auto-advance, autoplay). Pausing never
+// exits — exiting stays manual — so this only ever enters.
+export const shouldAutoEnterFullscreen = ({
+    currentSongId,
+    hasBlockingWindow,
+    hasUserGesture,
+    isCoarsePointer,
+    isFullscreen,
+    manualExitSongId,
+}: {
+    currentSongId: string | number | null;
+    hasBlockingWindow: boolean;
+    hasUserGesture: boolean;
+    isCoarsePointer: boolean;
+    isFullscreen: boolean;
+    manualExitSongId: string | number | null;
+}): boolean => {
+    if (isFullscreen) return false;
+    if (!isCoarsePointer) return false;
+    if (hasBlockingWindow) return false;
+    if (manualExitSongId !== null && manualExitSongId === currentSongId) return false;
+    if (!hasUserGesture) return false;
+    return true;
+};
+
+// Longest gap between the two clicks of one double-click gesture. The panel
+// snapshot for a double-click is taken on the gesture's first click (capture
+// phase, before React's bubble onClick closes the panel); a second click
+// arriving inside this window belongs to the same gesture and must not
+// overwrite the snapshot with the already-closed state.
+export const DOUBLE_CLICK_GESTURE_WINDOW_MS = 500;
 
 // Should an Escape keydown be swallowed so it only exits fullscreen?
 // Folia's playback bridge resolves Escape from document.fullscreenElement at

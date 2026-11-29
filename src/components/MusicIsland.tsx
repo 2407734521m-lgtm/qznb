@@ -767,7 +767,8 @@ function MusicIsland() {
             ref={frameRef}
             title="千栀音乐空间"
             src={MUSIC_URL}
-            allow="autoplay; encrypted-media"
+            allow="autoplay; encrypted-media; fullscreen"
+            allowFullScreen
             referrerPolicy="strict-origin"
             tabIndex={isMusicPage ? 0 : -1}
             onLoad={() => {

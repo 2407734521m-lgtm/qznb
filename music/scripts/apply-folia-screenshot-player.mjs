@@ -158,7 +158,7 @@ content = replaceRange(
                 </div>
                 <div className="qznb-player-wave" aria-hidden="true">
                     {[15, 24, 34, 20, 29, 17].map((height, index) => (
-                        <i key={index} className="qznb-player-wave-bar" style={{ '--wave-height': `${height}px`, '--wave-delay': `${index * 75}ms` } as React.CSSProperties} />
+                        <i key={index} className="qznb-player-wave-bar" style={{ '--wave-height': height + 'px', '--wave-delay': index * 75 + 'ms' } as React.CSSProperties} />
                     ))}
                 </div>
             </div>

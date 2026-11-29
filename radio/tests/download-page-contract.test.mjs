@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 const html = readFileSync(new URL('../public/download.html', import.meta.url), 'utf8');
 
@@ -25,4 +26,12 @@ test('the existing MP3 action opens the custom download options', () => {
   assert.match(html, /openDownloadOptions\(String\(t\.id\), dl\)/);
   assert.match(html, /downloadOptionsStart/);
   assert.doesNotMatch(html, /\b(?:alert|confirm|prompt)\s*\(/);
+});
+
+
+test('download page inline JavaScript remains syntactically valid', () => {
+  const scripts = Array.from(html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi), match => match[1])
+    .filter(source => source.trim());
+  assert.ok(scripts.length > 0, 'expected at least one inline script');
+  scripts.forEach(source => assert.doesNotThrow(() => new vm.Script(source)));
 });

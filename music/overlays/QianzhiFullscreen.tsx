@@ -7,14 +7,15 @@ import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { PlayerState } from '../../types';
 import {
     AUTO_ENTER_GESTURE_WINDOW_MS,
-    DOUBLE_CLICK_GESTURE_WINDOW_MS,
     ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID,
+    hasOpenModalDialog,
     isCoarsePointerDevice,
     isFullscreenToggleKey,
     shouldAutoEnterFullscreen,
+    shouldRefreshPanelSnapshot,
     shouldSwallowFullscreenEscape,
 } from './qianzhiFullscreen';
 import type { QianzhiFullscreenMode } from './qianzhiFullscreen';
@@ -70,6 +71,10 @@ const QianzhiFullscreen: React.FC = () => {
     // or double-clicking would always shut a panel the user had open.
     const panelOpenAtGestureStartRef = useRef(false);
     const lastSurfaceClickMsRef = useRef(0);
+    // Set when a double-click gesture has been consumed: the next click
+    // starts a new gesture and must snapshot fresh, even if it arrives
+    // inside the gesture window of the previous gesture's last click.
+    const panelSnapshotStaleRef = useRef(false);
 
     const setMode = useCallback((next: FullscreenMode) => {
         modeRef.current = next;
@@ -182,6 +187,11 @@ const QianzhiFullscreen: React.FC = () => {
         return () => document.removeEventListener('fullscreenchange', syncFromBrowser);
     }, [noteManualExit, setMode]);
 
+    // A modal owns the keyboard whether or not it set
+    // data-folia-keyboard-window: that marker is a convention and several
+    // dialogs never set it, so the role-based check covers them too.
+    const hasBlockingWindowOrDialog = () => hasBlockingWindow() || hasOpenModalDialog(document);
+
     useEffect(() => {
         // Capture phase, before Folia's window bubble-phase key handlers:
         // swallow an Escape that only means "exit fullscreen", so it never
@@ -193,7 +203,7 @@ const QianzhiFullscreen: React.FC = () => {
         const onKeyDownCapture = (event: KeyboardEvent) => {
             if (event.key !== 'Escape') return;
             if (!shouldSwallowFullscreenEscape({
-                hasBlockingWindow: hasBlockingWindow(),
+                hasBlockingWindow: hasBlockingWindowOrDialog(),
                 isTextEntryTarget: isTextEntryTarget(event.target),
                 mode: modeRef.current,
                 nowMs: Date.now(),
@@ -239,7 +249,7 @@ const QianzhiFullscreen: React.FC = () => {
         const activation = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
         if (!shouldAutoEnterFullscreen({
             currentSongId,
-            hasBlockingWindow: hasBlockingWindow(),
+            hasBlockingWindow: hasBlockingWindowOrDialog(),
             hasUserGesture: activation?.isActive === true
                 || Date.now() - lastInteractionMsRef.current < AUTO_ENTER_GESTURE_WINDOW_MS,
             isCoarsePointer: isCoarsePointerDevice(),
@@ -256,7 +266,7 @@ const QianzhiFullscreen: React.FC = () => {
             // belongs to it, not to fullscreen — same guard as the Escape path.
             // isTextEntryTarget (upstream) also covers combobox/menu/key-capture
             // targets, which the local isEditableTarget check missed.
-            if (hasBlockingWindow()) return;
+            if (hasBlockingWindowOrDialog()) return;
             if (isFullscreenToggleKey(event.key, isTextEntryTarget(event.target))) {
                 event.preventDefault();
                 toggleFullscreen();
@@ -273,14 +283,22 @@ const QianzhiFullscreen: React.FC = () => {
         // click of a double-click arrives after the first click already
         // closed the panel, so reading the state then would always see it
         // shut. Clicks arriving inside the gesture window belong to the same
-        // gesture and leave the snapshot alone.
+        // gesture and leave the snapshot alone — except the first click after
+        // a double-click was consumed, which starts a new gesture even inside
+        // the window (a fast double-click out right after a double-click in
+        // would otherwise read the consumed snapshot and lose the panel).
         const onSurfaceClickCapture = (event: MouseEvent) => {
             const target = event.target as Element | null;
             if (!target || typeof target.closest !== 'function') return;
             if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
             const now = Date.now();
-            if (now - lastSurfaceClickMsRef.current > DOUBLE_CLICK_GESTURE_WINDOW_MS) {
+            if (shouldRefreshPanelSnapshot({
+                gestureConsumed: panelSnapshotStaleRef.current,
+                lastClickMs: lastSurfaceClickMsRef.current,
+                nowMs: now,
+            })) {
                 panelOpenAtGestureStartRef.current = useAppViewStore.getState().isPanelOpen;
+                panelSnapshotStaleRef.current = false;
             }
             lastSurfaceClickMsRef.current = now;
         };
@@ -295,9 +313,12 @@ const QianzhiFullscreen: React.FC = () => {
             if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
             // The two clicks before this event already closed an open panel
             // via the surface onClick; put it back so double-clicking to
-            // toggle fullscreen never shuts a panel the user had open.
+            // toggle fullscreen never shuts a panel the user had open. Mark
+            // the snapshot stale instead of clearing it: the next gesture's
+            // first click must snapshot fresh even if it lands inside the
+            // gesture window of this gesture's last click.
             const wasPanelOpen = panelOpenAtGestureStartRef.current;
-            panelOpenAtGestureStartRef.current = false;
+            panelSnapshotStaleRef.current = true;
             toggleFullscreen();
             if (wasPanelOpen) {
                 setIsPanelOpen(true);

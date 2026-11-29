@@ -126,11 +126,13 @@ import {
     ESCAPE_SUPPRESSION_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
+    hasOpenModalDialog,
     isCoarsePointerDevice,
     isEditableTarget,
     isFullscreenToggleKey,
     resolveFullscreenToggleAction,
     shouldAutoEnterFullscreen,
+    shouldRefreshPanelSnapshot,
     shouldSwallowFullscreenEscape,
 } from '@/components/qianzhi/qianzhiFullscreen';
 
@@ -185,6 +187,19 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
         expect(DOUBLE_CLICK_GESTURE_WINDOW_MS).toBe(500);
     });
 
+    it('refreshes the panel snapshot for a new gesture, not for the second click of one', () => {
+        // A click long after the previous one starts a new gesture.
+        expect(shouldRefreshPanelSnapshot({ gestureConsumed: false, lastClickMs: 1000, nowMs: 2000 })).toBe(true);
+        // The second click of the same double-click must not overwrite the
+        // snapshot with the already-closed panel.
+        expect(shouldRefreshPanelSnapshot({ gestureConsumed: false, lastClickMs: 1000, nowMs: 1200 })).toBe(false);
+        // The first click after a double-click was consumed starts a new
+        // gesture even inside the window — otherwise a fast double-click
+        // out right after a double-click in reads the consumed snapshot and
+        // loses the panel.
+        expect(shouldRefreshPanelSnapshot({ gestureConsumed: true, lastClickMs: 1000, nowMs: 1200 })).toBe(true);
+    });
+
     it('auto-enters on a phone play tap with a gesture behind it', () => {
         const base = {
             currentSongId: 'song-1',
@@ -231,6 +246,51 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
         const base = { mode: 'fullscreen' as const, nowMs: 1000, suppressUntilMs: 0 };
         expect(shouldSwallowFullscreenEscape({ ...base, hasBlockingWindow: true, isTextEntryTarget: false })).toBe(false);
         expect(shouldSwallowFullscreenEscape({ ...base, hasBlockingWindow: false, isTextEntryTarget: true })).toBe(false);
+    });
+
+    it('sees a real modal dialog even when it never set the keyboard-window marker', () => {
+        expect(hasOpenModalDialog(document)).toBe(false);
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        document.body.appendChild(dialog);
+        try {
+            expect(hasOpenModalDialog(document)).toBe(true);
+        } finally {
+            dialog.remove();
+        }
+        expect(hasOpenModalDialog(document)).toBe(false);
+    });
+
+    it('counts an alert dialog, but not a bare popover or a hidden dialog', () => {
+        const alert = document.createElement('div');
+        alert.setAttribute('role', 'alertdialog');
+        document.body.appendChild(alert);
+        try {
+            expect(hasOpenModalDialog(document)).toBe(true);
+        } finally {
+            alert.remove();
+        }
+        // A popover/picker is role="dialog" without aria-modal: not a modal.
+        const popover = document.createElement('div');
+        popover.setAttribute('role', 'dialog');
+        document.body.appendChild(popover);
+        try {
+            expect(hasOpenModalDialog(document)).toBe(false);
+        } finally {
+            popover.remove();
+        }
+        // Mounted but display:none is not an open dialog.
+        const hidden = document.createElement('div');
+        hidden.setAttribute('role', 'dialog');
+        hidden.setAttribute('aria-modal', 'true');
+        hidden.style.display = 'none';
+        document.body.appendChild(hidden);
+        try {
+            expect(hasOpenModalDialog(document)).toBe(false);
+        } finally {
+            hidden.remove();
+        }
     });
 });
 `;

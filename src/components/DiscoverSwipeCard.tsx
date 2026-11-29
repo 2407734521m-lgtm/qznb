@@ -105,7 +105,6 @@ export default function DiscoverSwipeCard({
     <div className="discover-swipe-card-content">
       <div className="discover-swipe-media">
         <img src={card.photo} alt="" draggable={false} aria-hidden="true" />
-        <span className="discover-swipe-category">{card.category}</span>
         <motion.span className="discover-swipe-stamp discover-swipe-stamp--save" style={{ opacity: saveOpacity }}>
           想体验
         </motion.span>

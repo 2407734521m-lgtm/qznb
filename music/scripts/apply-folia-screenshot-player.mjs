@@ -253,7 +253,6 @@ ${cssMarker}
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    overflow: visible !important;
 }
 
 .qznb-screenshot-player {
@@ -261,8 +260,8 @@ ${cssMarker}
     display: flex;
     width: 100%;
     flex-direction: column;
-    gap: 19px;
-    padding: 21px 19px 15px;
+    gap: 14px;
+    padding: 18px 17px 13px;
     color: #fff;
     border: 1px solid rgba(255,255,255,.10);
     border-radius: 34px;
@@ -289,23 +288,23 @@ ${cssMarker}
 
 .qznb-player-cover {
     flex: 0 0 auto;
-    width: 66px;
-    height: 66px;
+    width: 60px;
+    height: 60px;
 }
 
 .qznb-player-cover > button,
 .qznb-player-cover > span {
     display: block;
-    width: 66px;
-    height: 66px;
+    width: 60px;
+    height: 60px;
     overflow: hidden;
     border-radius: 17px;
 }
 
 .qznb-player-cover > button > span,
 .qznb-player-cover > span > span {
-    width: 66px !important;
-    height: 66px !important;
+    width: 60px !important;
+    height: 60px !important;
     border-radius: 17px !important;
 }
 
@@ -449,9 +448,9 @@ ${cssMarker}
 }
 
 .qznb-player-play {
-    width: 54px;
-    height: 54px;
-    border-radius: 18px;
+    width: 52px;
+    height: 52px;
+    border-radius: 17px;
     color: #111612;
     background: rgba(255,255,255,.97);
     box-shadow: 0 5px 18px rgba(0,0,0,.2);
@@ -463,12 +462,12 @@ ${cssMarker}
 
 .qznb-player-aux {
     display: flex;
-    min-height: 30px;
+    min-height: 22px;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: -9px;
-    padding-top: 6px;
+    margin-top: -7px;
+    padding-top: 4px;
     border-top: 1px solid rgba(255,255,255,.075);
     opacity: .78;
 }
@@ -497,8 +496,8 @@ ${cssMarker}
 
 @media (max-width: 390px) {
     .qznb-screenshot-player {
-        gap: 16px;
-        padding: 19px 15px 13px;
+        gap: 12px;
+        padding: 16px 14px 11px;
         border-radius: 30px;
     }
 

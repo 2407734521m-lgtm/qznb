@@ -252,12 +252,12 @@
   line-height: 1.2;
 }
 
-/* Seven bars at 4px + 2px gaps span exactly 40px. */
+/* Five bars at 4px + 2px gaps span exactly 28px. */
 .qz-island-wave {
   display: inline-flex;
-  width: 40px;
+  width: 28px;
   height: 18px;
-  flex: 0 0 40px;
+  flex: 0 0 28px;
   align-items: center;
   justify-content: center;
   gap: 2px;
@@ -280,13 +280,13 @@
 }
 
 /* Expanded card, middle column: a real visualizer, not dots that read
-   as an ellipsis after the title. Taller bars at 4.5px; seven of them at
-   2px gaps span 43.5px, so the box is 44px — the head keeps its 220px cap
+   as an ellipsis after the title. Taller bars at 4.5px; five of them at
+   2px gaps span 30.5px, so the box is 30.5px — the head keeps its 220px cap
    and the trailing buttons keep their room on narrow cards. */
 .qz-island-wave-expanded {
   height: 24px;
-  width: 44px;
-  flex: 0 0 44px;
+  width: 30.5px;
+  flex: 0 0 30.5px;
   gap: 2px;
 }
 
@@ -297,12 +297,10 @@
 .qz-island-wave i:nth-child(2) { transform: scaleY(var(--qz-music-eq-lowMid, .16)); }
 .qz-island-wave i:nth-child(3) { transform: scaleY(var(--qz-music-eq-vocal, .16)); }
 .qz-island-wave i:nth-child(4) { transform: scaleY(var(--qz-music-eq-treble, .16)); }
-/* Bars 5-7 reuse the four measured bands, like the fullscreen player. */
+/* Bar 5 reuses lowMid, like the fullscreen player's fifth bar. */
 .qz-island-wave i:nth-child(5) { transform: scaleY(var(--qz-music-eq-lowMid, .16)); }
-.qz-island-wave i:nth-child(6) { transform: scaleY(var(--qz-music-eq-bass, .16)); }
-.qz-island-wave i:nth-child(7) { transform: scaleY(var(--qz-music-eq-vocal, .16)); }
 /* The glow breathes by fading a pseudo layer. Animating filter: drop-shadow on the bars
-   repainted all seven of them on every frame for as long as music played; opacity on a
+   repainted all five of them on every frame for as long as music played; opacity on a
    layer is composited and costs nothing per frame. */
 .qz-island-wave.is-playing i { opacity: 1; }
 .qz-island-wave.is-playing i::after {
@@ -319,8 +317,6 @@
 .qz-island-wave.is-playing i:nth-child(3)::after { animation-delay: -0.7s; }
 .qz-island-wave.is-playing i:nth-child(4)::after { animation-delay: -1.05s; }
 .qz-island-wave.is-playing i:nth-child(5)::after { animation-delay: -1.4s; }
-.qz-island-wave.is-playing i:nth-child(6)::after { animation-delay: -1.75s; }
-.qz-island-wave.is-playing i:nth-child(7)::after { animation-delay: -2.1s; }
 
 @keyframes qz-island-wave-glow {
   from { opacity: .3; }
@@ -351,16 +347,6 @@
   animation-name: qz-island-eq-fallback-lowmid;
   animation-duration: 790ms;
   animation-delay: -560ms;
-}
-.qz-island-host[data-qz-music-eq-mode="fallback"] .qz-island-wave.is-playing i:nth-child(6) {
-  animation-name: qz-island-eq-fallback-bass;
-  animation-duration: 690ms;
-  animation-delay: -240ms;
-}
-.qz-island-host[data-qz-music-eq-mode="fallback"] .qz-island-wave.is-playing i:nth-child(7) {
-  animation-name: qz-island-eq-fallback-vocal;
-  animation-duration: 900ms;
-  animation-delay: -430ms;
 }
 
 @keyframes qz-island-eq-fallback-bass {

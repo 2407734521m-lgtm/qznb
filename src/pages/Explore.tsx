@@ -11,6 +11,7 @@ import DiscoverSwipeCard, {
 } from '../components/DiscoverSwipeCard';
 import './Explore.css';
 import bloomPhoto from '../assets/discover/card-bloom.jpg';
+import fatePhoto from '../assets/discover/card-fate.jpg';
 import hotPhoto from '../assets/discover/card-hot.jpg';
 import inkPhoto from '../assets/discover/card-ink.jpg';
 import lovePhoto from '../assets/discover/card-love.jpg';

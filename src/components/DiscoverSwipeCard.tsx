@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type HTMLAttributes, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useDrag } from '@use-gesture/react';
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
@@ -87,6 +87,12 @@ export default function DiscoverSwipeCard({
       rubberband: false,
     },
   );
+  // Only forward gesture pointer handlers to Motion. Spreading the complete
+  // use-gesture props conflicts with Motion's onAnimationStart typing.
+  const gestureProps = bind() as Pick<
+    HTMLAttributes<HTMLElement>,
+    'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerLeave' | 'onPointerCancel'
+  >;
 
   function suppressDraggedClick(event: MouseEvent<HTMLDivElement>) {
     if (!suppressClickRef.current) return;
@@ -123,7 +129,11 @@ export default function DiscoverSwipeCard({
 
   return (
     <motion.article
-      {...bind()}
+      onPointerDown={gestureProps.onPointerDown}
+      onPointerMove={gestureProps.onPointerMove}
+      onPointerUp={gestureProps.onPointerUp}
+      onPointerLeave={gestureProps.onPointerLeave}
+      onPointerCancel={gestureProps.onPointerCancel}
       className="discover-deck-card discover-deck-card--active"
       style={{ x, rotate }}
       onClickCapture={suppressDraggedClick}

@@ -108,7 +108,7 @@ content = replaceRange(
             album: trackAlbum ?? cardSong?.album ?? null,
         };
     const coverAction = card && card.mode !== 'never' ? card.onActivate : undefined;
-    const cover = (
+    const expandedCover = (
         <CompactCover
             coverUrl={shownTrack.coverUrl}
             isDaylight={isDaylight}
@@ -149,7 +149,7 @@ content = replaceRange(
             )}
 
             <div className="qznb-player-header">
-                <div className="qznb-player-cover">{cover}</div>
+                <div className="qznb-player-cover">{expandedCover}</div>
                 <div className="qznb-player-track">
                     <div className="qznb-player-title" title={shownTrack.title}>{shownTrack.title}</div>
                     <div className="qznb-player-artist" title={shownTrack.artist || shownTrack.album || ''}>

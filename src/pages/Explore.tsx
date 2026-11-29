@@ -175,17 +175,20 @@ export default function Explore() {
   const [history, setHistory] = useState<DecisionHistory[]>([]);
 
   const visibleCards = useMemo(() => {
-    let result = discoverCards;
-    if (category !== '全部') result = result.filter(card => card.category === category);
-
+    const cardsById = new Map(discoverCards.map(card => [card.id, card]));
+    let result: DiscoverSwipeCardData[];
     if (mode === 'saved') {
       const saved = new Set(savedIds);
-      result = result.filter(card => saved.has(card.id));
+      result = discoverCards.filter(card => saved.has(card.id));
     } else if (mode === 'recent') {
-      const recent = new Set(recentIds);
-      result = result.filter(card => recent.has(card.id));
+      result = recentIds
+        .map(id => cardsById.get(id))
+        .filter((card): card is DiscoverSwipeCardData => card !== undefined);
+    } else {
+      result = discoverCards;
     }
 
+    if (category !== '全部') result = result.filter(card => card.category === category);
     const needle = query.trim().toLocaleLowerCase();
     if (needle) {
       result = result.filter(card =>
@@ -231,9 +234,12 @@ export default function Explore() {
   }
 
   function openCard(card: DiscoverSwipeCardData) {
-    const nextRecent = [card.id, ...recentIds.filter(id => id !== card.id)].slice(0, 20);
-    setRecentIds(nextRecent);
-    writeStoredIds(RECENT_STORAGE_KEY, nextRecent);
+    // 最近浏览视图中的条目已经在记录里，重复打开不重排当前卡片堆。
+    if (mode !== 'recent' || !recentIds.includes(card.id)) {
+      const nextRecent = [card.id, ...recentIds.filter(id => id !== card.id)].slice(0, 20);
+      setRecentIds(nextRecent);
+      writeStoredIds(RECENT_STORAGE_KEY, nextRecent);
+    }
     if (card.app) logAppClick(card.app, 'entry_click', 'explore');
   }
 
@@ -366,8 +372,21 @@ export default function Explore() {
                 ? '试试其他关键词或切换分类。'
                 : '可以重新浏览，也可以切换分类继续探索。'}
             </p>
-            <button type="button" onClick={resetDeck}>
-              {visibleCards.length === 0 ? '返回顶部' : '重新浏览'}
+            <button
+              type="button"
+              onClick={() => {
+                if (visibleCards.length === 0) {
+                  setQuery('');
+                  setCategory('全部');
+                  setMode('all');
+                  setIndex(0);
+                  setHistory([]);
+                } else {
+                  resetDeck();
+                }
+              }}
+            >
+              {visibleCards.length === 0 ? '清除筛选' : '重新浏览'}
             </button>
           </div>
         )}

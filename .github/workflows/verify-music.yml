@@ -137,6 +137,12 @@ jobs:
       - name: Apply adaptive Qianzhi mobile performance profile
         run: node music/scripts/apply-qianzhi-performance.mjs
 
+      - name: Apply Qianzhi screenshot-style mobile player card
+        run: node music/scripts/apply-folia-screenshot-player.mjs
+
+      - name: Verify Qianzhi screenshot-style mobile player controls
+        run: node music/scripts/test-folia-screenshot-player.mjs
+
       - name: Typecheck Folia
         working-directory: music/folia
         run: npm run typecheck

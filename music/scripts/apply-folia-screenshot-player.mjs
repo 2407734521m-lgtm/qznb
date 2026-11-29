@@ -67,7 +67,7 @@ let content = await read(contentPath);
 content = replaceOnce(
     content,
     "import { Pause, Play } from 'lucide-react';",
-    "import { Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react';",
+    "import { Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react';",
     'transport icons import',
 );
 content = replaceOnce(
@@ -170,7 +170,7 @@ content = replaceRange(
                     type="button"
                     className="qznb-player-transport-button qznb-player-seek"
                     onClick={event => { event.stopPropagation(); seekBy(-10); }}
-                    disabled={controlsDisabled || duration <= 0 || currentTime.get() <= 0}
+                    disabled={controlsDisabled || duration <= 0}
                     aria-label="Back 10 seconds"
                     title="Back 10 seconds"
                 >
@@ -183,8 +183,8 @@ content = replaceRange(
                     className="qznb-player-transport-button qznb-player-track-step"
                     onClick={event => { event.stopPropagation(); trackNavigation?.onPrev(); }}
                     disabled={controlsDisabled || !trackNavigation?.canPrev}
-                    aria-label={t('player.previous')}
-                    title={t('player.previous')}
+                    aria-label={trackNavigation?.prevLabel || 'Previous track'}
+                    title={trackNavigation?.prevLabel || 'Previous track'}
                 >
                     <SkipBack size={34} fill="currentColor" strokeWidth={1.5} />
                 </button>
@@ -205,8 +205,8 @@ content = replaceRange(
                     className="qznb-player-transport-button qznb-player-track-step"
                     onClick={event => { event.stopPropagation(); trackNavigation?.onNext(); }}
                     disabled={controlsDisabled || !trackNavigation?.canNext}
-                    aria-label={t('player.next')}
-                    title={t('player.next')}
+                    aria-label={trackNavigation?.nextLabel || 'Next track'}
+                    title={trackNavigation?.nextLabel || 'Next track'}
                 >
                     <SkipForward size={34} fill="currentColor" strokeWidth={1.5} />
                 </button>
@@ -215,7 +215,7 @@ content = replaceRange(
                     type="button"
                     className="qznb-player-transport-button qznb-player-seek"
                     onClick={event => { event.stopPropagation(); seekBy(10); }}
-                    disabled={controlsDisabled || duration <= 0 || currentTime.get() >= duration}
+                    disabled={controlsDisabled || duration <= 0}
                     aria-label="Forward 10 seconds"
                     title="Forward 10 seconds"
                 >
@@ -233,9 +233,7 @@ content = replaceRange(
             </div>
         </div>
     );
-};
-
-export default CompactCapsuleContent;`,
+`,
     'compact expanded card renderer',
 );
 await write(contentPath, content);

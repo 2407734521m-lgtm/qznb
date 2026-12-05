@@ -306,6 +306,10 @@ export type Database = {
           album_id: number
           caption: string | null
           created_at: string
+          deleted_at: string | null
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
           photo_url: string
           uploaded_by: string | null
@@ -314,6 +318,10 @@ export type Database = {
           album_id: number
           caption?: string | null
           created_at?: string
+          deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           photo_url: string
           uploaded_by?: string | null
@@ -322,6 +330,10 @@ export type Database = {
           album_id?: number
           caption?: string | null
           created_at?: string
+          deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           photo_url?: string
           uploaded_by?: string | null
@@ -2484,6 +2496,9 @@ export type Database = {
           content: string
           created_at: string
           deleted_at: string | null
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
           is_public: boolean
           open_at: string
@@ -2494,6 +2509,9 @@ export type Database = {
           content: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           is_public?: boolean
           open_at: string
@@ -2504,6 +2522,9 @@ export type Database = {
           content?: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           is_public?: boolean
           open_at?: string
@@ -2523,7 +2544,11 @@ export type Database = {
         Row: {
           content: string | null
           created_at: string
+          deleted_at: string | null
           happened_on: string
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
           media_url: string | null
           profile_id: string
@@ -2532,7 +2557,11 @@ export type Database = {
         Insert: {
           content?: string | null
           created_at?: string
+          deleted_at?: string | null
           happened_on: string
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           media_url?: string | null
           profile_id: string
@@ -2541,7 +2570,11 @@ export type Database = {
         Update: {
           content?: string | null
           created_at?: string
+          deleted_at?: string | null
           happened_on?: string
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           media_url?: string | null
           profile_id?: string
@@ -2595,6 +2628,10 @@ export type Database = {
           author_id: string | null
           content: string
           created_at: string
+          deleted_at: string | null
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
           likes: number
         }
@@ -2602,6 +2639,10 @@ export type Database = {
           author_id?: string | null
           content: string
           created_at?: string
+          deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           likes?: number
         }
@@ -2609,6 +2650,10 @@ export type Database = {
           author_id?: string | null
           content?: string
           created_at?: string
+          deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           likes?: number
         }
@@ -2825,6 +2870,24 @@ export type Database = {
           session_id: string
           updated_at: string
         }[]
+      }
+      admin_list_time_capsules_meta: {
+        Args: never
+        Returns: {
+          author_id: string
+          created_at: string
+          deleted_at: string
+          hidden_at: string
+          hidden_reason: string
+          id: number
+          is_public: boolean
+          open_at: string
+          title: string
+        }[]
+      }
+      admin_moderate_content: {
+        Args: { p_action: string; p_id: string; p_kind: string; p_reason?: string }
+        Returns: Json
       }
       admin_login_is_admin: { Args: never; Returns: boolean }
       admin_member_accounts: {
@@ -3175,6 +3238,8 @@ export type Database = {
           author_id: string
           created_at: string
           deleted_at: string
+          hidden_at: string
+          hidden_reason: string
           id: number
           is_public: boolean
           open_at: string

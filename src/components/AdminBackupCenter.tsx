@@ -25,6 +25,31 @@ type BackupOverview = {
   latest_manual_backup_at: string | null;
   manual_backup_logs: BackupLog[];
 };
+type AutoBackupRun = {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  status: string;
+  file_path?: string | null;
+  file_size: number | null;
+  sha256?: string | null;
+  table_count?: number | null;
+  total_rows: number | null;
+  reconcile_ok: boolean | null;
+  detail?: string;
+};
+type AutoBackupStatus = {
+  latest: AutoBackupRun | null;
+  last_success_at: string | null;
+  stale: boolean;
+  recent: AutoBackupRun[];
+};
+
+const autoStatusNames: Record<string, string> = {
+  success: '成功',
+  failed: '失败',
+  running: '运行中',
+};
 
 const panel: React.CSSProperties = {
   background: 'var(--admin-surface, #ffffff)',
@@ -50,6 +75,8 @@ const scopeNames: Record<string, string> = {
 
 export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string) => void }) {
   const [data, setData] = useState<BackupOverview | null>(null);
+  const [auto, setAuto] = useState<AutoBackupStatus | null>(null);
+  const [autoError, setAutoError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -63,6 +90,14 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
       setData(null);
     } else {
       setData(result as BackupOverview);
+    }
+    const { data: autoResult, error: autoRpcError } = await supabase.rpc('admin_backup_latest');
+    if (autoRpcError) {
+      setAutoError(autoRpcError.message);
+      setAuto(null);
+    } else {
+      setAutoError('');
+      setAuto(autoResult as AutoBackupStatus);
     }
     setLoading(false);
   }, []);
@@ -106,13 +141,13 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
         <div>
           <div style={{ fontSize: 17, fontWeight: 850 }}>备份与灾备中心</div>
-          <div style={muted}>数据库、Storage 对象与人工备份记录</div>
+          <div style={muted}>数据库自动备份、Storage 对象与人工备份记录</div>
         </div>
         <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
       <div style={{ marginTop: 12, padding: 11, borderRadius: 12, border: '1px solid #f0b85a55', background: '#f0b85a12' }}>
         <div style={{ color: '#a16207', fontSize: 13, fontWeight: 800 }}>当前组织为 Supabase Free 套餐</div>
-        <div style={{ ...muted, color: '#8a6a32', marginTop: 4 }}>本次核查时，Free 套餐不包含每日自动数据库备份。必须自行安排数据库导出，并单独备份 Storage 文件。升级套餐后应重新核对备份能力。</div>
+        <div style={{ ...muted, color: '#8a6a32', marginTop: 4 }}>Free 套餐不包含每日自动数据库备份，本站已自建每晚自动备份（导出后做恢复对账，文件存私有桶，保留 14 天）。自动备份只含数据库与 Storage 对象计数清单，照片、音频等文件本体仍需单独备份。升级套餐后应重新核对备份能力。</div>
       </div>
       {error && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{error}</p>}
       {data && <div style={{ ...muted, marginTop: 8 }}>数据采样时间：{new Date(data.generated_at).toLocaleString()}</div>}
@@ -132,6 +167,45 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
           <div style={muted}>{label}</div>
           <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, overflowWrap: 'anywhere' }}>{value}</div>
         </div>)}
+      </section>
+
+      <section style={panel}>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>自动备份（每晚 03:30）</div>
+        {autoError && <p style={{ color: '#b42336', fontSize: 12.5 }}>自动备份状态读取失败：{autoError}</p>}
+        {!auto && !autoError && <p style={muted}>正在读取自动备份状态…</p>}
+        {auto && !auto.latest && <p style={muted}>暂无自动备份记录。首次运行在今晚 03:30，或在 GitHub Actions 里手动触发 Nightly DB backup。</p>}
+        {auto && auto.latest && <>
+          {auto.stale && <div style={{ marginBottom: 9, padding: 10, borderRadius: 12, border: '1px solid #b4233655', background: '#b4233612', color: '#b42336', fontSize: 12.5, fontWeight: 700 }}>
+            已超过 48 小时没有成功的自动备份，请检查 GitHub Actions 的 Nightly DB backup 运行记录。
+          </div>}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>最近一次：{autoStatusNames[auto.latest.status] ?? auto.latest.status}</div>
+              <div style={muted}>
+                {new Date(auto.latest.started_at).toLocaleString()}
+                {auto.latest.file_size != null ? ` · ${formatBytes(auto.latest.file_size)}` : ''}
+                {auto.latest.total_rows != null ? ` · ${auto.latest.total_rows.toLocaleString()} 行` : ''}
+                {auto.latest.reconcile_ok != null ? ` · 恢复对账${auto.latest.reconcile_ok ? '通过' : '未通过'}` : ''}
+              </div>
+              {auto.latest.detail && <div style={{ fontSize: 12, marginTop: 4, overflowWrap: 'anywhere' }}>{auto.latest.detail}</div>}
+            </div>
+            <span style={{ fontSize: 10.5, flexShrink: 0, color: auto.latest.status === 'success' ? '#16835d' : '#b42336' }}>
+              {auto.latest.status === 'success' ? '已验证可恢复' : '需关注'}
+            </span>
+          </div>
+          <div style={{ ...muted, marginTop: 8 }}>
+            最近成功：{auto.last_success_at ? new Date(auto.last_success_at).toLocaleString() : '尚无成功记录'}。
+            备份文件存私有桶 db-backups，保留 14 天；恢复前先在临时库验证，不要直接覆盖生产。
+          </div>
+          {auto.recent.length > 1 && <div style={{ marginTop: 8 }}>
+            {auto.recent.slice(1).map(run => <div key={run.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '7px 0', borderBottom: '1px solid #f8fafc' }}>
+              <span style={{ fontSize: 12 }}>{new Date(run.started_at).toLocaleString()}</span>
+              <span style={{ fontSize: 12, color: run.status === 'success' ? '#16835d' : '#b42336' }}>
+                {autoStatusNames[run.status] ?? run.status}{run.reconcile_ok != null ? ` · 对账${run.reconcile_ok ? '通过' : '未通过'}` : ''}
+              </span>
+            </div>)}
+          </div>}
+        </>}
       </section>
 
       <section style={panel}>
@@ -175,7 +249,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
 
     <section style={panel}>
       <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>备份入口与恢复边界</div>
-      <div style={muted}>数据库备份入口：Supabase Dashboard → Database → Backups。Storage 文件需要另外导出，不能只备份数据库元数据。生产恢复可能覆盖新数据并造成停机；当前中心不会提供未经确认的一键恢复。</div>
+      <div style={muted}>自动备份文件在私有桶 db-backups（.dump 格式，恢复用 pg_restore，先恢复到临时库核对再决定是否动生产）。Supabase 官方备份入口：Dashboard → Database → Backups。Storage 文件需要另外导出，不能只备份数据库元数据。生产恢复可能覆盖新数据并造成停机；当前中心不会提供未经确认的一键恢复。</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
         <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/database/backups/scheduled" target="_blank" rel="noreferrer" style={{ ...muted, color: '#1d4ed8' }}>打开数据库备份页 ↗</a>
         <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/storage/buckets" target="_blank" rel="noreferrer" style={{ ...muted, color: '#1d4ed8' }}>打开 Storage 分桶页 ↗</a>

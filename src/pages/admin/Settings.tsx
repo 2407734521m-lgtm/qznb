@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase, supabaseBaseUrl } from '../../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseBaseUrl } from '../../lib/supabase';
+import { classifyNotifyProbe } from '../../lib/healthProbe';
 import { card, h3, mut, alog } from './shared';
 import MaintenanceAccessManager from './MaintenanceAccessManager';
 import AdminWallpaperSettings from '../../components/AdminWallpaperSettings';
@@ -186,12 +187,19 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     try { const { data } = await supabase.storage.listBuckets(); r.storage = (data ?? []).map((b: any) => b.name).join('、') || '无'; }
     catch { r.storage = '异常'; }
     try {
+      // GET 探针：email-dispatch 对非 POST 直接回 405（在鉴权与发信之前），
+      // 405 即证明函数已部署且可达，探针不会触发发信。旧探针打的是不存在
+      // 的 notify 函数 + 硬编码旧 key，401 被误判正常，见 healthProbe.ts。
       const { data: { session } } = await supabase.auth.getSession();
-      const resp = await fetch(`${supabaseBaseUrl}/functions/v1/notify`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_4dNtXkAYz6Q2KE0hZdZyKw_vF7b9T5q' }, body: '{}',
+      const resp = await fetch(`${supabaseBaseUrl}/functions/v1/email-dispatch`, {
+        method: 'GET',
+        headers: {
+          'apikey': supabaseAnonKey ?? '',
+          'Authorization': `Bearer ${session?.access_token ?? supabaseAnonKey ?? ''}`,
+        },
       });
-      r.notify = resp.status === 401 ? '正常' : `异常（${resp.status}）`;
-    } catch { r.notify = '异常'; }
+      r.notify = classifyNotifyProbe(resp.status).label;
+    } catch { r.notify = classifyNotifyProbe(null).label; }
     setHealth(r);
     await alog('health_check', r);
   }

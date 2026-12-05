@@ -1,0 +1,57 @@
+name: Nightly DB backup
+on:
+  schedule:
+    # 19:30 UTC = 03:30 Asia/Shanghai
+    - cron: '30 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    services:
+      scratch:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: scratch
+          POSTGRES_DB: scratch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Production connection goes through the Supavisor pooler (session
+      # mode), same as migrate.yml: the direct db host is IPv6-only and
+      # GitHub-hosted runners have no IPv6 egress.
+      PGHOST: ${{ secrets.SUPABASE_DB_HOST }}
+      PGPORT: ${{ secrets.SUPABASE_DB_PORT }}
+      PGUSER: ${{ secrets.SUPABASE_DB_USER }}
+      PGDATABASE: ${{ secrets.SUPABASE_DB_NAME }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SCRATCH_PGHOST: 127.0.0.1
+      SCRATCH_PGPORT: '5432'
+      SCRATCH_PGUSER: postgres
+      SCRATCH_PGDATABASE: scratch
+      SCRATCH_PGPASSWORD: scratch
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL 17 client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          pg_dump --version
+      - name: Backup script self-test
+        run: python3 scripts/db-backup.py --self-test
+      - name: Run backup (dump, restore drill, upload, record)
+        run: python3 scripts/db-backup.py

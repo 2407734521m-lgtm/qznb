@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
 import { resolveApproximateRegion, saveSharedRegion } from '../lib/location';
@@ -50,6 +50,39 @@ const DEFAULT_TITLE: Record<BroadcastKind, string> = {
 function voteOptions(b: Broadcast): string[] {
   if (!Array.isArray(b.options)) return [];
   return b.options.filter((o): o is string => typeof o === 'string' && o.trim().length > 0);
+}
+
+// 弥散玻璃改版（2026-12-05 用户选 B）：按类型给一个图标牌，纯视觉，不影响回执逻辑。
+const KIND_ICON: Record<BroadcastKind, ReactNode> = {
+  popup: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l18-7-4 16-5-6-9-3z" /><path d="M12 14l3 6" /></svg>
+  ),
+  vote: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>
+  ),
+  signup: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+  ),
+  form: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+  ),
+  location: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-5.5-7-11a7 7 0 0114 0c0 5.5-7 11-7 11z" /><circle cx="12" cy="10" r="2.6" /></svg>
+  ),
+  refresh: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-2.6-6.4" /><path d="M21 3v6h-6" /></svg>
+  ),
+};
+
+function SuccessBlock({ children }: { children: ReactNode }) {
+  return (
+    <div className="bc-success-wrap">
+      <div className="bc-check-ring" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#23845b" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+      </div>
+      <p className="bc-success">{children}</p>
+    </div>
+  );
 }
 
 // 管理员广播弹窗：后台「弹窗广播」发布后，成员端在主站 Shell 里轮询领取。
@@ -304,11 +337,12 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
         {current.image_url && (
           <img className="bc-image" src={current.image_url} alt="" loading="lazy" />
         )}
+        <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
         <div className="bc-kicker">{KICKER[kind]}</div>
         {pokeTimes !== null && (
           <>
-            <p className="bc-note" style={{ color: '#b0404f', fontWeight: 700, margin: '0 0 4px' }}>再次提醒 · 第 {pokeTimes} 次</p>
-            <p className="bc-note" style={{ margin: '0 0 8px' }}>管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
+            <p className="bc-poke">再次提醒 · 第 {pokeTimes} 次</p>
+            <p className="bc-poke-note">管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
           </>
         )}
         <h2 className="bc-title">{title}</h2>
@@ -316,7 +350,7 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
 
         {answered !== null && (
           <>
-            <p className="bc-success">{answered}</p>
+            <SuccessBlock>{answered}</SuccessBlock>
             <div className="bc-actions">
               <button type="button" className="bc-primary" onClick={close}>完成</button>
             </div>
@@ -328,6 +362,7 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
             {current.action_url && (
               <button type="button" className="bc-primary" disabled={busy} onClick={() => void openPopupAction()}>
                 {busy ? '正在打开…' : current.action_label.trim() || '查看详情'}
+                {!busy && <span className="bc-btn-chev" aria-hidden="true">›</span>}
               </button>
             )}
             <button type="button" className={current.action_url ? 'bc-ghost' : 'bc-primary'} onClick={() => void confirmPopup()}>
@@ -347,8 +382,11 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
                   aria-pressed={selected === opt}
                   onClick={() => setSelected(opt)}
                 >
-                  <span className="bc-vote-dot" aria-hidden="true">{selected === opt ? '●' : '○'}</span>
-                  {opt}
+                  <span className="bc-vote-radio" aria-hidden="true" />
+                  <span className="bc-vote-label">{opt}</span>
+                  <span className="bc-vote-tick" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+                  </span>
                 </button>
               ))}
             </div>
@@ -435,7 +473,7 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
 
         {answered === null && isLocation && sharedRegion && (
           <>
-            <p className="bc-success">已分享：{sharedRegion}<br />谢谢配合，随时可以在「我的 · 隐私设置」里撤回。</p>
+            <SuccessBlock>已分享：{sharedRegion}<br />谢谢配合，随时可以在「我的 · 隐私设置」里撤回。</SuccessBlock>
             <div className="bc-actions">
               <button type="button" className="bc-primary" onClick={close}>完成</button>
             </div>

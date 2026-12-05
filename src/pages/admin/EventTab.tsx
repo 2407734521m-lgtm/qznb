@@ -1,8 +1,27 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { card, h3, mut, alog } from './shared';
+import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import DateTimeField from '../../components/DateTimeField';
+
+type SignupRow = {
+  profile_id: string;
+  display_name: string | null;
+  username: string | null;
+  status: string;
+  created_at: string;
+  checked_in_at: string | null;
+};
+type SignupData = {
+  event_id: number;
+  stats: { registered: number; checked_in: number; cancelled: number };
+  signups: SignupRow[];
+};
+
+function statusLabel(r: SignupRow) {
+  if (r.status === 'cancelled') return '已取消';
+  return r.checked_in_at ? '已签到' : '已报名';
+}
 
 export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: string) => void }) {
   const [list, setList] = useState<any[]>([]);
@@ -10,11 +29,89 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [desc, setDesc] = useState('');
   const [at, setAt] = useState('');
   const [loc, setLoc] = useState('');
+  const [counts, setCounts] = useState<Record<number, { registered: number; checked_in: number }>>({});
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [signupData, setSignupData] = useState<Record<number, SignupData>>({});
+  const [busyKey, setBusyKey] = useState('');
+
+  async function loadCounts() {
+    const { data } = await supabase.from('event_regs').select('event_id,status,checked_in_at');
+    const mp: Record<number, { registered: number; checked_in: number }> = {};
+    (data ?? []).forEach((r: any) => {
+      if (r.status !== 'registered') return;
+      const c = mp[r.event_id] || (mp[r.event_id] = { registered: 0, checked_in: 0 });
+      c.registered++;
+      if (r.checked_in_at) c.checked_in++;
+    });
+    setCounts(mp);
+  }
   async function load() {
     const { data } = await supabase.from('events').select('*').order('event_at', { ascending: true }).limit(30);
     setList(data ?? []);
+    loadCounts();
   }
   useEffect(() => { load(); }, []);
+
+  async function fetchSignups(eventId: number): Promise<SignupData | null> {
+    const { data, error } = await supabase.rpc('admin_event_signups', { p_event_id: eventId });
+    if (error) { setMsg('读取报名名单失败：' + error.message); return null; }
+    const parsed = data as unknown as SignupData;
+    setSignupData(prev => ({ ...prev, [eventId]: parsed }));
+    return parsed;
+  }
+
+  async function toggleOpen(eventId: number) {
+    if (openId === eventId) { setOpenId(null); return; }
+    setOpenId(eventId);
+    if (!signupData[eventId]) {
+      setBusyKey('load-' + eventId);
+      await fetchSignups(eventId);
+      setBusyKey('');
+    }
+  }
+
+  async function toggleCheckin(eventId: number, row: SignupRow) {
+    const key = 'checkin-' + eventId + '-' + row.profile_id;
+    setBusyKey(key);
+    const { error } = await supabase.rpc('admin_event_checkin', {
+      p_event_id: eventId, p_profile_id: row.profile_id, p_checked: !row.checked_in_at,
+    });
+    setBusyKey('');
+    if (error) return setMsg('签到操作失败：' + error.message);
+    await fetchSignups(eventId);
+    loadCounts();
+    setMsg(row.checked_in_at ? '已取消签到' : '已签到');
+  }
+
+  async function exportCsv(e: any) {
+    setBusyKey('csv-' + e.id);
+    const data = signupData[e.id] ?? (await fetchSignups(e.id));
+    setBusyKey('');
+    if (!data) return;
+    const rows = data.signups ?? [];
+    if (!rows.length) return setMsg('这个活动还没有报名记录');
+    const exportRows = [
+      ['姓名', '用户名', '状态', '报名时间', '签到时间'],
+      ...rows.map(r => [
+        r.display_name || r.username || '',
+        r.username || '',
+        statusLabel(r),
+        r.created_at ? new Date(r.created_at).toLocaleString() : '',
+        r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '',
+      ]),
+    ];
+    const csv = '\uFEFF' + exportRows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    const safeTitle = String(e.title || '活动').replace(/[\\/:*?"<>|]/g, '').slice(0, 30) || '活动';
+    link.download = '活动报名-' + safeTitle + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg('已导出 ' + rows.length + ' 条报名记录');
+    void alog('event_signups_export', { event_id: e.id, count: rows.length });
+  }
+
   async function add() {
     if (!title.trim()) return setMsg('先写活动标题');
     const { error } = await supabase.from('events').insert({
@@ -27,7 +124,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   async function del(id: number) {
     if (!(await confirmDialog('删除这个活动？报名数据一起删除。', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('events').delete().eq('id', id);
-    if (!error) { await alog('event_delete', { id }); load(); } else setMsg('删除失败：' + error.message);
+    if (!error) { await alog('event_delete', { id }); if (openId === id) setOpenId(null); load(); } else setMsg('删除失败：' + error.message);
   }
   return (
     <div style={card}>
@@ -38,15 +135,64 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
         <DateTimeField value={at} onChange={setAt} style={{ flex: 1, margin: 0 }} />
         <input value={loc} onChange={e => setLoc(e.target.value)} placeholder="地点" style={{ flex: 1 }} />
       </div>
-      <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={add}>发布活动</button>
+      <button className="pri" style={{ width: 'auto', minHeight: 44, padding: '10px 26px' }} onClick={add}>发布活动</button>
       <div style={{ marginTop: 12 }}>
-        {list.map(e => (
-          <div key={e.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
-            <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.location ? ` · ${e.location}` : ''}</div>
-            <button className="mini danger" style={{ marginTop: 6 }} onClick={() => del(e.id)}>删除</button>
-          </div>
-        ))}
+        {list.map(e => {
+          const c = counts[e.id] || { registered: 0, checked_in: 0 };
+          const open = openId === e.id;
+          const data = signupData[e.id];
+          return (
+            <div key={e.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
+              <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.location ? ` · ${e.location}` : ''}</div>
+              <div style={mut}>已报名 {c.registered} 人 · 已签到 {c.checked_in} 人</div>
+              <div style={rowBtn}>
+                <button className="mini" style={{ minHeight: 44, padding: '8px 16px' }} onClick={() => toggleOpen(e.id)}>
+                  {open ? '收起名单' : '报名名单'}
+                </button>
+                <button className="mini ghost" style={{ minHeight: 44, padding: '8px 16px' }} disabled={busyKey === 'csv-' + e.id} onClick={() => exportCsv(e)}>
+                  {busyKey === 'csv-' + e.id ? '导出中…' : '导出 CSV'}
+                </button>
+                <button className="mini danger" style={{ minHeight: 44, padding: '8px 16px' }} onClick={() => del(e.id)}>删除</button>
+              </div>
+              {open && (
+                <div style={{ marginTop: 8 }}>
+                  {busyKey === 'load-' + e.id && <p style={mut}>正在读取名单…</p>}
+                  {data && (
+                    <>
+                      <div style={mut}>
+                        报名 {data.stats.registered} 人 · 已签到 {data.stats.checked_in} 人 · 已取消 {data.stats.cancelled} 人
+                      </div>
+                      {(data.signups ?? []).map(r => (
+                        <div key={r.profile_id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 0', borderBottom: '1px solid #ffffff08' }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 600 }}>{r.display_name || r.username || '成员'}</span>
+                          {r.username && r.display_name && <span style={mut}>@{r.username}</span>}
+                          <span style={{
+                            fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999,
+                            color: r.status === 'cancelled' ? '#8a97a8' : r.checked_in_at ? '#1c7c4d' : '#2f6fed',
+                            background: r.status === 'cancelled' ? '#eef1f5' : r.checked_in_at ? '#e6f4ec' : '#e9f0fe',
+                          }}>{statusLabel(r)}</span>
+                          <span style={mut}>报名 {new Date(r.created_at).toLocaleString()}</span>
+                          {r.checked_in_at && <span style={mut}>签到 {new Date(r.checked_in_at).toLocaleString()}</span>}
+                          {r.status === 'registered' && (
+                            <button
+                              className={r.checked_in_at ? 'mini ghost' : 'mini'}
+                              style={{ minHeight: 44, padding: '8px 16px', marginLeft: 'auto' }}
+                              disabled={busyKey === 'checkin-' + e.id + '-' + r.profile_id}
+                              onClick={() => toggleCheckin(e.id, r)}>
+                              {busyKey === 'checkin-' + e.id + '-' + r.profile_id ? '处理中…' : r.checked_in_at ? '取消签到' : '签到'}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {(data.signups ?? []).length === 0 && <p style={mut}>还没有人报名</p>}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
         {list.length === 0 && <p style={mut}>暂无活动</p>}
       </div>
     </div>

@@ -1106,19 +1106,25 @@ export type Database = {
       }
       event_regs: {
         Row: {
+          checked_in_at: string | null
           created_at: string
           event_id: number
           profile_id: string
+          status: string
         }
         Insert: {
+          checked_in_at?: string | null
           created_at?: string
           event_id: number
           profile_id: string
+          status?: string
         }
         Update: {
+          checked_in_at?: string | null
           created_at?: string
           event_id?: number
           profile_id?: string
+          status?: string
         }
         Relationships: [
           {
@@ -2858,6 +2864,14 @@ export type Database = {
         Returns: undefined
       }
       admin_email_campaign_history: { Args: never; Returns: Json }
+      admin_event_checkin: {
+        Args: { p_checked: boolean; p_event_id: number; p_profile_id: string }
+        Returns: Json
+      }
+      admin_event_signups: {
+        Args: { p_event_id: number }
+        Returns: Json
+      }
       admin_execute_sensitive_action: {
         Args: {
           p_action_type: string
@@ -3322,6 +3336,7 @@ export type Database = {
         }
         Returns: number
       }
+      list_events_with_signups: { Args: never; Returns: Json }
       list_time_capsules: {
         Args: { p_trash: boolean }
         Returns: {
@@ -3437,6 +3452,14 @@ export type Database = {
           signature: string
           username: string
         }[]
+      }
+      member_event_cancel: {
+        Args: { p_event_id: number }
+        Returns: Json
+      }
+      member_event_signup: {
+        Args: { p_event_id: number }
+        Returns: Json
       }
       member_moderation_allows: { Args: { p_scope: string }; Returns: boolean }
       moderation_precheck: {

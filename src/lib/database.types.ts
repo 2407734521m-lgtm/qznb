@@ -737,6 +737,48 @@ export type Database = {
           },
         ]
       }
+      backup_runs: {
+        Row: {
+          detail: string
+          file_path: string | null
+          file_size: number | null
+          finished_at: string | null
+          id: number
+          reconcile_ok: boolean | null
+          sha256: string | null
+          started_at: string
+          status: string
+          table_count: number | null
+          total_rows: number | null
+        }
+        Insert: {
+          detail?: string
+          file_path?: string | null
+          file_size?: number | null
+          finished_at?: string | null
+          id?: never
+          reconcile_ok?: boolean | null
+          sha256?: string | null
+          started_at?: string
+          status?: string
+          table_count?: number | null
+          total_rows?: number | null
+        }
+        Update: {
+          detail?: string
+          file_path?: string | null
+          file_size?: number | null
+          finished_at?: string | null
+          id?: never
+          reconcile_ok?: boolean | null
+          sha256?: string | null
+          started_at?: string
+          status?: string
+          table_count?: number | null
+          total_rows?: number | null
+        }
+        Relationships: []
+      }
       board_messages: {
         Row: {
           audience: string
@@ -2910,6 +2952,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_backup_latest: { Args: never; Returns: Json }
       admin_backup_overview: { Args: never; Returns: Json }
       admin_change_secondary_password: {
         Args: { p_current_pin: string; p_new_pin: string }

@@ -2933,6 +2933,48 @@ export type Database = {
         }
         Relationships: []
       }
+      couple_quiz_sessions: {
+        Row: {
+          answers: Json
+          created_at: string
+          current_index: number
+          finished_at: string | null
+          from_name: string
+          id: string
+          started_at: string | null
+          status: string
+          to_name: string
+          total_seconds: number | null
+          updated_at: string
+        }
+        Insert: {
+          answers?: Json
+          created_at?: string
+          current_index?: number
+          finished_at?: string | null
+          from_name?: string
+          id: string
+          started_at?: string | null
+          status?: string
+          to_name?: string
+          total_seconds?: number | null
+          updated_at?: string
+        }
+        Update: {
+          answers?: Json
+          created_at?: string
+          current_index?: number
+          finished_at?: string | null
+          from_name?: string
+          id?: string
+          started_at?: string | null
+          status?: string
+          to_name?: string
+          total_seconds?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -3355,6 +3397,21 @@ export type Database = {
       create_zhi_work_order: {
         Args: { p_content: string; p_title: string }
         Returns: number
+      }
+      couple_quiz_admin_list: { Args: { p_limit?: number }; Returns: Json }
+      couple_quiz_submit: {
+        Args: {
+          p_answers: Json
+          p_current_index: number
+          p_finished_at?: string | null
+          p_from: string
+          p_id: string
+          p_started_at?: string | null
+          p_status: string
+          p_to: string
+          p_total_seconds?: number | null
+        }
+        Returns: undefined
       }
       delete_anonymous_question: {
         Args: { p_question_id: string }

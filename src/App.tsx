@@ -1948,7 +1948,7 @@ function Shell() {
             </div>
             <button onClick={closeLoginPop} style={{
               marginTop: 14, width: '100%', padding: '11px 0', borderRadius: 999, border: 0,
-              background: 'linear-gradient(135deg,#252b36,#555e6e)', color: '#fff',
+              background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff',
               fontSize: 14, fontWeight: 700, cursor: 'pointer',
             }}>知道了</button>
           </div>

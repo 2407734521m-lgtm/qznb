@@ -208,9 +208,9 @@
 }
 .bc-primary {
   border: none;
-  background: linear-gradient(135deg, #2b2f38, #171a20);
+  background: linear-gradient(135deg, #de8f3e, #bf671f);
   color: #fff;
-  box-shadow: 0 10px 24px rgba(23, 26, 32, 0.28);
+  box-shadow: 0 10px 24px rgba(191, 103, 31, 0.3);
 }
 .bc-ghost {
   border: 1px solid rgba(32, 36, 42, 0.14);

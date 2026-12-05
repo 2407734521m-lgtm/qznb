@@ -141,7 +141,7 @@ export default function MeHub() {
       const [postRows, commentCount, photoCount] = await Promise.all([
         supabase.from('posts').select('id').eq('author_id', me).is('deleted_at', null),
         supabase.from('comments').select('id', { count: 'exact', head: true }).eq('author_id', me).is('deleted_at', null),
-        supabase.from('album_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', me),
+        supabase.from('album_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', me).is('deleted_at', null),
       ]);
       const ownPostIds = (postRows.data ?? []).map((post: any) => post.id);
       let likes = 0;

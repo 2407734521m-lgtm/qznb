@@ -40,7 +40,7 @@ export default function Album() {
       if (list.length) {
         // 封面缺失的老相册用第一张照片兜底：cover_url 只在上传时写，
         // 早期传的照片没写过封面，列表就一直是空白灰块。
-        const { data: p, error: photoError } = await supabase.from('album_photos').select('album_id, photo_url').in('album_id', list.map(x => x.id)).order('created_at', { ascending: true });
+        const { data: p, error: photoError } = await supabase.from('album_photos').select('album_id, photo_url').in('album_id', list.map(x => x.id)).is('deleted_at', null).order('created_at', { ascending: true });
         if (photoError) throw photoError;
         const cnt: Record<number, number> = {};
         const first: Record<number, string> = {};

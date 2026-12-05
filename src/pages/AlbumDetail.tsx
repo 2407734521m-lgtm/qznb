@@ -12,7 +12,7 @@ import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
-type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null };
+type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null; hidden_at?: string | null; hidden_reason?: string | null };
 
 const HERO_H = 248;
 const BAR_H = 56;
@@ -142,7 +142,7 @@ export default function AlbumDetail() {
     setAlbum(a);
     setEditAlbumTitle(a.title ?? '');
     setEditAlbumCategory(a.category ?? '');
-    const { data: p, error: photoError } = await supabase.from('album_photos').select('*').eq('album_id', Number(id))
+    const { data: p, error: photoError } = await supabase.from('album_photos').select('*').eq('album_id', Number(id)).is('deleted_at', null)
       .order('created_at', { ascending: false });
     if (photoError) { setErr('照片列表加载失败：' + photoError.message); return; }
     setPhotos(((p ?? []) as P[]));
@@ -289,6 +289,11 @@ export default function AlbumDetail() {
         {photos.map(p => (
           <div key={p.id} style={{ position: 'relative' }}>
             <Thumb p={p} url={photoUrls[p.photo_url]} onView={() => setView(p)} />
+            {p.hidden_at && (
+              <span style={{ position: 'absolute', top: 6, left: 6, fontSize: 11, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.92)', borderRadius: 999, padding: '2px 8px' }}>
+                已被管理员隐藏{p.hidden_reason ? `：${p.hidden_reason}` : ''}
+              </span>
+            )}
             {(p.uploaded_by === me || isAdmin) && (
               <button className="mini danger" style={{ position: 'absolute', top: 6, right: 6 }}
                 onClick={e => { e.stopPropagation(); del(p); }}>删除</button>

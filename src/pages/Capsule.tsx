@@ -290,6 +290,11 @@ export default function Capsule() {
                       <span className="capsule-meta">
                         {opened ? '点开读信' : countdown(c.open_at, now)} · {c.is_public ? '公开' : '私密'}
                       </span>
+                      {c.hidden_at && (
+                        <span className="capsule-meta" style={{ fontWeight: 700, color: '#92400e' }}>
+                          已被管理员隐藏{c.hidden_reason ? `：${c.hidden_reason}` : ''}（只有你能看到）
+                        </span>
+                      )}
                     </span>
                   </motion.div>
                   {mine && (

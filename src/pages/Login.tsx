@@ -196,7 +196,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       void supabase.rpc('record_auth_login_failure', {
         p_method: method,
         p_failure_class: failureClass,
-      });
+      }).then(() => undefined, () => undefined);
       if (/email not confirmed/i.test(m) && em) {
         setVerifyEmail(em); setCode(''); setResendIn(0); setErr('');
         return;

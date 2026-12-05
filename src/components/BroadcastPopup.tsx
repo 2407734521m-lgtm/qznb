@@ -112,6 +112,8 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   const [pokeTimes, setPokeTimes] = useState<number | null>(null);
   const currentRef = useRef<Broadcast | null>(null);
   currentRef.current = current;
+  // 本次会话已处理过的广播 id → 处理时刻；轮询据此跳过，避免关掉后立刻重弹。
+  const actedRef = useRef<Map<number, number>>(new Map());
 
   const poll = useCallback(async () => {
     if (currentRef.current) return;
@@ -143,6 +145,13 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
           && !!d.poke_at
           && new Date(d.poke_at).getTime() > new Date(r.updated_at).getTime()
           && d.poke_target_matches;
+        // 本次会话里已经处理过的弹窗不再弹（催办在处理之后到达的除外），
+        // 防止关闭后 800ms 的复查轮询抢在服务端状态落定前把它又弹出来。
+        const actedAt = actedRef.current.get(d.id);
+        if (actedAt !== undefined && !(d.poke_at && new Date(d.poke_at).getTime() > actedAt)) return false;
+        // 普通弹窗点了「知道了」/行动按钮（回执 seen）就是处理完毕，永不再弹；
+        // 展示次数只管没点过任何按钮就离开的被动重弹。
+        if (d.kind === 'popup' && r.status === 'seen') return false;
         return isPokeDue || canRepeat;
       });
       if (next && next.kind === 'refresh') {
@@ -198,10 +207,12 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   const currentId = current?.id;
   useEffect(() => {
     if (currentId === undefined) return;
+    // supabase-js 的 rpc 构建器是惰性 thenable：不 await/then 就不会发请求，
+    // 之前用 void 直接丢弃导致 view 事件从未落库、展示次数一直是 0。
     void supabase.rpc('record_broadcast_delivery_event', {
       p_broadcast_id: currentId,
       p_event: 'view',
-    });
+    }).then(() => undefined, () => undefined);
   }, [currentId]);
 
   async function receipt(status: 'seen' | 'declined' | 'shared' | 'denied' | 'voted' | 'submitted' | 'joined' | 'not_joined', region?: string, answer?: string) {
@@ -220,10 +231,11 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
 
   function close() {
     if (current) {
+      actedRef.current.set(current.id, Date.now());
       void supabase.rpc('record_broadcast_delivery_event', {
         p_broadcast_id: current.id,
         p_event: 'dismiss',
-      });
+      }).then(() => undefined, () => undefined);
     }
     setCurrent(null);
     setPokeTimes(null);
@@ -330,23 +342,32 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   const isLocation = kind === 'location';
   const title = current.title.trim() || DEFAULT_TITLE[kind];
   const options = kind === 'vote' ? voteOptions(current) : [];
+  // 成功态与效果图一致：只显示对勾环 + 成功文字 + 完成按钮，不再带图标牌/标题/正文。
+  const showSuccess = answered !== null || (isLocation && !!sharedRegion);
 
   return (
     <div className="bc-overlay" role="dialog" aria-modal="true" aria-label={title}>
       <div className={`bc-card bc-card--${current.visual_style || 'standard'}`}>
-        {current.image_url && (
-          <img className="bc-image" src={current.image_url} alt="" loading="lazy" />
-        )}
-        <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
-        <div className="bc-kicker">{KICKER[kind]}</div>
-        {pokeTimes !== null && (
+        {!showSuccess && (
           <>
-            <p className="bc-poke">再次提醒 · 第 {pokeTimes} 次</p>
-            <p className="bc-poke-note">管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
+            {current.image_url && (
+              <div className="bc-hero">
+                <img src={current.image_url} alt="" loading="lazy" />
+                <span className="bc-hero-cap">CLASS MEMORY</span>
+              </div>
+            )}
+            <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
+            <span className="bc-kicker">{KICKER[kind]}</span>
+            {pokeTimes !== null && (
+              <>
+                <p className="bc-poke">再次提醒 · 第 {pokeTimes} 次</p>
+                <p className="bc-poke-note">管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
+              </>
+            )}
+            <h2 className="bc-title">{title}</h2>
+            {current.body.trim() && <p className="bc-body">{current.body}</p>}
           </>
         )}
-        <h2 className="bc-title">{title}</h2>
-        {current.body.trim() && <p className="bc-body">{current.body}</p>}
 
         {answered !== null && (
           <>
@@ -410,7 +431,7 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
               onChange={e => setFormText(e.target.value)}
               placeholder="在这里填写…"
               maxLength={500}
-              rows={4}
+              rows={3}
             />
             <div className="bc-actions">
               <button type="button" className="bc-primary" disabled={busy || formText.trim().length === 0} onClick={() => void submitForm()}>

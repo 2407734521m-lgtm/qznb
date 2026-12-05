@@ -45,7 +45,7 @@ export default function MeGrowth() {
           .eq('author_id', me).eq('is_admin_msg', false).is('deleted_at', null)
           .order('created_at', { ascending: false }).limit(30),
         supabase.from('event_regs').select('event_id,created_at,events(title,event_at,location)')
-          .eq('profile_id', me).order('created_at', { ascending: false }).limit(30),
+          .eq('profile_id', me).eq('status', 'registered').order('created_at', { ascending: false }).limit(30),
       ]);
 
       if (!alive) return;

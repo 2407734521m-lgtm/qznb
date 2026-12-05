@@ -85,6 +85,38 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_nudges: {
+        Row: {
+          id: number
+          kind: string
+          profile_id: string
+          sent_at: string
+          sent_by: string
+        }
+        Insert: {
+          id?: number
+          kind: string
+          profile_id: string
+          sent_at?: string
+          sent_by: string
+        }
+        Update: {
+          id?: number
+          kind?: string
+          profile_id?: string
+          sent_at?: string
+          sent_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'admin_nudges_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       admin_broadcasts: {
         Row: {
           action_label: string
@@ -2883,6 +2915,11 @@ export type Database = {
       admin_member_moderation: {
         Args: { p_target_user_id: string }
         Returns: Json
+      }
+      admin_onboarding_lists: { Args: never; Returns: Json }
+      admin_record_nudge: {
+        Args: { p_kind: string; p_profile_id: string }
+        Returns: number
       }
       admin_presence_summary: { Args: never; Returns: Json }
       admin_publish_admin_app_release: {

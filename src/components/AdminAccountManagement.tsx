@@ -6,6 +6,7 @@ import AdminMemberModal from './AdminMemberModal';
 import AdminMemberModeration from './AdminMemberModeration';
 import AdminMemberMessageComposer from './AdminMemberMessageComposer';
 import AdminMemberPopupComposer from './AdminMemberPopupComposer';
+import AdminOnboarding from './AdminOnboarding';
 import OptionSheet from './OptionSheet';
 import DotDigits from './admin/DotDigits';
 
@@ -318,6 +319,8 @@ export default function AdminAccountManagement({
         </div>)}
       </div>
     </div>
+
+    <AdminOnboarding me={me} setMsg={setMsg} />
 
     <div style={panel}>
       <input value={query} onChange={(e) => setQuery(e.target.value)}

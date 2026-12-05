@@ -157,6 +157,27 @@ for (const name of ["login_phone.ts", "login_np.ts"]) {
   await write(path, source);
 }
 
+// --- Patch url_h5v2.4: drop the forged location-data header ------------------------
+// Upstream hard-codes a Chengdu coordinate in `location-data`; sending a
+// forged location to pass region checks is exactly what this integration must
+// not do (the real connecting IP is passed through instead). Remove the
+// header and sweep the whole copied SDK for leftovers.
+{
+  const urlH5Path = join(sdkRoot, "modules/url_h5v2.4.ts");
+  let urlH5 = await read(urlH5Path);
+  urlH5 = urlH5.replaceAll(`        "location-data": "30.6698676660,104.1229614820",\n`, "");
+  if (urlH5.includes("location-data") || urlH5.includes("30.6698676660")) {
+    throw new Error("Migu url_h5v2.4 still carries a forged location-data header");
+  }
+  await write(urlH5Path, urlH5);
+  for (const file of copied) {
+    const text = await read(join(sdkRoot, file));
+    if (text.includes("location-data") || text.includes("104.1229614820")) {
+      throw new Error(`Migu SDK file ${file} still references a forged location`);
+    }
+  }
+}
+
 // --- Patch album_song: upstream http URL to https -----------------------------------
 // album_song's upstream URL is written with http://; the same path answers on
 // https (spike-verified), and Workers subrequests should not gamble on http.
@@ -283,7 +304,7 @@ const routeBlock = `    if (url.pathname === "/api/migu" || url.pathname.startsW
       try {
         return await handleMiguApi(request, env);
       } catch (error) {
-        console.error("[worker] Migu API adapter failed:", error);
+        console.error("[worker] Migu API adapter failed:", error instanceof Error ? \`\${error.name}: \${String(error.message).replace(/https?:\\/\\/\\S+/g, "[url]").slice(0, 200)}\` : "unknown error");
         return new Response(
           JSON.stringify({ code: 502, msg: "Migu API adapter failed" }),
           { status: 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } },
@@ -296,6 +317,12 @@ if (!workerEntry.includes(importAnchor)) throw new Error("Folia Worker QQ import
 if (!workerEntry.includes(routeAnchor)) throw new Error("Folia Worker route anchor changed");
 if (!workerEntry.includes(apiImport)) workerEntry = workerEntry.replace(importAnchor, importAnchor + "\n" + apiImport);
 if (!workerEntry.includes("/api/migu/")) workerEntry = workerEntry.replace(routeAnchor, routeBlock + routeAnchor);
+// The singleton rate-limit DO must be exported from the Worker entry for its
+// wrangler binding (MIGU_RATE_LIMIT) to resolve.
+const channelExportAnchor = 'export { ProviderLoginChannel } from "../../worker/provider-login-channel.mjs";';
+const rateExport = 'export { MiguRateLimit } from "../../worker/migu-rate-limit.mjs";';
+if (!workerEntry.includes(channelExportAnchor)) throw new Error("Folia Worker ProviderLoginChannel export anchor changed");
+if (!workerEntry.includes(rateExport)) workerEntry = workerEntry.replace(channelExportAnchor, channelExportAnchor + "\n" + rateExport);
 await write(workerEntryPath, workerEntry);
 
 // --- Frontend provider overlay --------------------------------------------------------
@@ -311,8 +338,41 @@ const PROVIDER_FILES = [
 for (const name of PROVIDER_FILES) {
   await write(join(foliaRoot, "src/services/onlineMusic/migu", name), await read(join(overlayRoot, name)));
 }
-for (const name of ["miguNormalize.test.ts", "miguTransport.test.ts", "miguLyrics.test.ts"]) {
+for (const name of ["miguNormalize.test.ts", "miguTransport.test.ts", "miguLyrics.test.ts", "miguLibrary.test.ts", "miguRsa.test.ts"]) {
   await write(join(foliaRoot, "test/unit/onlineMusic", name), await read(join(overlayRoot, name)));
+}
+
+// --- Capability honesty gate (B2) ------------------------------------------------------
+// A capability may only be declared while every vendored module it needs is
+// present. While stage-2 modules are still pending vendoring, the provider
+// declares those capabilities false (honest downgrade); this gate fails the
+// build if a capability is flipped back on early, and passes automatically
+// once the modules land.
+const CAPABILITY_MODULES = {
+  playlists: ["playlist_info.ts", "playlist_song.ts"],
+  albums: ["album_info.ts", "album_song.ts"],
+  artists: ["singer_index.ts", "singer_song.ts", "singer_album.ts"],
+  recommendations: ["recommend_song.ts", "recommend_playlist.ts", "rank_index.ts", "rank_info.ts"],
+  userLibrary: ["user_collect_list.ts", "user_homePage.ts"],
+  likes: ["user_like_list.ts", "user_like_add.ts", "user_like_remove.ts"],
+  mutations: ["user_myList_add.ts", "user_myList_edit.ts", "user_myList_remove.ts", "user_myList_song_add.ts", "user_myList_song_remove.ts", "user_like_add.ts", "user_like_remove.ts", "user_collect_add.ts", "user_collect_remove.ts"],
+  playlistTrackMutations: ["user_myList_song_add.ts", "user_myList_song_remove.ts"],
+  playlistSubscription: ["user_collect_add.ts", "user_collect_remove.ts", "album_info.ts"],
+};
+{
+  const providerSource = await read(join(overlayRoot, "miguProvider.ts"));
+  const capBlock = /capabilities:\s*\{([\s\S]*?)\}/.exec(providerSource)?.[1];
+  if (!capBlock) throw new Error("Migu provider capabilities block not found");
+  for (const [capability, modules] of Object.entries(CAPABILITY_MODULES)) {
+    const declared = new RegExp(`\\b${capability}:\\s*(true|false)`).exec(capBlock)?.[1];
+    if (declared === undefined) throw new Error(`Migu capability "${capability}" is not declared in miguProvider.ts`);
+    if (declared === "true") {
+      const missing = modules.filter(module => pendingModules.includes(module));
+      if (missing.length) {
+        throw new Error(`Migu capability "${capability}" is declared but its modules are still pending vendoring: ${missing.join(", ")}`);
+      }
+    }
+  }
 }
 
 // Provider registry
@@ -512,9 +572,33 @@ if (!platformPlaces.includes("| 'migu'")) {
   platformPlaces = replaceOnce(platformPlaces, "appleMusic: 2, fnmusic: 2 }", "appleMusic: 2, fnmusic: 2, migu: 2 }", "architecture registry place");
   platformPlaces = replaceOnce(platformPlaces, "'src/utils/lyrics/parserCore.ts': { n: { qq: 1, kugou: 6, appleMusic: 1 }", "'src/utils/lyrics/parserCore.ts': { n: { qq: 1, kugou: 6, appleMusic: 1, migu: 1 }", "architecture lyric place");
   platformPlaces = replaceOnce(platformPlaces, "'worker/index.ts': { n: { qq: 11 }, kind: 'main', why: 'routes the QQ backend' },",
-    "'worker/index.ts': { n: { qq: 11, migu: 5 }, kind: 'main', why: 'routes the QQ backend; the Migu lines route /api/migu to its adapter' },",
+    "'worker/index.ts': { n: { qq: 11, migu: 6 }, kind: 'main', why: 'routes the QQ backend; the Migu lines route /api/migu to its adapter and export its rate-limit DO' },",
     "architecture worker places");
   await write(platformPlacesPath, platformPlaces);
+}
+// The MiguRateLimit export added a sixth migu line to worker/index.ts; trees
+// applied before it carry the old count.
+if (platformPlaces.includes("migu: 5")) {
+  platformPlaces = platformPlaces.replace("migu: 5", "migu: 6");
+  await write(platformPlacesPath, platformPlaces);
+}
+
+// Sign-in member census: migu's form login joins the per-platform rows.
+const authMembersPath = join(foliaRoot, "test/unit/onlineMusic/authMembers.test.ts");
+let authMembers = await read(authMembersPath);
+if (!authMembers.includes("    migu: [")) {
+  authMembers = replaceOnce(authMembers, `    fnmusic: [
+        'checkLogin', 'describeLoginFailure', 'getLoginForm', 'getLoginStatus', 'getLoginTexts', 'logout', 'startLogin', 'submitLoginForm',
+    ],`, `    fnmusic: [
+        'checkLogin', 'describeLoginFailure', 'getLoginForm', 'getLoginStatus', 'getLoginTexts', 'logout', 'startLogin', 'submitLoginForm',
+    ],
+    // Form login like fnmusic (SMS code or account password in the login
+    // window), but the session lives in the Worker DO, so there is no
+    // startLogin/checkLogin pair of its own.
+    migu: [
+        'getLoginForm', 'getLoginStatus', 'getLoginTexts', 'logout', 'submitLoginForm',
+    ],`, "auth members migu row");
+  await write(authMembersPath, authMembers);
 }
 
 console.log(`Prepared the Migu web login channel for Cloudflare Workers (${copied.length} SDK files, ${pendingModules.length} stage-2 modules pending vendoring: ${pendingModules.join(", ") || "none"}).`);

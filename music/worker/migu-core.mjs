@@ -1,9 +1,11 @@
 // Migu operation core for the Folia Worker: whitelist dispatch, DO session handling
-// (pacmtoken rotation, SMS rate limiting) and upstream result shaping. The SDK
-// functions are injected by the generated registry (folia/worker/migu-modules.generated.ts)
+// (pacmtoken rotation with write-order guards) and upstream result shaping. The SDK
+// functions are injected by the generated registry (folia/worker/migu/modules.generated.ts)
 // so this file stays plain JS and unit-testable with fakes. The browser only ever
 // holds an HMAC device token; the pacmtoken never leaves the Durable Object.
-import { createHash } from "node:crypto";
+// Send-code and login-attempt rate limiting lives in the adapter + the singleton
+// MiguRateLimit DO (migu-rate-limit.mjs), keyed by phone/IP HMACs rather than by
+// device, so this core no longer keeps a per-device rate record.
 
 export const MIGU_OPERATIONS = [
   "search",
@@ -54,8 +56,16 @@ export const MIGU_COLLECT_TYPES = ["playlist", "album"];
 
 export const MIGU_TONE_FLAGS = ["LQ", "PQ", "HQ", "SQ", "ZQ24", "ZQ32", "Z3D"];
 export const MIGU_PHONE_PATTERN = /^1[3-9]\d{9}$/;
-export const MIGU_SEND_CODE_INTERVAL_MS = 60 * 1000;
-export const MIGU_SEND_CODE_DAILY_LIMIT = 10;
+
+// Playback downgrade ladder (S2): an entitlement refusal at one tone retries
+// the next lower one. Z3D is a distinct spatial format, not a rung, so it
+// never downgrades into the stereo ladder.
+const MIGU_TONE_LADDER = ["ZQ32", "ZQ24", "SQ", "HQ", "PQ", "LQ"];
+export const MIGU_REGION_CANNOT_CODE = "440001";
+// checkPacMtoken business codes meaning the stored token itself is dead
+// (850001 not logged in; 850002 forged/invalid token, spike-observed). Only
+// these clear the session; every other outcome is treated as transient (B4).
+export const MIGU_TOKEN_INVALID_CODES = ["850001", "850002"];
 
 const ok = data => ({ ok: true, data });
 const fail = (code, message, data) => ({
@@ -91,36 +101,15 @@ const idsOf = (value, maxItems = 100) => {
 
 const titleOf = value => text(value, 100);
 
-export const hashPhone = phone => createHash("sha256").update(String(phone)).digest("hex");
-
 /**
- * Pure rate-limit decision for login_send_code. `rate` is the DO-stored record
- * ({ phoneHash, lastSentAt, dayKey, dayCount } | null); returns the rejection
- * ({ code, message, retryAfterMs }) or null when sending is allowed, plus the
- * record to persist after a successful send.
+ * Defensive msisdn masking (S4): keep the first 3 and last 4 digits and mask
+ * the middle, whether upstream already masked the number or sent it whole.
+ * Anything without at least 7 digits yields "" rather than leaking a raw value.
  */
-export function checkSendCodeRate(rate, phone, nowMs = Date.now()) {
-  const phoneHash = hashPhone(phone);
-  const dayKey = new Date(nowMs).toISOString().slice(0, 10);
-  const samePhone = rate && rate.phoneHash === phoneHash;
-  const dayCount = samePhone && rate.dayKey === dayKey ? rate.dayCount : 0;
-  if (samePhone && nowMs - rate.lastSentAt < MIGU_SEND_CODE_INTERVAL_MS) {
-    return {
-      rejection: {
-        code: "rate-limited",
-        message: "验证码发送太频繁，请稍后再试",
-        retryAfterMs: MIGU_SEND_CODE_INTERVAL_MS - (nowMs - rate.lastSentAt),
-      },
-      nextRate: rate,
-    };
-  }
-  if (dayCount >= MIGU_SEND_CODE_DAILY_LIMIT) {
-    return {
-      rejection: { code: "rate-limited", message: "今日验证码发送次数已达上限", retryAfterMs: null },
-      nextRate: rate,
-    };
-  }
-  return { rejection: null, nextRate: { phoneHash, lastSentAt: nowMs, dayKey, dayCount: dayCount + 1 } };
+export function maskMsisdn(value) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (digits.length < 7) return "";
+  return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
 }
 
 /**
@@ -159,14 +148,23 @@ const cannotInfo = result => {
 };
 
 const urlRefusal = info => fail(
-  info.cannotCode === "440001" ? "region-restricted" : "unavailable",
+  info.cannotCode === MIGU_REGION_CANNOT_CODE ? "region-restricted" : "unavailable",
   info.message,
   { cannotCode: info.cannotCode, freeListenType: info.freeListenType },
 );
 
+// Region refusals outrank every other cannotCode (S12): when either playback
+// channel reports 440001 the answer is region-restricted, whatever the other
+// channel said.
+const pickRefusal = (first, second) => {
+  if (first?.cannotCode === MIGU_REGION_CANNOT_CODE) return first;
+  if (second?.cannotCode === MIGU_REGION_CANNOT_CODE) return second;
+  return second || first || null;
+};
+
 /**
  * Creates the per-device Migu API. `sessions` is the Durable Object repository:
- * { get(), set(session), clear(), getRate(), setRate(rate) }.
+ * { get(), set(session), clear() }.
  * `sdk` carries the vendored upstream functions (see the generated registry).
  * Each request runs inside sdk.withContext({ clientIp, deviceId }) when present so
  * the patched h5fetch can pass the real client IP through and reuse a stable
@@ -175,12 +173,19 @@ const urlRefusal = info => fail(
 export function createMiguApiCore(sdk, { sessions } = {}) {
   const session = () => sessions?.get() || null;
 
+  // Anonymous read-only traffic must not persist a DO identity snapshot (S9):
+  // the upstream device id lives in memory until a login session exists to
+  // carry it. The login channel serializes requests, so the in-memory id is
+  // stable for the object's lifetime.
+  let memoryDeviceId = "";
   const ensureDeviceId = () => {
     const current = session();
     if (current?.miguDeviceId) return current.miguDeviceId;
-    const deviceId = sdk.createDeviceId();
-    sessions?.set({ ...(current || {}), miguDeviceId: deviceId, updatedAt: Date.now() });
-    return deviceId;
+    if (!memoryDeviceId) memoryDeviceId = sdk.createDeviceId();
+    if (current?.pacmtoken) {
+      sessions?.set({ ...current, miguDeviceId: memoryDeviceId, updatedAt: Date.now() });
+    }
+    return memoryDeviceId;
   };
 
   const storeLogin = async token => {
@@ -189,14 +194,16 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
       return fail("auth-required", text(body?.info, 200) || "咪咕登录校验失败，请重试");
     }
     const data = body.data || {};
+    const userId = text(String(data.userId ?? ""), 64);
+    const msisdnMasked = maskMsisdn(data.msisdn);
     sessions?.set({
       pacmtoken: pacmToken,
-      userId: text(String(data.userId ?? ""), 64),
-      msisdnMasked: text(String(data.msisdn ?? ""), 32),
+      userId,
+      msisdnMasked,
       miguDeviceId: ensureDeviceId(),
       updatedAt: Date.now(),
     });
-    return ok({ loggedIn: true, userId: text(String(data.userId ?? ""), 64), msisdnMasked: text(String(data.msisdn ?? ""), 32) });
+    return ok({ loggedIn: true, userId, msisdnMasked });
   };
 
   const loginFromAuthn = async authnResult => {
@@ -222,6 +229,17 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
     return unwrapCatalog(await fn(...args));
   };
 
+  // Rotation write-back guard (B7): a rotated token is stored only when the
+  // session still holds the exact token the operation started with. A logout
+  // or re-login that landed while the upstream call was in flight therefore
+  // wins, and the in-flight answer can never resurrect a cleared session.
+  const writeBackRotation = (startToken, newPacmToken) => {
+    const latest = session();
+    if (!latest?.pacmtoken || latest.pacmtoken !== startToken) return;
+    const rotated = applyRotation(latest, newPacmToken);
+    if (rotated !== latest) sessions?.set(rotated);
+  };
+
   // ckfetch user operations: pacmtoken first, { data, newPacmToken } back.
   // Rotation is written back only when upstream issued a new token. Write
   // operations share the read unwrapping: upstream code "000000" is success,
@@ -231,9 +249,9 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
     if (!current?.pacmtoken) return fail("auth-required", "请先登录咪咕");
     const fn = sdkFn(name);
     if (!fn) return pendingModule();
-    const result = await fn(current.pacmtoken, ...args);
-    const rotated = applyRotation(current, result?.newPacmToken);
-    if (rotated !== current) sessions?.set(rotated);
+    const startToken = current.pacmtoken;
+    const result = await fn(startToken, ...args);
+    writeBackRotation(startToken, result?.newPacmToken);
     return unwrapCatalog(result?.data);
   };
 
@@ -290,32 +308,55 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
       const contentId = idOf(params.contentId);
       const copyrightId = idOf(params.copyrightId);
       if (!contentId || !copyrightId) return fail("invalid-response", "缺少歌曲标识");
-      const toneFlag = MIGU_TONE_FLAGS.includes(params.toneFlag) ? params.toneFlag : "PQ";
+      const requestedTone = MIGU_TONE_FLAGS.includes(params.toneFlag) ? params.toneFlag : "PQ";
+      const ladderIndex = MIGU_TONE_LADDER.indexOf(requestedTone);
+      const attempts = ladderIndex >= 0 ? MIGU_TONE_LADDER.slice(ladderIndex) : [requestedTone];
       const pacmtoken = session()?.pacmtoken || "";
-      let refusal = null;
-      try {
-        const v2 = await sdk.getUrlV2(contentId, copyrightId, toneFlag, pacmtoken);
-        if (v2?.data?.url) return ok({ url: String(v2.data.url), toneFlag, source: "v2", data: v2.data });
-        refusal = cannotInfo(v2);
-        if (!refusal && v2 && !upstreamOk(v2)) refusal = null; // technical failure: fall through to h5
-      } catch {
-        refusal = null;
+      // The tone upstream actually served wins over the requested one: the
+      // response may echo its own toneFlag, and a downgrade retry serves a
+      // lower rung than asked (S2). The frontend derives quality from this.
+      const served = (result, tone, source) => {
+        const echoed = text(result.data?.toneFlag, 16).toUpperCase();
+        return ok({
+          url: String(result.data.url),
+          toneFlag: MIGU_TONE_FLAGS.includes(echoed) ? echoed : tone,
+          requestedToneFlag: requestedTone,
+          source,
+          data: result.data,
+        });
+      };
+      const refusals = [];
+      for (const tone of attempts) {
+        let toneRefusal = null;
+        try {
+          const v2 = await sdk.getUrlV2(contentId, copyrightId, tone, pacmtoken);
+          if (v2?.data?.url) return served(v2, tone, "v2");
+          toneRefusal = cannotInfo(v2);
+        } catch {
+          toneRefusal = null; // technical failure: the h5 channel may still answer
+        }
+        try {
+          const h5 = await sdk.getUrlH5V24({ contentId, copyrightId, toneFlag: tone });
+          if (h5?.data?.url) return served(h5, tone, "h5");
+          toneRefusal = pickRefusal(toneRefusal, cannotInfo(h5));
+        } catch {
+          // Keep the v2 refusal when the fallback also fails.
+        }
+        if (!toneRefusal) break; // both channels failed technically: downgrading cannot help
+        refusals.push(toneRefusal);
+        if (toneRefusal.cannotCode === MIGU_REGION_CANNOT_CODE) break; // region refusals never downgrade
+        // Any other cannotCode is an entitlement refusal: retry one rung lower.
       }
-      try {
-        const h5 = await sdk.getUrlH5V24({ contentId, copyrightId, toneFlag });
-        if (h5?.data?.url) return ok({ url: String(h5.data.url), toneFlag, source: "h5", data: h5.data });
-        refusal = cannotInfo(h5) || refusal;
-      } catch {
-        // Keep the v2 refusal when the fallback also fails.
-      }
+      const refusal = refusals.find(info => info.cannotCode === MIGU_REGION_CANNOT_CODE) || refusals[0] || null;
       if (refusal) return urlRefusal(refusal);
       return fail("unavailable", "咪咕播放地址暂时不可用");
     },
     async login_send_code(params) {
       const phone = text(params.phone, 20);
       if (!MIGU_PHONE_PATTERN.test(phone)) return fail("invalid-response", "手机号格式不正确");
-      const { rejection, nextRate } = checkSendCodeRate(sessions?.getRate() || null, phone);
-      if (rejection) return fail(rejection.code, rejection.message, { retryAfterMs: rejection.retryAfterMs });
+      // Rate limiting is enforced by the adapter against the global
+      // MiguRateLimit DO before this operation is forwarded (B1); a send that
+      // reaches here already holds a reservation.
       const result = await sdk.loginPhone.getMsgCode(phone);
       if (!result || typeof result !== "object" || result.error) {
         return fail("unavailable", text(result?.error, 200) || "验证码发送失败，请稍后再试");
@@ -323,7 +364,6 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
       if (Number(result.status) !== 2000) {
         return fail("unavailable", text(result.message, 200) || "验证码发送失败，请稍后再试", { status: result.status ?? null });
       }
-      sessions?.setRate(nextRate);
       return ok({ sent: true });
     },
     async login_sms(params) {
@@ -343,10 +383,29 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
     async login_status() {
       const current = session();
       if (!current?.pacmtoken) return ok({ loggedIn: false });
-      const checked = await sdk.checkToken(current.pacmtoken);
-      if (!upstreamOk(checked)) {
+      let checked = null;
+      try {
+        checked = await sdk.checkToken(current.pacmtoken);
+      } catch {
+        checked = null; // a thrown check is transient, never a logout (B4)
+      }
+      const code = checked && typeof checked === "object" ? String(checked.code ?? "") : "";
+      if (MIGU_TOKEN_INVALID_CODES.includes(code)) {
         sessions?.clear();
         return ok({ loggedIn: false });
+      }
+      if (!upstreamOk(checked)) {
+        // System-busy and malformed answers keep the session: serve the
+        // cached identity and let the next check decide, instead of logging
+        // a just-signed-in user out on a transient upstream hiccup.
+        return ok({
+          loggedIn: true,
+          userId: current.userId || "",
+          msisdnMasked: current.msisdnMasked || "",
+          nickname: "",
+          avatar: "",
+          stale: true,
+        });
       }
       let header = null;
       if (current.userId) {
@@ -485,9 +544,9 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
       if (!current?.pacmtoken) return fail("auth-required", "请先登录咪咕");
       const fn = sdkFn("getUserLikeList");
       if (!fn) return pendingModule();
-      const result = await fn(playlistId, pageOf(params.page), sizeOf(params.size), current.pacmtoken);
-      const rotated = applyRotation(current, result?.newPacmToken);
-      if (rotated !== current) sessions?.set(rotated);
+      const startToken = current.pacmtoken;
+      const result = await fn(playlistId, pageOf(params.page), sizeOf(params.size), startToken);
+      writeBackRotation(startToken, result?.newPacmToken);
       return unwrapCatalog(result?.data);
     },
     async user_like_add(params) {
@@ -524,7 +583,9 @@ export function createMiguApiCore(sdk, { sessions } = {}) {
 
   return {
     async request(operation, params = {}, context = {}) {
-      const handler = operations[operation];
+      const handler = typeof operation === "string" && Object.hasOwn(operations, operation)
+        ? operations[operation]
+        : null;
       if (!handler) return fail("unsupported", "Unsupported operation");
       const run = () => handler(params && typeof params === "object" ? params : {});
       if (typeof sdk.withContext === "function") {

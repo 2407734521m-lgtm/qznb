@@ -303,7 +303,13 @@ export const miguRankCollections = (data: unknown): ProviderCollection[] => {
 
 // --- Paging -------------------------------------------------------------------
 
-export interface MiguUpstreamPage<T> { items: T[]; total?: number; hasNext: boolean }
+export interface MiguUpstreamPage<T> {
+    items: T[];
+    total?: number;
+    hasNext: boolean;
+    /** Upstream explicitly said there is no next page (hasNext === false). */
+    ended?: boolean;
+}
 
 /**
  * Reads upstream pages (1-based, fixed page size) until the requested
@@ -352,10 +358,16 @@ export const miguSongListPage = (data: unknown): MiguUpstreamPage<UnifiedSong> =
         try { return [normalizeMiguSong(entry)]; } catch { return []; }
     });
     const total = Number(record.totalCount ?? record.total);
+    const hasTotal = Number.isFinite(total) && total >= 0;
+    const explicitHasNext = typeof record.hasNext === 'boolean' ? record.hasNext : undefined;
     return {
         items: songs,
-        ...(Number.isFinite(total) && total >= 0 ? { total } : {}),
-        hasNext: record.hasNext === true || (Number.isFinite(total) && songs.length > 0 && total > songs.length),
+        ...(hasTotal ? { total } : {}),
+        // Paging continuation is best-effort (a non-empty page may have a
+        // successor); `ended` carries only upstream's explicit end signal,
+        // which is what completeness claims (liked-song `whole`) rely on.
+        hasNext: explicitHasNext ?? (hasTotal ? songs.length > 0 && total > songs.length : songs.length > 0),
+        ...(explicitHasNext === false ? { ended: true } : {}),
     };
 };
 

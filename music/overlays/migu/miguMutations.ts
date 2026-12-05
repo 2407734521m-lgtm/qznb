@@ -34,6 +34,30 @@ const likeSong = async (song: MediaId | SongResult, liked: boolean): Promise<voi
     }
 };
 
+const MAX_LIST_PAGES = 20;
+
+// Reads the account's owned playlists in full (paged), for the create diff.
+const ownedPlaylists = async (): Promise<ProviderCollection[]> => {
+    const items: ProviderCollection[] = [];
+    const seen = new Set<string>();
+    for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
+        const data = await requestMigu('user_my_list', { page, size: 100 });
+        const rawItems = miguUserPlaylistItems(data);
+        if (!rawItems.length) break;
+        for (const raw of rawItems) {
+            try {
+                const collection = normalizeMiguCollection({ ...miguRecord(raw), isOwned: true }, 'playlist');
+                const key = String(collection.id);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                items.push(collection);
+            } catch { /* skip malformed entries */ }
+        }
+        if (rawItems.length < 100) break;
+    }
+    return items;
+};
+
 export const miguMutations: OnlineMutationProvider = {
     canAddToPlaylist: playlist => playlist.providerId === 'migu' && playlist.type === 'playlist' && playlist.isOwned === true && !playlist.isLiked,
     canEditPlaylistTracks: playlist => playlist.providerId === 'migu' && playlist.type === 'playlist' && playlist.isOwned === true && !playlist.isLiked,
@@ -59,14 +83,30 @@ export const miguMutations: OnlineMutationProvider = {
         const title = name.trim();
         if (!title) throw new OnlineProviderError('invalid-response', 'Playlist name is empty', 'migu');
         try {
+            // Snapshot the owned ids first: the create response's shape is not
+            // captured yet, and a title search alone can match a pre-existing
+            // playlist. The new playlist is the id that appears after (S6).
+            const before = await ownedPlaylists().catch(() => null);
             const data = await requestMigu('user_my_list_add', { title });
             const record = miguRecord(data);
             const directId = miguText(record.musicListId || record.playlistId || record.id);
             if (directId) {
                 return { providerId: 'migu', id: directId, type: 'playlist', name: title, trackCount: 0, isOwned: true };
             }
-            // The create response's shape is not captured yet; find the new
-            // playlist by title in a fresh read of the account's lists.
+            if (before) {
+                const beforeIds = new Set(before.map(collection => String(collection.id)));
+                // Two full passes: the second absorbs upstream list lag
+                // before the create is reported as failed.
+                for (let pass = 0; pass < 2; pass += 1) {
+                    const after = await ownedPlaylists();
+                    const created = after.filter(collection => !beforeIds.has(String(collection.id)));
+                    if (created.length) {
+                        return created.find(collection => collection.name === title) ?? created[0];
+                    }
+                }
+                throw new OnlineProviderError('invalid-response', 'Created Migu playlist was not found', 'migu');
+            }
+            // No snapshot (the pre-read failed): fall back to the title match.
             const lists = await requestMigu('user_my_list', { page: 1, size: 100 });
             const created = miguUserPlaylistItems(lists)
                 .map(raw => { try { return normalizeMiguCollection({ ...miguRecord(raw), isOwned: true }, 'playlist'); } catch { return null; } })

@@ -1,5 +1,5 @@
 import type { MediaId, OnlineLibraryProvider, ProviderCollection } from '../../../types/onlineMusic';
-import { requestMigu } from './miguTransport';
+import { MiguRequestError, requestMigu } from './miguTransport';
 import {
     miguIsLikedPlaylist, miguRecord, miguSongListPage, miguText, miguUserPlaylistItems,
     miguWindowPage, normalizeMiguCollection,
@@ -9,11 +9,17 @@ import {
 // The account's own playlists come from user_my_list; collected playlists from
 // user_collect_list (upstream fixes that list to playlist collects). The liked
 // list is a special owned playlist whose id user_like_list pages through.
+// While stage-2 modules are pending vendoring, unsupported answers surface as
+// the not-configured empty state instead of throwing (B2).
 
 const playlistCache = new Map<string, { at: number; items: ProviderCollection[]; likedPlaylistId: string }>();
 export const clearMiguLibraryCache = (): void => { playlistCache.clear(); };
 
 const MAX_LIST_PAGES = 20;
+
+const isUnsupported = (error: unknown): boolean => (
+    error instanceof MiguRequestError && error.coreCode === 'unsupported'
+);
 
 async function allUserPlaylists(userId: MediaId): Promise<{ items: ProviderCollection[]; likedPlaylistId: string }> {
     const items: ProviderCollection[] = [];
@@ -70,31 +76,59 @@ async function likedPlaylistIdOf(userId: MediaId): Promise<string> {
 
 export const miguLibrary: OnlineLibraryProvider = {
     async getUserPlaylists(userId, limit, offset) {
-        const cached = playlistCache.get(String(userId));
-        const items = cached && Date.now() - cached.at < 60_000 ? cached.items : (await allUserPlaylists(userId)).items;
-        return miguWindowPage(async () => ({ items, total: items.length, hasNext: false }), offset, limit, Math.max(items.length, 1));
+        try {
+            const cached = playlistCache.get(String(userId));
+            const items = cached && Date.now() - cached.at < 60_000 ? cached.items : (await allUserPlaylists(userId)).items;
+            return await miguWindowPage(async () => ({ items, total: items.length, hasNext: false }), offset, limit, Math.max(items.length, 1));
+        } catch (error) {
+            if (isUnsupported(error)) return { items: [], nextOffset: offset, hasMore: false };
+            throw error;
+        }
     },
     async getLikedSongIds(userId) {
-        const playlistId = await likedPlaylistIdOf(userId);
+        let playlistId: string;
+        try {
+            playlistId = await likedPlaylistIdOf(userId);
+        } catch (error) {
+            if (isUnsupported(error)) return { ids: [], whole: false };
+            throw error;
+        }
         // Without the liked playlist's id the list cannot be read whole; say so
         // instead of claiming the account likes nothing.
         if (!playlistId) return { ids: [], whole: false };
         const ids = new Set<MediaId>();
+        let rawCount = 0;
+        let totalKnown: number | undefined;
         let whole = false;
-        for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
-            const data = await requestMigu('user_like_list', { playlistId, page, size: 100 });
-            const result = miguSongListPage(data);
-            const before = ids.size;
-            for (const song of result.items) ids.add(song.id);
-            whole = !result.hasNext && (result.total === undefined || ids.size >= result.total);
-            if (!result.hasNext || ids.size === before) break;
+        try {
+            for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
+                const data = await requestMigu('user_like_list', { playlistId, page, size: 100 });
+                const result = miguSongListPage(data);
+                rawCount += result.items.length;
+                for (const song of result.items) ids.add(song.id);
+                if (result.total !== undefined) totalKnown = result.total;
+                // Completeness needs proof (S5): the known total was read in
+                // full, or upstream explicitly ended the list. A page that
+                // merely runs dry proves nothing when neither signal exists.
+                if (totalKnown !== undefined && rawCount >= totalKnown) { whole = true; break; }
+                if (result.ended) { whole = true; break; }
+                if (!result.hasNext || result.items.length === 0) break;
+            }
+        } catch (error) {
+            if (isUnsupported(error)) return { ids: [], whole: false };
+            throw error;
         }
         return { ids: [...ids], whole };
     },
     async getLikedSongCount(userId) {
-        const playlistId = await likedPlaylistIdOf(userId);
-        if (!playlistId) return null;
-        const data = await requestMigu('user_like_list', { playlistId, page: 1, size: 1 });
-        return miguSongListPage(data).total ?? null;
+        try {
+            const playlistId = await likedPlaylistIdOf(userId);
+            if (!playlistId) return null;
+            const data = await requestMigu('user_like_list', { playlistId, page: 1, size: 1 });
+            return miguSongListPage(data).total ?? null;
+        } catch (error) {
+            if (isUnsupported(error)) return null;
+            throw error;
+        }
     },
 };

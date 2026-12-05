@@ -208,6 +208,10 @@ jobs:
         working-directory: music/folia
         run: npm run test:unit -- test/unit/prefetchParallel.test.ts test/unit/onlineMusic/neteaseAnonWarmup.test.ts test/unit/visualizer/visualizerBandThrottle.test.ts test/unit/cache/audioLengthCategory.test.ts test/unit/onlinePlaybackCachedCopyVerdict.test.ts
 
+      - name: Test Migu provider helpers
+        working-directory: music/folia
+        run: npm run test:unit -- test/unit/onlineMusic/miguNormalize.test.ts test/unit/onlineMusic/miguTransport.test.ts test/unit/onlineMusic/miguLyrics.test.ts test/unit/onlineMusic/miguLibrary.test.ts test/unit/onlineMusic/miguRsa.test.ts
+
       - name: Build Folia Web + Worker
         working-directory: music/folia
         env:

@@ -20,10 +20,12 @@
   "durable_objects": {
     "bindings": [
       { "name": "QQ_QR_CHANNEL", "class_name": "QqQrChannel" },
-      { "name": "PROVIDER_LOGIN_CHANNEL", "class_name": "ProviderLoginChannel" }
+      { "name": "PROVIDER_LOGIN_CHANNEL", "class_name": "ProviderLoginChannel" },
+      { "name": "MIGU_RATE_LIMIT", "class_name": "MiguRateLimit" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["QqQrChannel", "ProviderLoginChannel"] }
+    { "tag": "v1", "new_sqlite_classes": ["QqQrChannel", "ProviderLoginChannel"] },
+    { "tag": "v2", "new_sqlite_classes": ["MiguRateLimit"] }
   ]
 }

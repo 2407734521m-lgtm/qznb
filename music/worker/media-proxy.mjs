@@ -1,6 +1,11 @@
 // Same-origin streaming proxy for signed provider audio URLs (see media-signing.mjs).
 // Range requests pass through so seeking works; only URLs our adapters signed verify.
-import { verifyMediaUrl } from "./media-signing.mjs";
+// Redirects are followed manually, one hop at a time, and every hop must stay
+// on the provider's media host allowlist — a signed URL must not become an
+// open redirector to an arbitrary host.
+import { verifyMediaUrl, isAllowedMediaHost } from "./media-signing.mjs";
+
+const MAX_REDIRECT_HOPS = 5;
 
 const PASSTHROUGH_HEADERS = [
   "content-type",
@@ -37,8 +42,26 @@ export async function handleMediaProxy(request, env, provider) {
   if (ifRange) headers["if-range"] = ifRange;
 
   let response;
+  let current = upstream;
   try {
-    response = await fetch(upstream, { method: request.method, headers, redirect: "follow" });
+    for (let hop = 0; ; hop += 1) {
+      response = await fetch(current, { method: request.method, headers, redirect: "manual" });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get("location");
+      if (!location || hop >= MAX_REDIRECT_HOPS) return jsonError(502, "Media upstream request failed");
+      let next;
+      try {
+        next = new URL(location, current);
+      } catch {
+        return jsonError(502, "Media upstream request failed");
+      }
+      if (!["http:", "https:"].includes(next.protocol) || next.username || next.password
+        || !isAllowedMediaHost(provider, next.hostname)) {
+        return jsonError(502, "Media redirect left the provider allowlist");
+      }
+      current = next.toString();
+      await response.body?.cancel().catch(() => undefined);
+    }
   } catch {
     return jsonError(502, "Media upstream request failed");
   }

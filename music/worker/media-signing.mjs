@@ -17,6 +17,8 @@ export const MEDIA_HOST_SUFFIXES = {
   // Migu media hosts observed in the spike: covers/lyrics on d.musicapp.migu.cn,
   // avatars on pl.nf.migu.cn, audio on freetyst.nf.migu.cn (code evidence; no real
   // audio URL could be captured yet because upstream region-rejects sandbox egress).
+  // TODO(real-device): capture the actual audio CDN hosts on a real device and
+  // adjust this list; until then the adapter fails closed on unlisted hosts.
   migu: ["d.musicapp.migu.cn", "pl.nf.migu.cn", "freetyst.nf.migu.cn"],
   // The Qishui package's own media host list (src/client.cjs HOSTS).
   qishui: [

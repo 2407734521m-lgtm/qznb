@@ -182,6 +182,7 @@ for (const marker of ["/api/kugou/", "/api/qishui/", "/api/bodian/", "/api/media
 for (const configName of ["wrangler.jsonc", "wrangler.preview.jsonc"]) {
   const config = await readFile(new URL(`../${configName}`, import.meta.url), "utf8");
   assert.ok(config.includes('"QQ_QR_CHANNEL"') && config.includes('"PROVIDER_LOGIN_CHANNEL"'), `${configName} binds both login DOs`);
+  assert.ok(config.includes('"MIGU_RATE_LIMIT"') && config.includes('"MiguRateLimit"'), `${configName} binds the Migu rate-limit DO`);
 }
 
 // Workers fetch compatibility fixes the adapters depend on: the runtime rejects
@@ -193,5 +194,74 @@ const axiosFetch = await readFile(new URL("../folia/node_modules/axios/lib/adapt
 assert.ok(!axiosFetch.includes("cache: 'default'"), "axios fetch adapter must not stamp cache: 'default' in Workers");
 const axiosEsm = await readFile(new URL("../folia/node_modules/axios/dist/esm/axios.js", import.meta.url), "utf8");
 assert.ok(!/cache:\s*(["'])default\1/.test(axiosEsm), "axios ESM build must not stamp cache: 'default' in Workers");
+
+// --- media proxy redirect hops stay on the provider allowlist ---
+const { handleMediaProxy } = await import("../worker/media-proxy.mjs");
+const proxyEnv = { MUSIC_PROVIDER_SESSION_SECRET: SECRET };
+const proxyRequest = signedPath => new Request(`https://music.qianzhi.pw${signedPath}`, { headers: { range: "bytes=0-3" } });
+const redirectFetch = hops => {
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), redirect: init?.redirect, range: init?.headers?.range });
+    const hop = hops.shift();
+    if (hop?.location) return new Response(null, { status: 302, headers: { location: hop.location } });
+    return new Response("audio-bytes", { status: 206, headers: { "content-type": "audio/mpeg", "content-range": "bytes 0-3/11" } });
+  };
+  return { seen, restore: () => { globalThis.fetch = originalFetch; } };
+};
+{
+  const { seen, restore } = redirectFetch([{ location: "https://webfs.kugou.com/final.mp3" }]);
+  try {
+    const response = await handleMediaProxy(proxyRequest(signMediaUrl(SECRET, "kugou", kugouUrl, NOW)), proxyEnv, "kugou");
+    assert.equal(response.status, 206, "an allowlisted redirect hop is followed");
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].url, "https://webfs.kugou.com/final.mp3");
+    assert.equal(seen[1].range, "bytes=0-3", "Range survives redirect hops");
+    assert.ok(seen.every(call => call.redirect === "manual"), "redirects are followed manually, hop by hop");
+  } finally {
+    restore();
+  }
+}
+{
+  const { restore } = redirectFetch([{ location: "https://evil.example/steal.mp3" }]);
+  try {
+    const response = await handleMediaProxy(proxyRequest(signMediaUrl(SECRET, "kugou", kugouUrl, NOW)), proxyEnv, "kugou");
+    assert.equal(response.status, 502, "a redirect off the allowlist is refused");
+  } finally {
+    restore();
+  }
+}
+{
+  const { seen, restore } = redirectFetch([{ location: "/relative/final.mp3" }]);
+  try {
+    const response = await handleMediaProxy(proxyRequest(signMediaUrl(SECRET, "kugou", kugouUrl, NOW)), proxyEnv, "kugou");
+    assert.equal(response.status, 206, "relative redirects resolve against the current hop");
+    assert.equal(seen[1].url, "https://fs.web.kugou.com/relative/final.mp3");
+  } finally {
+    restore();
+  }
+}
+{
+  const loop = Array.from({ length: 8 }, () => ({ location: "https://webfs.kugou.com/loop.mp3" }));
+  const { restore } = redirectFetch(loop);
+  try {
+    const response = await handleMediaProxy(proxyRequest(signMediaUrl(SECRET, "kugou", kugouUrl, NOW)), proxyEnv, "kugou");
+    assert.equal(response.status, 502, "redirect loops are cut off");
+  } finally {
+    restore();
+  }
+}
+{
+  // A migu-signed URL cannot redirect onto a kugou host (allowlists are per provider).
+  const miguSigned = signMediaUrl(SECRET, "migu", "https://freetyst.nf.migu.cn/song.mp3", NOW);
+  const { restore } = redirectFetch([{ location: "https://fs.web.kugou.com/song.mp3" }]);
+  try {
+    const response = await handleMediaProxy(proxyRequest(miguSigned), proxyEnv, "migu");
+    assert.equal(response.status, 502, "cross-provider redirect hops are refused");
+  } finally {
+    restore();
+  }
+}
 
 console.log("Provider login Worker helper tests passed.");

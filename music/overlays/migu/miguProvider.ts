@@ -4,7 +4,7 @@ import { createProviderSongMetadata } from '../../../utils/songMetadata';
 import { getMiguTransportAvailability, MiguRequestError, requestMigu } from './miguTransport';
 import { describeMiguFailure } from './miguFailure';
 import {
-    clampMiguTone, miguCoverUrl, miguRankCollections, miguRecord, miguSearchItems, miguSongCopyrightId,
+    clampMiguTone, miguCoverUrl, miguQualityForTone, miguRankCollections, miguRecord, miguSearchItems, miguSongCopyrightId,
     miguSongListPage, miguSongTones, miguText, miguToneForQuality, miguUserPlaylistItems, miguWindowPage,
     normalizeMiguCollection, normalizeMiguSong, normalizeMiguUser,
 } from './miguNormalize';
@@ -39,11 +39,17 @@ export const miguProvider: OnlineMusicProvider = {
     mark: { letter: '咪', color: '#d9232e' },
     getAvailability: getMiguTransportAvailability,
     describeFailure: describeMiguFailure,
+    // Temporary honest downgrade (B2): the stage-2 vendored modules behind
+    // playlists/albums/artists/recommendations/userLibrary/likes/mutations
+    // are still pending, so those capabilities stay false until vendoring
+    // completes. The apply script's capability gate fails the build if any
+    // of them is flipped back on early; flip them back together with the
+    // vendoring commit. Search, playback, lyrics and auth are fully wired.
     capabilities: {
         search: true, playback: true, lyrics: true, wordByWordLyrics: true, auth: true,
-        playlists: true, albums: true, artists: true, recommendations: true,
-        userLibrary: true, userAlbums: false, likes: true, mutations: true,
-        playlistTrackMutations: true, playlistSubscription: true,
+        playlists: false, albums: false, artists: false, recommendations: false,
+        userLibrary: false, userAlbums: false, likes: false, mutations: false,
+        playlistTrackMutations: false, playlistSubscription: false,
     },
     normalizeSong: normalizeMiguSong, normalizeUser: normalizeMiguUser, normalizeCollection: normalizeMiguCollection,
     songMetadata: { getSongMetadata: createProviderSongMetadata },
@@ -114,10 +120,14 @@ export const miguProvider: OnlineMusicProvider = {
             const upstream = miguRecord(data?.data);
             const preview = upstream.trial === true || upstream.isTrial === true
                 || miguText(upstream.freeListenType) === '1';
+            // The served quality follows the tone upstream actually issued
+            // (the Worker retries lower rungs on entitlement refusals), not
+            // the tone originally asked for.
+            const servedTone = miguText(data?.toneFlag).toUpperCase();
             return {
                 url,
                 fetchedAt: Date.now(),
-                quality: servedQuality,
+                quality: servedTone ? miguQualityForTone(servedTone) : servedQuality,
                 ...(preview ? { preview: true } : {}),
             };
         },
@@ -240,8 +250,8 @@ export const miguProvider: OnlineMusicProvider = {
     mutations: miguMutations,
     recommendations: {
         async getDailySongs() {
-            const data = await requestMigu('recommend_song', { scene: 'TODAY_RECOMMEND', size: 20 });
-            return miguSongListPage(data).items;
+            const data = await requestMigu('recommend_song', { scene: 'TODAY_RECOMMEND', size: 20 }).catch(() => null);
+            return data ? miguSongListPage(data).items : [];
         },
         async getPersonalFm() {
             const data = await requestMigu('recommend_song', { scene: 'PRIVATE_FM', size: 20 }).catch(() => null);

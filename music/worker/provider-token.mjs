@@ -34,8 +34,23 @@ export function issueProviderToken(secret, provider, deviceId) {
   return `${payload}.${hmacHex(secret, payload)}`;
 }
 
-/** Returns the deviceId a token proves ownership of, or null when it does not verify. */
-export function verifyProviderToken(secret, provider, token) {
+// Migu device tokens expire after 30 days (S11). Expiry only ends the token,
+// not the Durable Object session behind it: the adapter re-issues a fresh
+// token for the same deviceId, so a returning browser keeps its Migu login.
+// Qishui/Bodian tokens carry no exp and keep their existing behavior.
+export const MIGU_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function issueMiguToken(secret, deviceId, expMs) {
+  const payload = toBase64Url(JSON.stringify({ p: "migu", d: deviceId, v: TOKEN_VERSION, exp: expMs }));
+  return `${payload}.${hmacHex(secret, payload)}`;
+}
+
+/**
+ * Verifies a token's signature and shape. Returns { deviceId, expired, exp }
+ * for an authentic token (expired ones included, so callers can re-issue for
+ * the same device), or null when the token does not verify at all.
+ */
+export function inspectProviderToken(secret, provider, token, nowMs = Date.now()) {
   if (!secret || typeof token !== "string") return null;
   const dot = token.lastIndexOf(".");
   if (dot <= 0) return null;
@@ -49,7 +64,15 @@ export function verifyProviderToken(secret, provider, token) {
     return null;
   }
   if (parsed?.p !== provider || parsed?.v !== TOKEN_VERSION) return null;
-  return isValidDeviceId(provider, parsed?.d) ? parsed.d : null;
+  if (!isValidDeviceId(provider, parsed?.d)) return null;
+  const exp = Number.isSafeInteger(parsed?.exp) ? parsed.exp : null;
+  return { deviceId: parsed.d, expired: exp !== null && nowMs >= exp, exp };
+}
+
+/** Returns the deviceId a token proves ownership of, or null when it does not verify. */
+export function verifyProviderToken(secret, provider, token, nowMs = Date.now()) {
+  const inspected = inspectProviderToken(secret, provider, token, nowMs);
+  return inspected && !inspected.expired ? inspected.deviceId : null;
 }
 
 export function createBodianDeviceId() {

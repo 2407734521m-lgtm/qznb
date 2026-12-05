@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isCrossSiteMusicApiRequest, normalizeMusicApiCookie, shouldSuppressNeteaseQrCookieHeader } from "../worker/netease-security.mjs";
+import { isCrossSiteMusicApiRequest, isMissingSameSiteEvidence, describeErrorForLog, normalizeMusicApiCookie, shouldSuppressNeteaseQrCookieHeader } from "../worker/netease-security.mjs";
 
 assert.equal(
   normalizeMusicApiCookie("MUSIC_U=abc; Path=/; SameSite=None; Secure; HttpOnly"),
@@ -34,6 +34,22 @@ assert.equal(isCrossSiteMusicApiRequest(crossSiteMetadataOnly), true);
 // Non-browser API clients without Origin / Fetch Metadata remain usable.
 const serverToServer = new Request("https://music.qianzhi.pw/api/netease/healthz");
 assert.equal(isCrossSiteMusicApiRequest(serverToServer), false);
+
+// The Migu-only fail-closed companion flags exactly that headerless case,
+// without changing isCrossSiteMusicApiRequest for the other platforms.
+assert.equal(isMissingSameSiteEvidence(serverToServer), true);
+assert.equal(isMissingSameSiteEvidence(sameOrigin), false);
+assert.equal(isMissingSameSiteEvidence(crossSiteMetadataOnly), false);
+
+// Log summaries keep name/message/status only: no config, headers or URLs.
+const axiosLike = Object.assign(new Error("POST https://example.com/x?token=secret failed"), {
+  name: "AxiosError",
+  config: { headers: { pacmtoken: "pacm-secret" } },
+  response: { status: 502 },
+});
+assert.deepEqual(describeErrorForLog(axiosLike), { name: "AxiosError", message: "POST [url] failed", status: 502 });
+assert.deepEqual(describeErrorForLog(new Error("boom")), { name: "Error", message: "boom" });
+assert.deepEqual(describeErrorForLog(null), { name: "Error", message: "" });
 
 console.log("NetEase Worker security helper tests passed.");
 

@@ -72,9 +72,11 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
             .order('created_at', { ascending: false }).limit(4),
           supabase.from('board_messages').select('id, title, content, created_at')
             .is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all']).ilike('content', pattern)
+            .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
             .order('created_at', { ascending: false }).limit(4),
           supabase.from('board_messages').select('id, title, content, created_at')
             .is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all']).ilike('title', pattern)
+            .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
             .order('created_at', { ascending: false }).limit(4),
         ]);
         if (!alive) return;

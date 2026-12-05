@@ -40,6 +40,9 @@ type FeedPost = {
   content: string;
   image_url: string | null;
   created_at: string;
+  pinned_at: string | null;
+  is_featured: boolean;
+  moderation_status: string;
 };
 
 type WallItem =
@@ -149,9 +152,11 @@ export default function Home() {
             .eq('is_admin_msg', true).is('deleted_at', null)
             .in('audience', isInApp() ? ['all', 'app'] : ['all'])
             .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+            .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
             .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(3),
           supabase.rpc('love_wall_published'),
-          supabase.from('posts').select('id, author_id, content, image_url, created_at').eq('section', 'feed').is('deleted_at', null)
+          supabase.from('posts').select('id, author_id, content, image_url, created_at, pinned_at, is_featured, moderation_status').eq('section', 'feed').is('deleted_at', null)
+            .order('pinned_at', { ascending: false, nullsFirst: false })
             .order('created_at', { ascending: false }).limit(100),
         ]);
         if (!live) return;
@@ -200,9 +205,17 @@ export default function Home() {
 
   const loveShown = lovePosts.slice(0, loveVisible);
   const feedShown = feedPosts.slice(0, feedVisible);
+  // 置顶动态在帖子墙最前（已隐藏的置顶不占置顶位），其余按时间混排。
+  const isPinnedFeed = (item: WallItem) => item.kind === 'feed' && !!item.feed.pinned_at && item.feed.moderation_status !== 'hidden';
   const merged: WallItem[] = [...loveShown.map((love): WallItem => ({ kind: 'love', id: love.id, created_at: love.created_at, love })),
     ...feedShown.map((feed): WallItem => ({ kind: 'feed', id: feed.id, created_at: feed.created_at, feed }))]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort((a, b) => {
+      const pa = isPinnedFeed(a); const pb = isPinnedFeed(b);
+      if (pa && pb) return new Date((b as { feed: FeedPost }).feed.pinned_at as string).getTime() - new Date((a as { feed: FeedPost }).feed.pinned_at as string).getTime();
+      if (pa) return -1;
+      if (pb) return 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
   const visibleItems: WallItem[] = filter === 'love'
     ? loveShown.map((love): WallItem => ({ kind: 'love', id: love.id, created_at: love.created_at, love }))
     : filter === 'feed'
@@ -332,6 +345,8 @@ export default function Home() {
             ) : (
               <Link className="vh-wall-card" key={`feed-${item.id}`} to="/feed" aria-label="去动态查看">
                 <span className="vh-cat-tag vh-cat-feed">动态</span>
+                {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag" style={{ backgroundColor: '#e8f6ec', color: '#1c7a3d' }}>置顶</span>}
+                {item.feed.is_featured && <span className="vh-cat-tag" style={{ backgroundColor: '#fdf3e7', color: '#a16207' }}>精选</span>}
                 <span className="vh-wall-author">
                   {avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]]
                     ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" />

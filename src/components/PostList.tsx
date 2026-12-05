@@ -38,13 +38,23 @@ const PAGE_SIZE = 30;
 const FEED_FIRST_PAGE_KEY = (section: PostSection, searchQuery: string) =>
   `feed-first:${section}:${searchQuery.trim()}`;
 
+/** 置顶帖排最前（pinned_at 倒序）；已隐藏的置顶帖不占置顶位，回到时间序。 */
+function sortPinnedFirst(list: Post[]): Post[] {
+  const pinned = list.filter(p => p.pinned_at && p.moderation_status !== 'hidden')
+    .sort((a, b) => new Date(b.pinned_at as string).getTime() - new Date(a.pinned_at as string).getTime());
+  if (!pinned.length) return list;
+  const pinnedIds = new Set(pinned.map(p => p.id));
+  return [...pinned, ...list.filter(p => !pinnedIds.has(p.id))];
+}
+
 async function queryFeedFirstPage(section: PostSection, searchQuery: string): Promise<Post[]> {
   let postQuery = supabase.from('posts').select('*').eq('section', section).is('deleted_at', null)
+    .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
   if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${searchQuery.trim()}%`);
   const { data, error } = await postQuery;
   if (error) throw error;
-  return (data ?? []) as Post[];
+  return sortPinnedFirst((data ?? []) as Post[]);
 }
 
 /** 导航预取用：Dock/顶栏按下时先把第一页拉进缓存，切页挂载直接命中。 */
@@ -249,6 +259,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     let list: Post[];
     if (append) {
       let postQuery = supabase.from('posts').select('*').eq('section', section).is('deleted_at', null)
+        .order('pinned_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
       if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${searchQuery.trim()}%`);
       const { data: ps, error: loadError } = await postQuery;
@@ -257,7 +268,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         toast.error('动态加载失败，请稍后重试');
         return;
       }
-      list = (ps ?? []) as Post[];
+      list = sortPinnedFirst((ps ?? []) as Post[]);
     } else {
       // 第一页走 5 分钟内存缓存：切页回来直接显示，不等重拉；
       // 缓存里没有（首次进、过期、刚清过）才发请求，失败照常报错。
@@ -797,7 +808,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                 >
             <div className="hd">
               <Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />
-              <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}</div>
+              <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}
+                {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ marginLeft: 8, fontSize: 11 }}>置顶</span>}
+                {p.is_featured && <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>精选</span>}</div>
                 <div className="tm">{timeAgo(p.created_at)}</div></div>
             </div>
             {p.moderation_status === 'hidden' && (

@@ -27,16 +27,20 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
   const [selectedPosts, setSelectedPosts] = useState<Set<Post['id']>>(new Set());
   const [selectedComments, setSelectedComments] = useState<Set<Cmt['id']>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
+  const [pinnedCount, setPinnedCount] = useState(0);
+  const [pinBusyId, setPinBusyId] = useState<number | null>(null);
 
   async function load() {
-    const [p, c, r, tp, tc, tb] = await Promise.all([
-      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at').order('created_at', { ascending: false }).limit(50),
+    const [p, c, r, tp, tc, tb, pinCnt] = await Promise.all([
+      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at, pinned_at, is_featured').order('created_at', { ascending: false }).limit(50),
       supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at, moderation_status, hidden_reason, hidden_at').order('created_at', { ascending: false }).limit(50),
       supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(50),
-      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at, pinned_at, is_featured').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
       supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at, moderation_status, hidden_reason, hidden_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
       supabase.from('board_messages').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('id', { count: 'exact', head: true }).not('pinned_at', 'is', null).is('deleted_at', null).eq('moderation_status', 'visible'),
     ]);
+    setPinnedCount(pinCnt.count ?? 0);
     const aq = await (supabase as any).rpc('admin_list_anonymous_questions');
     setAnonymousQuestions((aq.data ?? []) as AnonymousQuestionReview[]);
     setPosts(p.data ?? []); setCmts(c.data ?? []); setReports((r.data ?? []) as Report[]);
@@ -79,6 +83,16 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
     const { error } = await supabase.rpc('admin_set_post_hidden', { p_id: p.id, p_hidden: hide });
     if (!error) { await alog(hide ? 'post_hide' : 'post_restore', { id: p.id }); load(); }
     else setMsg('失败：' + error.message);
+  }
+  async function setPin(p: Post, pinned: boolean, featured: boolean) {
+    setPinBusyId(p.id);
+    const { data, error } = await supabase.rpc('admin_set_post_pin', { p_id: p.id, p_pinned: pinned, p_featured: featured });
+    setPinBusyId(null);
+    if (error) { setMsg('失败：' + error.message); return; }
+    await alog('post_pin_set', { id: p.id, pinned, featured });
+    const cnt = (data as any)?.pinned_count;
+    setMsg(pinned ? `已置顶（置顶 ${cnt ?? ''}/3）` : featured !== p.is_featured ? (featured ? '已设为精选' : '已取消精选') : '已取消置顶');
+    load();
   }
   async function delPost(p: Post) {
     if (!(await confirmDialog('彻底删除这条帖子？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
@@ -318,6 +332,10 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
     </>)}
 
     {sub === 'posts' && (<>
+      <div style={{ ...card, marginBottom: 12 }}>
+        <strong>置顶 {pinnedCount}/3</strong>
+        <span style={mut}>　置顶帖排在动态流最前，最多 3 条；精选只加徽标，不改变排序。</span>
+      </div>
       {filteredPosts.map(p => (
         <div key={p.id} style={{ ...card, opacity: p.deleted_at || p.moderation_status === 'hidden' ? 0.55 : 1 }}>
           <label className="admin-moderation-item-select">
@@ -329,17 +347,27 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
               })} />
             <span>选择帖子 #{p.id}</span>
           </label>
-          <div style={{ fontSize: 11.5, color: '#9aa4c7', marginBottom: 4 }}>{p.section === 'daily' ? '日常' : '动态'}</div>
+          <div style={{ fontSize: 11.5, color: '#9aa4c7', marginBottom: 4 }}>{p.section === 'daily' ? '日常' : '动态'}
+            {p.pinned_at && <span className="admin-badge is-ok" style={{ marginLeft: 8 }}>置顶</span>}
+            {p.is_featured && <span className="admin-badge is-pending" style={{ marginLeft: 6 }}>精选</span>}
+          </div>
           {p.moderation_status === 'hidden' && <div style={{ fontSize: 12, color: '#a16207', fontWeight: 700, marginBottom: 4 }}>已被隐藏{p.hidden_reason ? ` · ${p.hidden_reason}` : ''}</div>}
           <div style={{ fontSize: 13.5 }}>{(p.content || '').slice(0, 120)}</div>
           <div style={mut}>{names[p.author_id] || '…'} · {timeAgo(p.created_at)}{p.deleted_at ? ' · 已隐藏（回收站）' : ''}</div>
           <div style={rowBtn}>
             {p.moderation_status === 'hidden' && <button className="mini" onClick={() => restoreModerated('post', p.id)}>恢复显示</button>}
+            {!p.deleted_at && (p.pinned_at
+              ? <button className="mini ghost" disabled={pinBusyId === p.id} onClick={() => setPin(p, false, p.is_featured)}>取消置顶</button>
+              : <button className="mini ghost" disabled={pinBusyId === p.id || pinnedCount >= 3 || p.moderation_status === 'hidden'}
+                  title={p.moderation_status === 'hidden' ? '已隐藏的帖子不能置顶，请先恢复显示' : pinnedCount >= 3 ? '置顶已满 3 条，请先取消一条' : undefined}
+                  onClick={() => setPin(p, true, p.is_featured)}>置顶</button>)}
+            {!p.deleted_at && <button className="mini ghost" disabled={pinBusyId === p.id} onClick={() => setPin(p, !!p.pinned_at, !p.is_featured)}>{p.is_featured ? '取消精选' : '精选'}</button>}
             {p.deleted_at
               ? <button className="mini" onClick={() => hidePost(p, false)}>恢复</button>
               : <button className="mini ghost" onClick={() => hidePost(p, true)}>隐藏</button>}
             <button className="mini danger" onClick={() => delPost(p)}>彻底删除</button>
           </div>
+          {!p.deleted_at && !p.pinned_at && pinnedCount >= 3 && p.moderation_status !== 'hidden' && <div style={mut}>置顶已满 3 条，请先取消一条再置顶。</div>}
         </div>
       ))}
       {filteredPosts.length === 0 && <div style={card}><p style={mut}>没有符合条件的帖子</p></div>}

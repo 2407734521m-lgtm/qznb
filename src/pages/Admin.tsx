@@ -52,6 +52,7 @@ import Logs from './admin/Logs';
 import InviteTab from './admin/InviteTab';
 import FeedbackTab from './admin/FeedbackTab';
 import ZhiWorkOrdersTab from './admin/ZhiWorkOrdersTab';
+import CoupleQuizTab from './admin/CoupleQuizTab';
 import GameTab from './admin/GameTab';
 import TestTab from './admin/TestTab';
 import EventTab from './admin/EventTab';
@@ -87,6 +88,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['notifications', '通知中心', false],
   ['feedback', '反馈', false],
   ['zhiOrders', '给栀的工单', true], // 仅超管：超管的改站指令，提交后须二次确认才执行
+  ['coupleQuiz', '情侣问答', true], // 仅超管：小陈想问答题记录（答案+每题停留），只读
   ['cardsAdmin', '圣诞贺卡后台', true], // 仅超管：外部入口，新窗口打开 cards.qianzhi.pw/admin，本页不渲染内容
   ['game', '段位', false],
   ['board', '公告', false],
@@ -352,6 +354,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'invite' && <InviteTab isSuper={isSuper} setMsg={setMsg} />}
           {tab === 'feedback' && <FeedbackTab me={me} isSuper={isSuper} setMsg={setMsg} />}
           {tab === 'zhiOrders' && isSuper && <ZhiWorkOrdersTab me={me} isSuper={isSuper} setMsg={setMsg} />}
+          {tab === 'coupleQuiz' && isSuper && <CoupleQuizTab setMsg={setMsg} />}
           {tab === 'game' && <GameTab setMsg={setMsg} />}
           {tab === 'test' && isSuper && <TestTab setMsg={setMsg} />}
           {(activeTabUnknown || activeTabForbidden) && (

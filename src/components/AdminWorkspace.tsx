@@ -28,7 +28,7 @@ const NAV_GROUPS = [
   { label: '工作台', ids: ['overview', 'analytics'] },
   { label: '成员与权限', ids: ['accounts', 'invite', 'approvals', 'mySecurity'] },
   { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit', 'cardsAdmin'] },
-  { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'broadcast', 'feedback', 'zhiOrders'] },
+  { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'broadcast', 'feedback', 'zhiOrders', 'coupleQuiz'] },
   { label: '系统管理', ids: ['backups', 'release', 'appCenter', 'appClickStats', 'logs', 'security', 'system', 'guestAccess', 'settings', 'test'] },
 ] as const;
 
@@ -55,6 +55,7 @@ const ICON_PATHS: Record<string, string> = {
   broadcast: 'M4 10v4h3l7 5V5l-7 5H4z M18 9a4 4 0 0 1 0 6 M20.5 6.5a8 8 0 0 1 0 11',
   feedback: 'M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z',
   zhiOrders: 'M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  coupleQuiz: 'M20.8 8.7c0 5.2-8.8 10.3-8.8 10.3S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5z M8 12h3l1.5-3 2 5L16 12h1',
   backups: 'M4 7h16 M4 12h16 M4 17h16 M7 4v6 M17 14v6',
   appClickStats: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
   recruit: 'M3 7h18v13H3z M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M3 13h18 M9 3v4 M15 3v4',
@@ -113,6 +114,7 @@ function descriptionFor(id: string) {
 
     feedback: '查看成员反馈、建议与问题报告。',
     zhiOrders: '给栀提交改站工单：先提交、再确认，确认后才执行。',
+    coupleQuiz: '查看「小陈想问」的答题记录：每道题的答案与停留时间，含未答完进度。',
     backups: '查看备份任务与恢复点。',
     release: '查看网站与项目的版本发布和更新记录。',
     appCenter: '发布移动端软件版本和专属公告，查看网页版与移动端成员。',

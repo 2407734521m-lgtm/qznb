@@ -85,6 +85,38 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_nudges: {
+        Row: {
+          id: number
+          kind: string
+          profile_id: string
+          sent_at: string
+          sent_by: string
+        }
+        Insert: {
+          id?: number
+          kind: string
+          profile_id: string
+          sent_at?: string
+          sent_by: string
+        }
+        Update: {
+          id?: number
+          kind?: string
+          profile_id?: string
+          sent_at?: string
+          sent_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'admin_nudges_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       admin_broadcasts: {
         Row: {
           action_label: string
@@ -274,10 +306,6 @@ export type Database = {
           album_id: number
           caption: string | null
           created_at: string
-          deleted_at: string | null
-          hidden_at: string | null
-          hidden_by: string | null
-          hidden_reason: string | null
           id: number
           photo_url: string
           uploaded_by: string | null
@@ -286,10 +314,6 @@ export type Database = {
           album_id: number
           caption?: string | null
           created_at?: string
-          deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           photo_url: string
           uploaded_by?: string | null
@@ -298,10 +322,6 @@ export type Database = {
           album_id?: number
           caption?: string | null
           created_at?: string
-          deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           photo_url?: string
           uploaded_by?: string | null
@@ -2464,9 +2484,6 @@ export type Database = {
           content: string
           created_at: string
           deleted_at: string | null
-          hidden_at: string | null
-          hidden_by: string | null
-          hidden_reason: string | null
           id: number
           is_public: boolean
           open_at: string
@@ -2477,9 +2494,6 @@ export type Database = {
           content: string
           created_at?: string
           deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           is_public?: boolean
           open_at: string
@@ -2490,9 +2504,6 @@ export type Database = {
           content?: string
           created_at?: string
           deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           is_public?: boolean
           open_at?: string
@@ -2512,11 +2523,7 @@ export type Database = {
         Row: {
           content: string | null
           created_at: string
-          deleted_at: string | null
           happened_on: string
-          hidden_at: string | null
-          hidden_by: string | null
-          hidden_reason: string | null
           id: number
           media_url: string | null
           profile_id: string
@@ -2525,11 +2532,7 @@ export type Database = {
         Insert: {
           content?: string | null
           created_at?: string
-          deleted_at?: string | null
           happened_on: string
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           media_url?: string | null
           profile_id: string
@@ -2538,11 +2541,7 @@ export type Database = {
         Update: {
           content?: string | null
           created_at?: string
-          deleted_at?: string | null
           happened_on?: string
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           media_url?: string | null
           profile_id?: string
@@ -2596,10 +2595,6 @@ export type Database = {
           author_id: string | null
           content: string
           created_at: string
-          deleted_at: string | null
-          hidden_at: string | null
-          hidden_by: string | null
-          hidden_reason: string | null
           id: number
           likes: number
         }
@@ -2607,10 +2602,6 @@ export type Database = {
           author_id?: string | null
           content: string
           created_at?: string
-          deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           likes?: number
         }
@@ -2618,10 +2609,6 @@ export type Database = {
           author_id?: string | null
           content?: string
           created_at?: string
-          deleted_at?: string | null
-          hidden_at?: string | null
-          hidden_by?: string | null
-          hidden_reason?: string | null
           id?: never
           likes?: number
         }
@@ -2839,24 +2826,6 @@ export type Database = {
           updated_at: string
         }[]
       }
-      admin_list_time_capsules_meta: {
-        Args: never
-        Returns: {
-          author_id: string
-          created_at: string
-          deleted_at: string
-          hidden_at: string
-          hidden_reason: string
-          id: number
-          is_public: boolean
-          open_at: string
-          title: string
-        }[]
-      }
-      admin_moderate_content: {
-        Args: { p_action: string; p_id: string; p_kind: string; p_reason?: string }
-        Returns: Json
-      }
       admin_login_is_admin: { Args: never; Returns: boolean }
       admin_member_accounts: {
         Args: never
@@ -2883,6 +2852,11 @@ export type Database = {
       admin_member_moderation: {
         Args: { p_target_user_id: string }
         Returns: Json
+      }
+      admin_onboarding_lists: { Args: never; Returns: Json }
+      admin_record_nudge: {
+        Args: { p_kind: string; p_profile_id: string }
+        Returns: number
       }
       admin_presence_summary: { Args: never; Returns: Json }
       admin_publish_admin_app_release: {
@@ -3201,8 +3175,6 @@ export type Database = {
           author_id: string
           created_at: string
           deleted_at: string
-          hidden_at: string
-          hidden_reason: string
           id: number
           is_public: boolean
           open_at: string

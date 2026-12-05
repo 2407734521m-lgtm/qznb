@@ -163,7 +163,8 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     };
   }, [isDedicatedAdminHost, session?.user.id]);
   const [tab, setTab] = useState('overview');
-  const [toast, setToast] = useState<{ id: number; text: string; kind: 'success' | 'error' | 'info' } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; kind: 'success' | 'error' | 'info'; undoAuditId?: number } | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const toastSequence = useRef(0);
   const isErrorMessage = (text: string) => /失败|错误|异常|无效|拒绝|中止|无法|请检查|未能|请填写|请先|请选择|必须|暂不能|尚未|权限不足|无权|不存在|不支持|不一致|超过|未登录|不完整/.test(text);
@@ -181,6 +182,26 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
       setToast(current => current?.id === id ? null : current);
       toastTimer.current = null;
     }, kind === 'error' ? 9000 : kind === 'info' ? 12000 : 5200);
+  }
+  // 可撤销的成功提示：带「撤销」按钮，显示约 8 秒；点后按审计 id 回滚上一步
+  // 审核/置顶操作，并重挂当前页签刷新数据。普通 setMsg 行为不变。
+  function setUndoableMsg(text: string, auditId: number) {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    const id = ++toastSequence.current;
+    setToast({ id, text, kind: 'success', undoAuditId: auditId });
+    toastTimer.current = window.setTimeout(() => {
+      setToast(current => current?.id === id ? null : current);
+      toastTimer.current = null;
+    }, 8000);
+  }
+  async function undoFromToast(auditId: number) {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+    const { error } = await supabase.rpc('admin_undo_moderation', { p_audit_id: auditId });
+    if (error) { setMsg('撤销失败：' + error.message); return; }
+    setRefreshNonce(current => current + 1);
+    setMsg('已撤销上一步操作。');
   }
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -276,6 +297,11 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
               <strong>{toast.kind === 'error' ? '操作未完成' : toast.kind === 'info' ? '正在处理' : '操作成功'}</strong>
               <span>{toast.text}</span>
             </div>
+            {toast.undoAuditId != null && (
+              <button type="button" className="admin-toast-undo" onClick={() => void undoFromToast(toast.undoAuditId!)}>
+                撤销
+              </button>
+            )}
             <button type="button" className="admin-toast-close" aria-label="关闭提示" onClick={() => {
               if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
               toastTimer.current = null;
@@ -287,7 +313,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             className="admin-content"
-            key={tab}
+            key={tab + ':' + refreshNonce}
             data-tab={tab}
             aria-live="polite"
             initial={reduceMotion ? false : { opacity: 0, y: 12 }}
@@ -303,9 +329,9 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'appClickStats' && <AdminAppClickStats setMsg={setMsg} />}
           {tab === 'recruit' && isSuper && <AdminRecruit setMsg={setMsg} />}
           {tab === 'accounts' && isSuper && <AdminAccountManagement me={me} isSuper={isSuper} setMsg={setMsg} extQ={q0} />}
-          {tab === 'moderate' && <Moderate setMsg={setMsg} />}
+          {tab === 'moderate' && <Moderate setMsg={setMsg} setUndoableMsg={setUndoableMsg} />}
           {tab === 'reviewCenter' && <AdminReviewCenter me={me} isSuper={isSuper} setMsg={setMsg} go={switchTab} />}
-          {tab === 'contentManager' && <AdminContentManager setMsg={setMsg} />}
+          {tab === 'contentManager' && <AdminContentManager setMsg={setMsg} setUndoableMsg={setUndoableMsg} />}
           {tab === 'loveWall' && <AdminLoveWall setMsg={setMsg} />}
           
           {tab === 'authorizedRequests' && <AdminAuthorizedRequests setMsg={setMsg} />}
@@ -318,7 +344,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'events' && <EventTab me={me} setMsg={setMsg} />}
           {tab === 'logs' && <Logs />}
           {tab === 'mySecurity' && <AdminSecondaryPassword />}
-          {tab === 'security' && isSuper && <AdminSecurityCenter session={session} setMsg={setMsg} />}
+          {tab === 'security' && isSuper && <AdminSecurityCenter session={session} setMsg={setMsg} setUndoableMsg={setUndoableMsg} />}
           {tab === 'approvals' && isSuper && <AdminApprovalCenter setMsg={setMsg} me={me} />}
           {tab === 'system' && isSuper && <AdminSystemCenter setMsg={setMsg} go={switchTab} />}
           {tab === 'guestAccess' && <AdminGuestAccess setMsg={setMsg} />}

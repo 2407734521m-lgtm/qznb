@@ -9,6 +9,7 @@ import BlurImg from '../components/fx/BlurImg';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
+import AppealButton from '../components/AppealButton';
 import './Timeline.starterblog.css';
 
 type T = { id: number; profile_id: string; happened_on: string; title: string; content: string | null; media_url: string | null; hidden_at?: string | null; hidden_reason?: string | null };
@@ -196,6 +197,11 @@ export default function Timeline() {
                 {r.hidden_at && (
                   <p style={{ fontSize: 12, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.85)', borderRadius: 8, padding: '4px 8px', margin: '0 0 8px' }}>
                     已被管理员隐藏{r.hidden_reason ? `：${r.hidden_reason}` : ''}（只有你能看到这条）
+                    {r.profile_id === me && (
+                      <span style={{ display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }}>
+                        <AppealButton targetType="timeline" targetId={String(r.id)} />
+                      </span>
+                    )}
                   </p>
                 )}
                 {r.content && <p>{r.content}</p>}

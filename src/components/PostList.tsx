@@ -22,6 +22,7 @@ import PostMedia from './PostMedia';
 import ShimmerButton from './fx/ShimmerButton';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
+import AppealButton from './AppealButton';
 
 type ImpressionPollOption = { id: number; label: string; voteCount: number };
 type ImpressionPoll = {
@@ -816,6 +817,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
             {p.moderation_status === 'hidden' && (
               <div role="note" style={{ margin: '8px 0 2px', padding: '8px 10px', borderRadius: 10, background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12', fontSize: 12.5, lineHeight: 1.55 }}>
                 <strong>已被隐藏</strong>{p.author_id === me ? '，其他同学看不到这条内容。' : '（仅作者与管理员可见）'}{p.hidden_reason ? ` 原因：${p.hidden_reason}` : ''}
+                {p.author_id === me && (
+                  <span style={{ display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }}>
+                    <AppealButton targetType="post" targetId={String(p.id)} />
+                  </span>
+                )}
               </div>
             )}
             {editPostId === p.id ? (
@@ -891,6 +897,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                     <span className="tm">{timeAgo(c.created_at)}</span>
                     {c.moderation_status === 'hidden' && (
                       <span style={{ marginLeft: 8, fontSize: 11, borderRadius: 999, padding: '2px 7px', background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12' }}>已被隐藏{c.hidden_reason ? ` · ${c.hidden_reason}` : ''}</span>
+                    )}
+                    {c.moderation_status === 'hidden' && c.author_id === me && (
+                      <AppealButton targetType="comment" targetId={String(c.id)} compact />
                     )}
                     {c.author_id === me && <button className="mini ghost" style={{ marginLeft: 8 }} onClick={() => { setEditCommentId(c.id); setEditCommentText(c.content); }}>编辑</button>}
                     {(c.author_id === me || isAdmin) && <button className="mini danger" style={{ marginLeft: 8 }} onClick={() => delCmt(c)}>删</button>}

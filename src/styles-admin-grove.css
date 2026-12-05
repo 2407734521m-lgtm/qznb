@@ -1005,6 +1005,16 @@
   background: rgba(255, 255, 255, .55) !important;
 }
 
+.admin-shell-v3 .admin-toast-undo {
+  color: #8A4B12 !important;
+  background: rgba(217, 120, 49, .12) !important;
+  border-color: rgba(217, 120, 49, .40) !important;
+}
+
+.admin-shell-v3 .admin-toast-undo:hover {
+  background: rgba(217, 120, 49, .20) !important;
+}
+
 /* ---- 图表：网格线与坐标文字换 Grove 浅棕（线色在 TSX 里改，
    图例圆点跟随 line.color 自动变）。 ---- */
 .admin-shell-v3 .admin-content svg :is(line, path)[stroke="#e5e8ea"],

@@ -9,16 +9,46 @@ type LoveRow = Database['public']['Tables']['love_wall_posts']['Row'];
 type SongRow = Database['public']['Tables']['song_posts']['Row'];
 type ReportRow = Database['public']['Tables']['reports']['Row'];
 type FbRow = Database['public']['Tables']['feedbacks']['Row'];
+type AppealRow = Database['public']['Tables']['appeals']['Row'];
 type GameRow = { id: number; profile_id: string; game_name: string; rank: string | null; game_uid: string | null; status: string; created_at: string };
 type LoveMedia = { id: string; path: string; kind: string; url?: string };
+type AppealTarget = {
+  exists: boolean;
+  target_type: string;
+  target_id: string;
+  title?: string | null;
+  excerpt?: string | null;
+  open_at?: string | null;
+  author_name?: string | null;
+  state?: string | null;
+  deleted?: boolean;
+  hidden_reason?: string | null;
+  created_at?: string | null;
+};
+type RecentOp = {
+  audit_id: number;
+  action: string;
+  actor_name: string;
+  created_at: string;
+  kind: string | null;
+  target_id: string | null;
+  mod_action: string | null;
+  reason: string | null;
+  via: string | null;
+  undo_of: string | null;
+  undone: boolean;
+  reversible: boolean;
+  irreversible_reason: string;
+};
 
-type Kind = 'love' | 'song' | 'game' | 'report' | 'feedback';
+type Kind = 'love' | 'song' | 'game' | 'report' | 'feedback' | 'appeal';
 type Item =
   | { kind: 'love'; key: string; at: string; pos: number; row: LoveRow }
   | { kind: 'song'; key: string; at: string; pos: number; row: SongRow }
   | { kind: 'game'; key: string; at: string; pos: number; row: GameRow }
   | { kind: 'report'; key: string; at: string; pos: number; row: ReportRow }
-  | { kind: 'feedback'; key: string; at: string; pos: number; row: FbRow };
+  | { kind: 'feedback'; key: string; at: string; pos: number; row: FbRow }
+  | { kind: 'appeal'; key: string; at: string; pos: number; row: AppealRow };
 
 const KIND_META: Record<Kind, { label: string; color: string; bg: string; tab: string; tabLabel: string }> = {
   love: { label: '表白', color: '#c2437e', bg: '#fdeef4', tab: 'loveWall', tabLabel: '表白墙' },
@@ -26,10 +56,38 @@ const KIND_META: Record<Kind, { label: string; color: string; bg: string; tab: s
   game: { label: '段位', color: '#9a6d0d', bg: '#fdf3d8', tab: 'game', tabLabel: '段位' },
   report: { label: '举报', color: '#c23a3a', bg: '#fdeeee', tab: 'moderate', tabLabel: '审核' },
   feedback: { label: '反馈', color: '#1f66b3', bg: '#e8f1fd', tab: 'feedback', tabLabel: '反馈' },
+  appeal: { label: '申诉', color: '#8a5a12', bg: '#fdf3e7', tab: 'contentManager', tabLabel: '内容管理' },
 };
 const FILTERS: ['all' | Kind, string][] = [
-  ['all', '全部待办'], ['love', '表白'], ['song', '歌声'], ['game', '段位'], ['report', '举报'], ['feedback', '反馈'],
+  ['all', '全部待办'], ['love', '表白'], ['song', '歌声'], ['game', '段位'], ['report', '举报'], ['feedback', '反馈'], ['appeal', '申诉'],
 ];
+
+const APPEAL_TARGET_LABELS: Record<string, string> = {
+  post: '动态', comment: '评论', love: '表白投稿', song: '歌声投稿',
+  album_photo: '相册照片', timeline: '时间线', wish: '心愿', capsule: '时光胶囊', discipline: '纪律处理',
+};
+const MOD_ACTION_LABELS: Record<string, string> = {
+  hide: '隐藏', restore: '恢复显示', delete: '删除', undelete: '撤销删除',
+};
+function targetStateLabel(target: AppealTarget): string {
+  if (!target.exists) return '目标已不存在';
+  if (target.deleted) return '已被删除';
+  switch (target.state) {
+    case 'hidden': return '已被隐藏';
+    case 'rejected': return '未通过';
+    case 'pending': return '审核中';
+    case 'active': return '限制生效中';
+    case 'visible': case 'published': return '正常显示';
+    case 'deleted': return '已被删除';
+    default: return target.state ?? '';
+  }
+}
+function opLabel(op: RecentOp): string {
+  if (op.action === 'moderate_undo') return `撤销了操作 #${op.undo_of ?? ''}`;
+  if (op.action === 'post_pin_set') return '置顶/精选调整';
+  const verb = MOD_ACTION_LABELS[op.mod_action ?? ''] ?? '审核操作';
+  return `${verb}${APPEAL_TARGET_LABELS[op.kind ?? ''] ?? ''}`;
+}
 
 function SongItem({ song, busy, onStatus }: { song: SongRow; busy: boolean; onStatus: (s: SongRow, status: string) => void }) {
   const url = useSignedUrl('song-audio', song.audio_path);
@@ -46,7 +104,7 @@ function SongItem({ song, busy, onStatus }: { song: SongRow; busy: boolean; onSt
   );
 }
 
-// 审核中心：把表白/歌声/段位/举报/反馈五个待办队列合到一页，按提交时间从早到晚排，
+// 审核中心：把表白/歌声/段位/举报/反馈/申诉六个待办队列合到一页，按提交时间从早到晚排，
 // 在一处审完。各队列的操作沿用各自原栏目的写法（同表、同 RPC、同状态值），
 // 原栏目保留不动，历史与已处理内容仍在原栏目查看。
 export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
@@ -70,24 +128,47 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [replyOpen, setReplyOpen] = useState<number | null>(null);
   const [replyText, setReplyText] = useState<Record<number, string>>({});
   const [replyBusy, setReplyBusy] = useState(false);
+  const [appeals, setAppeals] = useState<AppealRow[]>([]);
+  const [appealTargets, setAppealTargets] = useState<Record<number, AppealTarget>>({});
+  const [recentOps, setRecentOps] = useState<RecentOp[]>([]);
+  const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
+
+  async function loadOps() {
+    const { data, error } = await supabase.rpc('admin_recent_moderation_ops', { p_limit: 20 });
+    if (!error) setRecentOps(((data ?? []) as unknown) as RecentOp[]);
+  }
 
   async function load(quiet = false) {
     if (!quiet) setLoading(true);
-    const [lv, sg, gm, rp, fb] = await Promise.all([
+    const [lv, sg, gm, rp, fb, ap] = await Promise.all([
       supabase.from('love_wall_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('song_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('game_profiles').select('id, profile_id, game_name, rank, game_uid, status, created_at').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('reports').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('feedbacks').select('id, name, contact, content, kind, status, created_at, user_id, admin_note, handled_at').in('status', ['open', 'in_progress']).order('created_at', { ascending: true }).limit(100),
+      supabase.from('appeals').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
     ]);
     const loveRows = (lv.data ?? []) as LoveRow[];
     const fbRows = (fb.data ?? []) as FbRow[];
+    const appealRows = (ap.data ?? []) as AppealRow[];
     setLove(loveRows);
     setSongs((sg.data ?? []) as SongRow[]);
     setGames((gm.data ?? []) as GameRow[]);
     setReports((rp.data ?? []) as ReportRow[]);
     setFeedbacks(fbRows);
+    setAppeals(appealRows);
     setNoteDrafts(Object.fromEntries(fbRows.map(f => [f.id, f.admin_note ?? ''])));
+
+    if (appealRows.length) {
+      const targets = await Promise.all(appealRows.map(async row => {
+        const { data, error } = await supabase.rpc('admin_appeal_target', {
+          p_target_type: row.target_type, p_target_id: row.target_id,
+        });
+        return [row.id, error ? { exists: false, target_type: row.target_type, target_id: row.target_id } : (data as unknown as AppealTarget)] as const;
+      }));
+      setAppealTargets(Object.fromEntries(targets));
+    } else setAppealTargets({});
+    void loadOps();
 
     if (loveRows.length) {
       const { data: mrows } = await supabase.rpc('love_wall_media_for_posts' as any, { p_post_ids: loveRows.map(x => x.id) });
@@ -113,6 +194,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     ((gm.data ?? []) as GameRow[]).forEach(x => ids.add(x.profile_id));
     ((rp.data ?? []) as ReportRow[]).forEach(x => { if (x.reporter_id) ids.add(x.reporter_id); });
     fbRows.forEach(x => { if (x.user_id) ids.add(x.user_id); });
+    appealRows.forEach(x => ids.add(x.profile_id));
     if (ids.size) {
       const { data: dir } = await supabase.rpc('member_directory', { q: '', lim: 200, skip: 0 });
       const mp: Record<string, string> = {};
@@ -130,14 +212,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       ...games.map((row, i) => ({ kind: 'game' as const, key: 'game-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...reports.map((row, i) => ({ kind: 'report' as const, key: 'report-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...feedbacks.map((row, i) => ({ kind: 'feedback' as const, key: 'fb-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...appeals.map((row, i) => ({ kind: 'appeal' as const, key: 'appeal-' + row.id, at: row.created_at, pos: i + 1, row })),
     ];
     all.sort((a, b) => a.at.localeCompare(b.at));
     return filter === 'all' ? all : all.filter(x => x.kind === filter);
-  }, [love, songs, games, reports, feedbacks, filter]);
+  }, [love, songs, games, reports, feedbacks, appeals, filter]);
 
   const counts: Record<'all' | Kind, number> = {
-    all: love.length + songs.length + games.length + reports.length + feedbacks.length,
-    love: love.length, song: songs.length, game: games.length, report: reports.length, feedback: feedbacks.length,
+    all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length,
+    love: love.length, song: songs.length, game: games.length, report: reports.length, feedback: feedbacks.length, appeal: appeals.length,
   };
 
   async function loveSetStatus(p: LoveRow, status: string) {
@@ -225,6 +308,40 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     await load(true);
   }
 
+  async function appealDecide(appeal: AppealRow, approve: boolean) {
+    if (busyKey) return;
+    const isDiscipline = appeal.target_type === 'discipline';
+    const answer = await promptDialog(
+      approve
+        ? (isDiscipline
+          ? '通过这条纪律申诉？通过后将解除该成员当前全部生效中的限制。可填写回复（申诉人可见）：'
+          : '通过这条申诉？通过后相关内容会恢复显示。可填写回复（申诉人可见）：')
+        : '驳回这条申诉？可填写回复说明原因（申诉人可见）：',
+      { placeholder: '回复（可留空）', confirmText: approve ? '通过并恢复' : '确认驳回' },
+    );
+    if (answer === null) return;
+    setBusyKey('appeal-' + appeal.id);
+    const { error } = await supabase.rpc('admin_decide_appeal', {
+      p_id: appeal.id, p_approve: approve, p_reply: answer.trim() || undefined,
+    });
+    setBusyKey(null);
+    if (error) { setMsg('处理申诉失败：' + error.message); return; }
+    setMsg(approve ? '申诉已通过，内容已恢复。' : '申诉已驳回。');
+    await load(true);
+  }
+
+  async function undoOp(op: RecentOp) {
+    if (undoBusyId !== null) return;
+    if (!(await confirmDialog(`撤销这条操作？「${opLabel(op)}」将恢复到操作前的状态。`, { confirmText: '确认撤销' }))) return;
+    setUndoBusyId(op.audit_id);
+    const { error } = await supabase.rpc('admin_undo_moderation', { p_audit_id: op.audit_id });
+    setUndoBusyId(null);
+    if (error) { setMsg('撤销失败：' + error.message); return; }
+    setMsg('已撤销该操作。');
+    await loadOps();
+    await load(true);
+  }
+
   const nameOf = (id: string | null | undefined) => (id ? names[id] || '…' : '…');
 
   return (
@@ -235,7 +352,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           <button className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '加载中…' : '刷新'}</button>
         </div>
         <p style={{ ...mut, margin: '6px 0 0' }}>
-          表白、歌声、段位、举报、反馈的待办都在这里，按提交时间从早到晚排，在一处审完。
+          表白、歌声、段位、举报、反馈、申诉的待办都在这里，按提交时间从早到晚排，在一处审完。
           {counts.all > 0 ? ` 当前共 ${counts.all} 件待办。` : ' 当前没有待办。'}
           已处理的历史仍在各原栏目里查看。
         </p>
@@ -370,9 +487,88 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                 </>
               );
             })()}
+
+            {item.kind === 'appeal' && (() => {
+              const appeal = item.row;
+              const target = appealTargets[appeal.id];
+              const isDiscipline = appeal.target_type === 'discipline';
+              return (
+                <>
+                  <div style={{ fontSize: 13.5, marginTop: 7 }}>
+                    <b>{nameOf(appeal.profile_id)}</b> 申诉{APPEAL_TARGET_LABELS[appeal.target_type] ?? appeal.target_type}
+                    {target && <span style={mut}> · 当前状态：{targetStateLabel(target)}</span>}
+                  </div>
+                  {target?.exists ? (
+                    <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: '#faf7ef', border: '1px solid #efe6d2' }}>
+                      {appeal.target_type === 'capsule' ? (
+                        <div style={{ fontSize: 13 }}>
+                          胶囊标题：<b>{target.title || '（未开启）'}</b>
+                          {target.open_at && <span style={mut}> · 开启日期 {target.open_at}</span>}
+                          <div style={mut}>胶囊正文不对管理员展示，这里只核对元数据与处理状态。</div>
+                        </div>
+                      ) : (
+                        <>
+                          {target.title && <div style={{ fontSize: 13.5 }}><b>{target.title}</b></div>}
+                          {target.excerpt && <div style={{ fontSize: 13, marginTop: 3, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{target.excerpt}</div>}
+                        </>
+                      )}
+                      {target.hidden_reason && <div style={{ ...mut, marginTop: 4 }}>处理原因：{target.hidden_reason}</div>}
+                    </div>
+                  ) : (
+                    <div style={{ ...mut, marginTop: 6 }}>目标内容已不存在（可能已被彻底删除），通过申诉也不会恢复出内容。</div>
+                  )}
+                  <div style={{ fontSize: 13, marginTop: 7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    申诉理由：{appeal.reason}
+                  </div>
+                  {isDiscipline && !isSuper && (
+                    <div style={{ ...mut, marginTop: 6 }}>纪律申诉的通过需要超级管理员处理，你可以先驳回或等超管处理。</div>
+                  )}
+                  <div style={rowBtn}>
+                    <button className="mini" disabled={busy || (isDiscipline && !isSuper)} onClick={() => void appealDecide(appeal, true)}>
+                      {isDiscipline ? '通过并解除限制' : '通过并恢复'}
+                    </button>
+                    <button className="mini ghost" disabled={busy} onClick={() => void appealDecide(appeal, false)}>驳回</button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         );
       })}
+
+      <div style={card}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <h3 style={{ ...h3, margin: 0 }}>近期操作</h3>
+          <button className="mini ghost" onClick={() => void loadOps()}>刷新</button>
+        </div>
+        <p style={{ ...mut, margin: '6px 0 0' }}>
+          最近的审核与置顶操作都在这里。误操作可以撤销，目标会恢复到操作前的状态；已被撤销或目标已彻底删除的操作不可撤销。
+        </p>
+        {recentOps.length === 0 ? (
+          <p style={{ ...mut, marginTop: 10 }}>暂无近期操作记录。</p>
+        ) : recentOps.map(op => (
+          <div key={op.audit_id} className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', padding: '9px 0', borderTop: '1px solid #edf1f3' }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 13 }}>
+                <b>{opLabel(op)}</b>
+                {op.target_id && op.action !== 'moderate_undo' && <span style={mut}> #{op.target_id.length > 18 ? op.target_id.slice(0, 8) + '…' : op.target_id}</span>}
+                {op.via === 'appeal' && <span style={mut}> · 经申诉恢复</span>}
+              </div>
+              <div style={mut}>
+                {op.actor_name} · {timeAgo(op.created_at)}
+                {op.reason ? ` · 原因：${op.reason}` : ''}
+              </div>
+            </div>
+            {op.reversible ? (
+              <button className="mini ghost" disabled={undoBusyId !== null} onClick={() => void undoOp(op)}>
+                {undoBusyId === op.audit_id ? '撤销中…' : '撤销'}
+              </button>
+            ) : (
+              <span style={{ ...mut, flexShrink: 0 }}>不可撤销{op.irreversible_reason ? `（${op.irreversible_reason}）` : ''}</span>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

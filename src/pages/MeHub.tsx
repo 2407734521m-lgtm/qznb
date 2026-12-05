@@ -10,6 +10,7 @@ import SettingIcon from '../components/SettingIcon';
 import { ME_QUICK_ENTRIES } from '../lib/meQuickEntries';
 import NumberTicker from '../components/fx/NumberTicker';
 import PostMedia from '../components/PostMedia';
+import AppealButton from '../components/AppealButton';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -300,7 +301,7 @@ export default function MeHub() {
                 </div>
               </div>
             )}
-            {activeRestrictions.map((restriction) => {
+            {activeRestrictions.map((restriction, restrictionIndex) => {
               const copy = restrictionCopy[restriction.action_type];
               if (!copy) return null;
               return (
@@ -311,6 +312,11 @@ export default function MeHub() {
                     <p>{copy.detail}</p>
                     <p>处理原因：{restriction.reason}</p>
                     <small>{formatStatusExpiry(restriction.expires_at)}</small>
+                    {restrictionIndex === 0 && (
+                      <div style={{ marginTop: 8 }}>
+                        <AppealButton targetType="discipline" targetId={me} />
+                      </div>
+                    )}
                   </div>
                 </div>
               );

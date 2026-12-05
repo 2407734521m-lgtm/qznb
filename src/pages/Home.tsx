@@ -14,6 +14,7 @@ import BorderBeam from '../components/fx/BorderBeam';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
 import { useAuth } from '../auth';
+import { loveCategoryColor } from '../lib/loveCategories';
 import './Home.vibe.css';
 
 /**
@@ -49,12 +50,25 @@ type WallItem =
   | { kind: 'love'; id: string; created_at: string; love: LovePost }
   | { kind: 'feed'; id: number; created_at: string; feed: FeedPost };
 
-const CAT_COLOR: Record<string, { bg: string; fg: string }> = {
-  '暗恋心事': { bg: '#fdeef3', fg: '#c2437b' },
-  '认真表白': { bg: '#fdecec', fg: '#c22f3d' },
-  '感谢与祝福': { bg: '#fdf6e0', fg: '#9a7408' },
-  '毕业寄语': { bg: '#eceffd', fg: '#4c5ec2' },
-};
+type ExploreIconName = 'album' | 'music' | 'event' | 'capsule' | 'question' | 'discover';
+
+function ExploreIcon({ name }: { name: ExploreIconName }) {
+  const paths: Record<ExploreIconName, React.ReactNode> = {
+    album: (<><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 16-5-5-9 9" /></>),
+    music: (<><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>),
+    event: (<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>),
+    capsule: (<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
+    question: (<><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.8.3-.9.8-.9 1.7" /><path d="M12 17h.01" /></>),
+    discover: (<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>),
+  };
+  return (
+    <span className="vh-explore-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {paths[name]}
+      </svg>
+    </span>
+  );
+}
 
 const FILTERS = [
   ['all', '全部'],
@@ -359,15 +373,15 @@ export default function Home() {
         <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
       </div>
 
-      <motion.section initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-        whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.14 }}
-        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}>
-        <div className="vh-section-head">
-          <div><h2>公告</h2><p>需要留意的消息</p></div>
-          <button className="vh-text-link" onClick={() => nav('/board')}>全部公告 ↗</button>
-        </div>
-        {notices.length > 0 ? (
+      {notices.length > 0 && (
+        <motion.section initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+          whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.14 }}
+          transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}>
+          <div className="vh-section-head">
+            <div><h2>公告</h2><p>需要留意的消息</p></div>
+            <button className="vh-text-link" onClick={() => nav('/board')}>全部公告 ↗</button>
+          </div>
           <CardSwitcher
             label="公告卡片"
             items={notices.map((n, i) => (
@@ -380,10 +394,8 @@ export default function Home() {
               </button>
             ))}
           />
-        ) : (
-          !loading && <div className="vh-empty">暂无公告。</div>
-        )}
-      </motion.section>
+        </motion.section>
+      )}
 
       <motion.section initial={reduceMotion ? false : { opacity: 0, y: 18 }}
         whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -431,7 +443,7 @@ export default function Home() {
           <div className="vh-wall-list">
             {visibleItems.map(item => item.kind === 'love' ? (
               <Link className="vh-wall-card" key={`love-${item.id}`} to={`/love-wall?post=${item.id}`} aria-label="查看这条表白" onClick={saveHomeScroll}>
-                <span className="vh-cat-tag" style={(() => { const c = CAT_COLOR[item.love.category] ?? { bg: '#f4f5f6', fg: '#606b79' }; return { backgroundColor: c.bg, color: c.fg }; })()}>
+                <span className="vh-cat-tag" style={(() => { const c = loveCategoryColor(item.love.category); return { backgroundColor: c.bg, color: c.fg }; })()}>
                   {item.love.category || '表白墙'}
                 </span>
                 <span className="vh-wall-to">TO · {item.love.recipient_name || 'TA'}</span>
@@ -453,8 +465,8 @@ export default function Home() {
                 <Link className="vh-wall-mainlink" to={`/feed?post=${item.feed.id}`} aria-label="查看这条动态" onClick={saveHomeScroll}>
                   <span className="vh-wall-tags">
                     <span className="vh-cat-tag vh-cat-feed">动态</span>
-                    {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag" style={{ backgroundColor: '#e8f6ec', color: '#1c7a3d' }}>置顶</span>}
-                    {item.feed.is_featured && <span className="vh-cat-tag" style={{ backgroundColor: '#fdf3e7', color: '#a16207' }}>精选</span>}
+                    {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag vh-cat-pinned">置顶</span>}
+                    {item.feed.is_featured && <span className="vh-cat-tag vh-cat-featured">精选</span>}
                   </span>
                   <p className="vh-wall-content">{item.feed.content || '分享了一条动态'}</p>
                   {item.feed.image_url && feedImageUrls[item.feed.image_url] && (
@@ -490,29 +502,35 @@ export default function Home() {
           <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
         </div>
         <div className="vh-explore-grid">
-          <Link className="vh-explore-item" to="/albums">
+          <Link className="vh-explore-item vh-explore-album" to="/albums">
+            <ExploreIcon name="album" />
             <strong>相册</strong>
             <span>{stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片'}</span>
           </Link>
-          <Link className="vh-explore-item" to="/songs">
+          <Link className="vh-explore-item vh-explore-music" to="/songs">
+            <ExploreIcon name="music" />
             <strong>歌声墙</strong>
             <span>{stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '听听大家唱的'}</span>
           </Link>
           {stats && stats.events_upcoming > 0 && (
-            <Link className="vh-explore-item" to="/events">
+            <Link className="vh-explore-item vh-explore-event" to="/events">
+              <ExploreIcon name="event" />
               <strong>活动</strong>
               <span>{stats.events_upcoming} 个活动报名中</span>
             </Link>
           )}
-          <Link className="vh-explore-item" to="/capsule">
+          <Link className="vh-explore-item vh-explore-capsule" to="/capsule">
+            <ExploreIcon name="capsule" />
             <strong>时光胶囊</strong>
             <span>{stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '写给未来的自己'}</span>
           </Link>
-          <Link className="vh-explore-item" to="/questions">
+          <Link className="vh-explore-item vh-explore-question" to="/questions">
+            <ExploreIcon name="question" />
             <strong>匿名提问</strong>
             <span>问问大家</span>
           </Link>
-          <Link className="vh-explore-item" to="/explore">
+          <Link className="vh-explore-item vh-explore-discover" to="/explore">
+            <ExploreIcon name="discover" />
             <strong>发现更多</strong>
             <span>全部功能</span>
           </Link>

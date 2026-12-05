@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { getSignedUrls } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import { loveCategoryColor } from '../lib/loveCategories';
 import './Guest.cruip.css';
 
 type GuestPost = {
@@ -22,13 +23,6 @@ type GuestMedia = {
   sort: number;
 };
 
-
-const categoryColors: Record<string, { background: string; color: string }> = {
-  '暗恋心事': { background: '#fdeef3', color: '#c2437b' },
-  '认真表白': { background: '#fdecec', color: '#c22f3d' },
-  '感谢与祝福': { background: '#fdf6e0', color: '#9a7408' },
-  '毕业寄语': { background: '#eceffd', color: '#4c5ec2' },
-};
 
 export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: () => void }) {
   const [posts, setPosts] = useState<GuestPost[]>([]);
@@ -119,7 +113,8 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
 
       <div style={{ display: 'grid', gap: 12 }}>
         {posts.map(post => {
-          const colors = categoryColors[post.category] || { background: '#eef1f6', color: '#5a6472' };
+          const categoryColor = loveCategoryColor(post.category);
+          const colors = { background: categoryColor.bg, color: categoryColor.fg };
           const attachments = media[post.id] || [];
           return (
             <article key={post.id} style={{

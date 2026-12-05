@@ -391,7 +391,6 @@ button:focus-visible, a:focus-visible {
    on the same iOS 26 material, including components with older one-off styles. */
 .vh-search,
 .vh-live,
-.vh-notice,
 .vh-shortcut,
 .vh-panel,
 .me-hub-hero,
@@ -468,7 +467,7 @@ button:focus-visible, a:focus-visible {
 
 @media (max-width: 768px) {
   .login-card, .login-wrap .card,
-  .vh-search, .vh-live, .vh-notice, .vh-shortcut, .vh-panel,
+  .vh-search, .vh-live, .vh-shortcut, .vh-panel,
   .me-hub-hero, .me-hub-stats, .me-hub-shortcuts,
   .me-hub-group, .me-hub-feature, .me-hub-tile {
     -webkit-backdrop-filter: blur(10px) saturate(1.16) !important;

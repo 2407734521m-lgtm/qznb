@@ -2,15 +2,15 @@
 
 /* Home: one typography and surface language without replacing user-selected hero imagery. */
 #root .vibe-home {
-  --vh-ink: var(--qz-ink);
-  --vh-muted: var(--qz-muted);
-  --vh-line: var(--qz-line);
-  --vh-accent: var(--qz-accent);
+  --vh-ink: #202733;
+  --vh-muted: #8792A3;
+  --vh-line: #E4E8EE;
+  --vh-accent: #627A98;
   color: var(--qz-ink);
 }
 
 #root .vibe-home .vh-intro {
-  padding: 24px 2px 18px;
+  padding: 8px 2px 10px;
 }
 
 #root .vibe-home .vh-intro h1,
@@ -22,7 +22,7 @@
 
 #root .vibe-home .vh-intro p,
 #root .vibe-home .vh-section-head p {
-  color: var(--qz-muted);
+  color: var(--vh-muted);
 }
 
 #root .vibe-home .vh-hero:not(.has-image) {
@@ -65,7 +65,6 @@
   background: var(--qz-surface-soft);
 }
 
-#root .vibe-home .vh-notice,
 #root .vibe-home .vh-panel,
 #root .vibe-home .vh-shortcut,
 #root .vibe-home .vh-discovery-card {
@@ -75,12 +74,22 @@
   box-shadow: none !important;
 }
 
-#root .vibe-home .vh-notice-tag {
-  background: var(--qz-surface-soft);
-  color: var(--qz-muted);
+#root .vibe-home .vh-notice {
+  border: 1px solid var(--vh-notice-border) !important;
+  border-radius: 14px !important;
+  background: var(--vh-notice-bg) !important;
+  box-shadow: none !important;
 }
 
-#root .vibe-home .vh-notice strong,
+#root .vibe-home .vh-notice-tag {
+  background: var(--vh-notice-tag-bg);
+  color: var(--vh-notice-tag-fg);
+}
+
+#root .vibe-home .vh-notice strong {
+  color: #30333B;
+}
+
 #root .vibe-home .vh-feed-copy strong,
 #root .vibe-home .vh-event strong,
 #root .vibe-home .vh-shortcut-name,
@@ -88,7 +97,14 @@
   color: var(--qz-ink);
 }
 
-#root .vibe-home .vh-notice p,
+#root .vibe-home .vh-notice p {
+  color: #77736E;
+}
+
+#root .vibe-home .vh-notice time {
+  color: #9A9387;
+}
+
 #root .vibe-home .vh-feed-copy p,
 #root .vibe-home .vh-event p,
 #root .vibe-home .vh-shortcut small,
@@ -404,7 +420,7 @@
   #root .vibe-home .vh-intro {
     grid-template-columns: 1fr;
     gap: 10px;
-    padding: 17px 2px 14px;
+    padding: 4px 2px 6px;
   }
 
   #root .vibe-home .vh-intro h1 {

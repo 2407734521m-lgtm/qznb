@@ -163,7 +163,7 @@ export default function JobDetail() {
         <p className="rj-hero-kicker">{RECRUIT_COMPANY} · 招聘中心</p>
         <h1>加入瑞氏，和我们一起做事</h1>
         <nav className="rj-nav" aria-label="招聘导航">
-          <NavLink to="/jobs">职位列表</NavLink>
+          <NavLink to="/jobs" end>职位列表</NavLink>
           <NavLink to="/jobs/status">查询申请进度</NavLink>
         </nav>
       </header>

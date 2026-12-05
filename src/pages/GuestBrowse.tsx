@@ -161,6 +161,25 @@ function GuestUnavailable() {
   );
 }
 
+function GuestLoginPrompt({ title, message, loginEnabled, onLoginRequired }: {
+  title: string;
+  message?: string;
+  loginEnabled: boolean;
+  onLoginRequired: () => void;
+}) {
+  return (
+    <main className="guest-login-prompt">
+      <span className="guest-eyebrow">MEMBERS ONLY</span>
+      <h1>{title}</h1>
+      <p>{message ?? '这一页需要登录后查看。登录后可以点赞、评论、发布，解锁完整功能。'}</p>
+      <div className="guest-cruip-hero-actions">
+        {loginEnabled && <button type="button" className="guest-button guest-button-primary" onClick={onLoginRequired}>登录 / 注册</button>}
+        <NavLink to="/home" className="guest-button guest-button-secondary">回首页看看</NavLink>
+      </div>
+    </main>
+  );
+}
+
 export default function GuestBrowse({
   nickname, expiresAt, siteConfig, showLoveWall, showAnnouncements,
   loginOpen, loginEnabled, onOpenLogin, onCloseLogin, onExit,
@@ -184,7 +203,6 @@ export default function GuestBrowse({
         </div>
         <div className="guest-header-actions">
           {loginEnabled && <button type="button" className="guest-button guest-button-primary" onClick={requestLogin}>登录 / 注册</button>}
-          <button type="button" className="guest-exit-button" onClick={onExit}>退出</button>
         </div>
       </header>
 
@@ -193,6 +211,11 @@ export default function GuestBrowse({
           { to: '/home', label: '首页' },
           { to: '/feed', label: '动态' },
           { to: '/daily', label: '日常' },
+          { to: '/songs', label: '歌声墙' },
+          { to: '/timeline', label: '回忆' },
+          { to: '/events', label: '活动' },
+          { to: '/calendar', label: '日历' },
+          { to: '/me', label: '我的' },
           ...(showLoveWall ? [{ to: '/love-wall', label: '表白墙' }] : []),
           ...(showAnnouncements ? [{ to: '/board', label: '公告' }] : []),
         ].map(item => (
@@ -209,10 +232,20 @@ export default function GuestBrowse({
         <Route path="/daily" element={<GuestPosts section="daily" onLoginRequired={requestLogin} />} />
         <Route path="/love-wall" element={showLoveWall ? <GuestLoveWall onLoginRequired={requestLogin} /> : <GuestUnavailable />} />
         <Route path="/board" element={showAnnouncements ? <GuestBoard siteConfig={siteConfig} /> : <GuestUnavailable />} />
-        <Route path="*" element={<Navigate to="/home" replace />} />
+        <Route path="/songs" element={<GuestLoginPrompt title="歌声墙" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/timeline" element={<GuestLoginPrompt title="回忆" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/timeline/:uid" element={<GuestLoginPrompt title="回忆" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/events" element={<GuestLoginPrompt title="活动" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/calendar" element={<GuestLoginPrompt title="日历" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/me" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/me/*" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="*" element={<GuestLoginPrompt title="这一页" message="这一页需要登录后查看，或页面不存在。先回首页看看公开内容吧。" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
       </Routes>
 
-      <div className="guest-bottom-note">公开内容只读 · 登录后解锁完整互动与个人功能</div>
+      <div className="guest-bottom-note">
+        公开内容只读 · 登录后解锁完整互动与个人功能
+        <button type="button" className="guest-exit-link" onClick={onExit}>结束游客浏览</button>
+      </div>
       <VisitCounter />
 
       {!loginEnabled && loginOpen && (

@@ -88,7 +88,7 @@ export default function JobStatus() {
         <h1>查询申请进度</h1>
         <p className="rj-hero-sub">输入应聘时使用的 QQ 邮箱，完成邮箱验证码验证后即可查看进度。</p>
         <nav className="rj-nav" aria-label="招聘导航">
-          <NavLink to="/jobs">职位列表</NavLink>
+          <NavLink to="/jobs" end>职位列表</NavLink>
           <NavLink to="/jobs/status" aria-current="page">查询申请进度</NavLink>
         </nav>
       </header>

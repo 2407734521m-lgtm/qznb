@@ -1,0 +1,19 @@
+/* 游戏称号选择器补充样式（基础布局在全局 styles.css） */
+.gpick-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.72;
+}
+.gpick-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+.gpick-preview-label {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.8;
+}

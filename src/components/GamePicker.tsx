@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { GAMES, badgeText, type Game } from '../data/games';
+import { GAMES, type Game } from '../data/games';
+import GameBadge from './GameBadge';
 import { supabase } from '../lib/supabase';
+import './GamePicker.css';
 
 export type GameProfile = { game_name: string; game_uid: string | null; rank: string | null; status: string };
 export type Origin = { x: number; y: number; w: number; h: number };
 
-// 游戏选择器：从点击的按钮位置展开全屏；搜索游戏 → 填 ID（选填）→ 选段位（选填）→ 提交管理员审核
+// 游戏称号选择器：从点击的按钮位置展开全屏；搜索游戏 → 填 ID（选填）→ 选段位（选填）→ 发布
 export default function GamePicker({ initial, origin, onClose, onDone }:
   { initial?: GameProfile | null; origin?: Origin | null; onClose: () => void; onDone: () => void }) {
   const [open, setOpen] = useState(false);
@@ -38,11 +40,11 @@ export default function GamePicker({ initial, origin, onClose, onDone }:
       gname: game.name, guid: uid.trim(), rnk: rank,
     });
     setBusy(false);
-    if (error) return setErr('提交失败：' + error.message);
+    if (error) return setErr('发布失败：' + error.message);
     onDone();
   }
 
-  const preview = game && rank ? badgeText(game.name, rank) : null;
+  const submitLabel = initial?.status === 'rejected' ? '重新发布' : initial ? '保存修改' : '发布游戏称号';
 
   const startStyle: React.CSSProperties = origin
     ? { left: origin.x, top: origin.y, width: origin.w, height: origin.h, borderRadius: 14, opacity: 0.5 }
@@ -57,7 +59,10 @@ export default function GamePicker({ initial, origin, onClose, onDone }:
       <div className="gexpand" style={open ? endStyle : startStyle}>
         <div className="gexpand-in">
           <div className={'gpick-head' + (open ? ' ganim' : '')}>
-            <b>选择游戏</b>
+            <div>
+              <b>设置游戏称号</b>
+              <p className="gpick-sub">选择你正在玩的游戏，可选填段位，发布后会在你的主页展示</p>
+            </div>
             <button type="button" className="mini ghost" onClick={close}>✕ 关闭</button>
           </div>
           {!game ? (<>
@@ -69,6 +74,7 @@ export default function GamePicker({ initial, origin, onClose, onDone }:
                   className={'grow' + (open ? ' ganim' : '')}
                   style={open ? { animationDelay: `${Math.min(i * 28, 280)}ms` } : undefined}
                   onClick={() => { setGame(g); setRank(''); }}>
+                  <span className="gi" aria-hidden="true">{g.icon}</span>
                   <span className="gn">{g.name}</span>
                   <span className="mut">{g.ranks.length ? g.ranks.length + ' 个段位' : '无段位'}</span>
                 </button>
@@ -77,6 +83,7 @@ export default function GamePicker({ initial, origin, onClose, onDone }:
             </div>
           </>) : (<>
             <button type="button" className={'grow sel' + (open ? ' ganim' : '')} onClick={() => setGame(null)}>
+              <span className="gi" aria-hidden="true">{game.icon}</span>
               <span className="gn">{game.name}</span>
               <span className="mut">换一个 ›</span>
             </button>
@@ -95,13 +102,16 @@ export default function GamePicker({ initial, origin, onClose, onDone }:
                       onClick={() => setRank(rank === r ? '' : r)}>{r}</button>
                   ))}
                 </div>
-              ) : <p className="mut" style={{ fontSize: 13 }}>该游戏没有排位段位</p>}
+              ) : <p className="mut" style={{ fontSize: 13 }}>该游戏暂无段位选项，可直接发布游戏称号</p>}
             </div>
-            {preview && <div className={'gbadge preview' + (open ? ' ganim' : '')}>{preview}</div>}
+            <div className={'gpick-preview' + (open ? ' ganim' : '')} style={open ? { animationDelay: '160ms' } : undefined}>
+              <span className="gpick-preview-label">游戏称号预览</span>
+              <GameBadge gameName={game.name} rank={rank || null} effect="full" />
+            </div>
             <p className={'mut' + (open ? ' ganim' : '')} style={{ fontSize: 12.5, animationDelay: open ? '200ms' : undefined }}>
-              提交后段位需要管理员审核，通过后你的成员卡片会显示上面的标签</p>
+              每位成员目前只能设置一款游戏，更换游戏会覆盖当前游戏资料。发布后立即展示，管理员会进行事后巡查；游戏资料由本人填写。</p>
             {err && <p className="err">{err}</p>}
-            <button className="pri" disabled={busy} onClick={submit}>{busy ? '提交中…' : '提交审核'}</button>
+            <button className="pri" disabled={busy} onClick={submit}>{busy ? (submitLabel === '保存修改' ? '保存中…' : '发布中…') : submitLabel}</button>
           </>)}
         </div>
       </div>

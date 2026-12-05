@@ -9,7 +9,7 @@ import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 
 // 与编辑资料页隐私折叠栏同一批开关、同一张 profile_privacy 表（2026-11-07 从设置页拆成独立子页）。
 const ROWS: [string, string][] = [
-  ['show_avatar', '个人照片'], ['show_title', '主页称号'], ['show_name', '名字'], ['show_age', '年龄'],
+  ['show_avatar', '个人照片'], ['show_title', '社区荣誉'], ['show_name', '名字'], ['show_age', '年龄'],
   ['show_personality', '性格'], ['show_signature', '个性签名'], ['show_bio', '个人简介'],
   ['show_hobbies', '兴趣爱好'], ['show_game_id', '游戏 ID'], ['show_contact', '联系方式'], ['show_social', '社交平台'],
 ];

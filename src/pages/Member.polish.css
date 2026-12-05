@@ -120,6 +120,14 @@
   font-size: 12px;
 }
 
+/* 游戏称号徽章沿用 GameBadge 默认浅色档位色（现行 hero 为白色面） */
+.member-profile-page .mp-game-title {
+  padding: 12px 0 2px;
+  color: #3c4a5c;
+  font-size: 13px;
+  font-weight: 750;
+}
+
 .member-profile-page .mp-note,
 .member-profile-page .mp-loading {
   display: block;

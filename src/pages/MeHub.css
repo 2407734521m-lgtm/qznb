@@ -170,13 +170,14 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 0 6px 8px;
+  padding: 8px 6px;
   border: 0;
   border-right: 1px solid #edf2f3;
   background: transparent;
   cursor: pointer;
 }
-.me-hub-stat-grid button:last-child { border-right: 0; }
+.me-hub-stat-grid button:nth-child(3n) { border-right: 0; }
+.me-hub-stat-grid button:nth-child(-n+3) { border-bottom: 1px solid #edf2f3; }
 .me-hub-stat-grid strong {
   color: #153f50;
   font-size: 27px;

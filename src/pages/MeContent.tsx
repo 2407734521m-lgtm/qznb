@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
+import { useSignedUrls } from '../lib/media';
+import MyFeedCard from '../components/MyFeedCard';
+import { fetchMyFeed, feedItemTarget, formatFeedTime, type FeedFilter, type FeedItem, type FeedPostItem } from '../lib/myFeed';
+import { fetchMembersByIds } from '../lib/memberDirectory';
+import './MeContent.css';
 import BackButton from '../components/BackButton';
 import AppealButton from '../components/AppealButton';
 import { alertDialog, confirmDialog } from '../lib/dialog';
@@ -28,9 +33,15 @@ type Counts = {
 };
 type ArchivedAlbum = { id: number; title: string; category: string; deleted_at: string | null };
 
+type ContentTab = 'overview' | 'posts' | 'interactions';
+type InteractionSub = 'comments' | 'likes';
+type PostRef = { id: number; content: string; section: string };
+type MyComment = { id: number; content: string; created_at: string; post: PostRef | null };
+type ReceivedLike = { post_id: number; profile_id: string; created_at: string; likerName: string; post: PostRef | null };
+
 const SECTIONS: { key: keyof Counts; title: string; description: string; to: string; mark: string }[] = [
   { key: 'posts', title: '动态与日常', description: '查看已发布内容；可在对应板块编辑文字和配图', to: '/me/posts', mark: '动态' },
-  { key: 'comments', title: '我的评论', description: '查看你参与过的讨论；编辑和删除请进入对应动态', to: '/feed', mark: '评论' },
+  { key: 'comments', title: '我的评论', description: '查看你参与过的讨论；编辑和删除请进入对应动态', to: '/me/content?tab=interactions&sub=comments', mark: '评论' },
   { key: 'photos', title: '我的照片', description: '管理自己上传的相册照片', to: '/albums', mark: '照片' },
   { key: 'albums', title: '我创建的相册', description: '管理相册名称、分类和已归档相册', to: '/albums', mark: '相册' },
   { key: 'timelines', title: '青春时间线', description: '编辑自己的日期、文字、照片和视频', to: '/timeline', mark: '回忆' },
@@ -45,6 +56,94 @@ const SECTIONS: { key: keyof Counts; title: string; description: string; to: str
 export default function MeContent() {
   const nav = useNavigate();
   const me = useAuth().session!.user.id;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const tab: ContentTab = tabParam === 'posts' || tabParam === 'interactions' ? tabParam : 'overview';
+  const sub: InteractionSub = searchParams.get('sub') === 'likes' ? 'likes' : 'comments';
+  const [feed, setFeed] = useState<FeedItem[] | null>(null);
+  const [feedError, setFeedError] = useState('');
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
+  const [feedVisible, setFeedVisible] = useState(10);
+  const [myComments, setMyComments] = useState<MyComment[] | null>(null);
+  const [receivedLikes, setReceivedLikes] = useState<ReceivedLike[] | null>(null);
+  const [interError, setInterError] = useState('');
+  const feedImageUrls = useSignedUrls('media', (feed ?? []).filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
+
+  function switchTab(next: ContentTab, nextSub?: InteractionSub) {
+    const params = new URLSearchParams();
+    if (next !== 'overview') params.set('tab', next);
+    if (next === 'interactions') params.set('sub', nextSub ?? sub);
+    setSearchParams(params, { replace: true });
+  }
+
+  useEffect(() => {
+    if (tab !== 'posts' || feed !== null) return;
+    let alive = true;
+    fetchMyFeed(me)
+      .then(items => { if (alive) setFeed(items); })
+      .catch(() => { if (alive) setFeedError('我的发布暂时无法加载，请稍后再试。'); });
+    return () => { alive = false; };
+  }, [tab, feed, me]);
+
+  useEffect(() => {
+    if (tab !== 'interactions' || (myComments !== null && receivedLikes !== null)) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [commentResult, ownPostResult] = await Promise.all([
+          supabase.from('comments').select('id,content,post_id,created_at')
+            .eq('author_id', me).is('deleted_at', null)
+            .order('created_at', { ascending: false }).limit(50),
+          supabase.from('posts').select('id,content,section').eq('author_id', me).is('deleted_at', null),
+        ]);
+        if (commentResult.error || ownPostResult.error) throw new Error('interactions-load-failed');
+        const commentRows = (commentResult.data ?? []) as any[];
+        const ownPosts = (ownPostResult.data ?? []) as any[];
+        const ownPostMap = new Map<number, PostRef>(ownPosts.map(p => [p.id, { id: p.id, content: p.content ?? '', section: p.section ?? 'feed' }]));
+        const commentPostIds = [...new Set(commentRows.map(c => c.post_id))].filter(id => !ownPostMap.has(id));
+        const postMap = new Map<number, PostRef>(ownPostMap);
+        if (commentPostIds.length) {
+          const { data: refPosts } = await supabase.from('posts').select('id,content,section').in('id', commentPostIds);
+          for (const p of (refPosts ?? []) as any[]) postMap.set(p.id, { id: p.id, content: p.content ?? '', section: p.section ?? 'feed' });
+        }
+        const comments: MyComment[] = commentRows.map(c => ({
+          id: c.id, content: c.content ?? '', created_at: c.created_at,
+          post: postMap.get(c.post_id) ?? null,
+        }));
+        let likes: ReceivedLike[] = [];
+        if (ownPosts.length) {
+          const { data: likeRows, error: likeError } = await supabase.from('post_likes')
+            .select('post_id,profile_id,created_at').in('post_id', ownPosts.map(p => p.id))
+            .neq('profile_id', me).order('created_at', { ascending: false }).limit(50);
+          if (likeError) throw new Error('interactions-load-failed');
+          const rows = (likeRows ?? []) as any[];
+          const members = await fetchMembersByIds(rows.map(r => r.profile_id));
+          likes = rows.map(r => ({
+            post_id: r.post_id, profile_id: r.profile_id, created_at: r.created_at,
+            likerName: members[r.profile_id]?.display_name || members[r.profile_id]?.username || '同学',
+            post: ownPostMap.get(r.post_id) ?? null,
+          }));
+        }
+        if (!alive) return;
+        setMyComments(comments);
+        setReceivedLikes(likes);
+      } catch {
+        if (alive) setInterError('互动记录暂时无法加载，请稍后再试。');
+      }
+    })();
+    return () => { alive = false; };
+  }, [tab, myComments, receivedLikes, me]);
+
+  function openPostRef(post: PostRef | null) {
+    if (!post) return;
+    if (post.section === 'daily') nav('/daily', { state: { searchQuery: post.content.slice(0, 32) } });
+    else nav(`/feed?post=${post.id}`);
+  }
+
+  function openFeedItem(item: FeedItem) {
+    const target = feedItemTarget(item);
+    nav(target.to, target.state ? { state: target.state } : undefined);
+  }
   const [counts, setCounts] = useState<Counts | null>(null);
   const [archived, setArchived] = useState<ArchivedAlbum[]>([]);
   const [loading, setLoading] = useState(true);
@@ -194,6 +293,19 @@ export default function MeContent() {
         <h1 style={{ fontSize: 23, margin: '5px 0' }}>我的全部内容</h1>
         <p style={{ margin: 0, color: 'var(--mut)', fontSize: 13 }}>集中查看你发布、上传、收藏和记录的内容</p>
       </header>
+      <nav className="mc-tabs" role="tablist" aria-label="内容分类">
+        {([
+          ['overview', '总览'],
+          ['posts', '我的发布'],
+          ['interactions', '互动记录'],
+        ] as [ContentTab, string][]).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key}
+            className={`mc-tab${tab === key ? ' active' : ''}`} onClick={() => switchTab(key)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'overview' && (<>
       {error && <div className="card err" role="alert">{error}<button className="mini ghost" onClick={() => void load()}>重新加载</button></div>}
       <section className="card" style={{ marginBottom: 12 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -272,6 +384,106 @@ export default function MeContent() {
         </div>)}
       </section>
       <p style={{ color: 'var(--mut)', fontSize: 11, lineHeight: 1.6, marginTop: 12 }}>说明：这里汇总你当前有权限查看的内容。已删除的帖子、评论和其他模块不一定支持恢复；目前相册归档提供独立恢复入口，避免误称全部内容都可撤销。</p>
+      </>)}
+      {tab === 'posts' && (
+        <section aria-label="我的发布完整列表">
+          {feedError && <div className="mc-note" role="status">{feedError}</div>}
+          {!feedError && feed === null && <div className="mc-note">正在加载我的发布…</div>}
+          {feed !== null && (() => {
+            const counts = {
+              all: feed.length,
+              post: feed.filter(item => item.kind === 'post').length,
+              love: feed.filter(item => item.kind === 'love').length,
+              answer: feed.filter(item => item.kind === 'answer').length,
+            };
+            const filtered = feed.filter(item => feedFilter === 'all' || item.kind === feedFilter);
+            const shown = filtered.slice(0, feedVisible);
+            return (<>
+              <div className="mc-filters" role="tablist" aria-label="发布类型">
+                {([
+                  ['all', `全部 ${counts.all}`],
+                  ['post', `动态 ${counts.post}`],
+                  ['love', `表白 ${counts.love}`],
+                  ['answer', `回答 ${counts.answer}`],
+                ] as [FeedFilter, string][]).map(([key, label]) => (
+                  <button key={key} type="button" role="tab" aria-selected={feedFilter === key}
+                    className={feedFilter === key ? 'active' : ''} onClick={() => { setFeedFilter(key); setFeedVisible(10); }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {shown.length === 0 ? (
+                <div className="mc-note">还没有发布过{feedFilter === 'post' ? '动态' : feedFilter === 'love' ? '表白投稿' : feedFilter === 'answer' ? '匿名回答' : '内容'}</div>
+              ) : (
+                <div className="mc-feed-list">
+                  {shown.map(item => (
+                    <MyFeedCard key={`${item.kind}-${item.id}`} item={item}
+                      imageUrl={item.kind === 'post' && item.image_url ? feedImageUrls[item.image_url] : undefined}
+                      onOpen={openFeedItem} />
+                  ))}
+                </div>
+              )}
+              {filtered.length > feedVisible && (
+                <button type="button" className="mc-more-btn" onClick={() => setFeedVisible(current => current + 10)}>加载更多</button>
+              )}
+            </>);
+          })()}
+        </section>
+      )}
+      {tab === 'interactions' && (
+        <section aria-label="互动记录">
+          <div className="mc-subtabs" role="tablist" aria-label="互动类型">
+            <button type="button" role="tab" aria-selected={sub === 'comments'}
+              className={`mc-subtab${sub === 'comments' ? ' active' : ''}`} onClick={() => switchTab('interactions', 'comments')}>
+              我的评论
+            </button>
+            <button type="button" role="tab" aria-selected={sub === 'likes'}
+              className={`mc-subtab${sub === 'likes' ? ' active' : ''}`} onClick={() => switchTab('interactions', 'likes')}>
+              收到点赞
+            </button>
+          </div>
+          {interError && <div className="mc-note" role="status">{interError}</div>}
+          {!interError && (myComments === null || receivedLikes === null) && <div className="mc-note">正在加载互动记录…</div>}
+          {sub === 'comments' && myComments !== null && (
+            myComments.length === 0 ? (
+              <div className="mc-note">还没有评论过</div>
+            ) : (
+              <div>
+                {myComments.map(comment => (
+                  <button key={comment.id} type="button" className="mc-record" onClick={() => openPostRef(comment.post)}>
+                    <span className="mc-record-meta">
+                      <span className="me-hub-feed-tag is-post">评论</span>
+                      <time>{formatFeedTime(comment.created_at)}</time>
+                    </span>
+                    <span className="mc-record-text">{comment.content}</span>
+                    {comment.post && <span className="mc-record-post">动态：{comment.post.content.slice(0, 60) || '（图片动态）'}</span>}
+                    <span className="mc-record-foot">查看动态 ›</span>
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+          {sub === 'likes' && receivedLikes !== null && (
+            receivedLikes.length === 0 ? (
+              <div className="mc-note">还没有收到点赞</div>
+            ) : (
+              <div>
+                {receivedLikes.map((like, index) => (
+                  <button key={`${like.post_id}-${like.profile_id}-${index}`} type="button" className="mc-record" onClick={() => openPostRef(like.post)}>
+                    <span className="mc-record-meta">
+                      <span className="me-hub-feed-tag is-love">♥ 点赞</span>
+                      <span>{like.likerName} 赞了你的动态</span>
+                      <time>{formatFeedTime(like.created_at)}</time>
+                    </span>
+                    {like.post && <span className="mc-record-post">{like.post.content.slice(0, 80) || '（图片动态）'}</span>}
+                    <span className="mc-record-foot">查看动态 ›</span>
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+        </section>
+      )}
     </main>
   );
 }

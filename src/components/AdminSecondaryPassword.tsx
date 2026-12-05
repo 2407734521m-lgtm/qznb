@@ -169,7 +169,7 @@ export default function AdminSecondaryPassword() {
       return;
     }
     const confirmed = await confirmDialog(
-      `把登录账号名改成「${name}」？改后用新账号名登录，旧账号名立即失效；QQ 邮箱登录不受影响。`,
+      `把登录账号名改成「${name}」？改后用新账号名登录，旧账号名立即失效；QQ 邮箱登录不受影响。改后会发一封提醒邮件到你的 QQ 邮箱。`,
       { confirmText: '确认修改' }
     );
     if (!confirmed) return;
@@ -178,30 +178,34 @@ export default function AdminSecondaryPassword() {
     setAccountError('');
     setAccountNotice('');
     try {
-      const from = account?.username ?? '';
-      const { data, error: changeError } = await supabase.rpc(
-        'admin_change_own_username' as any,
-        { p_new_username: name, p_current_pin: usernamePin } as any
-      );
-      if (changeError) throw changeError;
-      const status = String(data ?? '');
-      if (status === 'ok') {
-        try { localStorage.setItem('qz_admin_last_ident', name); } catch { /* 忽略存储失败 */ }
-        void alog('admin_username_changed', { from, to: name });
-        setNewUsername('');
+      // 走 admin-account 服务器函数：改名后由服务器发提醒邮件到账号邮箱，
+      // 并写审计日志；二级密码复验与重名校验仍在数据库函数里完成。
+      const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
+        body: { action: 'change_username', new_username: name, current_pin: usernamePin },
+      });
+      if (invokeError) {
+        const body = await invokeErrorBody(invokeError);
         setUsernamePin('');
-        setAccountNotice(`登录账号名已改成「${name}」，下次登录请用新账号名。`);
-        await loadAccount();
+        setAccountError(
+          body.code === 'username_taken' ? '这个账号名已被占用，换一个试试。'
+            : body.code === 'pin_failed' ? '二级密码不正确，或验证次数过多已暂时锁定。'
+              : body.code === 'invalid_username' ? '账号名需 2-20 个字符，不能有空格或 @。'
+                : body.code === 'same_username' ? '新账号名与当前相同。'
+                  : body.code === 'not_admin' || body.code === 'unauthorized' ? '当前会话没有管理员权限，请重新登录后台。'
+                    : body.error || '修改失败，请稍后重试。'
+        );
         return;
       }
+      const result = data as { ok?: boolean; username?: string; email_sent?: boolean } | null;
+      if (!result?.ok) throw new Error('修改失败，请稍后重试。');
+      try { localStorage.setItem('qz_admin_last_ident', name); } catch { /* 忽略存储失败 */ }
+      setNewUsername('');
       setUsernamePin('');
-      setAccountError(
-        status === 'taken' ? '这个账号名已被占用，换一个试试。'
-          : status === 'pin_failed' ? '二级密码不正确，或验证次数过多已暂时锁定。'
-            : status === 'invalid' ? '账号名需 2-20 个字符，不能有空格或 @。'
-              : status === 'same' ? '新账号名与当前相同。'
-                : '当前会话没有管理员权限，请重新登录后台。'
+      setAccountNotice(
+        `登录账号名已改成「${name}」，下次登录请用新账号名。`
+        + (result.email_sent ? '提醒邮件已发送到你的 QQ 邮箱。' : '提醒邮件没发出去，修改本身已生效。')
       );
+      await loadAccount();
     } catch {
       setUsernamePin('');
       setAccountError('修改失败，请稍后重试。');
@@ -319,7 +323,7 @@ export default function AdminSecondaryPassword() {
       return;
     }
     const confirmed = await confirmDialog(
-      '修改登录密码后，其他设备会退出登录，本机保持登录。确定修改吗？',
+      '修改登录密码后，其他设备会退出登录，本机保持登录，并会发一封提醒邮件到你的 QQ 邮箱。确定修改吗？',
       { confirmText: '确认修改' }
     );
     if (!confirmed) return;
@@ -340,15 +344,16 @@ export default function AdminSecondaryPassword() {
         const body = await invokeErrorBody(invokeError);
         throw new Error(body.error || '修改失败，请稍后重试。');
       }
-      const result = data as { ok?: boolean; sessions_revoked?: boolean; error?: string } | null;
+      const result = data as { ok?: boolean; sessions_revoked?: boolean; email_sent?: boolean; error?: string } | null;
       if (!result?.ok) throw new Error(result?.error || '修改失败，请稍后重试。');
       setCurPw('');
       setNewPw('');
       setNewPw2('');
       setPwTotp('');
-      setPwNotice(result.sessions_revoked === false
+      setPwNotice((result.sessions_revoked === false
         ? '登录密码已修改。其他设备退出未完成，请到安全中心手动退出其他设备。'
-        : '登录密码已修改。其他设备已退出登录，本机保持登录；下次登录请用新密码。');
+        : '登录密码已修改。其他设备已退出登录，本机保持登录；下次登录请用新密码。')
+        + (result.email_sent ? '提醒邮件已发送到你的 QQ 邮箱。' : '提醒邮件没发出去，修改本身已生效。'));
     } catch (changeFailure) {
       setPwTotp('');
       setPwError(errorMessage(changeFailure, '修改失败，请稍后重试。'));

@@ -65,8 +65,10 @@ assert.ok(settings.includes('currentPin') && settings.includes('newPin') && sett
 // 账户安全页新增身份验证器绑定与改密码入口，下面断言锁定这条新规则。
 assert.ok(settings.includes('admin_own_account'),
   'the admin account security page must load the own admin account snapshot');
-assert.ok(settings.includes('admin_change_own_username'),
-  'the admin account security page must support changing the login username');
+assert.ok(settings.includes("action: 'change_username'") && settings.includes('提醒邮件'),
+  'the admin account security page must change the login username through the server function with an email notice');
+assert.equal(settings.includes("'admin_change_own_username'"), false,
+  'the admin account security page must not call the username-change RPC directly (the server function sends the notice email)');
 assert.ok(settings.includes("invoke('admin-account'"),
   'admin password changes must go through the server-side admin-account function');
 assert.ok(settings.includes('.mfa.enroll(') && settings.includes('.mfa.listFactors('),
@@ -93,6 +95,13 @@ assert.ok(accountFunction.includes('updateUserById') && accountFunction.includes
   'the admin-account function must update the password via the Admin API and revoke other sessions');
 assert.ok(accountFunction.includes('admin_login') && accountFunction.includes('resolve_login_email') && accountFunction.includes('admin_login_is_admin'),
   'the admin-account function must resolve usernames server-side and require an admin account');
+assert.ok(accountFunction.includes('change_username') && accountFunction.includes('admin_change_own_username'),
+  'the admin-account function must perform username changes server-side');
+assert.ok(accountFunction.includes('email-dispatch') && accountFunction.includes('security_notice') && accountFunction.includes('sendSecurityEmail'),
+  'the admin-account function must email a security notice after username and password changes');
+const emailDispatch = read('supabase/functions/email-dispatch/index.ts');
+assert.ok(emailDispatch.includes("'admin-account'"),
+  'email-dispatch must allow the admin-account source for security notices');
 const meAccount = read('src/pages/MeAccount.tsx');
 assert.ok(meAccount.includes('getAuthenticatorAssuranceLevel') && meAccount.includes('账户安全'),
   'the member account page must route authenticator accounts to the admin password change');

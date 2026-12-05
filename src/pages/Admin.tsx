@@ -27,7 +27,7 @@ import '../styles-admin-reference-motion.css'; // 全站动效层：切页过渡
 import '../styles-admin-reference-mobile.css'; // 手机端清理 + 按钮统一：390px 顶栏去重、主键统一琥珀药丸、标题防切，必须最最后引入
 import '../styles-admin-overview-grove.css';
 import '../styles-admin-grove.css'; // 总览 Grove 改版：只覆盖总览页，必须最后引入
-import AdminWorkspace from '../components/AdminWorkspace';
+import AdminWorkspace, { ADMIN_EXTERNAL_LINKS } from '../components/AdminWorkspace';
 import AdminGuestAccess from '../components/AdminGuestAccess';
 import AdminSystemCenter from '../components/AdminSystemCenter';
 import AdminAnalyticsCenter from '../components/AdminAnalyticsCenter';
@@ -87,6 +87,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['notifications', '通知中心', false],
   ['feedback', '反馈', false],
   ['zhiOrders', '给栀的工单', true], // 仅超管：超管的改站指令，提交后须二次确认才执行
+  ['cardsAdmin', '圣诞贺卡后台', true], // 仅超管：外部入口，新窗口打开 cards.qianzhi.pw/admin，本页不渲染内容
   ['game', '段位', false],
   ['board', '公告', false],
   ['events', '活动', false],
@@ -224,6 +225,9 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     const def = TABS_ALL.find(([tabId]) => tabId === id);
     if (!def) { setMsg('这个管理功能不存在或已被移除。'); return; }
     if (def[2] && !isSuper) { setMsg('需要超级管理员权限才能打开这个功能。'); return; }
+    // 外部入口不切页签：新窗口打开，避免切到无内容渲染的 id 出现空白页。
+    const externalHref = ADMIN_EXTERNAL_LINKS[id];
+    if (externalHref) { window.open(externalHref, '_blank', 'noopener,noreferrer'); return; }
     setTab(id); setMsg('');
     // 全局 quiet-premium.css 把 html 设了 scroll-behavior: smooth，裸
     // scrollTo 会变成约 300ms 的滑动，切页中途标题正好一半藏在 sticky

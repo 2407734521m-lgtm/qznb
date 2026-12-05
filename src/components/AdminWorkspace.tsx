@@ -17,10 +17,17 @@ interface AdminWorkspaceProps {
   children: ReactNode;
 }
 
+// 外部入口：id 仍登记在 Admin.tsx 的 TABS_ALL（沿用同一套超管门控），
+// 但点击不切页签，而是新窗口打开外部后台。Admin.tsx 的 switchTab 也读
+// 这张表兜底，避免任何入口把外部 id 当页签切出空白页。
+export const ADMIN_EXTERNAL_LINKS: Record<string, string> = {
+  cardsAdmin: 'https://cards.qianzhi.pw/admin',
+};
+
 const NAV_GROUPS = [
   { label: '工作台', ids: ['overview', 'analytics'] },
   { label: '成员与权限', ids: ['accounts', 'invite', 'approvals', 'mySecurity'] },
-  { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit'] },
+  { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit', 'cardsAdmin'] },
   { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'broadcast', 'feedback', 'zhiOrders'] },
   { label: '系统管理', ids: ['backups', 'release', 'appCenter', 'appClickStats', 'logs', 'security', 'system', 'guestAccess', 'settings', 'test'] },
 ] as const;
@@ -51,6 +58,8 @@ const ICON_PATHS: Record<string, string> = {
   backups: 'M4 7h16 M4 12h16 M4 17h16 M7 4v6 M17 14v6',
   appClickStats: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
   recruit: 'M3 7h18v13H3z M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M3 13h18 M9 3v4 M15 3v4',
+  cardsAdmin: 'M12 7c-1.5 0-4-1-4-2.5C8 3 9.5 2.5 10.5 3.5c.8.8 1.5 3.5 1.5 3.5z M12 7c1.5 0 4-1 4-2.5C16 3 14.5 2.5 13.5 3.5c-.8.8-1.5 3.5-1.5 3.5z M3 7h18v4H3z M5 11v10h14V11 M12 7v14',
+  external: 'M14 4h6v6 M20 4L11 13 M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6',
   release: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',
   logs: 'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5',
   security: 'M12 3l8 3v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z M9 12l2 2 4-4',
@@ -109,6 +118,7 @@ function descriptionFor(id: string) {
     appCenter: '发布移动端软件版本和专属公告，查看网页版与移动端成员。',
     appClickStats: '查看谁点了哪个单独软件、点了多少次。',
     recruit: '管理瑞氏集团招聘职位与应聘申请，审核通过后发送录用通知邮件。',
+    cardsAdmin: '圣诞贺卡站后台：查看信件、打开记录与点击统计（新窗口打开）。',
     logs: '审查重要管理操作和系统日志。',
     security: '检查登录安全、会话与风险记录。',
     system: '查看系统诊断、维护与运行状态。',
@@ -156,7 +166,7 @@ export default function AdminWorkspace({
     items: group.ids
       .map(id => tabs.find(item => item[0] === id))
       .filter((item): item is AdminTab => Boolean(item))
-      .map(item => ({ id: item[0], label: item[1] })),
+      .map(item => ({ id: item[0], label: item[1], href: ADMIN_EXTERNAL_LINKS[item[0]] as string | undefined })),
   })).filter(group => group.items.length > 0), [tabs]);
 
   const flatItems = useMemo(() => groups.flatMap(group => group.items.map(item => ({
@@ -167,8 +177,8 @@ export default function AdminWorkspace({
     .filter((item, index, all) => all.findIndex(candidate => candidate.id === item.id) === index), [groups]);
   const navigationGroups = useMemo(() => {
     const byId = new Map(availableItems.map(item => [item.id, item]));
-    const favorites = favoriteIds.map(id => byId.get(id)).filter((item): item is {id:string;label:string} => Boolean(item));
-    const recent = recentIds.filter(id => !favoriteIds.includes(id)).map(id => byId.get(id)).filter((item): item is {id:string;label:string} => Boolean(item));
+    const favorites = favoriteIds.map(id => byId.get(id)).filter((item): item is {id:string;label:string;href:string|undefined} => Boolean(item));
+    const recent = recentIds.filter(id => !favoriteIds.includes(id)).map(id => byId.get(id)).filter((item): item is {id:string;label:string;href:string|undefined} => Boolean(item));
     return [
       ...(favorites.length ? [{ label: '常用功能', items: favorites }] : []),
       ...(recent.length ? [{ label: '最近访问', items: recent }] : []),
@@ -179,7 +189,7 @@ export default function AdminWorkspace({
   const referenceNavItems = useMemo(() => (
     ['overview', 'analytics', 'accounts', 'moderate', 'board', 'communication', 'appCenter', 'settings']
       .map(id => availableItems.find(item => item.id === id))
-      .filter((item): item is { id: string; label: string } => Boolean(item))
+      .filter((item): item is { id: string; label: string; href: string | undefined } => Boolean(item))
   ), [availableItems]);
   const quickbarRef = useRef<HTMLElement>(null);
 
@@ -333,9 +343,19 @@ export default function AdminWorkspace({
     setFavoriteIds(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id].slice(-8));
   }
 
-  function choose(id: string) {
+  function recordRecent(id: string) {
     setRecentIds(previous => [id, ...previous.filter(value => value !== id)].slice(0, 5));
-    onSelect(id);
+  }
+
+  function choose(id: string) {
+    recordRecent(id);
+    const href = ADMIN_EXTERNAL_LINKS[id];
+    if (href) {
+      // 外部入口（命令面板回车/点击走这里）：新窗口打开，不切页签。
+      window.open(href, '_blank', 'noopener,noreferrer');
+    } else {
+      onSelect(id);
+    }
     setPaletteOpen(false);
     setMobileOpen(false);
     setQuery('');
@@ -388,13 +408,8 @@ export default function AdminWorkspace({
                 <AdminIcon name="chevron" size={13} />
               </button>
               <div className={['admin-nav-group-items', collapsedGroups[group.label] ? 'is-group-collapsed' : ''].join(' ')}>
-                {group.items.map(item => (
-                  <div className="admin-nav-item-row" key={`${group.label}-${item.id}`}>
-                    <button type="button"
-                      className={['admin-nav-item', activeTab === item.id ? 'is-active' : ''].join(' ')}
-                      aria-current={activeTab === item.id ? 'page' : undefined}
-                      title={item.label}
-                      onClick={() => choose(item.id)}>
+                {group.items.map(item => {
+                  const navInner = (<>
                       <span className="admin-nav-icon"><AdminIcon name={item.id} size={16} /></span>
                       <span className="admin-nav-label">{item.label}</span>
                       {todoCountFor(item.id) > 0 && (
@@ -412,7 +427,28 @@ export default function AdminWorkspace({
                           {todoCountFor(item.id) > 99 ? '99+' : todoCountFor(item.id)}
                         </span>
                       )}
-                    </button>
+                  </>);
+                  return (
+                  <div className="admin-nav-item-row" key={`${group.label}-${item.id}`}>
+                    {item.href ? (
+                      <a
+                        className="admin-nav-item"
+                        href={item.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`${item.label}（新窗口打开）`}
+                        onClick={() => { recordRecent(item.id); setMobileOpen(false); }}>
+                        {navInner}
+                      </a>
+                    ) : (
+                      <button type="button"
+                        className={['admin-nav-item', activeTab === item.id ? 'is-active' : ''].join(' ')}
+                        aria-current={activeTab === item.id ? 'page' : undefined}
+                        title={item.label}
+                        onClick={() => choose(item.id)}>
+                        {navInner}
+                      </button>
+                    )}
                     <button type="button" className={['admin-nav-pin', favoriteIds.includes(item.id) ? 'is-pinned' : ''].join(' ')}
                       aria-label={`${favoriteIds.includes(item.id) ? '取消常用' : '设为常用'}：${item.label}`}
                       aria-pressed={favoriteIds.includes(item.id)} title={favoriteIds.includes(item.id) ? '取消常用' : '设为常用'}
@@ -420,7 +456,8 @@ export default function AdminWorkspace({
                       <AdminIcon name="star" size={13} />
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           ))}
@@ -524,11 +561,8 @@ export default function AdminWorkspace({
       </div>
 
       <nav ref={quickbarRef} className="admin-mobile-quickbar" aria-label="移动端快捷导航">
-        {mobileQuickItems.map(item => (
-            <button type="button" key={item.id}
-              className={['admin-mobile-quick-item', activeTab === item.id ? 'is-active' : ''].join(' ')}
-              aria-current={activeTab === item.id ? 'page' : undefined}
-              onClick={() => choose(item.id)}>
+        {mobileQuickItems.map(item => {
+          const quickInner = (<>
               <span className="admin-mobile-quick-icon" style={{ position: 'relative' }}>
                 <AdminIcon name={item.id} size={18} />
                 {todoCountFor(item.id) > 0 && (
@@ -544,8 +578,26 @@ export default function AdminWorkspace({
                 )}
               </span>
               <span>{item.label}</span>
+          </>);
+          return item.href ? (
+            <a key={item.id}
+              className="admin-mobile-quick-item"
+              href={item.href}
+              target="_blank"
+              rel="noreferrer"
+              title={`${item.label}（新窗口打开）`}
+              onClick={() => recordRecent(item.id)}>
+              {quickInner}
+            </a>
+          ) : (
+            <button type="button" key={item.id}
+              className={['admin-mobile-quick-item', activeTab === item.id ? 'is-active' : ''].join(' ')}
+              aria-current={activeTab === item.id ? 'page' : undefined}
+              onClick={() => choose(item.id)}>
+              {quickInner}
             </button>
-          ))}
+          );
+        })}
         <button type="button" className="admin-mobile-quick-item"
           aria-expanded={mobileOpen} onClick={() => setMobileOpen(open => !open)}>
           <span className="admin-mobile-quick-icon"><AdminIcon name="menu" size={18} /></span>
@@ -570,7 +622,7 @@ export default function AdminWorkspace({
                   onClick={() => choose(item.id)}>
                   <span className="admin-command-result-icon"><AdminIcon name={item.id} size={16} /></span>
                   <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {descriptionFor(item.id)}</small></span>
-                  <AdminIcon name="chevron" size={15} />
+                  <AdminIcon name={item.href ? 'external' : 'chevron'} size={15} />
                 </button>
               )) : <div className="admin-command-empty">没有找到匹配的管理功能</div>}
             </div>

@@ -27,14 +27,6 @@ type AccountStatus = {
   restrictions: ModerationRestriction[];
 };
 
-/** 加入时间一行小字：只到年月，不精确到日。 */
-function formatJoined(value: string | null) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月加入班级`;
-}
-
 function formatStatusExpiry(value: string | null) {
   if (!value) return '期限：长期，直到管理员解除';
   const date = new Date(value);
@@ -74,7 +66,6 @@ export default function MeHub() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
-  const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const [pending, setPending] = useState<{ greetings: number; notices: number } | null>(null);
   const feedImageUrls = useSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
   const avUrl = useSignedUrl('avatars', avatar);
@@ -119,7 +110,6 @@ export default function MeHub() {
         setUsername(profileData.username || '');
         setAvatar(profileData.avatar_path ?? null);
         setProfileTitle(profileData.profile_title ?? null);
-        setJoinedAt(typeof profileData.created_at === 'string' ? profileData.created_at : null);
       }
       if (!gameResult.error && gameResult.data) {
         setGameProfile(gameResult.data as GameProfile);
@@ -238,6 +228,8 @@ export default function MeHub() {
                 </span>
               )}
             </div>
+            <span className="me-hub-identity-handle">{username ? '@' + username : '班级成员'}</span>
+            <span className="me-hub-identity-desc">管理你的资料、内容与账号设置</span>
             <div className="me-hub-identity-badges">
               {profileTitle ? (
                 <button type="button" className="me-hub-title-chip" onClick={() => nav('/me/growth')} aria-label="管理社区荣誉">
@@ -263,8 +255,6 @@ export default function MeHub() {
                 <button type="button" className="me-hub-game-chip is-guide" onClick={() => nav('/me/edit?sec=game')}>添加游戏称号</button>
               )}
             </div>
-            <span>{username ? '@' + username : '班级成员'}</span>
-            {joinedAt && <small>{formatJoined(joinedAt)}</small>}
           </div>
           <button type="button" className="me-hub-home-link" onClick={() => nav('/members/' + me)} aria-label="查看我的个人主页">
             <span>个人主页</span><span aria-hidden="true">›</span>

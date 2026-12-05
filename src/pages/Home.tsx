@@ -7,13 +7,13 @@ import { timeAgo } from '../lib/time';
 import VisitCounter from '../components/VisitCounter';
 import LargeTitleBar from '../components/LargeTitleBar';
 import PullToRefresh from '../components/PullToRefresh';
-import Marquee from '../components/fx/Marquee';
 import PostMedia from '../components/PostMedia';
 import { useSignedUrls } from '../lib/media';
 import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
+import { useAuth } from '../auth';
 import './Home.vibe.css';
 
 /**
@@ -114,6 +114,27 @@ export default function Home() {
       await new Promise(resolve => setTimeout(resolve, 120));
     }
   }, []);
+  const uid = useAuth().session?.user.id ?? null;
+  const [ownPosts, setOwnPosts] = useState<number | null>(null);
+  const [welcomeOff, setWelcomeOff] = useState(false);
+  const wallRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    try { setWelcomeOff(localStorage.getItem(`qz_home_welcome_off_${uid}`) === '1'); } catch { /* ignore */ }
+    let live = true;
+    void (async () => {
+      const [a, b] = await Promise.all([
+        supabase.from('posts').select('id', { count: 'exact', head: true }).eq('author_id', uid).is('deleted_at', null),
+        supabase.from('love_wall_posts').select('id', { count: 'exact', head: true }).eq('author_id', uid),
+      ]);
+      if (live) setOwnPosts((a.count ?? 0) + (b.count ?? 0));
+    })();
+    return () => { live = false; };
+  }, [uid]);
+  const dismissWelcome = () => {
+    setWelcomeOff(true);
+    if (uid) { try { localStorage.setItem(`qz_home_welcome_off_${uid}`, '1'); } catch { /* ignore */ } }
+  };
   const [filter, setFilter] = useState<Filter>('all');
   const [loveVisible, setLoveVisible] = useState(PAGE_SIZE);
   const [feedVisible, setFeedVisible] = useState(PAGE_SIZE);
@@ -248,27 +269,30 @@ export default function Home() {
           </button>
         </div>
       )}
-      <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" />
+      <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro"
+        action={(
+          <button type="button" className="vh-search-btn" aria-label="搜索全站内容"
+            onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>
+            <span aria-hidden="true">⌕</span>
+          </button>
+        )} />
 
-      <button type="button" className="vh-search" aria-label="搜索全站内容"
-        onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>
-        <span className="vh-search-icon" aria-hidden="true">⌕</span>
-        <span>搜索成员、动态、相册或公告</span>
-      </button>
-
-      {notices.length > 0 && (
-        <div className="vh-ticker" aria-label="公告快讯">
-          <span className="vh-ticker-label">公告</span>
-          <Marquee pauseOnHover duration={36}>
-            {notices.map(n => (
-              <button type="button" className="vh-ticker-item" key={n.id} onClick={() => setAnnPop(n)}>
-                <span className="vh-ticker-dot" aria-hidden="true">●</span>
-                {n.title || '公告'}
-              </button>
-            ))}
-          </Marquee>
+      {ownPosts === 0 && !welcomeOff && (
+        <div className="vh-welcome">
+          <button type="button" className="vh-welcome-close" aria-label="关闭欢迎提示" onClick={dismissWelcome}>✕</button>
+          <strong>欢迎来到 Class Memory</strong>
+          <p>这里是咱们班的社区：发动态记录日常、去表白墙写心里话、相册里看大家的照片。先发第一条，让大家认识你。</p>
+          <div className="vh-welcome-actions">
+            <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发第一条动态</button>
+            <button type="button" className="vh-wall-compose" onClick={() => wallRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })}>先看看大家的分享</button>
+          </div>
         </div>
       )}
+
+      <div className="vh-compose-row">
+        <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发动态</button>
+        <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
+      </div>
 
       <motion.section initial={reduceMotion ? false : { opacity: 0, y: 18 }}
         whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -300,12 +324,8 @@ export default function Home() {
         whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.14 }}
         transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}>
-        <div className="vh-section-head">
+        <div className="vh-section-head" ref={wallRef}>
           <div><h2>帖子墙</h2><p>表白与动态，按时间排在一起</p></div>
-        </div>
-        <div className="vh-wall-actions">
-          <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/love-wall')}>写表白</button>
-          <button type="button" className="vh-wall-compose" onClick={() => nav('/feed')}>发动态</button>
         </div>
         <div className="vh-wall-filters" role="group" aria-label="筛选帖子">
           {FILTERS.map(([key, label]) => (

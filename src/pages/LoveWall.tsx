@@ -15,6 +15,7 @@ import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../
 import OptionSheet from '../components/OptionSheet';
 import AppealButton from '../components/AppealButton';
 import Daily from './Daily';
+import { loveCategoryColor } from '../lib/loveCategories';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -53,14 +54,6 @@ export function prefetchLoveWallData(): void {
 export function invalidateLoveWallCache(): void {
   invalidateRouteDataCache(LOVE_WALL_KEY);
 }
-const catColor: Record<string, { bg: string; fg: string }> = {
-  '暗恋心事': { bg: '#fdeef3', fg: '#c2437b' },
-  '认真表白': { bg: '#fdecec', fg: '#c22f3d' },
-  '感谢与祝福': { bg: '#fdf6e0', fg: '#9a7408' },
-  '毕业寄语': { bg: '#eceffd', fg: '#4c5ec2' },
-};
-
-
 async function cleanupUnlinkedLoveMedia(paths: string[]): Promise<boolean> {
   if (!paths.length) return false;
   // 写入请求可能已在服务端成功但客户端超时；先保留已被附件记录引用的文件。
@@ -498,7 +491,7 @@ export default function LoveWall() {
     {!loading && shown.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#606673', border: '1px dashed #dfe3ea', borderRadius: 18 }}>{mine ? '你还没有投稿，点右下角按钮写下第一份心意吧。' : '这里还没有内容，点右下角按钮写下第一份温柔的心意吧。'}</div>}
     <div style={{ display: 'grid', gap: 12 }}>
       {shown.map(p => {
-        const cc = catColor[p.category] || { bg: '#eef1f6', fg: '#5a6472' };
+        const cc = loveCategoryColor(p.category);
         const statusText = p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at);
         const est = mine && p.status === 'pending' ? estimates?.byId.get(p.id) : undefined;
         const canDelete = mine && !!session?.user.id && (p as MyPost).author_id === session.user.id;
@@ -595,7 +588,7 @@ export default function LoveWall() {
 
     {/* 唯一的发布入口：悬浮按钮（避开底部 Dock） */}
     <button onClick={() => { void openCompose(); }} aria-label="写表白"
-      style={{ position: 'fixed', right: 18, bottom: 'calc(92px + env(safe-area-inset-bottom))', zIndex: 60, border: 0, borderRadius: 999, padding: '13px 20px', background: '#b0404f', color: '#fff', fontWeight: 600, fontSize: 14, boxShadow: '0 8px 20px rgba(60,30,35,.22)', cursor: 'pointer' }}>
+      style={{ position: 'fixed', right: 18, bottom: 'calc(92px + env(safe-area-inset-bottom))', zIndex: 60, border: 0, borderRadius: 999, padding: '13px 20px', background: '#B44355', color: '#fff', fontWeight: 600, fontSize: 14, boxShadow: '0 8px 20px rgba(60,30,35,.22)', cursor: 'pointer' }}>
       写表白
     </button>
 

@@ -62,7 +62,7 @@
   flex-shrink: 0;
   padding: 3px 8px;
   border-radius: 99px;
-  background: #b0404f;
+  background: #B44355;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -88,8 +88,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.vh-ticker-item:hover { color: #b0404f; }
-.vh-ticker-dot { color: #b0404f; font-size: 8px; }
+.vh-ticker-item:hover { color: #B44355; }
+.vh-ticker-dot { color: #B44355; font-size: 8px; }
 
 .vh-eyebrow {
   font-size: 12px;
@@ -889,10 +889,22 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 /* Homepage wall: canonical white surfaces, clear states, and restrained motion. */
 .vibe-home {
-  --vh-ink: var(--qz-ink, #202733);
-  --vh-muted: var(--qz-muted, #737d8b);
-  --vh-line: var(--qz-line, #e7eaee);
-  --vh-accent: var(--qz-accent, #526b8c);
+  --vh-canvas: #FFFFFF;
+  --vh-ink: #202733;
+  --vh-muted: #8792A3;
+  --vh-line: #E4E8EE;
+  --vh-primary: #B44355;
+  --vh-primary-active: #A53749;
+  --vh-accent: #627A98;
+  --vh-notice-bg: #FBF6ED;
+  --vh-notice-border: #EFE5D5;
+  --vh-notice-tag-bg: #F4E8CF;
+  --vh-notice-tag-fg: #96713D;
+  --vh-filter-selected-bg: #F5E8EB;
+  --vh-filter-selected-border: #E9CDD3;
+  --vh-filter-selected-fg: #A83F52;
+  --vh-filter-border: #E5E8ED;
+  --vh-filter-fg: #788393;
   background: #fff;
   color: var(--vh-ink);
 }
@@ -933,7 +945,7 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 .vibe-home .vh-notice-first { border-color: #e5c9cc; }
 .vibe-home .vh-notice-first .vh-notice-tag {
-  background: #b0404f;
+  background: #B44355;
   color: #fff;
 }
 
@@ -967,24 +979,24 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 }
 
 .vh-wall-compose-primary {
-  border: 1px solid #b0404f;
-  background: #b0404f;
+  border: 1px solid var(--vh-primary);
+  background: var(--vh-primary);
   color: #fff;
 }
 
 .vh-wall-compose {
-  border: 1px solid var(--vh-line);
+  border: 1px solid #E7DDE1;
   background: #fff;
-  color: var(--vh-ink);
+  color: #303744;
 }
 
 .vh-wall-filter {
   min-height: 38px;
   padding: 0 15px;
-  border: 1px solid var(--vh-line);
+  border: 1px solid var(--vh-filter-border);
   border-radius: 999px;
   background: #fff;
-  color: var(--vh-muted);
+  color: var(--vh-filter-fg);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -996,9 +1008,9 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 }
 
 .vh-wall-filter.is-active {
-  border-color: var(--qz-line-strong, #d9dee5);
-  background: var(--qz-accent-soft, #eef2f7);
-  color: var(--vh-ink);
+  border-color: var(--vh-filter-selected-border);
+  background: var(--vh-filter-selected-bg);
+  color: var(--vh-filter-selected-fg);
   font-weight: 650;
 }
 
@@ -1039,8 +1051,18 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 }
 
 .vh-cat-feed {
-  background: var(--qz-surface-soft, #f6f7f9);
-  color: var(--vh-muted);
+  background: #EAF0F5;
+  color: #59748D;
+}
+
+.vh-cat-pinned {
+  background: #E7F3EA;
+  color: #47845A;
+}
+
+.vh-cat-featured {
+  background: #FBF2DF;
+  color: #9B773D;
 }
 
 .vh-wall-to {
@@ -1072,8 +1094,8 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 .vh-wall-avatar-fallback {
   display: grid;
   place-items: center;
-  background: #e8f1f3;
-  color: #386271;
+  background: #EAF0F5;
+  color: #59748D;
   font-size: 13px;
   font-weight: 700;
 }
@@ -1150,7 +1172,7 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
   .vh-wall-compose-primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 5px 14px rgba(176, 64, 79, .16);
+    box-shadow: 0 5px 14px rgba(180, 67, 85, .16);
   }
 
   .vh-wall-compose:hover,
@@ -1200,9 +1222,9 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  border: 1px solid var(--vh-border, #e3e8ef);
-  background: var(--vh-surface, #fff);
-  color: var(--vh-accent, #b0404f);
+  border: 1px solid #E5E8EF;
+  background: #fff;
+  color: #627A98;
   font-size: 19px;
   line-height: 1;
   cursor: pointer;
@@ -1227,15 +1249,15 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   margin-top: 14px;
   padding: 16px 16px 14px;
   border-radius: 20px;
-  border: 1px solid rgba(176, 64, 79, 0.16);
-  background: linear-gradient(150deg, #fff7f4 0%, #fdf1ec 55%, #fbe9e4 100%);
+  border: 1px solid rgba(180, 67, 85, 0.16);
+  background: linear-gradient(150deg, #FFF7F8 0%, #F8ECEF 55%, #EEF3F7 100%);
 }
 
 .vh-welcome strong {
   display: block;
   font-size: 16px;
   font-weight: 800;
-  color: #7a2b38;
+  color: #8A3342;
   letter-spacing: -0.2px;
 }
 
@@ -1243,7 +1265,7 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   margin: 7px 0 0;
   font-size: 13px;
   line-height: 1.7;
-  color: #6d4a4f;
+  color: #6B5A61;
 }
 
 .vh-welcome-actions {
@@ -1304,8 +1326,8 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 /* 首页改版第三批：社区小统计、探索入口、丰富空状态 */
 .vh-stats-line {
   margin: 2px 2px 12px;
-  font-size: 12.5px;
-  color: #8a93a1;
+  font-size: 12px;
+  color: #9AA4B2;
 }
 
 .vh-wall-empty-rich {
@@ -1331,25 +1353,51 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 }
 
 .vh-explore-item {
+  --vh-tile-bg: #F3F4F6;
+  --vh-tile-icon: #788393;
   display: grid;
   gap: 3px;
   padding: 14px 12px;
   border-radius: 16px;
-  border: 1px solid var(--vh-border, #e3e8ef);
-  background: var(--vh-surface, #fff);
+  border: 1px solid transparent;
+  background: var(--vh-tile-bg);
   text-decoration: none;
   color: inherit;
 }
 
+.vh-explore-item .vh-explore-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .58);
+  color: var(--vh-tile-icon);
+}
+
+.vh-explore-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.vh-explore-album { --vh-tile-bg: #EEF3F7; --vh-tile-icon: #59748D; }
+.vh-explore-music { --vh-tile-bg: #F1EFF8; --vh-tile-icon: #7A6FA0; }
+.vh-explore-event { --vh-tile-bg: #EDF3EF; --vh-tile-icon: #47845A; }
+.vh-explore-capsule { --vh-tile-bg: #F8ECEF; --vh-tile-icon: #B34B5A; }
+.vh-explore-question { --vh-tile-bg: #EEF3F7; --vh-tile-icon: #627A98; }
+.vh-explore-discover { --vh-tile-bg: #F3F4F6; --vh-tile-icon: #788393; }
+
 .vh-explore-item strong {
   font-size: 14px;
   font-weight: 750;
-  color: #2b2113;
+  color: var(--vh-ink);
 }
 
 .vh-explore-item span {
   font-size: 11.5px;
-  color: #8a93a1;
+  color: var(--vh-muted);
   line-height: 1.45;
 }
 
@@ -1357,4 +1405,104 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 @media (max-width: 380px) {
   .vh-explore-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* 首页配色批次 1：方案 A 清透冷色。白色纸面为底，莓红为品牌色，
+   灰蓝/玫瑰/琥珀只承担分类与模块识别，不染正文与 Dock。 */
+.vibe-home .vh-intro {
+  padding: 4px 2px 8px;
+}
+
+.vibe-home .vh-intro p {
+  color: var(--vh-muted);
+}
+
+.vibe-home .vh-intro .ltb-large::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--vh-primary), #71869C);
+}
+
+.vibe-home .vh-wall-compose-primary:active {
+  border-color: var(--vh-primary-active);
+  background: var(--vh-primary-active);
+}
+
+.vibe-home .vh-wall-compose:hover {
+  border-color: #E0CDD2;
+  background: #FFFBFC;
+}
+
+.vibe-home .vh-notice {
+  display: flex;
+  height: 136px;
+  flex-direction: column;
+  padding: 12px 14px;
+  border-color: var(--vh-notice-border);
+  background: var(--vh-notice-bg);
+}
+
+.vibe-home .vh-notice:hover {
+  border-color: #E7D9BE;
+  background: #FCF8EF;
+}
+
+.vibe-home .vh-notice-first {
+  border-color: var(--vh-notice-border);
+}
+
+.vibe-home .vh-notice-tag,
+.vibe-home .vh-notice-first .vh-notice-tag {
+  align-self: flex-start;
+  margin-bottom: 6px;
+  background: var(--vh-notice-tag-bg);
+  color: var(--vh-notice-tag-fg);
+}
+
+.vibe-home .vh-notice strong {
+  color: #30333B;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.vibe-home .vh-notice p {
+  margin-top: 5px;
+  color: #77736E;
+  font-size: 12.5px;
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+}
+
+.vibe-home .vh-notice time {
+  margin-top: auto;
+  padding-top: 6px;
+  color: #9A9387;
+  font-size: 11px;
+}
+
+.vibe-home .vh-wall-card {
+  border-color: var(--vh-line);
+  background: #fff;
+}
+
+.vibe-home .vh-wall-counts {
+  color: #98A2B0;
+}
+
+.vibe-home .visit-counter {
+  margin-top: 22px;
+  color: #A8B0BA;
+  font-size: 11px;
+  letter-spacing: .08em;
+}
+
+@media (max-width: 760px) {
+  .vibe-home .vh-intro {
+    padding: 0 2px 4px;
+  }
 }

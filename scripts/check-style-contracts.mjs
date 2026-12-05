@@ -52,7 +52,7 @@ assert(/body:has\(\.vibe-home\)\s*\{[^}]*background:\s*#ffffff\s*!important/s.te
 assert(/\.vibe-home\s*\{[^}]*background:\s*#fff\s*;/s.test(homeCss), 'the signed-in homepage surface must stay pure white');
 assert(!/\.vibe-home\s*\{[^}]*background:\s*#f7f8f8/s.test(homeCss), 'the homepage must not restore the retired off-white canvas');
 assert(/\.vh-wall-card:hover\s*\{[^}]*transform:\s*translateY\(-2px\)/s.test(homeCss), 'homepage wall cards must have restrained desktop hover feedback');
-assert(homeCss.includes('background: var(--qz-accent-soft, #eef2f7);'), 'selected homepage filters must use the shared soft accent surface rather than a dark block');
+assert(homeCss.includes('--vh-filter-selected-bg: #F5E8EB;') && homeCss.includes('background: var(--vh-filter-selected-bg);'), 'selected homepage filters must use the batch-1 soft rose surface rather than a dark block');
 assert(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.vh-wall-card[\s\S]*?transition:\s*none\s*!important/s.test(homeCss), 'homepage wall motion must respect reduced-motion preferences');
 assert(!/body:has\(\.vibe-home\)\s+\.app-bg[^}]*display:\s*none\s*!important/s.test(homeCss), 'the homepage must not hide the user wallpaper layer');
 assert(!/\.glow\s*,\s*\.app-bg\s*\{[^}]*display:\s*none\s*!important/s.test(baseStyles), 'the base white theme must not hide the wallpaper layer');

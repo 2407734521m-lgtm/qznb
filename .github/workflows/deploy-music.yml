@@ -9,6 +9,7 @@ on:
       - feat/music-screenshot-player-card
       - feat/music-fullscreen-haloflux-style
       - feat/music-provider-logins
+      - feat/music-migu
   workflow_dispatch:
     inputs:
       target:
@@ -114,6 +115,12 @@ jobs:
 
       - name: Apply Folia Bodian web login channel
         run: node music/scripts/apply-folia-bodian-workers.mjs
+
+      - name: Apply Folia Migu web login channel
+        run: node music/scripts/apply-folia-migu-workers.mjs
+
+      - name: Test Migu Worker helpers
+        run: node music/scripts/test-migu.mjs
 
       - name: Test provider login Worker helpers
         run: node music/scripts/test-provider-logins.mjs
@@ -263,6 +270,7 @@ jobs:
           VITE_KUGOU_API_BASE: /api/kugou
           VITE_QISHUI_API_BASE: /api/qishui
           VITE_BODIAN_API_BASE: /api/bodian
+          VITE_MIGU_API_BASE: /api/migu
           VITE_QZNB_SUPABASE_URL: https://ldypnxxxgscibopgiaso.supabase.co
           VITE_QZNB_SUPABASE_ANON_KEY: ${{ secrets.QZNB_SUPABASE_ANON_KEY }}
         run: npm run build

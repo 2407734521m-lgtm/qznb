@@ -23,9 +23,9 @@ const constantTimeEqual = (a, b) => {
 
 export function isValidDeviceId(provider, deviceId) {
   if (typeof deviceId !== "string") return false;
-  // Qishui device ids are 19 digits (the package's createQishuiDeviceId); Bodian uses 32 hex chars.
+  // Qishui device ids are 19 digits (the package's createQishuiDeviceId); Bodian and Migu use 32 hex chars.
   if (provider === "qishui") return /^\d{19}$/.test(deviceId);
-  if (provider === "bodian") return /^[a-f0-9]{32}$/.test(deviceId);
+  if (provider === "bodian" || provider === "migu") return /^[a-f0-9]{32}$/.test(deviceId);
   return false;
 }
 
@@ -56,6 +56,10 @@ export function createBodianDeviceId() {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function createMiguDeviceId() {
+  return createBodianDeviceId();
 }
 
 // --- Session sealing for Durable Object storage ---

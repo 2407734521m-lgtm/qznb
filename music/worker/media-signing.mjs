@@ -14,6 +14,10 @@ export const MEDIA_HOST_SUFFIXES = {
   kugou: ["kugou.com", "kgcdn.com"],
   // Bodian audio and previews come from Kuwo CDN hosts (ga-sycdn.kuwo.cn, bd-er.kuwo.cn, ...).
   bodian: ["kuwo.cn"],
+  // Migu media hosts observed in the spike: covers/lyrics on d.musicapp.migu.cn,
+  // avatars on pl.nf.migu.cn, audio on freetyst.nf.migu.cn (code evidence; no real
+  // audio URL could be captured yet because upstream region-rejects sandbox egress).
+  migu: ["d.musicapp.migu.cn", "pl.nf.migu.cn", "freetyst.nf.migu.cn"],
   // The Qishui package's own media host list (src/client.cjs HOSTS).
   qishui: [
     "365yg.com", "douyinvod.com", "douyinscdn.com", "bytefcdn.com", "bytecdn.cn",

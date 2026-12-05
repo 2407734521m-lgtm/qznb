@@ -9,10 +9,11 @@ import {
   createBodianApi,
   BODIAN_OPERATIONS,
 } from "../folia/worker/provider-modules.generated.ts";
+import { createMiguApi, MIGU_OPERATIONS } from "../folia/worker/migu-modules.generated.ts";
 import { sealSession, unsealSession, isValidDeviceId } from "./provider-token.mjs";
 
 const SESSION_STORAGE_KEY = "provider-session-v1";
-const OPERATIONS = { qishui: QISHUI_OPERATIONS, bodian: BODIAN_OPERATIONS };
+const OPERATIONS = { qishui: QISHUI_OPERATIONS, bodian: BODIAN_OPERATIONS, migu: MIGU_OPERATIONS };
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -28,6 +29,9 @@ export class ProviderLoginChannel {
     this.api = null;
     this.session = null;
     this.revision = 0;
+    // Migu SMS send-code rate record ({ phoneHash, lastSentAt, dayKey, dayCount });
+    // only the phone hash is stored, never the number itself.
+    this.miguRate = null;
     this.loaded = ctx.blockConcurrencyWhile(async () => {
       const sealed = await ctx.storage.get(SESSION_STORAGE_KEY);
       if (typeof sealed === "string" && env.MUSIC_PROVIDER_SESSION_SECRET) {
@@ -37,6 +41,7 @@ export class ProviderLoginChannel {
           this.deviceId = restored.deviceId || null;
           this.session = restored.session || null;
           this.revision = Number.isSafeInteger(restored.revision) ? restored.revision : 0;
+          this.miguRate = restored.miguRate && typeof restored.miguRate === "object" ? restored.miguRate : null;
         }
       }
     });
@@ -50,6 +55,7 @@ export class ProviderLoginChannel {
       deviceId: this.deviceId,
       session: this.session,
       revision: this.revision,
+      miguRate: this.miguRate,
     };
     this.ctx.waitUntil((async () => {
       try {
@@ -76,6 +82,12 @@ export class ProviderLoginChannel {
         channel.revision += 1;
         channel.persist();
       },
+      getRate() { return channel.miguRate; },
+      setRate(rate) {
+        channel.miguRate = rate;
+        channel.revision += 1;
+        channel.persist();
+      },
     };
   }
 
@@ -88,6 +100,8 @@ export class ProviderLoginChannel {
         sessions,
         fetch: (url, options = {}) => fetch(url, { ...options, credentials: "omit" }),
       });
+    } else if (this.provider === "migu") {
+      this.api = createMiguApi({ deviceId: this.deviceId, sessions });
     } else {
       this.api = createBodianApi({ deviceId: this.deviceId, sessions });
     }
@@ -121,8 +135,9 @@ export class ProviderLoginChannel {
       return json(400, { ok: false, error: { code: "unsupported", message: "Unsupported operation" } });
     }
     const params = body?.params && typeof body.params === "object" && !Array.isArray(body.params) ? body.params : {};
+    const clientIp = request.headers.get("x-client-ip") || "";
     try {
-      const result = await this.ensureApi().request(operation, params);
+      const result = await this.ensureApi().request(operation, params, { clientIp });
       return json(200, result);
     } catch (error) {
       console.error("[provider-login] operation failed:", { provider, operation, error });

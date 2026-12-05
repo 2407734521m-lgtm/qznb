@@ -37,6 +37,10 @@ export default function Member() {
   const [fbusy, setFbusy] = useState(false);
   const [sendEmailReminder, setSendEmailReminder] = useState(false);
   const [gbadge, setGbadge] = useState<{ game_name: string; game_uid: string | null; rank: string | null } | null>(null);
+  const [allBadges, setAllBadges] = useState<Array<{ profile_id: string; game_name: string; game_uid: string | null; rank: string | null }>>([]);
+  const [myGame, setMyGame] = useState<{ game_name: string; game_uid: string | null; rank: string | null; status: string } | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [dirMap, setDirMap] = useState<Record<string, { name: string; avatar: string | null }>>({});
   const [gx, setGx] = useState<'game' | 'social' | null>(null);
   const uid = useAuth().session?.user.id;
   const isMe = !!uid && uid === id;
@@ -46,13 +50,13 @@ export default function Member() {
   const videoUrl = useSignedUrl('videos', videoPath);
 
   useEffect(() => {
-    supabase.rpc('member_detail', { uid: id }).then(({ data, error }) => {
+    supabase.rpc('member_detail', preview ? { uid: id, p_as_visitor: true } : { uid: id }).then(({ data, error }) => {
       if (error || !data?.length) setErr('无法加载该成员，可能尚未加入班级。'); else setM(data[0]);
     });
     supabase.rpc('member_video', { uid: id }).then(({ data }) => {
       if (data?.length && data[0].path) setVideoPath(data[0].path);
     });
-  }, [id]);
+  }, [id, preview]);
 
   useEffect(() => {
     const el = document.documentElement; const t = m?.theme ?? {};
@@ -99,12 +103,27 @@ export default function Member() {
   }
   useEffect(() => { loadFriend(); }, [id, uid]);
   useEffect(() => {
-    supabase.rpc('game_badges').then(({ data }) => {
-      const b = ((data ?? []) as Array<{ profile_id: string; game_name: string; game_uid: string | null; rank: string }>)
-        .find(x => x.profile_id === id);
+    supabase.rpc('game_badges', preview ? { p_as_visitor: true } : {}).then(({ data }) => {
+      const rows = ((data ?? []) as Array<{ profile_id: string; game_name: string; game_uid: string | null; rank: string | null }>);
+      setAllBadges(rows);
+      const b = rows.find(x => x.profile_id === id);
       setGbadge(b ?? null);
     });
-  }, [id]);
+  }, [id, preview]);
+  // 本人补位数据：game_badges 不再返回未公开的本人徽章，本人普通视图直查自己的游戏资料
+  useEffect(() => {
+    if (!isMe) { setMyGame(null); return; }
+    supabase.from('game_profiles').select('game_name, game_uid, rank, status')
+      .eq('profile_id', id).maybeSingle().then(({ data }) => setMyGame((data as any) ?? null));
+  }, [id, isMe]);
+  // 同游戏列表的名字/头像来自成员目录
+  useEffect(() => {
+    supabase.rpc('member_directory', { q: '', lim: 100, skip: 0 }).then(({ data }) => {
+      const mp: Record<string, { name: string; avatar: string | null }> = {};
+      ((data ?? []) as any[]).forEach(x => { mp[x.id] = { name: x.display_name ?? x.username ?? '同学', avatar: x.avatar_path ?? null }; });
+      setDirMap(mp);
+    });
+  }, []);
 
   async function addFriend() {
     if (fbusy) return; setFbusy(true); setUpMsg('');
@@ -258,6 +277,17 @@ export default function Member() {
   if (err) return <div className="page"><div className="center"><div className="card">{err}</div></div></div>;
   if (m === null) return <div className="page"><DelayedPageSkeleton /></div>;
   const name = m?.display_name ?? m?.username ?? '';
+  const selfView = isMe && !preview;
+  const ownBadge = isMe && !preview && !gbadge && myGame?.status === 'approved'
+    ? { game_name: myGame.game_name, game_uid: myGame.game_uid, rank: myGame.rank } : null;
+  const effBadge = gbadge ?? ownBadge;
+  const ownPrivate = !!ownBadge;
+  const ownStatusNote = isMe && !preview && !effBadge && myGame && myGame.status !== 'approved'
+    ? (myGame.status === 'pending' ? '游戏称号 · 等待复核' : '游戏称号 · 需要修改') : null;
+  const sameGame = effBadge
+    ? allBadges.filter(b => b.game_name === effBadge.game_name && b.profile_id !== id)
+        .sort((a, b) => (dirMap[a.profile_id]?.name ?? '').localeCompare(dirMap[b.profile_id]?.name ?? '', 'zh'))
+    : [];
   const rows = m ? ([['性格', m.personality], ['年龄', m.age], ['个性签名', m.signature],
     ['简介', m.bio], ['兴趣爱好', m.hobbies], ['联系方式', m.contact]] as [string, any][])
     .filter(([, v]) => v) : [];
@@ -282,6 +312,12 @@ export default function Member() {
   return (
     <div className="page member-profile-page">
       <button className="backbtn member-backbtn" onClick={goBack}>← 返回</button>
+      {preview && (
+        <div className="mp-preview-bar" role="status">
+          <span>这是其他成员看到的样子</span>
+          <button type="button" onClick={() => setPreview(false)}>退出预览</button>
+        </div>
+      )}
       <section className="mp-hero">
         <div className="mp-profile-top">
         <motion.div ref={photoRef} layout="position" className="mp-avatar"
@@ -295,19 +331,27 @@ export default function Member() {
         <h1 className="mp-name">{name || '…'}</h1>
         {sig && <p className="mp-sig">{sig}</p>}
         {m?.profile_title && <div className="mp-title-chip"><span aria-hidden="true">✦</span><span>{m.profile_title}</span></div>}
-        {gbadge && <div className="mp-badge-row"><GameBadge gameName={gbadge.game_name} rank={gbadge.rank} effect="full" onClick={() => setGx(gx === 'game' ? null : 'game')} ariaLabel="查看游戏称号详情" /></div>}
+        {effBadge && <div className="mp-badge-row"><GameBadge gameName={effBadge.game_name} rank={effBadge.rank} effect="full" onClick={() => setGx(gx === 'game' ? null : 'game')} ariaLabel="查看游戏称号详情" />{ownPrivate && <span className="mp-private-note">仅自己可见</span>}</div>}
+        {ownStatusNote && <div className="mp-game-status-note">{ownStatusNote}</div>}
         {typeof locState?.no === 'number' && <div className="mp-stamp" aria-hidden="true">NO. {String(locState.no).padStart(2, '0')}</div>}
           </div>
         </div>
         {!isMe && fstat?.blocked_me && <p className="mp-note">对方已限制联系，无法互相申请好友或私聊。</p>}
+        {!preview && (
         <div className="mp-actions">
-          {isMe && (
+          {selfView && (
             <label className="mp-act">
               <span className="mp-act-circle">{actIcon(<><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></>)}</span>
               <span className="mp-act-label">上传照片</span>
               <input type="file" hidden accept="image/jpeg,image/png,image/webp"
                 onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
+          )}
+          {selfView && (
+            <button type="button" className="mp-act" onClick={() => setPreview(true)}>
+              <span className="mp-act-circle">{actIcon(<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>)}</span>
+              <span className="mp-act-label">预览访客视角</span>
+            </button>
           )}
           {!isMe && uid && !fstat && <span className="mp-loading">正在读取好友状态…</span>}
           {!isMe && uid && fstat && !fstat.blocked_me && (
@@ -344,7 +388,7 @@ export default function Member() {
               <span className="mp-act-label">匿名提问</span>
             </Link>
           )}
-          {isMe && (
+          {selfView && (
             <Link to="/questions" className="mp-act">
               <span className="mp-act-circle">{actIcon(<><path d="M5 5h14v11H9l-4 4V5Z" /><path d="M9 9h6M9 12h4" /></>)}</span>
               <span className="mp-act-label">我的提问箱</span>
@@ -356,7 +400,7 @@ export default function Member() {
               <span className="mp-act-label">时间线</span>
             </Link>
           )}
-          {gbadge && (
+          {effBadge && (
             <button type="button" className={'mp-act' + (gx === 'game' ? ' on' : '')} onClick={() => setGx(gx === 'game' ? null : 'game')}>
               <span className="mp-act-circle">{actIcon(<><line x1="6" y1="12" x2="10" y2="12" /><line x1="8" y1="10" x2="8" y2="14" /><line x1="15" y1="13" x2="15.01" y2="13" /><line x1="18" y1="11" x2="18.01" y2="11" /><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.6C2.7 8.8 2.68 9 2.68 9.2L2.68 19a2 2 0 0 0 3.6 1.4L8.5 18h7l2.22 2.6A2 2 0 0 0 21.32 19l0-9.8c0-.2-.02-.4-.02-.6A4 4 0 0 0 17.32 5z" /></>)}</span>
               <span className="mp-act-label">游戏</span>
@@ -369,6 +413,7 @@ export default function Member() {
             </button>
           )}
         </div>
+        )}
       </section>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
         <label className="mp-email-option">
@@ -377,12 +422,30 @@ export default function Member() {
         </label>
       )}
       {upMsg && <p className="mp-msg">{upMsg}</p>}
-      {gx === 'game' && gbadge && (
+      {gx === 'game' && effBadge && (
         <motion.section className="mp-card" {...itemProps(1)}>
           <div className="mp-game-title">游戏称号</div>
-          <div className="mp-row"><div className="mp-k">游戏</div><div className="mp-v">{gbadge.game_name}</div></div>
-          {gbadge.rank && <div className="mp-row"><div className="mp-k">段位</div><div className="mp-v">{gbadge.rank}</div></div>}
-          {gbadge.game_uid && <div className="mp-row"><div className="mp-k">游戏 ID</div><div className="mp-v">{gbadge.game_uid}</div></div>}
+          {ownPrivate && <p className="mp-private-note" style={{ margin: '0 0 8px' }}>仅自己可见，其他成员看不到你的游戏称号</p>}
+          <div className="mp-row"><div className="mp-k">游戏</div><div className="mp-v">{effBadge.game_name}</div></div>
+          {effBadge.rank && <div className="mp-row"><div className="mp-k">段位</div><div className="mp-v">{effBadge.rank}</div></div>}
+          {effBadge.game_uid && <div className="mp-row"><div className="mp-k">游戏 ID</div><div className="mp-v">{effBadge.game_uid}</div></div>}
+          <div className="mp-same-game">
+            <div className="mp-same-game-title">同样玩这款游戏的同学{sameGame.length > 12 ? `（共 ${sameGame.length} 位）` : ''}</div>
+            {sameGame.length === 0 ? (
+              <p className="mp-same-game-empty">暂时没有其他同学玩这款游戏</p>
+            ) : (
+              <div className="mp-same-game-list">
+                {sameGame.slice(0, 12).map(b => (
+                  <button key={b.profile_id} type="button" className="mp-same-game-row"
+                    onClick={() => nav(`/members/${b.profile_id}`)}>
+                    <span className="mp-same-game-avatar"><Photo id={b.profile_id} path={dirMap[b.profile_id]?.avatar ?? null} name={dirMap[b.profile_id]?.name ?? '同学'} /></span>
+                    <span className="mp-same-game-name">{dirMap[b.profile_id]?.name ?? '同学'}</span>
+                    <GameBadge gameName={b.game_name} rank={b.rank} size="sm" effect="static" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </motion.section>
       )}
       {gx === 'social' && m?.social && (

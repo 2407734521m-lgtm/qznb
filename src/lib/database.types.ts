@@ -2711,6 +2711,7 @@ export type Database = {
           show_bio: boolean
           show_contact: boolean
           show_game_id: boolean
+          show_game_profile: boolean
           show_hobbies: boolean
           show_name: boolean
           show_personality: boolean
@@ -2727,6 +2728,7 @@ export type Database = {
           show_bio?: boolean
           show_contact?: boolean
           show_game_id?: boolean
+          show_game_profile?: boolean
           show_hobbies?: boolean
           show_name?: boolean
           show_personality?: boolean
@@ -2742,6 +2744,7 @@ export type Database = {
           show_bio?: boolean
           show_contact?: boolean
           show_game_id?: boolean
+          show_game_profile?: boolean
           show_hobbies?: boolean
           show_name?: boolean
           show_personality?: boolean
@@ -4120,7 +4123,7 @@ export type Database = {
         }[]
       }
       game_badges: {
-        Args: Record<PropertyKey, never>
+        Args: { p_as_visitor?: boolean }
         Returns: {
           game_name: string
           game_uid: string
@@ -4364,7 +4367,7 @@ export type Database = {
         Returns: Json
       }
       member_detail: {
-        Args: { uid: string }
+        Args: { p_as_visitor?: boolean; uid: string }
         Returns: {
           age: number
           avatar_path: string

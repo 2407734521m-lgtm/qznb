@@ -17,3 +17,65 @@
   font-weight: 700;
   opacity: 0.8;
 }
+/* 公开设置开关行（批次 2）：复用隐私区开关的视觉口径，行内说明小字 */
+.gpick-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(122, 136, 148, 0.25);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gpick-switch-row.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.gpick-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.gpick-switch-text b {
+  font-size: 13.5px;
+}
+.gpick-switch-text small {
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.72;
+}
+.gpick-sw {
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(122, 136, 148, 0.35);
+  position: relative;
+  transition: background 0.2s;
+  flex: none;
+}
+.gpick-switch-row.on .gpick-sw {
+  background: linear-gradient(135deg, #eef1f9, #aeb8d8);
+}
+.gpick-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.2s;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.gpick-switch-row.on .gpick-knob {
+  left: 21px;
+}

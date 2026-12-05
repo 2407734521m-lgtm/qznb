@@ -11,9 +11,9 @@ import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 const ROWS: [string, string][] = [
   ['show_avatar', '个人照片'], ['show_title', '社区荣誉'], ['show_name', '名字'], ['show_age', '年龄'],
   ['show_personality', '性格'], ['show_signature', '个性签名'], ['show_bio', '个人简介'],
-  ['show_hobbies', '兴趣爱好'], ['show_game_id', '游戏 ID'], ['show_contact', '联系方式'], ['show_social', '社交平台'],
+  ['show_hobbies', '兴趣爱好'], ['show_game_profile', '游戏称号'], ['show_game_id', '游戏 ID'], ['show_contact', '联系方式'], ['show_social', '社交平台'],
 ];
-const ALL_FLAGS = [...ROWS.map(([f]) => f), 'show_game_id', 'hide_love_wall_name'];
+const ALL_FLAGS = [...ROWS.map(([f]) => f), 'hide_love_wall_name'];
 
 const locationButton: React.CSSProperties = {
   border: '1px solid var(--admin-border, #dbe2ea)', borderRadius: 10, padding: '10px 12px',
@@ -109,7 +109,9 @@ export default function MePrivacy() {
 
   async function toggle(flag: string) {
     if (!loaded) return;
+    if (flag === 'show_game_id' && !privRef.current.show_game_profile) return;
     const next = { ...privRef.current, [flag]: !privRef.current[flag] };
+    if (flag === 'show_game_profile' && !next.show_game_profile) next.show_game_id = false;
     privRef.current = next; setPriv(next);
     setStatus('保存中…');
     const payload = {
@@ -117,7 +119,10 @@ export default function MePrivacy() {
       show_personality: !!next.show_personality, show_signature: !!next.show_signature,
       show_bio: !!next.show_bio, show_hobbies: !!next.show_hobbies,
       show_contact: !!next.show_contact, show_social: !!next.show_social,
-      show_title: !!next.show_title, show_game_id: !!next.show_game_id, hide_love_wall_name: !!next.hide_love_wall_name,
+      show_title: !!next.show_title,
+      show_game_profile: !!next.show_game_profile,
+      show_game_id: !!next.show_game_profile && !!next.show_game_id,
+      hide_love_wall_name: !!next.hide_love_wall_name,
     };
     const { error } = await withRetry(() => supabase.from('profile_privacy').update(payload).eq('profile_id', uid));
     setStatus(error ? '保存失败：' + error.message : '已保存');
@@ -207,11 +212,16 @@ export default function MePrivacy() {
   return (
     <SettingsShell title="隐私设置">
       <p>哪些资料对其他成员公开，点一下开关就行{loaded ? `（${openCount}/${ROWS.length} 项公开）` : ''}</p>
-      {showPrivacySkeleton ? <RowSkeleton count={4} /> : loaded ? ROWS.map(([flag, label]) => (
-        <label key={flag} className="qz-sub-row"><span>{label}</span>
-          <input type="checkbox" disabled={!loaded} checked={!!priv[flag]} onChange={() => void toggle(flag)} />
-        </label>
-      )) : null}
+      {showPrivacySkeleton ? <RowSkeleton count={4} /> : loaded ? ROWS.map(([flag, label]) => {
+        const idLocked = flag === 'show_game_id' && !priv.show_game_profile;
+        const checked = flag === 'show_game_id' ? !!(priv.show_game_profile && priv.show_game_id) : !!priv[flag];
+        return (
+          <label key={flag} className="qz-sub-row" style={idLocked ? { opacity: 0.55 } : undefined}>
+            <span>{label}{idLocked && <small style={{ display: 'block', fontSize: 11, opacity: 0.75 }}>先开启游戏称号公开</small>}</span>
+            <input type="checkbox" disabled={!loaded || idLocked} checked={checked} onChange={() => void toggle(flag)} />
+          </label>
+        );
+      }) : null}
       <div className="qz-settings-subsection">
         <p>表白墙：开启后，新发布的表白默认匿名；关闭后，新帖子显示你的昵称。只影响新帖子，老帖子保持原样。</p>
         <label className="qz-sub-row"><span>表白墙隐藏姓名</span>

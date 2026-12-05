@@ -1267,3 +1267,35 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   cursor: pointer;
   line-height: 1;
 }
+
+
+/* 首页改版第二批：卡片作者链接、计数行 */
+.vh-wall-authorlink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+  margin-bottom: 8px;
+}
+
+.vh-wall-authorlink .vh-wall-meta { margin-left: auto; }
+
+.vh-wall-mainlink {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+.vh-wall-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vh-wall-counts {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #8a93a1;
+}

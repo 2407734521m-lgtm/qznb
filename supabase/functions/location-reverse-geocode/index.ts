@@ -172,10 +172,19 @@ Deno.serve(async (request: Request) => {
           }
           const result = await response.json();
           const address = result?.address && typeof result.address === "object" ? result.address : {};
-          const city = address.city || address.town || address.village || address.municipality
-            || address.city_district || address.county || address.district;
-          const region = address.state || address.province || address.region || address.state_district;
-          parts = uniqueParts([city, region, address.country]);
+          // zoom 10 下 address.city 可能是街道级地名（如平昌的「同州街道」），
+          // 本站只保存县/市级地区：优先取 county 等县级字段，并滤掉街道级名称，
+          // 否则拼出的标签会被前端的地区校验直接拒绝、整条定位链白走。
+          const streetLike = (value: unknown) => typeof value === "string"
+            && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
+          const pick = (...values: unknown[]) => values.find(
+            value => typeof value === "string" && value.trim().length > 0 && !streetLike(value)
+          ) as string | undefined;
+          const local = pick(address.county, address.town, address.village, address.municipality,
+            address.city_district, address.district, address.city);
+          const prefecture = pick(address.region, address.city);
+          const state = pick(address.state, address.province, address.state_district);
+          parts = uniqueParts([local, prefecture, state, address.country]);
           upstreamFailed = false;
           break;
         } catch {

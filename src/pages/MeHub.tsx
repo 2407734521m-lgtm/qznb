@@ -11,6 +11,7 @@ import { ME_QUICK_ENTRIES } from '../lib/meQuickEntries';
 import NumberTicker from '../components/fx/NumberTicker';
 import PostMedia from '../components/PostMedia';
 import AppealButton from '../components/AppealButton';
+import GameBadge from '../components/GameBadge';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -78,6 +79,7 @@ export default function MeHub() {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [profileTitle, setProfileTitle] = useState<string | null>(null);
+  const [titlePublic, setTitlePublic] = useState<boolean | null>(null);
   const [gameProfile, setGameProfile] = useState<GameProfile | null>(null);
   const [accountStatus, setAccountStatus] = useState<AccountStatus | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export default function MeHub() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [profileResult, gameResult, accountResult] = await Promise.all([
+      const [profileResult, gameResult, accountResult, privacyResult] = await Promise.all([
         supabase.from('profiles')
           .select('display_name, username, avatar_path, profile_title')
           .eq('id', me).maybeSingle(),
@@ -109,6 +111,9 @@ export default function MeHub() {
           .select('game_name, rank, status')
           .eq('profile_id', me).maybeSingle(),
         (supabase as any).rpc('my_account_status'),
+        supabase.from('profile_privacy')
+          .select('show_title')
+          .eq('profile_id', me).maybeSingle(),
       ]);
       if (!alive) return;
 
@@ -130,6 +135,9 @@ export default function MeHub() {
       }
       if (!gameResult.error && gameResult.data) {
         setGameProfile(gameResult.data as GameProfile);
+      }
+      if (!privacyResult.error && privacyResult.data) {
+        setTitlePublic(!!(privacyResult.data as any).show_title);
       }
       if (!accountResult.error && accountResult.data) {
         const status = accountResult.data as Partial<AccountStatus>;
@@ -227,6 +235,10 @@ export default function MeHub() {
   };
   const shownFeed = feed.filter(item => feedFilter === 'all' || item.kind === feedFilter).slice(0, feedVisible);
 
+  const statNum = (value: number, loading: boolean) => loading
+    ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 26, height: 20, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span>
+    : <NumberTicker value={value} />;
+
   function openFeedItem(item: FeedItem) {
     if (item.kind === 'post') nav(item.section === 'daily' ? '/daily' : '/feed', { state: { searchQuery: String(item.content || '').slice(0, 32) } });
     else if (item.kind === 'love') nav('/love-wall?mine=1');
@@ -248,34 +260,39 @@ export default function MeHub() {
             {avUrl ? <img src={avUrl} alt="个人头像" /> : <span>{(name || '我').slice(0, 1)}</span>}
           </button>
           <div className="me-hub-identity">
-            <div className="me-hub-identity-heading">
+            <div className="me-hub-identity-name-row">
               <strong>{name || '我的账号'}</strong>
-              <div className="me-hub-identity-badges">
-                {profileTitle && (
-                  <span className="me-hub-title-chip"><span aria-hidden="true">✦</span>{profileTitle}</span>
-                )}
-                {gameProfile?.status === 'approved' && (
-                  <span className="me-hub-game-chip">
-                    <b>游戏称号</b>
-                    {gameProfile.game_name}{gameProfile.rank ? ` · ${gameProfile.rank}` : ''}
-                  </span>
-                )}
-                {gameProfile?.status === 'pending' && (
-                  <span className="me-hub-game-chip is-pending">游戏资料审核中</span>
-                )}
-                {gameProfile?.status === 'rejected' && (
-                  <span className="me-hub-game-chip is-rejected">游戏资料未通过</span>
-                )}
-                {accountStatus && accountCondition !== 'normal' && (
-                  <span className={`me-hub-account-pill is-${accountCondition}`}>
-                    {accountCondition === 'banned'
-                      ? '账号已封禁'
-                      : accountCondition === 'not-member'
-                        ? '尚未加入成员'
-                        : '账号功能受限'}
-                  </span>
-                )}
-              </div>
+              {accountStatus && accountCondition !== 'normal' && (
+                <span className={`me-hub-account-pill is-${accountCondition}`}>
+                  {accountCondition === 'banned'
+                    ? '账号已封禁'
+                    : accountCondition === 'not-member'
+                      ? '尚未加入成员'
+                      : '账号功能受限'}
+                </span>
+              )}
+            </div>
+            <div className="me-hub-identity-badges">
+              {profileTitle ? (
+                <button type="button" className="me-hub-title-chip" onClick={() => nav('/me/growth')} aria-label="管理社区荣誉">
+                  <span className="me-hub-title-star" aria-hidden="true">✦</span>{profileTitle}
+                  {titlePublic === false && <em className="me-hub-chip-note">未公开</em>}
+                </button>
+              ) : (
+                <button type="button" className="me-hub-title-chip is-guide" onClick={() => nav('/me/growth')}>
+                  <span aria-hidden="true">✦</span>选择社区荣誉
+                </button>
+              )}
+              {gameProfile?.status === 'approved' ? (
+                <GameBadge gameName={gameProfile.game_name} rank={gameProfile.rank} size="sm" effect="full"
+                  onClick={() => nav('/me/edit?sec=game')} ariaLabel="编辑游戏称号" />
+              ) : gameProfile?.status === 'pending' ? (
+                <button type="button" className="me-hub-game-chip is-pending" onClick={() => nav('/me/edit?sec=game')}>游戏称号 · 等待复核</button>
+              ) : gameProfile?.status === 'rejected' ? (
+                <button type="button" className="me-hub-game-chip is-rejected" onClick={() => nav('/me/edit?sec=game')}>游戏称号 · 需要修改</button>
+              ) : (
+                <button type="button" className="me-hub-game-chip is-guide" onClick={() => nav('/me/edit?sec=game')}>添加游戏称号</button>
+              )}
             </div>
             <span>{username ? '@' + username : '班级成员'}</span>
             <small>管理你的资料、内容与账号设置</small>
@@ -328,16 +345,24 @@ export default function MeHub() {
       <section className="me-hub-stats" aria-label="我的社区数据">
         <div className="me-hub-stat-grid">
           <button onClick={() => nav('/me/posts')}>
-            <strong>{stats.loading ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 26, height: 20, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : <NumberTicker value={stats.posts} />}</strong><span>我的动态</span>
+            <strong>{statNum(stats.posts, stats.loading)}</strong><span>我的动态</span>
           </button>
           <button onClick={() => nav('/me/content')}>
-            <strong>{stats.loading ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 26, height: 20, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : <NumberTicker value={stats.comments} />}</strong><span>我的评论</span>
+            <strong>{statNum(stats.comments, stats.loading)}</strong><span>我的评论</span>
           </button>
           <button onClick={() => nav('/me/content')}>
-            <strong>{stats.loading ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 26, height: 20, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : <NumberTicker value={stats.likes} />}</strong><span>收到点赞</span>
+            <strong>{statNum(stats.likes, stats.loading)}</strong><span>收到点赞</span>
+          </button>
+          <button onClick={() => nav('/albums')}>
+            <strong>{statNum(stats.photos, stats.loading)}</strong><span>照片</span>
+          </button>
+          <button onClick={() => nav('/love-wall?mine=1')}>
+            <strong>{statNum(feedCounts.love, feedLoading)}</strong><span>表白投稿</span>
+          </button>
+          <button onClick={() => nav('/questions')}>
+            <strong>{statNum(feedCounts.answer, feedLoading)}</strong><span>匿名回答</span>
           </button>
         </div>
-        <div className="me-hub-photo-note">已分享 <b>{stats.loading ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 20, height: 14, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : <NumberTicker value={stats.photos} />}</b> 张照片 <span>·</span> <button onClick={() => nav('/albums')}>去相册看看 ›</button></div>
       </section>
 
       <section className="me-hub-quick" aria-label="快捷入口">

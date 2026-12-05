@@ -1,0 +1,139 @@
+/* 游戏称号徽章样式。
+   特效灵感来源：GitHub 项目 React Bits（DavidHDev/react-bits，MIT+Commons Clause）的
+   StarBorder 流光边框与 ShinyText 扫光思路；本站按惯例借效果自研 CSS 重写，不引新依赖。
+   扫光光带复用站内 fx 骨架屏（fx-skel-wrap）的 translateX 技法；流光边框用遮罩环 +
+   @property 角度动画（站内 BorderBeam 的旋转图层不适合宽药丸，故用角度版）。 */
+
+/* ===== 基础样式：三档段位色（相对位置）+ 中性档（无段位游戏，不显低档） ===== */
+.game-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid #d9dee6;
+  border-radius: 999px;
+  background: #eef1f5;
+  color: #4c5a6b;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.game-badge.is-sm {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.game-badge-icon {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1;
+}
+.game-badge.is-sm .game-badge-icon { font-size: 11px; }
+.game-badge-text {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+}
+.game-badge.is-basic {
+  border-color: #d9dee6;
+  background: #eef1f5;
+  color: #4c5a6b;
+}
+.game-badge.is-mid {
+  border-color: #bcd2f2;
+  background: #e3edfb;
+  color: #2c4f83;
+}
+.game-badge.is-high {
+  border-color: #cdbcf3;
+  background: #ece5fb;
+  color: #51357e;
+}
+.game-badge.is-neutral {
+  border-color: #c6d4ee;
+  background: #e7eefb;
+  color: #3a5578;
+}
+button.game-badge {
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+button.game-badge:active { transform: scale(0.97); }
+button.game-badge:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+
+/* ===== 特效层（effect="full"）：只用 transform/opacity/小面积渐变，禁 backdrop-blur ===== */
+@property --gb-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.game-badge[data-effect="full"] {
+  overflow: hidden;
+}
+/* 高阶：流光边框，遮罩环形渐变光沿边框约 8s 绕行一圈；不支持 @property 时回退静态渐变环 */
+.game-badge[data-effect="full"][data-tier="high"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--gb-angle),
+    transparent 0deg 290deg,
+    rgba(167, 139, 250, 0.25) 320deg,
+    rgba(255, 255, 255, 0.95) 345deg,
+    rgba(124, 58, 237, 0.75) 355deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: game-badge-border-spin 8s linear infinite;
+}
+@keyframes game-badge-border-spin {
+  to { --gb-angle: 360deg; }
+}
+/* 扫光：半透明光带 translateX 横扫（复用 fx-skel-wrap 光带技法）；高阶约每 7s 一次，进阶约每 9s 一次且更淡 */
+.game-badge[data-effect="full"][data-tier="high"]::after,
+.game-badge[data-effect="full"][data-tier="mid"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
+  opacity: 0;
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+.game-badge[data-effect="full"][data-tier="high"]::after {
+  animation: game-badge-sheen 7s ease-in-out infinite;
+}
+.game-badge[data-effect="full"][data-tier="mid"]::after {
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.32) 50%, transparent 70%);
+  animation: game-badge-sheen 9s ease-in-out infinite;
+}
+@keyframes game-badge-sheen {
+  0% { opacity: 0; transform: translateX(-130%); }
+  5% { opacity: 1; }
+  20% { opacity: 0; transform: translateX(130%); }
+  100% { opacity: 0; transform: translateX(130%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-badge[data-effect="full"]::before,
+  .game-badge[data-effect="full"]::after { animation: none; }
+  button.game-badge { transition: none; }
+  button.game-badge:active { transform: none; }
+}

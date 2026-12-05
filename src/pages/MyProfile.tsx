@@ -9,7 +9,7 @@ import AvatarCropper from '../components/AvatarCropper';
 import FeedbackModal from '../components/FeedbackModal';
 import GamePicker, { type GameProfile, type Origin } from '../components/GamePicker';
 import SocialPicker from '../components/SocialPicker';
-import { badgeText } from '../data/games';
+import GameBadge from '../components/GameBadge';
 import BackButton from '../components/BackButton';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
@@ -29,7 +29,7 @@ const THEMES = [['aurora', '极光', '#7c9cff', '#c27cff'], ['sunset', '晚霞',
   ['forest', '森林', '#4ade80', '#14b8a6'], ['mono', '黑白', '#e8e8e8', '#777777'],
   ['stars', '星空', '#818cf8', '#38bdf8'], ['ocean', '海洋', '#22d3ee', '#3b82f6']];
 const LAYOUTS = [['left', '照片在左'], ['right', '照片在右'], ['center', '居中']];
-const PRIV_ROWS: [string, string][] = [['show_avatar', '个人照片'], ...ALL_FIELDS.map(([, label, flag]) => [flag, label] as [string, string]), ['show_game_id', '游戏 ID'], ['show_title', '主页称号']];
+const PRIV_ROWS: [string, string][] = [['show_avatar', '个人照片'], ...ALL_FIELDS.map(([, label, flag]) => [flag, label] as [string, string]), ['show_game_id', '游戏 ID'], ['show_title', '社区荣誉']];
 
 // 通用折叠栏
 // 折叠栏展开/收起状态持久化：记住，下次打开保持上次的样子
@@ -325,23 +325,23 @@ export default function MyProfile() {
       </Collapsible>
 
       <Collapsible sid="sec-game" title="游戏与社交" open={gameOpen} onToggle={() => setGameOpen(o => !o)}>
-        <label>我的游戏段位</label>
-        {!gprof && <button className="ghost" style={{ width: '100%' }} onClick={openGpick}>设置我的游戏段位</button>}
+        <label>游戏称号</label>
+        {!gprof && (<>
+          <div className="mut" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>状态：未添加</div>
+          <button className="ghost" style={{ width: '100%' }} onClick={openGpick}>设置游戏称号</button>
+        </>)}
         {gprof && (
           <div className="gprof">
-            <div style={{ fontSize: 14.5, fontWeight: 700 }}>{gprof.game_name}
-              {gprof.game_uid && <span className="mut" style={{ fontWeight: 400, fontSize: 12.5 }}> · ID: {gprof.game_uid}</span>}
-            </div>
-            {gprof.rank && <div style={{ fontSize: 13, marginTop: 2 }}>段位：{gprof.rank}</div>}
-            {gprof.status === 'approved' && gprof.rank && <div className="gbadge">{badgeText(gprof.game_name, gprof.rank)}</div>}
+            <GameBadge gameName={gprof.game_name} rank={gprof.rank} effect="full" />
+            {gprof.game_uid && <div className="mut" style={{ fontSize: 12.5, marginTop: 6 }}>游戏 ID：{gprof.game_uid}</div>}
             <div className="mut" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
-              {gprof.status === 'pending' && '段位审核中，通过后成员卡片会显示标签'}
+              {gprof.status === 'approved' && '状态：已发布'}
+              {gprof.status === 'pending' && '状态：等待复核中，复核完成前不对外展示'}
               {gprof.status === 'pending' && reviewEst?.game && <div style={{ marginTop: 2 }}>{estimateText(reviewEst.game, reviewEst.adminActive)}</div>}
-              {gprof.status === 'approved' && !gprof.rank && '✓ 已通过（未填段位，不显示标签）'}
-              {gprof.status === 'rejected' && '❌ 审核未通过，可以修改后重新提交'}
+              {gprof.status === 'rejected' && '状态：需要修改，修改后可以重新发布'}
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button className="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={openGpick}>修改</button>
+              <button className="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={openGpick}>更换游戏称号</button>
               <button className="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={clearGame}>清除</button>
             </div>
           </div>

@@ -131,12 +131,12 @@ export default function MeGrowth() {
     setTitleBusy(false);
     if (error) {
       setTitleMessage(error.message.includes('title_not_earned')
-        ? '这项荣誉尚未达成，暂时不能设为称号。'
+        ? '这项荣誉尚未达成，暂时不能设为社区荣誉。'
         : '保存失败，请稍后重试。');
       return;
     }
     setSelectedTitle(title);
-    setTitleMessage(title ? '已更新主页称号。是否公开可在隐私设置中单独控制。' : '已取消主页称号。');
+    setTitleMessage(title ? '已更新社区荣誉。是否公开可在隐私设置中单独控制。' : '已取消社区荣誉。');
   }
 
   const earnedCount = badges.filter(item => item.earned).length;
@@ -176,12 +176,12 @@ export default function MeGrowth() {
         <h2 style={{ fontSize: 15, margin: '0 0 8px' }}>社区荣誉与纪念徽章 <span style={{ fontSize: 11, color: 'var(--mut)', fontWeight: 400 }}>{earnedCount}/{badges.length}</span></h2>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 12, background: '#f6f8fa', marginBottom: 10 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: 'var(--mut)' }}>当前主页称号</div>
+            <div style={{ fontSize: 11, color: 'var(--mut)' }}>当前社区荣誉</div>
             <div style={{ fontSize: 13, fontWeight: 750, marginTop: 3 }}>{selectedTitle || '尚未设置'}</div>
           </div>
           <button type="button" className="mini ghost" disabled={titleBusy || !selectedTitle} onClick={() => void setHomeTitle(null)}>取消称号</button>
         </div>
-        <p style={{ fontSize: 11, color: 'var(--mut)', lineHeight: 1.6, margin: '0 0 10px' }}>只能选择已经获得的荣誉。公开显示需要在隐私设置中开启“主页称号”。</p>
+        <p style={{ fontSize: 11, color: 'var(--mut)', lineHeight: 1.6, margin: '0 0 10px' }}>只能选择已经获得的荣誉。公开显示需要在隐私设置中开启“社区荣誉”。</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 9 }}>
           {badges.map(item => <div key={item.title} style={{ padding: 12, borderRadius: 14, border: '1px solid ' + (item.earned ? '#c7e3e2' : '#e9eef0'), background: item.earned ? '#f0f8f7' : '#fafbfc', opacity: item.earned ? 1 : .62 }}>
             <div style={{ fontSize: 11, color: '#176477', fontWeight: 800 }}>{item.mark}</div>
@@ -192,12 +192,12 @@ export default function MeGrowth() {
               aria-pressed={selectedTitle === item.title}
               onClick={() => void setHomeTitle(item.title)}
               style={{ width: '100%', marginTop: 9 }}>
-              {selectedTitle === item.title ? '当前主页称号' : '设为主页称号'}
+              {selectedTitle === item.title ? '当前社区荣誉' : '设为社区荣誉'}
             </button>
           </div>)}
         </div>
         {titleMessage && <p role="status" style={{ fontSize: 11, color: 'var(--mut)', margin: '10px 0 0' }}>{titleMessage}</p>}
-        <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => nav('/me/settings/privacy')}>称号公开设置 ›</button>
+        <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => nav('/me/settings/privacy')}>社区荣誉公开设置 ›</button>
       </section>
       <section className="card" style={{ marginBottom: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

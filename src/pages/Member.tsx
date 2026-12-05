@@ -7,7 +7,7 @@ import { useAuth } from '../auth';
 import AvatarCropper from '../components/AvatarCropper';
 import Photo from '../components/Photo';
 import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
-import { badgeText } from '../data/games';
+import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import { parseSocial } from '../data/social';
@@ -36,7 +36,7 @@ export default function Member() {
   const [fstat, setFstat] = useState<RelationshipState | null>(null);
   const [fbusy, setFbusy] = useState(false);
   const [sendEmailReminder, setSendEmailReminder] = useState(false);
-  const [gbadge, setGbadge] = useState<{ game_name: string; game_uid: string | null; rank: string } | null>(null);
+  const [gbadge, setGbadge] = useState<{ game_name: string; game_uid: string | null; rank: string | null } | null>(null);
   const [gx, setGx] = useState<'game' | 'social' | null>(null);
   const uid = useAuth().session?.user.id;
   const isMe = !!uid && uid === id;
@@ -295,7 +295,7 @@ export default function Member() {
         <h1 className="mp-name">{name || '…'}</h1>
         {sig && <p className="mp-sig">{sig}</p>}
         {m?.profile_title && <div className="mp-title-chip"><span aria-hidden="true">✦</span><span>{m.profile_title}</span></div>}
-        {gbadge && <div className="mp-badge-row"><span className="gbadge">{badgeText(gbadge.game_name, gbadge.rank)}</span></div>}
+        {gbadge && <div className="mp-badge-row"><GameBadge gameName={gbadge.game_name} rank={gbadge.rank} effect="full" onClick={() => setGx(gx === 'game' ? null : 'game')} ariaLabel="查看游戏称号详情" /></div>}
         {typeof locState?.no === 'number' && <div className="mp-stamp" aria-hidden="true">NO. {String(locState.no).padStart(2, '0')}</div>}
           </div>
         </div>
@@ -379,9 +379,10 @@ export default function Member() {
       {upMsg && <p className="mp-msg">{upMsg}</p>}
       {gx === 'game' && gbadge && (
         <motion.section className="mp-card" {...itemProps(1)}>
+          <div className="mp-game-title">游戏称号</div>
           <div className="mp-row"><div className="mp-k">游戏</div><div className="mp-v">{gbadge.game_name}</div></div>
-          <div className="mp-row"><div className="mp-k">段位</div><div className="mp-v">{gbadge.rank}</div></div>
-          {gbadge.game_uid && <div className="mp-row"><div className="mp-k">ID</div><div className="mp-v">{gbadge.game_uid}</div></div>}
+          {gbadge.rank && <div className="mp-row"><div className="mp-k">段位</div><div className="mp-v">{gbadge.rank}</div></div>}
+          {gbadge.game_uid && <div className="mp-row"><div className="mp-k">游戏 ID</div><div className="mp-v">{gbadge.game_uid}</div></div>}
         </motion.section>
       )}
       {gx === 'social' && m?.social && (

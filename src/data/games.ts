@@ -38,21 +38,24 @@ export function gameByName(name: string): Game | undefined {
   return GAMES.find(g => g.name === name);
 }
 
-// 根据段位强度给夸奖称号：段位越高称号越强
-export function praiseFor(game: Game, rank: string): { title: string; emoji: string } {
+// 段位视觉档位：按段位在该游戏段位表中的相对位置分三档；无段位/无法匹配时为中性档
+export type RankTier = 'basic' | 'mid' | 'high' | 'neutral';
+
+export function rankTier(game: Game | undefined, rank: string | null | undefined): RankTier {
+  if (!game || !rank || game.ranks.length <= 1) return 'neutral';
   const i = game.ranks.indexOf(rank);
-  if (i < 0 || game.ranks.length < 2) return { title: '玩家', emoji: '🎮' };
-  const r = i / (game.ranks.length - 1);
-  if (r >= 0.8) return { title: '大神', emoji: '👑' };
-  if (r >= 0.55) return { title: '高手', emoji: '⚔️' };
-  if (r >= 0.3) return { title: '达人', emoji: '🌟' };
-  return { title: '新星', emoji: '🌱' };
+  if (i < 0) return 'neutral';
+  const p = i / (game.ranks.length - 1);
+  if (p < 1 / 3) return 'basic';
+  if (p < 2 / 3) return 'mid';
+  return 'high';
 }
 
-// 成员卡片上的标签，如：王者荣耀的大神！
-export function badgeText(gameName: string, rank: string): string {
-  const g = gameByName(gameName);
-  if (!g) return `${gameName}玩家！`;
-  const p = praiseFor(g, rank);
-  return `${gameName}的${p.title}！`;
+// 游戏称号徽章文案：有段位「游戏名 · 段位」，无段位「游戏名玩家」
+export function gameBadgeText(gameName: string, rank: string | null | undefined): string {
+  return rank ? `${gameName} · ${rank}` : `${gameName}玩家`;
+}
+
+export function gameIcon(gameName: string): string {
+  return gameByName(gameName)?.icon || '🎮';
 }

@@ -324,30 +324,29 @@
   
 }
 
-/* Personal identity badges: compact on mobile, readable, and visually distinct. */
-.me-hub .me-hub-identity-heading {
+/* Personal identity badges: name on its own row, badges on the next row; compact on mobile. */
+.me-hub .me-hub-identity-name-row {
   display: flex;
   min-width: 0;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 9px;
+  gap: 8px;
 }
-.me-hub .me-hub-identity-heading > strong {
+.me-hub .me-hub-identity-name-row > strong {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.me-hub .me-hub-identity-name-row .me-hub-account-pill { flex: 0 0 auto; }
 .me-hub .me-hub-identity-badges {
   display: flex;
   min-width: 0;
   max-width: 100%;
-  flex: 0 1 auto;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
+  margin-top: 5px;
 }
 .me-hub .me-hub-identity .me-hub-title-chip,
 .me-hub .me-hub-identity .me-hub-game-chip,
@@ -359,7 +358,7 @@
   gap: 5px;
   padding: 3px 8px;
   border: 1px solid #dfe5ed;
-  border-radius: 8px;
+  border-radius: 999px;
   background: #f5f7fa;
   color: #405a78 !important;
   font-size: 11px !important;
@@ -368,20 +367,83 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.me-hub .me-hub-identity button.me-hub-title-chip,
+.me-hub .me-hub-identity button.me-hub-game-chip {
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.me-hub .me-hub-identity button.me-hub-title-chip:active,
+.me-hub .me-hub-identity button.me-hub-game-chip:active { transform: scale(0.97); }
+.me-hub .me-hub-identity button.me-hub-title-chip:focus-visible,
+.me-hub .me-hub-identity button.me-hub-game-chip:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+/* 社区荣誉：暖色纸面，与游戏称号的冷色区分；✦ 微闪 + 暖色扫光（引导态不加特效） */
 .me-hub .me-hub-identity .me-hub-title-chip {
-  border-color: #cbd9ea;
-  background: #eef4fc;
-  color: #315681 !important;
+  position: relative;
+  overflow: hidden;
+  border-color: #e8d3a3;
+  background: #faf1de;
+  color: #77591c !important;
+}
+.me-hub .me-hub-identity .me-hub-title-chip .me-hub-title-star {
+  display: inline-block;
+  color: #b98a2e !important;
+  animation: me-hub-title-twinkle 2.4s ease-in-out infinite;
+}
+@keyframes me-hub-title-twinkle {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+.me-hub .me-hub-identity .me-hub-title-chip:not(.is-guide)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 236, 190, 0.65) 50%, transparent 70%);
+  opacity: 0;
+  transform: translateX(-130%);
+  pointer-events: none;
+  animation: me-hub-title-sheen 9s ease-in-out infinite;
+}
+@keyframes me-hub-title-sheen {
+  0% { opacity: 0; transform: translateX(-130%); }
+  5% { opacity: 1; }
+  18% { opacity: 0; transform: translateX(130%); }
+  100% { opacity: 0; transform: translateX(130%); }
+}
+.me-hub .me-hub-identity .me-hub-title-chip .me-hub-chip-note {
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.me-hub .me-hub-identity .me-hub-title-chip.is-guide {
+  border-style: dashed;
+  border-color: #d8c9a3;
+  background: #fdfaf2;
+  color: #8a7648 !important;
 }
 .me-hub .me-hub-identity .me-hub-game-chip {
   border-color: #d4deea;
   background: #f3f6fa;
   color: #344f70 !important;
 }
-.me-hub .me-hub-identity .me-hub-game-chip b {
-  color: #596d86 !important;
-  font-size: 9px;
-  font-weight: 800;
+.me-hub .me-hub-identity .me-hub-game-chip.is-guide {
+  border-style: dashed;
+  border-color: #c3d2e6;
+  background: #f7faff;
+  color: #4a6a94 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .me-hub .me-hub-identity .me-hub-title-chip .me-hub-title-star,
+  .me-hub .me-hub-identity .me-hub-title-chip::after { animation: none; }
+  .me-hub .me-hub-identity button.me-hub-title-chip,
+  .me-hub .me-hub-identity button.me-hub-game-chip { transition: none; }
+  .me-hub .me-hub-identity button.me-hub-title-chip:active,
+  .me-hub .me-hub-identity button.me-hub-game-chip:active { transform: none; }
 }
 .me-hub .me-hub-identity .me-hub-game-chip.is-pending {
   border-color: #e5c77f;

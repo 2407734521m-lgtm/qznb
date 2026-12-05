@@ -892,7 +892,11 @@ export type Database = {
           content: string
           created_at: string
           deleted_at: string | null
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
+          moderation_status: string
           post_id: number
         }
         Insert: {
@@ -900,7 +904,11 @@ export type Database = {
           content: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
+          moderation_status?: string
           post_id: number
         }
         Update: {
@@ -908,7 +916,11 @@ export type Database = {
           content?: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
+          moderation_status?: string
           post_id?: number
         }
         Relationships: [
@@ -1796,6 +1808,45 @@ export type Database = {
           },
         ]
       }
+      moderation_hits: {
+        Row: {
+          action: string
+          author_id: string | null
+          created_at: string
+          id: number
+          matched_word: string | null
+          prev_status: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          source_id: string | null
+          source_kind: string
+        }
+        Insert: {
+          action: string
+          author_id?: string | null
+          created_at?: string
+          id?: never
+          matched_word?: string | null
+          prev_status?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          source_id?: string | null
+          source_kind: string
+        }
+        Update: {
+          action?: string
+          author_id?: string | null
+          created_at?: string
+          id?: never
+          matched_word?: string | null
+          prev_status?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          source_id?: string | null
+          source_kind?: string
+        }
+        Relationships: []
+      }
       music_download_logs: {
         Row: {
           artist: string
@@ -2127,8 +2178,12 @@ export type Database = {
           content: string
           created_at: string
           deleted_at: string | null
+          hidden_at: string | null
+          hidden_by: string | null
+          hidden_reason: string | null
           id: number
           image_url: string | null
+          moderation_status: string
           section: string
         }
         Insert: {
@@ -2136,8 +2191,12 @@ export type Database = {
           content: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           image_url?: string | null
+          moderation_status?: string
           section?: string
         }
         Update: {
@@ -2145,8 +2204,12 @@ export type Database = {
           content?: string
           created_at?: string
           deleted_at?: string | null
+          hidden_at?: string | null
+          hidden_by?: string | null
+          hidden_reason?: string | null
           id?: never
           image_url?: string | null
+          moderation_status?: string
           section?: string
         }
         Relationships: [
@@ -2409,6 +2472,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      sensitive_words: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: number
+          level: string
+          word: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: never
+          level: string
+          word: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: never
+          level?: string
+          word?: string
+        }
+        Relationships: []
       }
       site_settings: {
         Row: {
@@ -3349,6 +3439,10 @@ export type Database = {
         }[]
       }
       member_moderation_allows: { Args: { p_scope: string }; Returns: boolean }
+      moderation_precheck: {
+        Args: { p_kind: string; p_text: string }
+        Returns: Json
+      }
       member_video: {
         Args: { uid: string }
         Returns: {

@@ -2087,6 +2087,33 @@ export type Database = {
         }
         Relationships: []
       }
+      patrol_runs: {
+        Row: {
+          auto_handled: number
+          id: number
+          new_posts: number
+          pending_manual: number
+          ran_at: string
+          summary: string
+        }
+        Insert: {
+          auto_handled?: number
+          id?: never
+          new_posts?: number
+          pending_manual?: number
+          ran_at?: string
+          summary?: string
+        }
+        Update: {
+          auto_handled?: number
+          id?: never
+          new_posts?: number
+          pending_manual?: number
+          ran_at?: string
+          summary?: string
+        }
+        Relationships: []
+      }
       post_impression_options: {
         Row: {
           id: number
@@ -2902,6 +2929,7 @@ export type Database = {
         }[]
       }
       admin_client_stats: { Args: never; Returns: Json }
+      admin_netease_status: { Args: never; Returns: Json }
       admin_create_app_announcement: {
         Args: {
           p_body: string
@@ -3093,6 +3121,7 @@ export type Database = {
         Args: { p_kind: string; p_profile_id: string }
         Returns: number
       }
+      admin_patrol_latest: { Args: never; Returns: Json }
       admin_presence_summary: { Args: never; Returns: Json }
       admin_publish_admin_app_release: {
         Args: {

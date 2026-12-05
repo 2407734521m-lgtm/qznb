@@ -230,6 +230,165 @@ function ClientStatsCard() {
   </motion.section>;
 }
 
+/* ---------------- 跨站状态（批次3-A） ---------------- */
+// 三张卡各自独立加载、独立失败兜底：一卡读不到只显示自己的「状态未知」，
+// 不拖垮总览其余部分。贺卡计数走 cards.qianzhi.pw 的公开端点（只回计数）；
+// 网易云绑定与巡查记录走管理员 RPC（admin_netease_status /
+// admin_patrol_latest），权限在后端 my_role() 门控，前端只做展示。
+type CardsStats = {
+  lettersToday: number; opensToday: number; totalLetters: number; totalOpens: number; generatedAt: string;
+};
+type NeteaseStatus = { bound: boolean; nickname: string | null; updated_at: string | null };
+type PatrolLatest = {
+  latest: { id: number; ran_at: string; new_posts: number; auto_handled: number; pending_manual: number; summary: string } | null;
+  last_24h: { runs: number; new_posts: number; auto_handled: number; pending_manual: number };
+};
+
+function CrossSiteStat({ label, value }: { label: string; value: number }) {
+  return <div>
+    <strong style={{ fontSize: 20, color: '#2b2113' }}>{value.toLocaleString('zh-CN')}</strong>
+    <div style={{ fontSize: 12, color: '#7a6a55', marginTop: 2 }}>{label}</div>
+  </div>;
+}
+
+function CardsStatsCard() {
+  const reduce = useReducedMotion();
+  const [stats, setStats] = useState<CardsStats | null>(null);
+  const [err, setErr] = useState(false);
+
+  async function load() {
+    try {
+      const res = await fetch('https://cards.qianzhi.pw/api/public/stats');
+      if (!res.ok) throw new Error('stats http ' + res.status);
+      const data = await res.json() as Partial<CardsStats>;
+      if (typeof data.lettersToday !== 'number' || typeof data.opensToday !== 'number'
+        || typeof data.totalLetters !== 'number' || typeof data.totalOpens !== 'number') {
+        throw new Error('stats shape');
+      }
+      setErr(false);
+      setStats(data as CardsStats);
+    } catch {
+      setStats(null);
+      setErr(true);
+    }
+  }
+  useEffect(() => { void load(); }, []);
+
+  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.2)}>
+    <div className="admin-overview-panel-heading">
+      <div><span className="admin-overview-section-kicker">CHRISTMAS CARDS</span><h3>圣诞贺卡</h3><p>今日与累计信件计数</p></div>
+      <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
+    </div>
+    {err && <p className="admin-overview-empty">状态未知，计数暂时读不到，点刷新重试。</p>}
+    {!stats && !err && <p className="admin-overview-empty">正在读取…</p>}
+    {stats && (
+      <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, margin: '8px 0 4px' }}>
+          <CrossSiteStat label="今日新信" value={stats.lettersToday} />
+          <CrossSiteStat label="今日打开" value={stats.opensToday} />
+          <CrossSiteStat label="累计信件" value={stats.totalLetters} />
+        </div>
+        <p style={mut}>累计打开 {stats.totalOpens.toLocaleString('zh-CN')} 次 · 更新于 {new Date(stats.generatedAt).toLocaleTimeString()}</p>
+      </>
+    )}
+    <p style={{ ...mut, marginTop: 8 }}>
+      <a href="https://cards.qianzhi.pw/admin" target="_blank" rel="noreferrer">打开贺卡后台</a>
+      {' '}cards.qianzhi.pw/admin
+    </p>
+  </motion.section>;
+}
+
+function NeteaseStatusCard() {
+  const reduce = useReducedMotion();
+  const [status, setStatus] = useState<NeteaseStatus | null>(null);
+  const [err, setErr] = useState(false);
+
+  async function load() {
+    const { data, error } = await supabase.rpc('admin_netease_status');
+    if (error || !data) { setStatus(null); setErr(true); return; }
+    setErr(false);
+    setStatus(data as NeteaseStatus);
+  }
+  useEffect(() => { void load(); }, []);
+
+  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.25)}>
+    <div className="admin-overview-panel-heading">
+      <div><span className="admin-overview-section-kicker">NETEASE</span><h3>网易云绑定</h3><p>本站账号的网易云同步状态</p></div>
+      <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
+    </div>
+    {err && <p className="admin-overview-empty">状态未知，绑定信息暂时读不到，点刷新重试。</p>}
+    {!status && !err && <p className="admin-overview-empty">正在读取…</p>}
+    {status && (status.bound
+      ? <>
+          <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
+            已绑定{status.nickname ? <> · <strong>{status.nickname}</strong></> : null}
+          </p>
+          {status.updated_at && <p style={mut}>绑定更新于 {timeAgo(status.updated_at)}（{new Date(status.updated_at).toLocaleString()}）</p>}
+        </>
+      : <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>未绑定</p>)}
+    <p style={{ ...mut, marginTop: 8 }}>签到与播放状态见巡查汇报。</p>
+    <p style={{ ...mut, marginTop: 4 }}>
+      <a href="https://music.qianzhi.pw" target="_blank" rel="noreferrer">打开音乐站</a>
+      {' '}music.qianzhi.pw
+    </p>
+  </motion.section>;
+}
+
+function PatrolStatusCard() {
+  const reduce = useReducedMotion();
+  const [patrol, setPatrol] = useState<PatrolLatest | null>(null);
+  const [err, setErr] = useState(false);
+
+  async function load() {
+    const { data, error } = await supabase.rpc('admin_patrol_latest');
+    if (error || !data) { setPatrol(null); setErr(true); return; }
+    setErr(false);
+    setPatrol(data as PatrolLatest);
+  }
+  useEffect(() => { void load(); }, []);
+
+  const latest = patrol?.latest ?? null;
+  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.3)}>
+    <div className="admin-overview-panel-heading">
+      <div><span className="admin-overview-section-kicker">REVIEW PATROL</span><h3>审核巡查</h3><p>每 5 分钟一轮的先发后审复核</p></div>
+      <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
+    </div>
+    {err && <p className="admin-overview-empty">状态未知，巡查记录暂时读不到，点刷新重试。</p>}
+    {!patrol && !err && <p className="admin-overview-empty">正在读取…</p>}
+    {patrol && !latest && <p className="admin-overview-empty">暂无巡查记录</p>}
+    {patrol && latest && (
+      <>
+        <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
+          最近一轮 {timeAgo(latest.ran_at)}（{new Date(latest.ran_at).toLocaleTimeString()}）
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, margin: '8px 0 4px' }}>
+          <CrossSiteStat label="新发布" value={latest.new_posts} />
+          <CrossSiteStat label="已处理" value={latest.auto_handled} />
+          <CrossSiteStat label="待人工" value={latest.pending_manual} />
+        </div>
+        {latest.summary && <p style={mut}>{latest.summary}</p>}
+        <p style={{ ...mut, marginTop: 4 }}>
+          近 24 小时共 {patrol.last_24h.runs.toLocaleString('zh-CN')} 轮 · 待人工合计 {patrol.last_24h.pending_manual.toLocaleString('zh-CN')}
+        </p>
+      </>
+    )}
+  </motion.section>;
+}
+
+function CrossSiteSection() {
+  const reduce = useReducedMotion();
+  return <motion.section aria-label="跨站状态" {...riseProps(reduce, 0.18)}>
+    <div className="admin-overview-panel-heading" style={{ margin: '4px 2px 10px' }}>
+      <div><span className="admin-overview-section-kicker">CROSS-SITE</span><h3>跨站状态</h3><p>贺卡站 · 网易云 · 审核巡查</p></div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
+      <CardsStatsCard />
+      <NeteaseStatusCard />
+      <PatrolStatusCard />
+    </div>
+  </motion.section>;
+}
+
 export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) => void; go: (tab: string) => void; isSuper: boolean }) {
   const reduce = useReducedMotion();
   const [st, setSt] = useState<any>(null);
@@ -515,6 +674,8 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           </motion.article>
         ))}
       </section>
+
+      <CrossSiteSection />
 
       <div className="admin-overview-bottom-grid">
         <motion.section className="admin-overview-panel admin-overview-trend-panel" {...riseProps(reduce, 0.26)}>

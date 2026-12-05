@@ -7,13 +7,16 @@ import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { PlayerState } from '../../types';
 import {
     AUTO_ENTER_GESTURE_WINDOW_MS,
+    DOUBLE_CLICK_GESTURE_WINDOW_MS,
     ESCAPE_SUPPRESSION_WINDOW_MS,
+    QIANZHI_COMMAND_PALETTE_BODY_TESTID,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID,
     hasOpenModalDialog,
     isCoarsePointerDevice,
     isFullscreenToggleKey,
+    isPlayIntentFresh,
     shouldAutoEnterFullscreen,
     shouldRefreshPanelSnapshot,
     shouldSwallowFullscreenEscape,
@@ -45,6 +48,11 @@ const QianzhiFullscreen: React.FC = () => {
     // reaches the store through async audio work, so the effect checks
     // recency instead of requiring the request to sit in the handler.
     const lastInteractionMsRef = useRef(0);
+    // When the user last tapped/pressed while nothing was playing: a play
+    // intent. A slow song load can outlast the gesture window, so the
+    // auto-enter effect accepts a fresh intent as the user's own play
+    // action. Consumed when playback starts; cleared on manual exit.
+    const playIntentMsRef = useRef(0);
     // Song that was playing when the user last left fullscreen by hand.
     // Auto-enter stays off for this song until the song changes or playback
     // stops (no current song); a different song plus a deliberate play tap
@@ -52,6 +60,7 @@ const QianzhiFullscreen: React.FC = () => {
     const manualExitSongIdRef = useRef<string | number | null>(null);
     const noteManualExit = useCallback(() => {
         manualExitSongIdRef.current = usePlaybackStore.getState().currentSong?.id ?? null;
+        playIntentMsRef.current = 0;
     }, []);
     // After the browser leaves fullscreen, the Escape press that exited it
     // can still be delivered to the page: Folia's playback bridge then reads
@@ -70,6 +79,22 @@ const QianzhiFullscreen: React.FC = () => {
     // before React's onClick runs) and re-opened after the dblclick toggle,
     // or double-clicking would always shut a panel the user had open.
     const panelOpenAtGestureStartRef = useRef(false);
+    // Same snapshot for the command palette: the clicks leading into a
+    // double-click dismiss it (outside-click close), so it is read on the
+    // gesture's first click and reopened after the toggle. The palette's
+    // typed query does not survive its own close; reopening the root list
+    // still beats losing the palette entirely to a fullscreen toggle.
+    const paletteOpenAtGestureStartRef = useRef(false);
+    // Gesture tracking for the palette snapshot and the palette-dismiss
+    // double-click: the palette's backdrop takes the first click of a
+    // double-click (dismissing the palette), so the native dblclick target
+    // can miss the surface entirely. The snapshot therefore reads on any
+    // click, and a surface click right after a palette-dismiss click counts
+    // as the double-click's second half.
+    const paletteSnapshotStaleRef = useRef(false);
+    const lastGestureClickMsRef = useRef(0);
+    const prevClickKindRef = useRef<'surface' | 'palette-dismiss' | 'other'>('other');
+    const manualToggleAtMsRef = useRef(0);
     const lastSurfaceClickMsRef = useRef(0);
     // Set when a double-click gesture has been consumed: the next click
     // starts a new gesture and must snapshot fresh, even if it arrives
@@ -107,7 +132,7 @@ const QianzhiFullscreen: React.FC = () => {
         noteManualExit();
     }, [noteManualExit, setMode]);
 
-    const enterFullscreen = useCallback(async (options?: { fallbackOnFailure?: boolean }) => {
+    const enterFullscreen = useCallback(async () => {
         if (document.fullscreenElement) {
             setMode('fullscreen');
             return;
@@ -130,20 +155,27 @@ const QianzhiFullscreen: React.FC = () => {
                 await result;
             }
             // Sync immediately instead of waiting for fullscreenchange: under
-            // load the event can lag the element state by hundreds of ms. If
-            // the browser silently refused, the mode stays off and nothing is hidden.
+            // load the event can lag the element state by hundreds of ms. A
+            // browser that silently refused (the request settled without an
+            // element) gets the same immersive fallback as a rejection.
             if (document.fullscreenElement) {
                 setMode('fullscreen');
+            } else {
+                setMode('fallback');
             }
         } catch (error) {
             console.warn('[QianzhiFullscreen] Failed to enter browser fullscreen:', error);
             // A duplicate request can reject after the first one already put
             // the browser fullscreen: only fall back when it really is not.
-            // Auto-enter passes fallbackOnFailure: false — a rejection there
-            // means the browser refused (no gesture, or the iframe has no
-            // fullscreen allowance), and silently hiding the chrome would
-            // leave a half state the user never asked for. Stay as-is.
-            if (options?.fallbackOnFailure !== false && !document.fullscreenElement) {
+            // Auto-enter falls back too: its guards (coarse pointer, a fresh
+            // gesture or play intent, no manual exit on this song, no
+            // blocking window) already establish that the user asked for
+            // playback, and phone WebViews reject the Fullscreen API
+            // outright — without the fallback, "play = fullscreen" silently
+            // never happens there. The immersive class alone still hides
+            // the site chrome, and the embed bridge reports the immersive
+            // state so the parent page can hide its own return pill.
+            if (!document.fullscreenElement) {
                 setMode('fallback');
             }
         } finally {
@@ -222,8 +254,15 @@ const QianzhiFullscreen: React.FC = () => {
 
     useEffect(() => {
         // Timestamp every real tap/keypress for the auto-enter gesture check.
+        // A tap made while nothing is playing also records a play intent, so
+        // a song that takes longer than the gesture window to load still
+        // counts as the user's own play action when it finally starts.
         const markInteraction = () => {
-            lastInteractionMsRef.current = Date.now();
+            const nowMs = Date.now();
+            lastInteractionMsRef.current = nowMs;
+            if (usePlaybackStore.getState().playerState !== PlayerState.PLAYING) {
+                playIntentMsRef.current = nowMs;
+            }
         };
         window.addEventListener('pointerdown', markInteraction, true);
         window.addEventListener('keydown', markInteraction, true);
@@ -238,25 +277,31 @@ const QianzhiFullscreen: React.FC = () => {
         // "play = fullscreen" on their phone, so a play tap hides the
         // browser chrome and the site chrome. Pausing never exits — exiting
         // stays manual (button / Esc / double-click) — and a track starting
-        // on its own (auto-advance, autoplay) has no gesture behind it, so
-        // it never yanks the user in. A play tap that takes longer than the
-        // gesture window to reach the store (slow network) simply does not
-        // auto-enter; the toggle button is still there.
+        // on its own (auto-advance, autoplay) has neither a gesture nor a
+        // play intent behind it, so it never yanks the user in. A play tap
+        // whose song loads slowly still counts through the play intent, so
+        // a slow network no longer skips the auto-enter.
         if (currentSongId === null) {
             manualExitSongIdRef.current = null;
         }
         if (playerState !== PlayerState.PLAYING) return;
+        const nowMs = Date.now();
         const activation = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
-        if (!shouldAutoEnterFullscreen({
+        const shouldEnter = shouldAutoEnterFullscreen({
             currentSongId,
             hasBlockingWindow: hasBlockingWindowOrDialog(),
+            hasPlayIntent: isPlayIntentFresh({ intentMs: playIntentMsRef.current, nowMs }),
             hasUserGesture: activation?.isActive === true
-                || Date.now() - lastInteractionMsRef.current < AUTO_ENTER_GESTURE_WINDOW_MS,
+                || nowMs - lastInteractionMsRef.current < AUTO_ENTER_GESTURE_WINDOW_MS,
             isCoarsePointer: isCoarsePointerDevice(),
             isFullscreen: modeRef.current !== 'off',
             manualExitSongId: manualExitSongIdRef.current,
-        })) return;
-        void enterFullscreen({ fallbackOnFailure: false });
+        });
+        // Playback starting consumes the intent either way: it must not
+        // linger and pull a later auto-advance track into fullscreen.
+        playIntentMsRef.current = 0;
+        if (!shouldEnter) return;
+        void enterFullscreen();
     }, [currentSongId, enterFullscreen, playerState]);
 
     useEffect(() => {
@@ -277,6 +322,26 @@ const QianzhiFullscreen: React.FC = () => {
     }, [toggleFullscreen]);
 
     useEffect(() => {
+        // The clicks before a double-click already closed an open panel via
+        // the surface onClick (and dismissed an open command palette); put
+        // both back so double-clicking to toggle fullscreen never shuts what
+        // the user had open. Mark the snapshots stale instead of clearing
+        // them: the next gesture's first click must snapshot fresh even if
+        // it lands inside the gesture window of this gesture's last click.
+        const toggleWithRestore = () => {
+            const wasPanelOpen = panelOpenAtGestureStartRef.current;
+            const wasPaletteOpen = paletteOpenAtGestureStartRef.current;
+            panelSnapshotStaleRef.current = true;
+            paletteSnapshotStaleRef.current = true;
+            toggleFullscreen();
+            if (wasPanelOpen) {
+                setIsPanelOpen(true);
+            }
+            if (wasPaletteOpen) {
+                useAppViewStore.getState().requestCommandPalette('root');
+            }
+        };
+
         // Capture phase, before React's root-bubble onClick: snapshot whether
         // the player panel is open when a click gesture on the visual surface
         // starts. Only the gesture's first click is snapshotted — the second
@@ -287,11 +352,50 @@ const QianzhiFullscreen: React.FC = () => {
         // a double-click was consumed, which starts a new gesture even inside
         // the window (a fast double-click out right after a double-click in
         // would otherwise read the consumed snapshot and lose the panel).
-        const onSurfaceClickCapture = (event: MouseEvent) => {
+        // The palette snapshot reads on any click, not just surface clicks:
+        // with the palette open, its backdrop takes the gesture's first
+        // click, and that click is the one that dismisses the palette.
+        const onClickCapture = (event: MouseEvent) => {
             const target = event.target as Element | null;
             if (!target || typeof target.closest !== 'function') return;
-            if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
             const now = Date.now();
+            const paletteBody = document.querySelector(
+                `[data-testid="${QIANZHI_COMMAND_PALETTE_BODY_TESTID}"]`,
+            );
+            if (shouldRefreshPanelSnapshot({
+                gestureConsumed: paletteSnapshotStaleRef.current,
+                lastClickMs: lastGestureClickMsRef.current,
+                nowMs: now,
+            })) {
+                paletteOpenAtGestureStartRef.current = paletteBody !== null;
+                // The panel snapshot rides along: a gesture that starts on
+                // the palette backdrop never reaches the surface-click
+                // snapshot below, but the panel state right now is still
+                // the state the gesture started with.
+                panelOpenAtGestureStartRef.current = useAppViewStore.getState().isPanelOpen;
+                paletteSnapshotStaleRef.current = false;
+                panelSnapshotStaleRef.current = false;
+            }
+            const prevClickMs = lastGestureClickMsRef.current;
+            const prevClickKind = prevClickKindRef.current;
+            lastGestureClickMsRef.current = now;
+            const isSurfaceClick = target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`) !== null;
+            const isPaletteDismissClick = paletteBody !== null && !isSurfaceClick
+                && target.closest(`[data-testid="${QIANZHI_COMMAND_PALETTE_BODY_TESTID}"]`) === null;
+            prevClickKindRef.current = isSurfaceClick ? 'surface' : isPaletteDismissClick ? 'palette-dismiss' : 'other';
+            // Palette-dismiss double-click: the palette backdrop stays up
+            // through both clicks of a double-click outside the palette, so
+            // neither click lands on the surface and the native dblclick
+            // target misses it too. Two dismiss clicks inside the window
+            // are the user's double-click on the visual area with the
+            // palette in the way: toggle, and restore the palette.
+            if (isPaletteDismissClick && prevClickKind === 'palette-dismiss'
+                && now - prevClickMs < DOUBLE_CLICK_GESTURE_WINDOW_MS) {
+                manualToggleAtMsRef.current = now;
+                toggleWithRestore();
+                return;
+            }
+            if (!isSurfaceClick) return;
             if (shouldRefreshPanelSnapshot({
                 gestureConsumed: panelSnapshotStaleRef.current,
                 lastClickMs: lastSurfaceClickMsRef.current,
@@ -301,31 +405,32 @@ const QianzhiFullscreen: React.FC = () => {
                 panelSnapshotStaleRef.current = false;
             }
             lastSurfaceClickMsRef.current = now;
+            // Palette-dismiss double-click: the first click dismissed the
+            // palette instead of landing on the surface, so the native
+            // dblclick target can miss the surface. A surface click landing
+            // inside the double-click window right after it is the second
+            // half of the user's double-click: toggle here, and let the
+            // dblclick handler below skip the native event that follows.
+            if (prevClickKind === 'palette-dismiss' && now - prevClickMs < DOUBLE_CLICK_GESTURE_WINDOW_MS) {
+                manualToggleAtMsRef.current = now;
+                toggleWithRestore();
+            }
         };
-        document.addEventListener('click', onSurfaceClickCapture, true);
-        return () => document.removeEventListener('click', onSurfaceClickCapture, true);
-    }, []);
+        document.addEventListener('click', onClickCapture, true);
 
-    useEffect(() => {
         const onDoubleClick = (event: MouseEvent) => {
+            // The palette-dismiss path already toggled on the second click.
+            if (Date.now() - manualToggleAtMsRef.current < DOUBLE_CLICK_GESTURE_WINDOW_MS) return;
             const target = event.target as Element | null;
             if (!target || typeof target.closest !== 'function') return;
             if (!target.closest(`[data-testid="${QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID}"]`)) return;
-            // The two clicks before this event already closed an open panel
-            // via the surface onClick; put it back so double-clicking to
-            // toggle fullscreen never shuts a panel the user had open. Mark
-            // the snapshot stale instead of clearing it: the next gesture's
-            // first click must snapshot fresh even if it lands inside the
-            // gesture window of this gesture's last click.
-            const wasPanelOpen = panelOpenAtGestureStartRef.current;
-            panelSnapshotStaleRef.current = true;
-            toggleFullscreen();
-            if (wasPanelOpen) {
-                setIsPanelOpen(true);
-            }
+            toggleWithRestore();
         };
         document.addEventListener('dblclick', onDoubleClick);
-        return () => document.removeEventListener('dblclick', onDoubleClick);
+        return () => {
+            document.removeEventListener('click', onClickCapture, true);
+            document.removeEventListener('dblclick', onDoubleClick);
+        };
     }, [toggleFullscreen]);
 
     const isActive = mode !== 'off';

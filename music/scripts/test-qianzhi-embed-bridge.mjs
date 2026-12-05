@@ -79,6 +79,19 @@ assert.ok(bridgeSource.includes('isMuted: playback.isMuted === true'), 'The brid
 assert.ok(bridgeSource.includes("case 'volume':"), 'The bridge must handle the volume command.');
 assert.ok(bridgeSource.includes("case 'mute':"), 'The bridge must handle the mute command.');
 
+// Fullscreen pill linkage: the bridge reports the immersive look in STATE and
+// republishes the moment it flips, and the parent hides its return pill while
+// immersive (true fullscreen would cover it; the CSS fallback cannot). The
+// pill only stays hidden while the bridge is connected, so a dead bridge can
+// never trap the user on the music page.
+assert.ok(bridgeSource.includes('classList.contains(QIANZHI_FULLSCREEN_CLASS)'), 'The bridge must derive immersive from the fullscreen class.');
+assert.ok(bridgeSource.includes('immersive,'), 'The bridge must report immersive in STATE.');
+assert.ok(bridgeSource.includes('MutationObserver'), 'The bridge must republish STATE when the immersive class flips.');
+assert.ok(parent.includes('immersive?: boolean'), 'The main-site STATE type must carry the immersive flag.');
+assert.ok(parent.includes('message.immersive === true'), 'The main site must only hide the pill on an explicit immersive true.');
+assert.ok(parent.includes('musicImmersive && connected'), 'The return pill must reappear if the bridge disconnects.');
+assert.ok(styles.includes('.qz-music-return[data-immersive="true"]'), 'The return pill must hide while the music station is immersive.');
+
 // The open-music button must not wear a queue-looking list icon.
 assert.ok(!activity.includes('name="list"'), 'The queue-looking list icon must not stay on the open-music button.');
 assert.ok(activity.includes('name="open"'), 'The open-music button must use an open icon.');

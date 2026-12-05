@@ -9,6 +9,7 @@ import {
     selectDisplayPlayerState,
     usePlaybackStore,
 } from '../../stores/usePlaybackStore';
+import { QIANZHI_FULLSCREEN_CLASS } from './qianzhiFullscreen';
 
 const MAIN_SITE_ORIGINS = new Set([
     'https://qianzhi.pw',
@@ -47,11 +48,18 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
             const controls = modelRef.current.floatingControls;
             const playback = playbackRef.current;
             const song = playback.currentSong;
+            // The immersive class is the single source of truth for the
+            // fullscreen look (true fullscreen and the CSS fallback both set
+            // it). The parent page hides its own return pill while this is
+            // on: true fullscreen would cover the pill anyway, but the
+            // fallback mode inside the iframe cannot.
+            const immersive = document.documentElement.classList.contains(QIANZHI_FULLSCREEN_CLASS);
             if (!song) {
                 window.parent.postMessage({
                     source: 'qznb-music',
                     type: 'STATE',
                     version: 1,
+                    immersive,
                     track: null,
                 }, parentOrigin);
                 return;
@@ -64,6 +72,7 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
                 source: 'qznb-music',
                 type: 'STATE',
                 version: 1,
+                immersive,
                 track: {
                     title: song.name || '未知歌曲',
                     artist,
@@ -165,6 +174,11 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
         };
 
         window.addEventListener('message', onMessage);
+        // The 700ms STATE cadence would hide the parent pill up to a beat
+        // late; republish the moment the immersive class flips so the pill
+        // and the fullscreen look change together.
+        const immersiveObserver = new MutationObserver(() => publish());
+        immersiveObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         // STATE still pushes every 700ms — the main site skips pushes that change nothing —
         // but nothing is pushed while the tab is in the background: nobody is listening, and
         // the HELLO handshake re-publishes within 2.5s of coming back.
@@ -178,6 +192,7 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
         }, 120);
         return () => {
             window.removeEventListener('message', onMessage);
+            immersiveObserver.disconnect();
             window.clearInterval(timer);
             window.clearInterval(spectrumTimer);
         };

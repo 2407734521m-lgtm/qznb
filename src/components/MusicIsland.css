@@ -757,6 +757,17 @@
   backdrop-filter: blur(16px);
   font-size: 12px;
   font-weight: 650;
+  transition: opacity .24s ease, visibility .24s ease, transform .24s ease;
+}
+
+/* While the music station shows its immersive fullscreen look, the return
+   pill steps aside: true fullscreen would cover it anyway, and the CSS
+   fallback inside the iframe cannot. Exiting fullscreen brings it back. */
+.qz-music-return[data-immersive="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
 }
 
 .qz-music-connect {

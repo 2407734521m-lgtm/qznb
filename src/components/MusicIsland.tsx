@@ -42,6 +42,8 @@ type MusicStateMessage = {
   source: 'qznb-music';
   type: 'STATE';
   version: 1;
+  /** The music station is showing its immersive fullscreen look (true fullscreen or CSS fallback). */
+  immersive?: boolean;
   track: MusicTrack | null;
 };
 
@@ -236,6 +238,7 @@ function MusicIsland() {
   const [frameForeground, setFrameForeground] = useState(isMusicPage);
   const [frameLoaded, setFrameLoaded] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [musicImmersive, setMusicImmersive] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
   // A playback session saved before a reload or an iframe reset. It is only
   // a bookmark for the next visit to the music page: the stored position is
@@ -458,6 +461,9 @@ function MusicIsland() {
 
       if (message.type !== 'STATE') return;
       lastStateMessageAtRef.current = Date.now();
+      // Older music stations do not report immersive: anything but an
+      // explicit true keeps the return pill visible.
+      setMusicImmersive(message.immersive === true);
       setConnected(true);
       setShowFallback(false);
       const clearGraceTimer = () => {
@@ -774,6 +780,7 @@ function MusicIsland() {
             onLoad={() => {
               lastStateMessageAtRef.current = 0;
               setConnected(false);
+              setMusicImmersive(false);
               setFrameLoaded(true);
             }}
             style={{ display: 'block', width: '100%', height: '100%', border: 0, background: '#fff' }}
@@ -783,6 +790,9 @@ function MusicIsland() {
               <button
                 type="button"
                 className="qz-music-return"
+                data-immersive={musicImmersive && connected ? 'true' : 'false'}
+                aria-hidden={musicImmersive && connected}
+                tabIndex={musicImmersive && connected ? -1 : undefined}
                 onClick={() => navigate('/explore', { replace: true })}
                 aria-label="返回 Class Memory"
               >

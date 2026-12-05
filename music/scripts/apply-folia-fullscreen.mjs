@@ -124,12 +124,14 @@ import {
     AUTO_ENTER_GESTURE_WINDOW_MS,
     DOUBLE_CLICK_GESTURE_WINDOW_MS,
     ESCAPE_SUPPRESSION_WINDOW_MS,
+    PLAY_INTENT_WINDOW_MS,
     QIANZHI_FULLSCREEN_CLASS,
     QIANZHI_FULLSCREEN_TOGGLE_TESTID,
     hasOpenModalDialog,
     isCoarsePointerDevice,
     isEditableTarget,
     isFullscreenToggleKey,
+    isPlayIntentFresh,
     resolveFullscreenToggleAction,
     shouldAutoEnterFullscreen,
     shouldRefreshPanelSnapshot,
@@ -204,6 +206,7 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
         const base = {
             currentSongId: 'song-1',
             hasBlockingWindow: false,
+            hasPlayIntent: false,
             hasUserGesture: true,
             isCoarsePointer: true,
             isFullscreen: false,
@@ -216,10 +219,37 @@ describe('Qianzhi haloflux-style fullscreen helpers', () => {
         expect(shouldAutoEnterFullscreen({ ...base, hasUserGesture: false })).toBe(false);
     });
 
+    it('auto-enters on a pending play intent when the gesture window already expired', () => {
+        const base = {
+            currentSongId: 'song-1',
+            hasBlockingWindow: false,
+            hasPlayIntent: true,
+            hasUserGesture: false,
+            isCoarsePointer: true,
+            isFullscreen: false,
+            manualExitSongId: null,
+        };
+        // A slow-loading song still counts as the user's own play action.
+        expect(shouldAutoEnterFullscreen(base)).toBe(true);
+        // The intent never overrides the other guards.
+        expect(shouldAutoEnterFullscreen({ ...base, isCoarsePointer: false })).toBe(false);
+        expect(shouldAutoEnterFullscreen({ ...base, hasBlockingWindow: true })).toBe(false);
+        expect(shouldAutoEnterFullscreen({ ...base, manualExitSongId: 'song-1' })).toBe(false);
+    });
+
+    it('keeps a play intent fresh only inside its window', () => {
+        expect(isPlayIntentFresh({ intentMs: 1000, nowMs: 1000 })).toBe(true);
+        expect(isPlayIntentFresh({ intentMs: 1000, nowMs: 1000 + PLAY_INTENT_WINDOW_MS - 1 })).toBe(true);
+        expect(isPlayIntentFresh({ intentMs: 1000, nowMs: 1000 + PLAY_INTENT_WINDOW_MS })).toBe(false);
+        // No intent recorded.
+        expect(isPlayIntentFresh({ intentMs: 0, nowMs: 1000 })).toBe(false);
+    });
+
     it('auto-enter stays off for the song the user just left fullscreen on', () => {
         const base = {
             currentSongId: 'song-1',
             hasBlockingWindow: false,
+            hasPlayIntent: false,
             hasUserGesture: true,
             isCoarsePointer: true,
             isFullscreen: false,

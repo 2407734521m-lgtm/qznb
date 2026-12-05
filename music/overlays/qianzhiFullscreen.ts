@@ -4,6 +4,9 @@
 export const QIANZHI_FULLSCREEN_CLASS = 'qz-immersive-fullscreen';
 export const QIANZHI_FULLSCREEN_TOGGLE_TESTID = 'qz-fullscreen-toggle';
 export const QIANZHI_FULLSCREEN_VISUAL_SURFACE_TESTID = 'player-visual-surface';
+// Upstream Folia test id for the open command palette body; the palette only
+// renders it while open, so its presence is the open-state snapshot.
+export const QIANZHI_COMMAND_PALETTE_BODY_TESTID = 'command-palette-body';
 
 // The Fullscreen API is not available everywhere (older iOS Safari): the caller
 // falls back to the immersive CSS class alone, which still hides the site chrome.
@@ -28,6 +31,22 @@ export const ESCAPE_SUPPRESSION_WINDOW_MS = 500;
 // effect checks recency instead of requiring the call to sit inside the
 // event handler.
 export const AUTO_ENTER_GESTURE_WINDOW_MS = 3000;
+
+// A tap made while nothing is playing is a play intent: the user asked for
+// playback, and a slow song load (network fetch, stream setup) can take far
+// longer than the gesture window to reach the store. The intent stays valid
+// for this long, is consumed when playback actually starts, and never counts
+// for a track that starts on its own — auto-advance happens while the
+// previous track is still playing, so no intent is recorded then.
+export const PLAY_INTENT_WINDOW_MS = 30000;
+
+export const isPlayIntentFresh = ({
+    intentMs,
+    nowMs,
+}: {
+    intentMs: number;
+    nowMs: number;
+}): boolean => intentMs > 0 && nowMs - intentMs < PLAY_INTENT_WINDOW_MS;
 
 // A real modal dialog owns the keyboard even when it never set
 // data-folia-keyboard-window: that marker is a Folia convention, and
@@ -59,11 +78,13 @@ export const isCoarsePointerDevice = (): boolean => (
 // Should playback starting right now pull the player into fullscreen?
 // Suppressed when already in, when a window owns the keyboard, when the
 // user just left fullscreen by hand on this same song, and when the start
-// had no user gesture behind it (auto-advance, autoplay). Pausing never
-// exits — exiting stays manual — so this only ever enters.
+// had neither a fresh user gesture nor a pending play intent behind it
+// (auto-advance, autoplay). Pausing never exits — exiting stays manual —
+// so this only ever enters.
 export const shouldAutoEnterFullscreen = ({
     currentSongId,
     hasBlockingWindow,
+    hasPlayIntent,
     hasUserGesture,
     isCoarsePointer,
     isFullscreen,
@@ -71,6 +92,7 @@ export const shouldAutoEnterFullscreen = ({
 }: {
     currentSongId: string | number | null;
     hasBlockingWindow: boolean;
+    hasPlayIntent: boolean;
     hasUserGesture: boolean;
     isCoarsePointer: boolean;
     isFullscreen: boolean;
@@ -80,7 +102,7 @@ export const shouldAutoEnterFullscreen = ({
     if (!isCoarsePointer) return false;
     if (hasBlockingWindow) return false;
     if (manualExitSongId !== null && manualExitSongId === currentSongId) return false;
-    if (!hasUserGesture) return false;
+    if (!hasUserGesture && !hasPlayIntent) return false;
     return true;
 };
 

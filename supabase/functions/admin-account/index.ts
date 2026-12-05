@@ -188,10 +188,14 @@ return typeof data === 'string'? data: 'invalid';
 // Spends one bcrypt comparison for unknown identifiers so response
 // timing does not reveal whether the account exists.
 async function dummyVerify(service: ServiceClient, password: string) {
+try {
 await service.rpc('admin_verify_login_password', {
 p_user_id: '00000000-0000-0000-0000-000000000000',
 p_password: password || 'dummy-password',
-}).catch(() => undefined);
+});
+} catch {
+// Timing equalization only; a failed dummy check must not fail login.
+}
 }
 
 function isRateLimited(message: string) {

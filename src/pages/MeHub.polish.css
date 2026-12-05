@@ -324,7 +324,22 @@
   
 }
 
-/* Personal identity badges: name on its own row, badges on the next row; compact on mobile. */
+/* Identity card (user reference layout): large avatar left; name, @handle and
+   description stacked right; badges below the description. */
+.me-hub .me-hub-profile {
+  position: relative;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 4px;
+}
+.me-hub .me-hub-avatar {
+  width: 88px !important;
+  height: 88px !important;
+  flex: 0 0 88px !important;
+  border-radius: 26px !important;
+  font-size: 32px;
+}
+.me-hub .me-hub-identity { gap: 0; padding-top: 4px; }
 .me-hub .me-hub-identity-name-row {
   display: flex;
   min-width: 0;
@@ -335,8 +350,41 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  font-size: 25px !important;
+  font-weight: 750 !important;
+  line-height: 1.2;
+  letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.me-hub .me-hub-identity-handle {
+  margin-top: 5px;
+  padding-right: 100px;
+  overflow: hidden;
+  font-size: 14px !important;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.me-hub .me-hub-identity-desc {
+  margin-top: 3px;
+  font-size: 13px !important;
+  line-height: 1.4;
+}
+.me-hub .me-hub-home-link { position: absolute; top: 0; right: 0; }
+.me-hub .me-hub-identity-name-row { max-width: calc(100% - 104px); }
+@media (max-width: 520px) {
+  .me-hub .me-hub-profile { gap: 13px; }
+  .me-hub .me-hub-avatar {
+    width: 76px !important;
+    height: 76px !important;
+    flex-basis: 76px !important;
+    border-radius: 22px !important;
+    font-size: 28px;
+  }
+  .me-hub .me-hub-identity-name-row > strong { font-size: 22px !important; }
+  .me-hub .me-hub-identity-handle { font-size: 13px !important; }
+  .me-hub .me-hub-identity-desc { font-size: 12.5px !important; }
 }
 .me-hub .me-hub-identity-name-row .me-hub-account-pill { flex: 0 0 auto; }
 .me-hub .me-hub-identity-badges {
@@ -346,7 +394,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  margin-top: 5px;
+  margin-top: 9px;
 }
 .me-hub .me-hub-identity .me-hub-title-chip,
 .me-hub .me-hub-identity .me-hub-game-chip,

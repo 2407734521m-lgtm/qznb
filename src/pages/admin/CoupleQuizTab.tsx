@@ -25,7 +25,14 @@ type QuizSession = {
 
 function fmtTime(v: string | null): string {
   if (!v) return '—';
-  return v.slice(0, 16).replace('T', ' ');
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return v.slice(0, 16).replace('T', ' ');
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
 }
 
 function fmtDur(sec: number): string {

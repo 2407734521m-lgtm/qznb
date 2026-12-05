@@ -327,7 +327,8 @@ def main():
             run(["psql", "-q", "-c",
                  f'create extension if not exists "{ext}" with schema "{schema}";'],
                 env=scratch_env, check=False)
-        restore = run(["pg_restore", "--no-owner", "--no-privileges", "-n", "public",
+        restore = run(["pg_restore", "--no-owner", "--no-privileges",
+                       "-n", "public", "-n", "private", "-n", "maintenance_private",
                        "-d", "scratch_restore", dump_path], env=scratch_env, check=False)
         restore_errors = restore.stderr.count("ERROR")
         error_lines = [ln.strip() for ln in restore.stderr.splitlines() if "ERROR" in ln]

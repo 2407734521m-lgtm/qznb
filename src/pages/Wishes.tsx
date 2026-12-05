@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import AppealButton from '../components/AppealButton';
 
 /** 愿望墙：班级共同愿望 */
 export default function Wishes() {
@@ -102,6 +103,11 @@ export default function Wishes() {
             {w.hidden_at && (
               <p style={{ fontSize: 11.5, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.85)', borderRadius: 8, padding: '4px 8px', margin: '0 0 8px' }}>
                 已被管理员隐藏{w.hidden_reason ? `：${w.hidden_reason}` : ''}（只有你能看到）
+                {w.author_id === me && (
+                  <span style={{ display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }}>
+                    <AppealButton targetType="wish" targetId={String(w.id)} />
+                  </span>
+                )}
               </p>
             )}
             <div style={{ fontSize: 11.5, color: 'var(--mut)' }}>— {names[w.author_id] || '同学'}</div>

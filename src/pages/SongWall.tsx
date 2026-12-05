@@ -7,6 +7,7 @@ import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib
 import { moderationBlockMessage } from '../lib/moderation';
 import { confirmDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import AppealButton from '../components/AppealButton';
 
 function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | PublicSongWallPost; mine: boolean; estText?: string; onDelete?: (song: Song) => void; deleting?: boolean }) {
   const url = useSignedUrl('song-audio', song.audio_path);
@@ -22,7 +23,7 @@ function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | Pu
     {estText && <div style={{ color: '#606673', fontSize: 11, marginTop: 6 }}>{estText}</div>}
     {song.description && <p style={{ color: '#333946', fontSize: 12, lineHeight: 1.7, margin: '9px 0' }}>{song.description}</p>}
     {url ? <audio controls preload="none" src={url} style={{ width: '100%', height: 36, marginTop: 8 }} /> : <div className="fx-skel-wrap" role="status" aria-label="音频链接加载中" style={{ marginTop: 8 }}><div className="fx-skel" style={{ width: '100%', height: 36 }} /></div>}
-    {mine && 'author_id' in song && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 9 }}><button disabled={deleting} onClick={() => onDelete?.(song)} style={{ border: '1px solid #f0caca', borderRadius: 999, padding: '6px 11px', background: '#fff8f8', color: '#a33b3b', fontSize: 11, cursor: deleting ? 'wait' : 'pointer' }}>{deleting ? '删除中…' : '删除我的投稿'}</button></div>}
+    {mine && 'author_id' in song && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 9 }}>{(status === 'hidden' || status === 'rejected') && <AppealButton targetType="song" targetId={song.id} />}<button disabled={deleting} onClick={() => onDelete?.(song)} style={{ border: '1px solid #f0caca', borderRadius: 999, padding: '6px 11px', background: '#fff8f8', color: '#a33b3b', fontSize: 11, cursor: deleting ? 'wait' : 'pointer' }}>{deleting ? '删除中…' : '删除我的投稿'}</button></div>}
   </article>;
 }
 

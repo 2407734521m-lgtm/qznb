@@ -7,6 +7,7 @@ import { EASE, DUR } from '../lib/motion';
 import { confirmDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import AppealButton from '../components/AppealButton';
 
 /** 时光胶囊：写给未来的信，到期才能看。
  *  呈现照参考视频的信封收件箱来做：信封叠成一摞、日期居中、右上角火漆印、
@@ -300,6 +301,7 @@ export default function Capsule() {
                   {mine && (
                     <div className="capsule-row">
                       <span>{isTop ? '最上面这封是你的' : '你的胶囊'}</span>
+                      {c.hidden_at && <AppealButton targetType="capsule" targetId={String(c.id)} />}
                       <button className="mini ghost" onClick={e => { e.stopPropagation(); setShredding(c); }}>删除</button>
                     </div>
                   )}
@@ -321,9 +323,11 @@ export default function Capsule() {
                     </span>
                   </div>
                   <div className="capsule-row">
-                    <span>你的胶囊，可恢复</span>
+                    <span>{t.hidden_at ? '已被管理员删除，可申诉' : '你的胶囊，可恢复'}</span>
                     <span style={{ display: 'flex', gap: 8 }}>
-                      <button className="mini ghost" onClick={() => restore(t.id)}>恢复</button>
+                      {t.hidden_at
+                        ? <AppealButton targetType="capsule" targetId={String(t.id)} />
+                        : <button className="mini ghost" onClick={() => restore(t.id)}>恢复</button>}
                       <button className="mini danger" onClick={() => permDel(t.id)}>彻底删除</button>
                     </span>
                   </div>

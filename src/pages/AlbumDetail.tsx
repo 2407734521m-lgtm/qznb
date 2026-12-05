@@ -10,6 +10,7 @@ import { confirmDialog, alertDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
+import AppealButton from '../components/AppealButton';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null; hidden_at?: string | null; hidden_reason?: string | null };
@@ -297,6 +298,11 @@ export default function AlbumDetail() {
             {(p.uploaded_by === me || isAdmin) && (
               <button className="mini danger" style={{ position: 'absolute', top: 6, right: 6 }}
                 onClick={e => { e.stopPropagation(); del(p); }}>删除</button>
+            )}
+            {p.hidden_at && p.uploaded_by === me && (
+              <div style={{ marginTop: 6 }}>
+                <AppealButton targetType="album_photo" targetId={String(p.id)} />
+              </div>
             )}
           </div>
         ))}

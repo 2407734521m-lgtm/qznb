@@ -67,7 +67,11 @@ function Metric({ label, value, hint, warn = false }: { label: string; value: st
   </div>;
 }
 
-function AutoModerationPanel({ session, setMsg }: { session: Session; setMsg: (s: string) => void }) {
+function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
+  session: Session;
+  setMsg: (s: string) => void;
+  setUndoableMsg?: (s: string, auditId: number) => void;
+}) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [enabled, setEnabled] = useState(true);
@@ -197,12 +201,14 @@ function AutoModerationPanel({ session, setMsg }: { session: Session; setMsg: (s
     if (!hit.source_id) return;
     if (!(await confirmDialog('放行恢复这条内容？恢复后其他同学可以重新看到。', { confirmText: '确认放行' }))) return;
     setHitBusyId(hit.id);
-    const { error } = await supabase.rpc('admin_moderate_content', {
+    const { data, error } = await supabase.rpc('admin_moderate_content', {
       p_kind: hit.source_kind, p_id: hit.source_id, p_action: 'restore',
     });
     setHitBusyId(null);
     if (error) { setMsg('放行失败：' + error.message); return; }
-    setMsg('已放行恢复，该条命中记录已标记解决。');
+    const auditId = (data as any)?.audit_id;
+    if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg('已放行恢复，该条命中记录已标记解决。', auditId);
+    else setMsg('已放行恢复，该条命中记录已标记解决。');
     await load();
   }
 
@@ -332,7 +338,11 @@ function AutoModerationPanel({ session, setMsg }: { session: Session; setMsg: (s
   </>;
 }
 
-export default function AdminSecurityCenter({ session, setMsg }: { session: Session; setMsg: (s: string) => void }) {
+export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }: {
+  session: Session;
+  setMsg: (s: string) => void;
+  setUndoableMsg?: (s: string, auditId: number) => void;
+}) {
   const [data, setData] = useState<SecurityData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -424,7 +434,7 @@ export default function AdminSecurityCenter({ session, setMsg }: { session: Sess
       <p style={mut}>失败计数仅记录登录方式、固定失败类别和分钟时间桶，不保存邮箱、用户名、密码、验证码、IP 或设备标识。它统计网站登录表单捕获的失败，不等于 Supabase 全平台认证日志；客户端未能上报的失败不会计入。</p>
     </section>
 
-    <AutoModerationPanel session={session} setMsg={setMsg} />
+    <AutoModerationPanel session={session} setMsg={setMsg} setUndoableMsg={setUndoableMsg} />
 
     <section style={card}>
       <h3 style={h3}>当前管理员会话</h3>

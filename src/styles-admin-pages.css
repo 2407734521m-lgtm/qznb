@@ -563,6 +563,8 @@
 .admin-toast-copy span { color: #526176; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; max-height: min(34vh, 240px); overflow: auto; }
 .admin-toast-close { flex: 0 0 28px; width: 28px; height: 28px; margin: -3px -4px 0 0; padding: 0; border: 0; border-radius: 8px; color: #64748b; background: transparent; font-size: 21px; line-height: 1; cursor: pointer; }
 .admin-toast-close:hover { color: #172033; background: #f1f5f9; }
+.admin-toast-undo { flex: 0 0 auto; align-self: center; min-height: 32px; padding: 6px 14px; border: 1px solid #b8c6dc; border-radius: 999px; color: #2f4b7c; background: #eef3fb; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.admin-toast-undo:hover { background: #dfe9f7; }
 .admin-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 14px; border: 1px solid #e5eaf2; border-radius: 13px; background: #f8fafc; }
 .admin-setting-row--nested { margin-top: 9px; }
 .admin-setting-copy { display: grid; gap: 4px; min-width: 0; }

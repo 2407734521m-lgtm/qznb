@@ -13,6 +13,7 @@ import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib
 import { moderationBlockMessage } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import OptionSheet from '../components/OptionSheet';
+import AppealButton from '../components/AppealButton';
 import Daily from './Daily';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
@@ -480,8 +481,12 @@ export default function LoveWall() {
           {(mediaByPost[p.id] || []).length > 0 && <LoveMediaGrid items={mediaByPost[p.id]} />}
           <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'pending' ? '审核通过后公开展示' : p.status === 'published' ? '已公开展示' : p.status === 'hidden' ? '已被隐藏，其他同学看不到' : '未公开展示'}</div>
           {est && <div style={{ fontSize: 11, color: '#606673', marginTop: 4 }}>{estimateText(est, estimates?.adminActive ?? false)}</div>}
-          {canDelete && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10, paddingTop: 9, borderTop: '1px solid #f0f2f6' }}>
+          {(canDelete || (mine && (p.status === 'hidden' || p.status === 'rejected'))) && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10, paddingTop: 9, borderTop: '1px solid #f0f2f6' }}>
+              {mine && (p.status === 'hidden' || p.status === 'rejected') && (
+                <AppealButton targetType="love" targetId={p.id} />
+              )}
+              {canDelete && (
               <button
                 type="button"
                 disabled={deletingPostId === p.id}
@@ -490,6 +495,7 @@ export default function LoveWall() {
               >
                 {deletingPostId === p.id ? '删除中…' : '删除投稿'}
               </button>
+              )}
             </div>
           )}
           {p.status === 'published' && (

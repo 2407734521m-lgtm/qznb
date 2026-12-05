@@ -9,7 +9,10 @@ type Report = Database['public']['Tables']['reports']['Row'];
 type BoardRow = Database['public']['Tables']['board_messages']['Row'];
 type AnonymousQuestionReview = { id: string; question: string; answer: string | null; status: string; is_public: boolean; moderation_hidden: boolean; created_at: string; asker_id: string; recipient_id: string; asker_name: string | null; recipient_name: string | null };
 
-export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
+export default function Moderate({ setMsg, setUndoableMsg }: {
+  setMsg: (s: string) => void;
+  setUndoableMsg?: (s: string, auditId: number) => void;
+}) {
   const [sub, setSub] = useState<'posts' | 'comments' | 'reports' | 'trash' | 'questions'>('reports');
   const [posts, setPosts] = useState<Post[]>([]);
   const [cmts, setCmts] = useState<Cmt[]>([]);
@@ -89,9 +92,12 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
     const { data, error } = await supabase.rpc('admin_set_post_pin', { p_id: p.id, p_pinned: pinned, p_featured: featured });
     setPinBusyId(null);
     if (error) { setMsg('失败：' + error.message); return; }
-    await alog('post_pin_set', { id: p.id, pinned, featured });
+    // 置顶审计由 RPC 本身写入（含操作前状态，可撤销），前端不再重复写一条。
     const cnt = (data as any)?.pinned_count;
-    setMsg(pinned ? `已置顶（置顶 ${cnt ?? ''}/3）` : featured !== p.is_featured ? (featured ? '已设为精选' : '已取消精选') : '已取消置顶');
+    const pinMsg = pinned ? `已置顶（置顶 ${cnt ?? ''}/3）` : featured !== p.is_featured ? (featured ? '已设为精选' : '已取消精选') : '已取消置顶';
+    const auditId = (data as any)?.audit_id;
+    if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg(pinMsg, auditId);
+    else setMsg(pinMsg);
     load();
   }
   async function delPost(p: Post) {
@@ -103,8 +109,13 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
   }
   async function restoreModerated(kind: 'post' | 'comment', id: number) {
     if (!(await confirmDialog('恢复显示这条内容？恢复后其他同学可以重新看到，相关命中记录会标记为已解决。', { confirmText: '确认恢复' }))) return;
-    const { error } = await supabase.rpc('admin_moderate_content', { p_kind: kind, p_id: String(id), p_action: 'restore' });
-    if (!error) { load(); setMsg('已恢复显示。'); }
+    const { data, error } = await supabase.rpc('admin_moderate_content', { p_kind: kind, p_id: String(id), p_action: 'restore' });
+    if (!error) {
+      load();
+      const auditId = (data as any)?.audit_id;
+      if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg('已恢复显示。', auditId);
+      else setMsg('已恢复显示。');
+    }
     else setMsg('失败：' + error.message);
   }
   async function hideCmt(c: Cmt, hide: boolean) {

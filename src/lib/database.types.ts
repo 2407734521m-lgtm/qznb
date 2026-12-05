@@ -608,6 +608,53 @@ export type Database = {
         }
         Relationships: []
       }
+      appeals: {
+        Row: {
+          admin_reply: string | null
+          created_at: string
+          handled_at: string | null
+          handled_by: string | null
+          id: number
+          profile_id: string
+          reason: string
+          status: string
+          target_id: string
+          target_type: string
+        }
+        Insert: {
+          admin_reply?: string | null
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: never
+          profile_id: string
+          reason: string
+          status?: string
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          admin_reply?: string | null
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: never
+          profile_id?: string
+          reason?: string
+          status?: string
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appeals_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       authorized_request_queue: {
         Row: {
           consent_confirmed_at: string
@@ -2823,6 +2870,10 @@ export type Database = {
     }
     Functions: {
       admin_analytics_overview: { Args: { p_days?: number }; Returns: Json }
+      admin_appeal_target: {
+        Args: { p_target_id: string; p_target_type: string }
+        Returns: Json
+      }
       admin_apply_member_moderation: {
         Args: {
           p_action_type: string
@@ -2862,6 +2913,10 @@ export type Database = {
       }
       admin_create_maintenance_code: {
         Args: { p_max_uses?: number; p_valid_minutes?: number }
+        Returns: Json
+      }
+      admin_decide_appeal: {
+        Args: { p_approve: boolean; p_id: number; p_reply?: string }
         Returns: Json
       }
       admin_decide_sensitive_action: {
@@ -3030,6 +3085,10 @@ export type Database = {
         Returns: Json
       }
       admin_onboarding_lists: { Args: never; Returns: Json }
+      admin_recent_moderation_ops: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
       admin_record_nudge: {
         Args: { p_kind: string; p_profile_id: string }
         Returns: number
@@ -3138,6 +3197,10 @@ export type Database = {
       admin_set_secondary_password: {
         Args: { p_pin: string }
         Returns: boolean
+      }
+      admin_undo_moderation: {
+        Args: { p_audit_id: number }
+        Returns: Json
       }
       admin_update_feedback: {
         Args: { p_admin_note?: string; p_feedback_id: number; p_status: string }
@@ -3455,6 +3518,10 @@ export type Database = {
           username: string
         }[]
       }
+      member_create_appeal: {
+        Args: { p_reason: string; p_target_id: string; p_target_type: string }
+        Returns: Json
+      }
       member_directory: {
         Args: { lim?: number; q?: string; skip?: number }
         Returns: {
@@ -3475,6 +3542,7 @@ export type Database = {
         Returns: Json
       }
       member_moderation_allows: { Args: { p_scope: string }; Returns: boolean }
+      member_my_discipline: { Args: never; Returns: Json }
       moderation_precheck: {
         Args: { p_kind: string; p_text: string }
         Returns: Json

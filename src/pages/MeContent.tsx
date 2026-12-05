@@ -3,7 +3,24 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
+import AppealButton from '../components/AppealButton';
 import { alertDialog, confirmDialog } from '../lib/dialog';
+import {
+  APPEAL_STATUS_LABELS,
+  APPEAL_TARGET_LABELS,
+  fetchMyAppeals,
+  type AppealRow,
+  type AppealTargetType,
+} from '../lib/appeals';
+
+type ModeratedItem = {
+  targetType: AppealTargetType;
+  targetId: string;
+  excerpt: string;
+  stateLabel: string;
+  hiddenReason: string | null;
+  createdAt: string;
+};
 
 type Counts = {
   posts: number; comments: number; photos: number; albums: number; timelines: number;
@@ -33,6 +50,8 @@ export default function MeContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [moderatedItems, setModeratedItems] = useState<ModeratedItem[]>([]);
+  const [myAppeals, setMyAppeals] = useState<AppealRow[]>([]);
 
   async function load() {
     setLoading(true); setError('');
@@ -64,6 +83,88 @@ export default function MeContent() {
       greetings: greetings.count ?? 0, favorites: favorites.count ?? 0,
     });
     setArchived((archivedAlbums.data ?? []) as ArchivedAlbum[]);
+
+    const [mPosts, mComments, mLove, mSongs, mPhotos, mTimelines, mWishes, mCapsules, mTrash, appeals] = await Promise.all([
+      supabase.from('posts').select('id,content,moderation_status,hidden_reason,deleted_at,created_at')
+        .eq('author_id', me).or('moderation_status.eq.hidden,deleted_at.not.is.null')
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('comments').select('id,content,moderation_status,hidden_reason,deleted_at,created_at')
+        .eq('author_id', me).or('moderation_status.eq.hidden,deleted_at.not.is.null')
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('love_wall_posts').select('id,content,status,created_at')
+        .eq('author_id', me).in('status', ['hidden', 'rejected'])
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('song_posts').select('id,title,status,created_at')
+        .eq('author_id', me).in('status', ['hidden', 'rejected'])
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('album_photos').select('id,caption,hidden_at,hidden_reason,deleted_at,created_at')
+        .eq('uploaded_by', me).or('hidden_at.not.is.null,deleted_at.not.is.null')
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('timelines').select('id,title,hidden_at,hidden_reason,deleted_at,created_at')
+        .eq('profile_id', me).or('hidden_at.not.is.null,deleted_at.not.is.null')
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.from('wishes').select('id,content,hidden_at,hidden_reason,deleted_at,created_at')
+        .eq('author_id', me).or('hidden_at.not.is.null,deleted_at.not.is.null')
+        .order('created_at', { ascending: false }).limit(20),
+      supabase.rpc('list_time_capsules', { p_trash: false }),
+      supabase.rpc('list_time_capsules', { p_trash: true }),
+      fetchMyAppeals().catch(() => [] as AppealRow[]),
+    ]);
+
+    const items: ModeratedItem[] = [];
+    (mPosts.data ?? []).forEach(p => items.push({
+      targetType: 'post', targetId: String(p.id),
+      excerpt: (p.content || '').slice(0, 80),
+      stateLabel: p.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: p.hidden_reason, createdAt: p.created_at,
+    }));
+    (mComments.data ?? []).forEach(c => items.push({
+      targetType: 'comment', targetId: String(c.id),
+      excerpt: (c.content || '').slice(0, 80),
+      stateLabel: c.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: c.hidden_reason, createdAt: c.created_at,
+    }));
+    (mLove.data ?? []).forEach(p => items.push({
+      targetType: 'love', targetId: p.id,
+      excerpt: (p.content || '').slice(0, 80),
+      stateLabel: p.status === 'rejected' ? '未通过' : '已被隐藏',
+      hiddenReason: null, createdAt: p.created_at,
+    }));
+    (mSongs.data ?? []).forEach(s => items.push({
+      targetType: 'song', targetId: s.id,
+      excerpt: s.title || '（无标题）',
+      stateLabel: s.status === 'rejected' ? '未通过' : '已被隐藏',
+      hiddenReason: null, createdAt: s.created_at,
+    }));
+    (mPhotos.data ?? []).forEach(p => items.push({
+      targetType: 'album_photo', targetId: String(p.id),
+      excerpt: p.caption || '相册照片',
+      stateLabel: p.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: p.hidden_reason, createdAt: p.created_at,
+    }));
+    (mTimelines.data ?? []).forEach(t => items.push({
+      targetType: 'timeline', targetId: String(t.id),
+      excerpt: t.title || '时间线',
+      stateLabel: t.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: t.hidden_reason, createdAt: t.created_at,
+    }));
+    (mWishes.data ?? []).forEach(w => items.push({
+      targetType: 'wish', targetId: String(w.id),
+      excerpt: (w.content || '').slice(0, 80),
+      stateLabel: w.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: w.hidden_reason, createdAt: w.created_at,
+    }));
+    const capsuleRows = [...((mCapsules.data ?? []) as any[]), ...((mTrash.data ?? []) as any[])]
+      .filter(c => c.author_id === me && c.hidden_at);
+    capsuleRows.forEach(c => items.push({
+      targetType: 'capsule', targetId: String(c.id),
+      excerpt: c.title || '未开启的胶囊',
+      stateLabel: c.deleted_at ? '已被删除' : '已被隐藏',
+      hiddenReason: c.hidden_reason ?? null, createdAt: c.created_at,
+    }));
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    setModeratedItems(items);
+    setMyAppeals(appeals);
     setLoading(false);
   }
 
@@ -105,6 +206,49 @@ export default function MeContent() {
             <span style={{ display: 'block', fontSize: 11, marginTop: 3 }}>{item.mark}</span>
           </button>)}
         </div>
+      </section>
+      {moderatedItems.length > 0 && (
+        <section className="card" style={{ marginBottom: 12 }}>
+          <strong>被管理员处理的内容</strong>
+          <p style={{ margin: '3px 0 0', color: 'var(--mut)', fontSize: 11 }}>这些内容目前只有你和管理员能看到（或已删除）。认为处理不合适可以申诉，管理员会重新核对。</p>
+          {moderatedItems.map(item => (
+            <div key={`${item.targetType}-${item.targetId}`} className="row" style={{ justifyContent: 'space-between', gap: 8, padding: '10px 0', borderTop: '1px solid #edf1f3', alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 12 }}>
+                  <span style={{ fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.85)', borderRadius: 999, padding: '2px 8px', marginRight: 6 }}>{item.stateLabel}</span>
+                  <span style={{ color: 'var(--mut)' }}>{APPEAL_TARGET_LABELS[item.targetType]}</span>
+                </div>
+                <div style={{ fontSize: 12.5, marginTop: 4, overflowWrap: 'anywhere' }}>{item.excerpt || '（无文字内容）'}</div>
+                {item.hiddenReason && <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 2 }}>隐藏原因：{item.hiddenReason}</div>}
+              </div>
+              <AppealButton targetType={item.targetType} targetId={item.targetId} />
+            </div>
+          ))}
+        </section>
+      )}
+      <section className="card" style={{ marginBottom: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <strong>我的申诉</strong>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{myAppeals.length} 条</span>
+        </div>
+        {myAppeals.length === 0
+          ? <p style={{ color: 'var(--mut)', fontSize: 12, marginBottom: 0 }}>还没有提交过申诉。内容被隐藏或纪律处理后，可以在对应内容旁点「申诉」。</p>
+          : myAppeals.map(appeal => (
+            <div key={appeal.id} style={{ padding: '10px 0', borderTop: '1px solid #edf1f3' }}>
+              <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{
+                  fontSize: 11, fontWeight: 700, borderRadius: 999, padding: '2px 9px',
+                  color: appeal.status === 'approved' ? '#1a7a4a' : appeal.status === 'rejected' ? '#b23a48' : '#8a5a12',
+                  background: appeal.status === 'approved' ? '#e6f4ea' : appeal.status === 'rejected' ? '#fdeeee' : '#fdf3e7',
+                }}>{APPEAL_STATUS_LABELS[appeal.status] ?? appeal.status}</span>
+                <span style={{ fontSize: 12 }}>{APPEAL_TARGET_LABELS[appeal.target_type as AppealTargetType] ?? appeal.target_type}申诉</span>
+                <span style={{ fontSize: 11, color: 'var(--mut)' }}>{new Date(appeal.created_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+              <div style={{ fontSize: 12.5, marginTop: 4, overflowWrap: 'anywhere' }}>我的理由：{appeal.reason}</div>
+              {appeal.admin_reply && <div style={{ fontSize: 12.5, marginTop: 3, overflowWrap: 'anywhere' }}>管理员回复：{appeal.admin_reply}</div>}
+              {appeal.handled_at && <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 2 }}>处理于 {new Date(appeal.handled_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>}
+            </div>
+          ))}
       </section>
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
         {SECTIONS.map(item => <button key={item.key} className="card" onClick={() => nav(item.to)}

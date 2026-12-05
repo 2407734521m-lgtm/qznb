@@ -58,7 +58,10 @@ function statusBadge(row: ContentRow) {
   return { text: '正常', color: '#15803d', bg: 'rgba(21,128,61,.10)' };
 }
 
-export default function AdminContentManager({ setMsg }: { setMsg: (s: string) => void }) {
+export default function AdminContentManager({ setMsg, setUndoableMsg }: {
+  setMsg: (s: string) => void;
+  setUndoableMsg?: (s: string, auditId: number) => void;
+}) {
   const [kind, setKind] = useState<Kind>('album_photo');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [page, setPage] = useState(0);
@@ -217,7 +220,7 @@ export default function AdminContentManager({ setMsg }: { setMsg: (s: string) =>
     }
 
     setBusyId(row.id);
-    const { error } = await supabase.rpc('admin_moderate_content', {
+    const { data, error } = await supabase.rpc('admin_moderate_content', {
       p_kind: kind,
       p_id: String(row.id),
       p_action: action,
@@ -231,7 +234,9 @@ export default function AdminContentManager({ setMsg }: { setMsg: (s: string) =>
       delete: '已删除（软删，可撤销）。',
       undelete: '已撤销删除。',
     };
-    setMsg(doneText[action]);
+    const auditId = (data as any)?.audit_id;
+    if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg(doneText[action], auditId);
+    else setMsg(doneText[action]);
     await load();
   }
 

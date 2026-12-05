@@ -24,7 +24,6 @@ type SettingRow = { icon: IconName; label: string; panel?: PanelKey; path?: stri
 const GROUPS: { title: string; rows: SettingRow[] }[] = [
   { title: '账号', rows: [
     { icon: 'account', label: '账号与安全', path: '/me/account', searchTerms: '邮箱 密码 登录' },
-    { icon: 'key', label: '通行密钥', path: '/me/settings/passkey', searchTerms: '指纹 面容 ID 生物识别 passkey' },
     { icon: 'device', label: '登录设备管理', path: '/me/settings/devices', searchTerms: '设备 会话 退出登录' },
     { icon: 'account', label: '我的主页', action: 'profile', searchTerms: '个人主页 名片 别人看到的样子' },
     { icon: 'settings', label: '编辑资料', path: '/me/edit?sec=base', searchTerms: '昵称 签名 兴趣爱好 修改资料' },

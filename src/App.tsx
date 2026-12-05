@@ -66,7 +66,6 @@ const Topics = lazyWithRetry(() => import('./pages/Topics'));
 const MeFeedback = lazyWithRetry(() => import('./pages/MeFeedback'));
 const MeAccount = lazyWithRetry(() => import('./pages/MeAccount'));
 const MeSettings = lazyWithRetry(() => import('./pages/MeSettings'));
-const MePasskey = lazyWithRetry(() => import('./pages/MePasskey'));
 const MePrivacy = lazyWithRetry(() => import('./pages/MePrivacy'));
 const MeDevices = lazyWithRetry(() => import('./pages/MeDevices'));
 const MeGeneral = lazyWithRetry(() => import('./pages/MeGeneral'));
@@ -1612,7 +1611,7 @@ function Shell() {
               <Route path="/me/feedback" element={<MeFeedback />} />
               <Route path="/me/account" element={<MeAccount />} />
               <Route path="/me/settings" element={<MeSettings />} />
-              <Route path="/me/settings/passkey" element={<MePasskey />} />
+              <Route path="/me/settings/passkey" element={<Navigate to="/me/settings" replace />} />
               <Route path="/me/settings/privacy" element={<MePrivacy />} />
               <Route path="/me/settings/devices" element={<MeDevices />} />
               <Route path="/me/settings/general" element={<MeGeneral />} />

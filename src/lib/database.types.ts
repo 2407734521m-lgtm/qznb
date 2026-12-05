@@ -4485,10 +4485,41 @@ export type Database = {
           last_message_deleted: boolean
           last_message_id: number
           last_message_sender_id: string
+          muted: boolean
           other_last_read_message_id: number
           other_profile_id: string
+          pinned_at: string | null
           unread_count: number
           username: string
+        }[]
+      }
+      set_conversation_pin: {
+        Args: { p_conversation_id: number; p_pinned: boolean }
+        Returns: undefined
+      }
+      set_conversation_mute: {
+        Args: { p_conversation_id: number; p_muted: boolean }
+        Returns: undefined
+      }
+      my_hidden_conversations: {
+        Args: never
+        Returns: {
+          conversation_id: number
+          is_group: boolean
+          title: string | null
+          avatar_path: string | null
+          hidden_at: string
+          last_message_body: string | null
+          last_message_at: string | null
+        }[]
+      }
+      search_conversation_messages: {
+        Args: { p_conversation_id: number; p_query: string; p_limit?: number }
+        Returns: {
+          message_id: number
+          body: string
+          sender_id: string
+          created_at: string
         }[]
       }
       my_friends: {
@@ -4513,6 +4544,8 @@ export type Database = {
           last_message_id: number
           last_message_sender_id: string
           member_count: number
+          muted: boolean
+          pinned_at: string | null
           unread_count: number
         }[]
       }

@@ -192,7 +192,8 @@ async function fetchMessageUnread(client: typeof supabase, uid: string): Promise
     const { data, error } = await client.rpc('my_conversations');
     if (error) return false;
     const conversations = (data ?? []) as Array<Record<string, unknown>>;
-    return conversations.some(item => Number(item.unread_count ?? 0) > 0);
+    // 点9：免打扰会话的未读不亮 Dock 红点。
+    return conversations.some(item => item.muted !== true && Number(item.unread_count ?? 0) > 0);
   } catch {
     return false;
   }
@@ -842,7 +843,9 @@ function Shell() {
       const conversations = (data ?? []) as Array<Record<string, any>>;
       const conversation = conversations.find(item => Number(item.conversation_id) === conversationId);
       if (!conversation || Number(conversation.unread_count ?? 0) <= 0) return;
+      // 点9：先登记已见再判免打扰，避免取消免打扰后旧消息补弹。
       seenMessageIds.add(messageId);
+      if (conversation.muted === true) return;
       if (seenMessageIds.size > 160) {
         const oldest = seenMessageIds.values().next().value;
         if (oldest) seenMessageIds.delete(oldest);

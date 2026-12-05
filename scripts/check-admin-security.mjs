@@ -60,8 +60,45 @@ assert.ok(settings.includes('admin_change_secondary_password'),
   'the admin account security page must support changing the secondary PIN');
 assert.ok(settings.includes('currentPin') && settings.includes('newPin') && settings.includes('confirmPin'),
   'PIN changes must require the current PIN and confirmation of the new PIN');
-assert.equal(/\.mfa\.|totp|recoveryCodes/i.test(settings), false,
-  'the admin account security page must no longer expose TOTP/recovery-code management');
+// 2026-12-06 用户令：改登录密码时使用身份验证器动态码（当前密码+动态码双重验证，
+// 服务器端校验）。登录流程仍是账号密码+二级密码，上面的登录页 MFA 禁令不变；
+// 账户安全页新增身份验证器绑定与改密码入口，下面断言锁定这条新规则。
+assert.ok(settings.includes('admin_own_account'),
+  'the admin account security page must load the own admin account snapshot');
+assert.ok(settings.includes('admin_change_own_username'),
+  'the admin account security page must support changing the login username');
+assert.ok(settings.includes("invoke('admin-account'"),
+  'admin password changes must go through the server-side admin-account function');
+assert.ok(settings.includes('.mfa.enroll(') && settings.includes('.mfa.listFactors('),
+  'the admin account security page must manage authenticator enrollment for password changes');
+assert.equal(settings.includes('recoveryCodes'), false,
+  'the admin account security page must not enable the TOTP recovery-code API');
+assert.ok(login.includes('qz_admin_last_ident') && login.includes("'qianzhi'"),
+  'admin login must default to the qianzhi account and remember the last successful account');
+assert.ok(login.includes("invoke('admin-account'") && login.includes("action: 'admin_login'"),
+  'admin username sign-in must go through the server-side admin-account function');
+assert.equal(login.includes("rpc('resolve_login_email'"), false,
+  'admin login must not call the service-role-only resolve RPC from the client');
+const accountMigration = read('supabase/migrations/20261206004000_admin_account_change.sql');
+assert.ok(accountMigration.includes('admin_change_own_username') && accountMigration.includes('admin_verify_secondary_password'),
+  'username changes must verify the secondary PIN inside the database function');
+assert.ok(accountMigration.includes('admin_revoke_other_admin_sessions'),
+  'password changes must revoke other admin sessions server-side');
+assert.ok(accountMigration.includes('lower(p.username::text)'),
+  'username resolution must be case-insensitive so QIANZHI signs in like qianzhi');
+const accountFunction = read('supabase/functions/admin-account/index.ts');
+assert.ok(accountFunction.includes('my_role') && accountFunction.includes('.mfa.verify(') && accountFunction.includes('signInWithPassword'),
+  'the admin-account function must verify PIN-gated admin role, authenticator code and current password');
+assert.ok(accountFunction.includes('updateUserById') && accountFunction.includes('admin_revoke_other_admin_sessions'),
+  'the admin-account function must update the password via the Admin API and revoke other sessions');
+assert.ok(accountFunction.includes('admin_login') && accountFunction.includes('resolve_login_email') && accountFunction.includes('admin_login_is_admin'),
+  'the admin-account function must resolve usernames server-side and require an admin account');
+const meAccount = read('src/pages/MeAccount.tsx');
+assert.ok(meAccount.includes('getAuthenticatorAssuranceLevel') && meAccount.includes('账户安全'),
+  'the member account page must route authenticator accounts to the admin password change');
+const loginPage = read('src/pages/Login.tsx');
+assert.ok(loginPage.includes('getAuthenticatorAssuranceLevel') && loginPage.includes('forgotTotpNeeded'),
+  'password recovery must step up with the authenticator code for enrolled accounts');
 assert.ok(admin.includes("{tab === 'mySecurity' && <AdminSecondaryPassword />}"),
   'the account security tab must render the secondary PIN manager');
 

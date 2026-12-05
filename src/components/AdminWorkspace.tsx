@@ -96,7 +96,7 @@ function descriptionFor(id: string) {
     analytics: '汇总成员活跃、内容增长与站点运行指标。',
     accounts: '管理成员账号、角色、状态与使用权限。',
     invite: '管理邀请入口与注册邀请码。',
-    mySecurity: '修改当前管理员账号的二级密码。',
+    mySecurity: '修改登录账号名、登录密码与二级密码。',
     approvals: '集中处理需要超级管理员审批的申请。',
     moderate: '处理举报、违规内容与社区审核任务。',
     reviewCenter: '集中处理歌声墙、表白墙、游戏段位、举报与反馈的待审核事项。',

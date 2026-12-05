@@ -5958,3 +5958,25 @@
   filter: none !important;
   box-shadow: none !important;
 }
+
+/* 真机修复（2026-12-06 用户录屏）：展开态顶栏去掉存量玻璃面板。
+   存量 .im-contact-stack 在展开态带浅色玻璃底，滚动时透出下方气泡颜色，
+   看起来像一块灰色大框；展开态应为头像+名字直接贴壁纸。 */
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-name-pill {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

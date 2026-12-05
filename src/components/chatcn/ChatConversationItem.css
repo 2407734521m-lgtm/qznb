@@ -128,3 +128,33 @@
 @media (prefers-reduced-motion: reduce) {
   .chatcn-conversation-item { transition: none; }
 }
+
+/* 点9：置顶/免打扰行内指示 */
+.chatcn-conversation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chatcn-conversation-title-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chatcn-conversation-pin,
+.chatcn-conversation-muted {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  color: #8A94A6;
+}
+.chatcn-conversation-item.is-pinned {
+  background: #F7FAFF;
+}
+.chatcn-conversation-item.is-muted .chatcn-conversation-unread {
+  background: #A7B0BD;
+}
+.chatcn-conversation-item {
+  -webkit-touch-callout: none;
+  user-select: none;
+}

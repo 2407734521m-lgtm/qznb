@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrl } from '../lib/media';
+import { useSignedUrl, useSignedUrls } from '../lib/media';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { preloadRoute } from '../lib/routePreload';
 import { confirmDialog } from '../lib/dialog';
@@ -49,11 +49,93 @@ type ConversationPreview = {
   last_message_deleted: boolean;
   unread_count: number;
   other_last_read_message_id: number | null;
+  pinned_at: string | null;
+  muted: boolean;
   is_group?: boolean;
   group_name?: string | null;
   group_avatar_path?: string | null;
   member_count?: number;
 };
+
+// 点10：已隐藏会话行（my_hidden_conversations 返回）。
+type HiddenConversation = {
+  conversation_id: number;
+  is_group: boolean;
+  title: string | null;
+  avatar_path: string | null;
+  hidden_at: string;
+  last_message_body: string | null;
+  last_message_at: string | null;
+};
+
+function hiddenPreviewText(item: HiddenConversation): string {
+  const storedBody = item.last_message_body ?? '';
+  const body = stripChatBubbleEffect(storedBody);
+  if (body.startsWith('[[im-image:')) return '发送了一张图片';
+  if (body.startsWith('[[im-audio:')) return '发送了一段语音';
+  if (body.startsWith('[[im-video:')) return '发送了一段视频';
+  if (body.startsWith('[[im-file:')) return '发送了一个文件';
+  const plain = stripRichText(body).replace(/\s+/g, ' ').trim();
+  if (plain) return plain;
+  const hiddenDate = new Date(item.hidden_at);
+  return Number.isNaN(hiddenDate.getTime()) ? '已隐藏' : `隐藏于 ${hiddenDate.getMonth() + 1}月${hiddenDate.getDate()}日`;
+}
+
+// 点9：置顶优先排序（置顶按 pinned_at 倒序，其余按最后消息时间倒序）。
+function sortConversations(items: ConversationPreview[]): ConversationPreview[] {
+  const timeOf = (item: ConversationPreview) => new Date(item.last_message_at ?? item.conversation_created_at).getTime() || 0;
+  return [...items].sort((a, b) => {
+    const aPinned = a.pinned_at ? new Date(a.pinned_at).getTime() || 0 : null;
+    const bPinned = b.pinned_at ? new Date(b.pinned_at).getTime() || 0 : null;
+    if (aPinned !== null && bPinned === null) return -1;
+    if (aPinned === null && bPinned !== null) return 1;
+    if (aPinned !== null && bPinned !== null && aPinned !== bPinned) return bPinned - aPinned;
+    return timeOf(b) - timeOf(a);
+  });
+}
+
+// 点9：会话行长按包装（400ms 触发、移动 8px 取消、长按后抑制 click，与左滑隐藏共存）。
+function LongPressWrap({ onLongPress, children }: { onLongPress: () => void; children: ReactNode }) {
+  const timerRef = useRef<number | null>(null);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressUntilRef = useRef(0);
+  const clear = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+  return (
+    <div
+      onPointerDown={event => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        clear();
+        startRef.current = { x: event.clientX, y: event.clientY };
+        timerRef.current = window.setTimeout(() => {
+          suppressUntilRef.current = Date.now() + 600;
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(10);
+          onLongPress();
+        }, 400);
+      }}
+      onPointerMove={event => {
+        const start = startRef.current;
+        if (!start) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) clear();
+      }}
+      onPointerUp={clear}
+      onPointerCancel={clear}
+      onContextMenu={event => event.preventDefault()}
+      onClickCapture={event => {
+        if (Date.now() < suppressUntilRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 function GroupConversationAvatar({ size = 58 }: { size?: number }) {
   return <span className="chatcn-group-avatar" style={{ width: size, height: size }} aria-hidden="true"><svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3" /><path d="M2.5 20v-1.3a6.5 6.5 0 0 1 11.2-4.4" /><circle cx="18" cy="9" r="2.3" /><path d="M16.2 14.3a5.4 5.4 0 0 1 5.3 5.4V20h-4.2" /></svg></span>;
@@ -111,6 +193,16 @@ function previewText(item: ConversationPreview, myId: string) {
   if (body.startsWith('[[im-file:')) return item.last_message_sender_id === myId ? '你发送了一个文件' : '发送了一个文件';
   // 行内剧透 ||...|| 也要剥掉、只留 •••，不能在列表页泄露原文（回复引用/复制早就在用 stripRichText）。
   return stripRichText(body) || '消息';
+}
+
+// 点7：会话列表草稿预览（读 Chat.tsx 保存的 qz-chat-draft-{cid}，有草稿优先于最后一条消息）。
+function draftPreview(conversationId: number): string {
+  try {
+    const raw = localStorage.getItem('qz-chat-draft-' + conversationId) ?? '';
+    return stripRichText(raw).replace(/\s+/g, ' ').trim();
+  } catch {
+    return '';
+  }
 }
 
 function ChatInboxIcon({ name }: { name: string }) {
@@ -197,6 +289,92 @@ export default function Friends() {
   const [conversations, setConversations] = useState<ConversationPreview[]>([]);
   const [msg, setMsg] = useState('');
   const [query, setQuery] = useState('');
+  // 点8：切筛选统一清搜索词，避免旧词把新筛选结果过滤成空列表。
+  const switchFilter = (filter: ConversationFilter) => {
+    setQuery('');
+    setConversationFilter(filter);
+  };
+  // 点9：长按操作菜单目标与置顶/免打扰乐观更新（ref 同步锁防连点，失败字段级回滚）。
+  const [actionTarget, setActionTarget] = useState<ConversationPreview | null>(null);
+  const pendingPrefRef = useRef<Set<number>>(new Set());
+  const [pendingPrefIds, setPendingPrefIds] = useState<Set<number>>(() => new Set());
+  const updateConversationPreference = async (conversation: ConversationPreview, field: 'pinned_at' | 'muted', nextValue: boolean) => {
+    const id = conversation.conversation_id;
+    if (pendingPrefRef.current.has(id)) return;
+    pendingPrefRef.current.add(id);
+    setPendingPrefIds(new Set(pendingPrefRef.current));
+    const previousValue = conversation[field];
+    const applyValue = (value: string | boolean | null) => {
+      setConversations(prev => sortConversations(prev.map(item => (item.conversation_id === id ? { ...item, [field]: value } : item))));
+      setActionTarget(prev => (prev && prev.conversation_id === id ? { ...prev, [field]: value } : prev));
+    };
+    applyValue(field === 'pinned_at' ? (nextValue ? new Date().toISOString() : null) : nextValue);
+    const { error } = field === 'pinned_at'
+      ? await supabase.rpc('set_conversation_pin', { p_conversation_id: id, p_pinned: nextValue })
+      : await supabase.rpc('set_conversation_mute', { p_conversation_id: id, p_muted: nextValue });
+    if (error) {
+      applyValue(previousValue);
+      setMsg('操作失败，请检查网络后重试。');
+      console.error('conversation preference update failed', error);
+    }
+    pendingPrefRef.current.delete(id);
+    setPendingPrefIds(new Set(pendingPrefRef.current));
+  };
+  // 点10：已隐藏会话管理（点开才查，序号守卫防旧请求覆盖）。
+  const [showHiddenConversations, setShowHiddenConversations] = useState(false);
+  const [hiddenConversations, setHiddenConversations] = useState<HiddenConversation[]>([]);
+  const [hiddenLoading, setHiddenLoading] = useState(false);
+  const [hiddenError, setHiddenError] = useState(false);
+  const hiddenRequestIdRef = useRef(0);
+  const hiddenAvatarUrls = useSignedUrls('avatars', hiddenConversations.map(item => item.avatar_path));
+  const loadHiddenConversations = async () => {
+    const requestId = ++hiddenRequestIdRef.current;
+    setHiddenLoading(true);
+    setHiddenError(false);
+    const { data, error } = await supabase.rpc('my_hidden_conversations');
+    if (requestId !== hiddenRequestIdRef.current) return;
+    if (error) {
+      console.error('load hidden conversations failed', error);
+      setHiddenError(true);
+      setHiddenLoading(false);
+      return;
+    }
+    setHiddenConversations((data ?? []) as HiddenConversation[]);
+    setHiddenLoading(false);
+  };
+  const openHiddenConversations = () => {
+    setShowHiddenConversations(true);
+    void loadHiddenConversations();
+  };
+  const closeHiddenConversations = () => {
+    hiddenRequestIdRef.current += 1;
+    setShowHiddenConversations(false);
+  };
+  const restoreHiddenConversation = async (item: HiddenConversation): Promise<boolean> => {
+    const { error } = await supabase.rpc('unhide_conversation', { p_conversation_id: item.conversation_id });
+    if (error) {
+      console.error('restore hidden conversation failed', error);
+      setMsg('恢复失败，请检查网络后重试。');
+      return false;
+    }
+    setHiddenConversations(prev => prev.filter(row => row.conversation_id !== item.conversation_id));
+    try {
+      await load();
+      setMsg('会话已恢复。');
+    } catch (loadError) {
+      console.error('reload after restore failed', loadError);
+      setMsg('会话已恢复，但列表刷新失败，请重新进入列表。');
+    }
+    return true;
+  };
+  const restoreAndOpenConversation = async (item: HiddenConversation) => {
+    const success = await restoreHiddenConversation(item);
+    if (!success) return;
+    closeHiddenConversations();
+    nav('/chat/' + item.conversation_id, {
+      state: { name: item.title ?? (item.is_group ? '群聊' : '同学'), isGroup: item.is_group },
+    });
+  };
   const [loading, setLoading] = useState(true);
   const showInboxSkeleton = useDelayedLoading(loading);
   // 进消息中心后空闲时预热聊天页分块：在列表里挑会话、点进去是下一步最可能的动作，
@@ -311,22 +489,23 @@ export default function Friends() {
     ]);
     // Realtime 与 15 秒兜底刷新可能重叠，只允许最后一次请求更新列表。
     if (requestId !== loadSequenceRef.current) return;
-    if (friendResult.error || requestResult.error || conversationResult.error) {
-      console.error('inbox load failed', friendResult.error, requestResult.error, conversationResult.error);
+    if (friendResult.error || requestResult.error || conversationResult.error || groupResult.error) {
+      console.error('inbox load failed', friendResult.error, requestResult.error, conversationResult.error, groupResult.error);
       setMsg('部分消息列表暂时无法加载，请稍后刷新。');
     } else {
       setFriends((friendResult.data ?? []) as Friend[]);
       setReqs((requestResult.data ?? []) as Friend[]);
       const directConversations = (conversationResult.data ?? []) as ConversationPreview[];
-      const groupConversations = ((groupResult.data ?? []) as Array<{ conversation_id: number; conversation_created_at: string; group_name: string | null; group_avatar_path: string | null; member_count: number; last_message_id: number | null; last_message_body: string | null; last_message_at: string | null; last_message_sender_id: string | null; last_message_deleted: boolean; unread_count: number }>).map(group => ({
+      const groupConversations = ((groupResult.data ?? []) as Array<{ conversation_id: number; conversation_created_at: string; group_name: string | null; group_avatar_path: string | null; member_count: number; last_message_id: number | null; last_message_body: string | null; last_message_at: string | null; last_message_sender_id: string | null; last_message_deleted: boolean; unread_count: number; pinned_at: string | null; muted: boolean }>).map(group => ({
         conversation_id: group.conversation_id, conversation_created_at: group.conversation_created_at,
         other_profile_id: '', username: group.group_name ?? '群聊', display_name: group.group_name ?? '群聊', avatar_path: null,
         last_message_id: group.last_message_id, last_message_body: group.last_message_body, last_message_at: group.last_message_at,
         last_message_sender_id: group.last_message_sender_id, last_message_deleted: group.last_message_deleted,
         unread_count: Number(group.unread_count) || 0, other_last_read_message_id: null,
+        pinned_at: group.pinned_at ?? null, muted: group.muted ?? false,
         is_group: true, group_name: group.group_name, group_avatar_path: group.group_avatar_path, member_count: Number(group.member_count) || 0,
       }));
-      setConversations([...directConversations, ...groupConversations].sort((a, b) => new Date(b.last_message_at ?? b.conversation_created_at).getTime() - new Date(a.last_message_at ?? a.conversation_created_at).getTime()));
+      setConversations(sortConversations([...directConversations, ...groupConversations]));
       setBlockedMembers((blockedResult.data ?? []) as Friend[]);
       setSentRequestIds((sentRequestResult.data ?? []).map(row => row.addressee as string));
       if (sentRequestResult.error) {
@@ -515,6 +694,15 @@ export default function Friends() {
     if (conversationFilter === 'direct') return filteredConversations.filter(c => !c.is_group);
     return filteredConversations;
   }, [filteredConversations, conversationFilter]);
+  // 点7：进列表页时读一次各会话草稿（草稿在聊天页增删，回到列表时重算即可，不实时同步）。
+  const draftPreviewMap = useMemo(() => {
+    const result = new Map<number, string>();
+    for (const item of conversations) {
+      const draft = draftPreview(item.conversation_id);
+      if (draft) result.set(item.conversation_id, draft);
+    }
+    return result;
+  }, [conversations]);
   const filteredRequests = useMemo(
     () => reqs.filter(f => (f.display_name ?? f.username).toLocaleLowerCase().includes(normalizedQuery)
       || f.username.toLocaleLowerCase().includes(normalizedQuery)),
@@ -989,7 +1177,7 @@ export default function Friends() {
               aria-expanded={filterMenuOpen}
               onClick={() => setFilterMenuOpen(open => !open)}
             >
-              <span>{{ all: '全部', unread: '未读', direct: '直接', groups: '群组' }[conversationFilter]}</span>
+              <span>{{ all: '全部', unread: '未读', direct: '私聊', groups: '群组' }[conversationFilter]}</span>
               <svg viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true">
                 <path d="m4.5 7.5 5.5 5 5.5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -1030,7 +1218,7 @@ export default function Friends() {
                 {([
                   { id: 'all', label: '全部', icon: 'all' },
                   { id: 'unread', label: '未读', icon: 'unread' },
-                  { id: 'direct', label: '直接', icon: 'direct' },
+                  { id: 'direct', label: '私聊', icon: 'direct' },
                   { id: 'groups', label: '群组', icon: 'groups' },
                 ] as const).map(option => (
                   <button
@@ -1042,8 +1230,7 @@ export default function Friends() {
                     onClick={() => {
                       setSection('private');
                       setTab('messages');
-                      setQuery('');
-                      setConversationFilter(option.id);
+                      switchFilter(option.id);
                       setFilterMenuOpen(false);
                     }}
                   >
@@ -1103,7 +1290,7 @@ export default function Friends() {
           {tab !== 'messages' && (
             <div className="im-inbox-tabs">
               <button type="button" className={tab === 'discover' ? 'on' : ''} onClick={() => setTab('discover')}>找人</button>
-              <button type="button" onClick={() => { setTab('messages'); setConversationFilter('all'); }}>私信 · {loading ? '…' : visibleConversations.length}</button>
+              <button type="button" onClick={() => { setTab('messages'); switchFilter('all'); }}>私信 · {loading ? '…' : visibleConversations.length}</button>
               <button type="button" className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>好友 · {loading ? '…' : friends.length}</button>
               <button type="button" className={tab === 'reqs' ? 'on' : ''} onClick={() => setTab('reqs')}>请求{loading ? ' · …' : reqs.length > 0 ? ' · ' + reqs.length : ''}</button>
               <button type="button" className={tab === 'blocked' ? 'on' : ''} onClick={() => setTab('blocked')}>黑名单 · {loading ? '…' : blockedMembers.length}</button>
@@ -1203,11 +1390,11 @@ export default function Friends() {
                   <span>{conversationFilter === 'groups' ? '创建群聊并邀请好友，就可以在这里开始多人交流。' : conversationFilter === 'unread' ? '新的未读消息会自动出现在这里。' : '和好友开启一次对话，最近消息会自动显示在这里。'}</span>
                   {conversationFilter === 'groups'
                     ? <button type="button" className="im-inbox-primary" onClick={() => setShowCreateGroup(true)}>创建群聊</button>
-                    : <button type="button" className="im-inbox-primary" onClick={() => { setTab('friends'); setConversationFilter('all'); }}>选择好友开始聊天</button>}
+                    : <button type="button" className="im-inbox-primary" onClick={() => { setTab('friends'); switchFilter('all'); }}>选择好友开始聊天</button>}
                 </div>
               ) : visibleConversations.map(conversation => (
+                <LongPressWrap key={conversation.conversation_id} onLongPress={() => setActionTarget(conversation)}>
                 <SwipeToDelete
-                  key={conversation.conversation_id}
                   deleteLabel="隐藏"
                   onSwipeDelete={() => swipeHideConversation(
                     conversation,
@@ -1217,14 +1404,21 @@ export default function Friends() {
                   <ChatConversationItem
                     title={conversation.group_name ?? conversation.display_name ?? conversation.username}
                     avatar={conversation.is_group ? <GroupConversationAvatar size={58} /> : <ProfileAvatar asSpan size={58} person={{ id: conversation.other_profile_id, username: conversation.username, display_name: conversation.display_name, avatar_path: conversation.avatar_path }} />}
-                    preview={(conversation.last_message_sender_id === me && conversation.last_message_id ? '我：' : '') + (conversation.is_group && conversation.last_message_sender_id !== me ? '成员：' : '') + previewText(conversation, me)}
+                    preview={draftPreviewMap.get(conversation.conversation_id) ? '[草稿] ' + draftPreviewMap.get(conversation.conversation_id) : (conversation.last_message_sender_id === me && conversation.last_message_id ? '我：' : '') + (conversation.is_group && conversation.last_message_sender_id !== me ? '成员：' : '') + previewText(conversation, me)}
                     time={formatInboxTime(conversation.last_message_at, conversation.conversation_created_at)}
                     unreadCount={Number(conversation.unread_count) || 0}
+                    pinned={Boolean(conversation.pinned_at)}
+                    muted={conversation.muted}
                     onPointerDown={() => preloadRoute('/chat')}
                     onClick={() => openConversation(conversation)}
                   />
                 </SwipeToDelete>
+                </LongPressWrap>
               ))}
+              <button type="button" className="friends-hidden-entry" onClick={openHiddenConversations}>
+                <span className="friends-hidden-entry-title">已隐藏的会话</span>
+                <span className="friends-hidden-entry-sub">查看并恢复之前隐藏的会话</span>
+              </button>
             </div>
           )}
 
@@ -1363,6 +1557,141 @@ export default function Friends() {
             </div>
           )}
         </>
+      )}
+      {createPortal(
+        <AnimatePresence>
+          {actionTarget && (
+            <motion.div
+              key="friends-action-sheet-backdrop"
+              className="friends-action-backdrop"
+              role="presentation"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setActionTarget(null)}
+            >
+              <motion.section
+                className="friends-action-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label="会话操作"
+                initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                onClick={event => event.stopPropagation()}
+              >
+                <div className="friends-action-title">{actionTarget.group_name ?? actionTarget.display_name ?? actionTarget.username}</div>
+                <button
+                  type="button"
+                  className="friends-action-item"
+                  disabled={pendingPrefIds.has(actionTarget.conversation_id)}
+                  onClick={() => void updateConversationPreference(actionTarget, 'pinned_at', !actionTarget.pinned_at)}
+                >
+                  {actionTarget.pinned_at ? '取消置顶' : '置顶'}
+                </button>
+                <button
+                  type="button"
+                  className="friends-action-item"
+                  disabled={pendingPrefIds.has(actionTarget.conversation_id)}
+                  onClick={() => void updateConversationPreference(actionTarget, 'muted', !actionTarget.muted)}
+                >
+                  {actionTarget.muted ? '取消免打扰' : '消息免打扰'}
+                </button>
+                <button
+                  type="button"
+                  className="friends-action-item is-danger"
+                  onClick={() => {
+                    const target = actionTarget;
+                    setActionTarget(null);
+                    swipeHideConversation(target, conversations.findIndex(item => item.conversation_id === target.conversation_id));
+                  }}
+                >
+                  隐藏会话
+                </button>
+                <button type="button" className="friends-action-item is-cancel" onClick={() => setActionTarget(null)}>
+                  取消
+                </button>
+              </motion.section>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+      {createPortal(
+        <AnimatePresence>
+          {showHiddenConversations && (
+            <motion.div
+              key="friends-hidden-sheet-backdrop"
+              className="friends-action-backdrop"
+              role="presentation"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={closeHiddenConversations}
+            >
+              <motion.section
+                className="friends-action-sheet friends-hidden-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label="已隐藏的会话"
+                initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                onClick={event => event.stopPropagation()}
+              >
+                <header className="friends-hidden-header">
+                  <strong>已隐藏的会话</strong>
+                  <button type="button" aria-label="关闭" onClick={closeHiddenConversations}>×</button>
+                </header>
+                {hiddenLoading ? (
+                  <div className="friends-hidden-state">正在加载隐藏会话…</div>
+                ) : hiddenError ? (
+                  <div className="friends-hidden-state">
+                    <p>暂时无法加载，请检查网络后重试。</p>
+                    <button type="button" className="friends-hidden-retry" onClick={() => void loadHiddenConversations()}>重试</button>
+                  </div>
+                ) : hiddenConversations.length === 0 ? (
+                  <div className="friends-hidden-state">没有已隐藏的会话</div>
+                ) : (
+                  <div className="friends-hidden-list">
+                    {hiddenConversations.map(item => (
+                      <div
+                        key={item.conversation_id}
+                        className="friends-hidden-row"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => void restoreAndOpenConversation(item)}
+                        onKeyDown={event => { if (event.key === 'Enter') void restoreAndOpenConversation(item); }}
+                      >
+                        <span className="friends-hidden-avatar" aria-hidden="true">
+                          {item.avatar_path && hiddenAvatarUrls[item.avatar_path]
+                            ? <img src={hiddenAvatarUrls[item.avatar_path]} alt="" />
+                            : (item.is_group ? '群' : (item.title ?? '同').trim().charAt(0) || '同')}
+                        </span>
+                        <span className="friends-hidden-copy">
+                          <span className="friends-hidden-name">{item.title ?? (item.is_group ? '群聊' : '同学')}</span>
+                          <span className="friends-hidden-preview">{hiddenPreviewText(item)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="friends-hidden-restore"
+                          onClick={event => { event.stopPropagation(); void restoreHiddenConversation(item); }}
+                        >
+                          恢复
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </motion.section>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
       )}
       {showCreateGroup && (
         <div className="chatcn-group-modal-backdrop" role="presentation" onClick={() => !creatingGroup && setShowCreateGroup(false)}>

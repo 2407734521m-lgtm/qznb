@@ -1,3 +1,92 @@
+/* ============================================================
+   B1 CSS 收敛第一步（2026-12-06）：以下整块原为 Chat.tsx 内联 <style>
+   （深色底稿层），现迁出到本文件头部并标注来源。后续 polish 层以
+   .im-page 前缀与更高特异性覆盖它，行为与迁出前一致。
+   新样式一律走文件末尾的 token 层，不再往末尾堆无标注覆盖。
+   ============================================================ */
+        .im-page{height:100vh;height:var(--im-viewport-height,100dvh);min-height:0;width:100%;max-width:none;margin:0;box-sizing:border-box;display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:0;background:#102a36;color:#f6fbff;border:0;box-shadow:none;isolation:isolate}.im-page:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% -8%,rgba(76,158,255,.72),transparent 43%),radial-gradient(ellipse at 8% 18%,rgba(29,190,226,.16),transparent 38%),radial-gradient(ellipse at 95% 44%,rgba(31,91,222,.18),transparent 38%),linear-gradient(180deg,#09254d 0%,#06152f 42%,#030a19 100%)}.im-page:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 15% 8%,rgba(114,196,213,.18),transparent 45%),linear-gradient(180deg,rgba(7,25,34,.1),rgba(7,25,34,.18))}
+        .im-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;flex:none;background:rgba(25,70,133,.32);-webkit-backdrop-filter:blur(14px) saturate(145%);backdrop-filter:blur(14px) saturate(145%);border-bottom:1px solid rgba(203,229,255,.18);position:sticky;top:0;z-index:2}
+        .im-back,.im-icon{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#f4fbff;border-radius:14px;min-width:42px;height:42px;font-size:22px;display:grid;place-items:center;cursor:pointer}
+        .im-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#8eb7ff,#c6a5ff);color:#fff;font-size:19px;font-weight:800;box-shadow:0 5px 16px #9ab8f044}
+        .im-title{font-weight:750;font-size:16px;letter-spacing:.1px;color:#fff;text-shadow:0 1px 12px #0005}.im-sub{font-size:11px;color:rgba(240,250,255,.72);margin-top:3px}
+        .im-feed{flex:1;min-height:0;padding:18px 14px 24px;overflow-y:auto;overscroll-behavior:contain;background:transparent}
+        .im-day{text-align:center;margin:10px auto 18px;font-size:11px;color:rgba(255,255,255,.9);background:rgba(7,24,34,.34);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(14px);padding:6px 12px;border-radius:999px;width:max-content;max-width:90%}
+        .im-row{display:flex;margin:9px 0;animation:im-arrive .24s ease-out both}.im-row.mine{justify-content:flex-end}.im-bubble{position:relative;max-width:min(78%,480px);padding:11px 14px 7px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;line-height:1.48;touch-action:pan-y;transition:transform .18s cubic-bezier(.2,.8,.2,1)}.im-bubble.im-swipe-active{transition:none}.im-bubble.im-swipe-active:before{content:'↩';position:absolute;top:50%;left:8px;transform:translateY(-50%) scale(calc(.72 + var(--im-swipe-progress,0)*.28));opacity:var(--im-swipe-progress,0);font-size:19px;line-height:1;color:rgba(255,255,255,.88);pointer-events:none}.im-bubble.theirs.im-swipe-active:before{left:auto;right:8px}
+        .im-bubble.mine{color:white;background:linear-gradient(135deg,rgba(48,151,255,.98),rgba(15,91,231,.96));border:1px solid rgba(197,229,255,.24);border-bottom-right-radius:7px}.im-bubble.theirs{color:#f4fbff;background:rgba(28,54,91,.62);border:1px solid rgba(203,229,255,.18);border-bottom-left-radius:7px}
+        .im-time{font-size:10px;opacity:.68;text-align:right;margin-top:4px}.im-empty{text-align:center;margin:10vh auto 0;max-width:260px;color:rgba(241,250,255,.78)}.im-empty-icon{width:76px;height:76px;border-radius:28px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);display:grid;place-items:center;font-size:32px;margin:0 auto 16px;box-shadow:0 10px 30px #001a2a40}
+        .im-composer{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:9px;background:rgba(8,25,54,.62);-webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);border-top:1px solid rgba(203,229,255,.18);position:sticky;bottom:0}
+        .im-plus{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:24px;cursor:pointer}
+        .im-input-wrap{display:flex;align-items:center;flex:1;min-width:0;background:rgba(6,24,34,.42);border:1px solid rgba(255,255,255,.22);border-radius:23px;padding:0 6px 0 15px;transition:border-color .2s,box-shadow .2s}
+        .im-input-wrap:focus-within{border-color:#9ed7ff;box-shadow:0 0 0 3px #a8e0ff26}.im-input{width:100%;min-width:0;border:0!important;outline:0!important;background:transparent!important;padding:12px 0!important;color:#fff!important;box-shadow:none!important;font-size:15px}.im-input::placeholder{color:rgba(237,248,255,.64)}
+        .im-send{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:linear-gradient(135deg,#5d9bff,#387bf5);color:white;font-size:19px;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 10px #4788f533}.im-send:disabled{opacity:.35;box-shadow:none}
+        .im-error{padding:8px 14px;color:#b64c5b;background:#fff0f1;font-size:12px}
+        .im-photo-link{display:block;max-width:min(68vw,320px);border-radius:14px;overflow:hidden;margin:1px 0 4px}.im-photo{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:14px}.im-photo-loading{padding:18px 26px;color:#8390a6;font-size:12px;background:#f1f4fa;border-radius:12px}.im-audio-card{display:flex;align-items:center;gap:10px;min-width:min(60vw,280px);max-width:100%}.im-audio-symbol{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.22);font-size:13px}.im-audio-main{flex:1;min-width:0}.im-waveform{height:25px;display:flex;align-items:center;gap:3px;margin-bottom:4px}.im-waveform i{width:3px;flex:none;display:block;border-radius:4px;background:currentColor;opacity:.75}.im-audio-main audio{width:100%;height:28px;max-width:260px;filter:invert(.92) hue-rotate(175deg);opacity:.92}.im-sticker-tray{display:flex;gap:10px;overflow-x:auto;padding:12px 14px;background:rgba(8,29,39,.78);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.14)}.im-sticker-choice{border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);border-radius:18px;min-width:52px;height:52px;font-size:29px;cursor:pointer;transition:transform .16s,background .16s}.im-sticker-choice:active{transform:scale(.9);background:rgba(255,255,255,.22)}.im-mic{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:18px;display:grid;place-items:center;cursor:pointer}.im-mic.recording{background:#f04455;border-color:#ffb1b9;animation:im-pulse 1.2s ease-in-out infinite}.im-mic:disabled{opacity:.45;cursor:wait}@keyframes im-pulse{50%{box-shadow:0 0 0 6px rgba(240,68,85,.2)}}
+        .im-details{padding:12px 16px;background:rgba(8,29,39,.76);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.15);display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:rgba(242,250,255,.8)}
+        .im-reply-banner{display:flex;align-items:center;gap:10px;padding:9px 14px;background:rgba(13,39,69,.82);border-top:1px solid rgba(203,229,255,.12);color:#e8f4ff;font-size:12px}
+        .im-reply-banner-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(232,244,255,.78)}
+        .im-reply-banner button{border:0;background:rgba(255,255,255,.12);color:white;border-radius:10px;padding:5px 9px}
+        .im-reply-quote{padding:7px 9px;margin:-2px 0 8px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:11px;line-height:1.4;color:rgba(246,251,255,.82);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .im-message-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:7px}
+        .im-action-btn{border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 7px;background:rgba(255,255,255,.10);color:inherit;font-size:10px;cursor:pointer}
+        .im-reaction-picker{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;padding:6px;background:rgba(3,18,36,.22);border:1px solid rgba(255,255,255,.12);border-radius:12px}
+        .im-reaction-picker button{border:0;background:rgba(255,255,255,.13);border-radius:9px;padding:5px 8px;font-size:17px}
+        .im-reaction-groups{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+        .im-reaction-chip{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:3px 7px;font-size:11px}
+        .im-reaction-chip.mine{background:rgba(112,194,255,.28);border-color:rgba(170,221,255,.62)}
+        .im-edit-box{width:100%;min-width:180px;min-height:68px;resize:vertical;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(0,18,40,.26);color:inherit;padding:8px;font:inherit}
+        .im-edit-actions{display:flex;gap:6px;margin-top:6px}
+        .im-read-status{font-size:10px;opacity:.78;margin-left:4px}
+        @keyframes im-arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+        .im-row-out{animation:im-send-in .26s cubic-bezier(.34,1.45,.64,1) both}
+        @keyframes im-send-in{0%{opacity:0;transform:translateY(20px) scale(.94)}70%{opacity:1;transform:translateY(-2px) scale(1.005)}100%{opacity:1;transform:translateY(0) scale(1)}}
+        .im-row-static{animation:none}
+        .im-row{transition:opacity .26s ease,transform .26s ease}
+        .im-row-vanishing{opacity:0;transform:scale(.92) translateY(2px);pointer-events:none}.im-ink{position:relative;display:inline-block;max-width:100%;vertical-align:top;touch-action:pan-y;cursor:pointer;outline:none}.im-ink:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:2px;border-radius:6px}.im-ink-char{opacity:0;transition:opacity .18s ease-out}.im-ink-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
+        .im-format-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px;animation:im-arrive .2s ease-out both}.im-format-chip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(6,24,34,.42);color:#eaf6ff;font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap}.im-format-chip:active{background:rgba(158,215,255,.28)}.im-format-chip:disabled{opacity:.45;cursor:default}.im-format-chip--bold{font-weight:700}.im-format-chip--italic{font-style:italic}.im-format-chip--code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.im-format-chip--strike{text-decoration:line-through}.im-format-chip--underline{text-decoration:underline}.im-format-btn{flex:none;width:32px;height:32px;margin-right:2px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#eaf6ff;font-size:16px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}.im-format-btn--on{background:rgba(158,215,255,.28);color:#bfe6ff}.im-format-btn:disabled{opacity:.45;cursor:default}
+        .im-quote{display:block;margin:2px 0;padding:7px 9px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:13px;line-height:1.5}.im-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:rgba(0,15,35,.28);border-radius:6px;padding:1px 5px}.im-mention{display:inline-block;padding:1px 7px;border-radius:999px;border:0;background:rgba(158,215,255,.2);color:#bfe6ff;font-size:14px;cursor:pointer}.im-link{color:#bfe6ff;text-decoration:underline;overflow-wrap:anywhere}
+        .im-vrow{box-sizing:border-box}
+        .im-page .im-vrow .im-row{margin:0 !important;animation:none !important}
+        .im-vrow-fresh{animation:im-vrow-fade .25s ease-out both}
+        @keyframes im-vrow-fade{from{opacity:0}to{opacity:1}}
+        .im-out-col{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
+        .im-bubble-failed{background:linear-gradient(135deg,#fde8e9,#fbd9dc)!important;color:#7c2d38!important;border-color:rgba(214,90,105,.45)!important}
+        .im-send-status{display:inline-flex;align-items:center;margin-left:5px;vertical-align:-2px;color:rgba(255,255,255,.78)}
+        .im-send-status.sent{color:#8df0b3}
+        .im-retry{display:inline-flex;align-items:center;gap:6px;margin-top:6px;border:0;background:transparent;color:#ff8f9b;font-size:11px;cursor:pointer;padding:2px 0}
+        .im-retry-dot{width:18px;height:18px;border-radius:50%;background:#e5484d;color:#fff;display:grid;place-items:center;font-size:12px;line-height:1;flex:none}
+        @media(min-width:700px){.im-page{height:var(--im-viewport-height,100dvh);min-height:0}.im-feed{padding:24px 28px}.im-composer{padding:14px 20px}}
+        @media(max-width:600px){.im-head{gap:10px}.im-avatar{width:40px;height:40px}.im-back,.im-icon{min-width:40px;height:40px}.im-feed{padding:14px 12px 18px}.im-bubble{max-width:84%;font-size:15px}.im-composer{gap:8px}.im-plus{width:40px;height:40px}}
+        @media(prefers-reduced-motion:reduce){.im-row{animation:none}.im-row-out{animation:none}.im-vrow-fresh{animation:none}.im-row-vanishing{transition:none}}
+      
+
+/* ============================================================
+   点1 token 区（2026-12-06，A1 冷调统一）：私信冷调清透 token。
+   己方气泡蓝 #0A84FF（与隐形墨水画布同色，勿改隐形墨水逻辑），
+   按下 #0876E5，浅底 #EAF4FF；底 #F7FAFF、对方气泡 #EDF2F8、
+   描边 #E1E9F2、muted #8A94A6、文字 #282B30。
+   深色壁纸（data-wallpaper-tone="dark"，A6 亮度阈值 0.65）整套切换；
+   「强制浅色气泡」开启时 TSX 侧恒传 light。
+   本区只定义变量；气泡/页脚去模糊的就地改动在文件后部对应规则里。
+   ============================================================ */
+.im-page {
+  --chat-bg: #F7FAFF;
+  --chat-bubble-out: #0A84FF;
+  --chat-bubble-out-pressed: #0876E5;
+  --chat-accent-soft: #EAF4FF;
+  --chat-bubble-in: #EDF2F8;
+  --chat-bubble-in-line: #E1E9F2;
+  --chat-muted: #8A94A6;
+  --chat-text: #282B30;
+  --chat-day-bg: #EAF0F7;
+}
+.im-page[data-wallpaper-tone="dark"] {
+  --chat-bubble-in: #2A3542;
+  --chat-bubble-in-line: rgba(255,255,255,.14);
+  --chat-muted: #A7B3C4;
+  --chat-text: #F2F6FB;
+  --chat-day-bg: #232E3B;
+}
+
 /* Chat-only white Liquid Glass treatment.
    Optical reference: https://github.com/dpawlikowski/liquid-glass (MIT).
    This page-scoped layer keeps chat behavior and all other routes unchanged. */
@@ -112,7 +201,7 @@
   color: #ffffff !important;
   border: 1px solid rgba(255,255,255,.35) !important;
   border-bottom-right-radius: 8px;
-  background: #3478d4 !important;
+  background: var(--chat-bubble-out) !important;
   box-shadow: 0 8px 21px rgba(45, 124, 220, .18), inset 0 1px 0 rgba(255,255,255,.28);
 }
 
@@ -252,7 +341,7 @@
   border: 1px solid rgba(255,255,255,.24) !important;
   border-radius: 50%;
   color: #ffffff !important;
-  background: #3478d4 !important;
+  background: var(--chat-bubble-out) !important;
   box-shadow: none;
   transition: transform .2s var(--im-polish-ease), filter .2s ease, box-shadow .2s ease;
 }
@@ -530,7 +619,7 @@
 .im-page .im-message-tools { justify-content:flex-start; gap:5px; margin-top:9px; padding-top:8px; border-top:1px solid rgba(115,137,170,.14); }
 .im-page .im-message-tools .im-action-btn { min-height:30px; padding:5px 9px; border-radius:11px; font-size:11px; }
 .im-page .im-bubble.mine .im-message-tools .im-action-btn { color:#fff !important; border-color:rgba(255,255,255,.26) !important; background:rgba(255,255,255,.16) !important; }
-.im-page .im-typing { display:inline-flex; align-items:center; gap:9px; max-width:max-content; margin:10px 0 5px; padding:9px 13px; border:1px solid rgba(255,255,255,.96); border-radius:17px 17px 17px 6px; color:#75839a; background:rgba(250,252,255,.86); box-shadow:0 5px 15px rgba(44,61,91,.05),inset 0 1px 0 #fff; font-size:11px; -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+.im-page .im-typing { display:inline-flex; align-items:center; gap:9px; max-width:max-content; margin:10px 0 5px; padding:9px 13px; border:1px solid rgba(255,255,255,.96); border-radius:17px 17px 17px 6px; color:#75839a; background:rgba(250,252,255,.86); box-shadow:0 5px 15px rgba(44,61,91,.05),inset 0 1px 0 #fff; font-size:11px; -webkit-backdrop-filter:none; backdrop-filter:none; }
 .im-page .im-typing-dots { display:inline-flex; align-items:center; gap:3px; }
 .im-page .im-typing-dots i { width:5px; height:5px; border-radius:50%; background:#8c9cb5; animation:im-typing-pulse 1.05s ease-in-out infinite; }
 .im-page .im-typing-dots i:nth-child(2) { animation-delay:.14s; }
@@ -1177,9 +1266,9 @@
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
-  padding: 8px 11px 7px;
-  font-size: 14.5px;
-  line-height: 1.42;
+  padding: 9px 13px;
+  font-size: 15px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
@@ -1279,7 +1368,8 @@
 }
 
 .im-page .im-send:active:not(:disabled) {
-  transform: scale(.88);
+  transform: scale(.94);
+  background: var(--chat-bubble-out-pressed) !important;
 }
 
 @media (max-width: 600px) {
@@ -1543,13 +1633,13 @@
   box-shadow: 0 1px 2px rgba(24, 39, 61, .07) !important;
 }
 .im-page .im-bubble.mine {
-  background: #087cff !important;
+  background: var(--chat-bubble-out) !important;
   border-bottom-right-radius: 7px !important;
 }
 .im-page .im-bubble.theirs {
-  background: #f0f1f3 !important;
+  background: var(--chat-bubble-in) !important;
   border-bottom-left-radius: 7px !important;
-  color: #20232a !important;
+  color: var(--chat-text) !important;
 }
 .im-page .im-bubble.mine::after,
 .im-page .im-bubble.theirs::after {
@@ -1651,7 +1741,7 @@
   box-shadow: 0 5px 16px rgba(42,61,94,.065), inset 0 1px 0 rgba(255,255,255,.16) !important;
 }
 .im-page .im-bubble.mine {
-  background: #3478d4 !important;
+  background: var(--chat-bubble-out) !important;
   border-color: rgba(255,255,255,.42) !important;
   box-shadow: 0 7px 19px rgba(52,120,212,.17), inset 0 1px 0 rgba(255,255,255,.24);
 }
@@ -2614,7 +2704,7 @@
 .im-page .im-audio-symbol {
   width: 38px; height: 38px; border: 0 !important; border-radius: 50%;
   display: grid; place-items: center; flex: none; color: #fff !important;
-  background: #3478d4 !important; box-shadow: 0 4px 11px rgba(52,120,212,.2);
+  background: var(--chat-bubble-out) !important; box-shadow: 0 4px 11px rgba(52,120,212,.2);
   font-size: 13px; font-weight: 750;
 }
 .im-page .im-audio-symbol:disabled { opacity: .55; }
@@ -2632,7 +2722,7 @@
 .im-page .im-audio-fallback-progress { display: flex; align-items: center; height: 36px; }
 .im-page .im-audio-fallback-progress input,
 .im-page .im-video-seek {
-  width: 100%; min-width: 0; height: 18px; margin: 0; accent-color: #3478d4; cursor: pointer;
+  width: 100%; min-width: 0; height: 18px; margin: 0; accent-color: var(--chat-bubble-out); cursor: pointer;
 }
 .im-page .im-audio-fallback-progress input {
   appearance: none; -webkit-appearance: none; border-radius: 999px;
@@ -2640,15 +2730,15 @@
 .im-page .im-audio-fallback-progress input::-webkit-slider-thumb,
 .im-page .im-video-seek::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none; width: 12px; height: 12px;
-  border: 2px solid #fff; border-radius: 50%; background: #3478d4;
+  border: 2px solid #fff; border-radius: 50%; background: var(--chat-bubble-out);
   box-shadow: 0 1px 4px rgba(36,65,105,.22);
 }
 .im-page .im-audio-fallback-progress input::-moz-range-thumb,
 .im-page .im-video-seek::-moz-range-thumb {
   width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%;
-  background: #3478d4; box-shadow: 0 1px 4px rgba(36,65,105,.22);
+  background: var(--chat-bubble-out); box-shadow: 0 1px 4px rgba(36,65,105,.22);
 }
-.im-page .im-bubble.mine .im-audio-symbol { color: #3478d4 !important; background: #fff !important; }
+.im-page .im-bubble.mine .im-audio-symbol { color: var(--chat-bubble-out) !important; background: #fff !important; }
 .im-page .im-bubble.mine .im-audio-meta { color: rgba(255,255,255,.78); }
 
 .im-page .im-video-player {
@@ -2670,7 +2760,7 @@
 }
 .im-page .im-video-placeholder-icon {
   display: grid; place-items: center; width: 46px; height: 46px; padding-left: 3px;
-  border: 1px solid rgba(255,255,255,.92); border-radius: 50%; color: #3478d4;
+  border: 1px solid rgba(255,255,255,.92); border-radius: 50%; color: var(--chat-bubble-out);
   background: rgba(255,255,255,.78); box-shadow: 0 6px 18px rgba(45,70,110,.12); font-size: 15px;
 }
 .im-page .im-video-big-play {
@@ -3440,7 +3530,7 @@
   border: 0;
   border-radius: 50%;
   color: #fff;
-  background: #3478d4;
+  background: var(--chat-bubble-out);
   box-shadow: 0 4px 11px rgba(52,120,212,.18);
   font-size: 13px;
 }
@@ -3464,7 +3554,7 @@
   width: 100%;
   height: 13px;
   margin: 0;
-  accent-color: #3478d4;
+  accent-color: var(--chat-bubble-out);
 }
 .im-page .im-voice-draft-times {
   display: flex;
@@ -3493,7 +3583,7 @@
 }
 .im-page .im-voice-draft-send {
   color: #fff;
-  background: #3478d4;
+  background: var(--chat-bubble-out);
 }
 .im-page .im-voice-draft-audio {
   display: none;
@@ -3627,12 +3717,12 @@
 .im-page .im-head {
   position: relative !important;
   display: flex !important;
-  flex: 0 0 clamp(236px, 31svh, 276px) !important;
+  flex: 0 0 calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
   align-items: flex-start !important;
   justify-content: center !important;
   box-sizing: border-box !important;
   width: 100% !important;
-  min-height: clamp(236px, 31svh, 276px) !important;
+  min-height: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
   gap: 0 !important;
   padding: 0 !important;
   color: #fff !important;
@@ -3699,9 +3789,9 @@
 .im-page .im-contact-stack .im-avatar {
   display: grid !important;
   place-items: center !important;
-  width: clamp(82px, 14vw, 104px) !important;
-  min-width: clamp(82px, 14vw, 104px) !important;
-  height: clamp(82px, 14vw, 104px) !important;
+  width: 56px !important;
+  min-width: 56px !important;
+  height: 56px !important;
   margin: 0 0 7px !important;
   overflow: hidden !important;
   color: #fff !important;
@@ -3799,43 +3889,45 @@
 }
 .im-page .im-day {
   padding: 5px 12px !important;
-  color: rgba(255,255,255,.92) !important;
-  border: 1px solid rgba(255,255,255,.18) !important;
+  color: var(--chat-muted) !important;
+  border: .5px solid var(--chat-bubble-in-line) !important;
   border-radius: 999px !important;
-  background: rgba(8,23,31,.34) !important;
-  box-shadow: 0 4px 14px rgba(0,0,0,.10) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.2) !important;
-  backdrop-filter: blur(14px) saturate(1.2) !important;
+  background: var(--chat-day-bg) !important;
+  box-shadow: none !important;
+  /* B3：日期药丸保留样式但去模糊，实色底 */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .im-page .im-message-column { max-width: min(82%, 560px) !important; }
 .im-page .im-message-column .im-bubble {
   max-width: 100% !important;
-  color: #fff !important;
-  border: 1px solid rgba(255,255,255,.2) !important;
-  border-radius: 20px 20px 20px 6px !important;
-  background: rgba(28,39,45,.7) !important;
-  box-shadow: 0 5px 18px rgba(0,0,0,.13), inset 0 1px 0 rgba(255,255,255,.10) !important;
-  -webkit-backdrop-filter: blur(13px) saturate(1.22) !important;
-  backdrop-filter: blur(13px) saturate(1.22) !important;
+  color: var(--chat-text) !important;
+  border: .5px solid var(--chat-bubble-in-line) !important;
+  border-radius: 18px 18px 18px 6px !important;
+  background: var(--chat-bubble-in) !important;
+  box-shadow: 0 1px 2px rgba(20,40,70,.05) !important;
+  /* A1：气泡零毛玻璃，实色填充（DESIGN.md §4.3 玻璃只属于悬浮控件） */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .im-page .im-message-column .im-bubble.mine {
   color: #fff !important;
-  border-color: rgba(255,255,255,.22) !important;
-  border-radius: 20px 20px 6px 20px !important;
-  background: rgba(0,122,255,.82) !important;
-  box-shadow: 0 5px 17px rgba(0,71,160,.2), inset 0 1px 0 rgba(255,255,255,.2) !important;
+  border-color: transparent !important;
+  border-radius: 18px 18px 6px 18px !important;
+  background: var(--chat-bubble-out) !important;
+  box-shadow: 0 1px 2px rgba(10,90,200,.14) !important;
 }
 .im-page .im-message-column .im-bubble.theirs {
-  color: #fff !important;
-  border-color: rgba(255,255,255,.19) !important;
-  border-radius: 20px 20px 20px 6px !important;
-  background: rgba(28,39,45,.7) !important;
+  color: var(--chat-text) !important;
+  border-color: var(--chat-bubble-in-line) !important;
+  border-radius: 18px 18px 18px 6px !important;
+  background: var(--chat-bubble-in) !important;
 }
-.im-page .im-message-column .im-bubble.mine::after { background: rgba(0,122,255,.82) !important; }
-.im-page .im-message-column .im-bubble.theirs::after { background: rgba(28,39,45,.7) !important; }
-.im-page .im-message-column .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 7px !important; }
-.im-page .im-message-column .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 7px !important; }
-.im-page .im-message-column .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 7px !important; }
+.im-page .im-message-column .im-bubble.mine::after { background: var(--chat-bubble-out) !important; }
+.im-page .im-message-column .im-bubble.theirs::after { background: var(--chat-bubble-in) !important; }
+.im-page .im-message-column .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 6px !important; }
+.im-page .im-message-column .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 6px !important; }
+.im-page .im-message-column .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 6px !important; }
 .im-page .im-message-column .im-bubble.theirs.im-bubble-grouped-next { border-bottom-left-radius: 7px !important; }
 .im-page .im-message-footer,
 .im-page .im-inline-meta,
@@ -3940,7 +4032,7 @@
 }
 .im-page .im-send {
   color: #fff !important;
-  background: #087cff !important;
+  background: var(--chat-bubble-out) !important;
   box-shadow: 0 4px 12px rgba(0,90,190,.24) !important;
 }
 .im-page .im-sticker-tray {
@@ -4001,8 +4093,8 @@
   .im-page .im-head .im-back,
   .im-page .im-head .im-video-call,
   .im-page .im-plus { background: rgba(10,24,32,.88) !important; }
-  .im-page .im-input-wrap { background: rgba(255,255,255,.16) !important; border-color: rgba(255,255,255,.48) !important; }
-  .im-page .im-bubble.mine { background: #087cff !important; }
+  .im-page .im-input-wrap { background: rgba(10,34,40,.92) !important; }
+  .im-page .im-bubble.mine { background: var(--chat-bubble-out) !important; }
   .im-page .im-bubble.theirs { background: #202a31 !important; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4095,8 +4187,8 @@
 /* The old header left an unnecessarily tall empty panel behind the avatar.
    Tighten the vertical stack so the actual conversation starts sooner. */
 .im-page .im-head {
-  flex: 0 0 clamp(204px, 25svh, 222px) !important;
-  min-height: clamp(204px, 25svh, 222px) !important;
+  flex: 0 0 calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
+  min-height: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -4109,9 +4201,9 @@
   top: calc(env(safe-area-inset-top) + 8px) !important;
 }
 .im-page .im-contact-stack .im-avatar {
-  width: 80px !important;
-  min-width: 80px !important;
-  height: 80px !important;
+  width: 56px !important;
+  min-width: 56px !important;
+  height: 56px !important;
   margin-bottom: 5px !important;
 }
 .im-page .im-contact-name-pill { margin-top: 0 !important; }
@@ -4119,8 +4211,8 @@
 
 @media (max-width: 600px) {
   .im-page .im-head {
-    flex-basis: clamp(204px, 25svh, 216px) !important;
-    min-height: clamp(204px, 25svh, 216px) !important;
+    flex-basis: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
+    min-height: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
   }
   .im-page .im-contact-stack .im-avatar {
     width: 80px !important;
@@ -4130,11 +4222,11 @@
   .im-page .im-encryption-meta { margin-top: 9px !important; }
 }
 @media (max-height: 620px) and (max-width: 700px) {
-  .im-page .im-head { flex-basis: 174px !important; min-height: 174px !important; }
+  .im-page .im-head { flex-basis: calc(128px + max(env(safe-area-inset-top, 0px), 16px)) !important; min-height: calc(128px + max(env(safe-area-inset-top, 0px), 16px)) !important; }
   .im-page .im-contact-stack .im-avatar {
-    width: 64px !important;
-    min-width: 64px !important;
-    height: 64px !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    height: 48px !important;
   }
   .im-page .im-encryption-meta { margin-top: 6px !important; }
 }
@@ -4229,15 +4321,16 @@
   width: max-content !important;
   max-width: 100% !important;
   margin-top: 5px !important;
-  padding: 3px 9px !important;
-  color: rgba(255,255,255,.88) !important;
-  border: 1px solid rgba(255,255,255,.16) !important;
-  border-radius: 999px !important;
-  background: rgba(8,23,31,.42) !important;
-  box-shadow: 0 3px 10px rgba(0,0,0,.12) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(1.2) !important;
-  backdrop-filter: blur(12px) saturate(1.2) !important;
-  text-shadow: 0 1px 6px rgba(0,0,0,.3) !important;
+  padding: 0 3px !important;
+  color: var(--chat-muted) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  /* A1：页脚零毛玻璃，时间/回执改纯文字 */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none !important;
 }
 
 /* 5. 转发标识：深灰蓝字在蓝气泡上看不清，改成白字加阴影。 */
@@ -4328,6 +4421,7 @@
   font-size: 11px;
   line-height: 1.4;
 }
+
 
 
 /* Legacy date-only message bodies are timeline markers, never sender bubbles. */
@@ -5076,4 +5170,791 @@
   .im-page[data-im-tone="light"] .im-bubble.theirs {
     background: #e9e9eb !important;
   }
+}
+/* ==========================================================
+   点1：气泡零模糊（GPT 写码、栀审改 2026-12-06）
+   目标：气泡/时间/日期/回执/typing 不使用 backdrop-filter；
+   日期底色统一 --chat-day-bg；不影响顶栏、输入区与悬浮控件。
+   用 .im-page.im-page 双类提高特异性，压过存量 !important 模糊层
+   （如 .im-page .im-message-column .im-bubble 的 blur(18px) !important）。
+   ========================================================== */
+.im-page.im-page .im-bubble,
+.im-page.im-page .im-bubble.mine,
+.im-page.im-page .im-bubble.theirs,
+.im-page.im-page .im-message-column .im-bubble,
+.im-page.im-page .im-message-column .im-bubble.mine,
+.im-page.im-page .im-message-column .im-bubble.theirs {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-time,
+.im-page.im-page .im-bubble .im-time,
+.im-page.im-page .im-message-column .im-time {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-day {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--chat-day-bg) !important;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .im-typing {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-message-footer,
+.im-page.im-page .im-inline-meta,
+.im-page.im-page .im-read-status,
+.im-page.im-page .im-send-status,
+.im-page.im-page .im-message-footer .im-send-status,
+.im-page.im-page .im-outbox-phase {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ==========================================================
+   点1：私信文字颜色 Token 化（仅 .im-page 作用域）
+   ========================================================== */
+.im-page.im-page {
+  color: var(--chat-text) !important;
+}
+.im-page.im-page .im-time,
+.im-page.im-page .im-message-footer,
+.im-page.im-page .im-inline-meta,
+.im-page.im-page .im-read-status,
+.im-page.im-page .im-send-status,
+.im-page.im-page .im-outbox-phase,
+.im-page.im-page .im-typing,
+.im-page.im-page .im-empty,
+.im-page.im-page .im-empty p,
+.im-page.im-page .im-sub {
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .im-bubble.theirs {
+  color: var(--chat-text) !important;
+}
+.im-page.im-page .im-bubble.mine {
+  color: #FFFFFF !important;
+}
+.im-page.im-page .im-bubble.mine .im-time {
+  color: rgba(255,255,255,.78) !important;
+}
+.im-page.im-page .im-empty > div {
+  color: var(--chat-text) !important;
+}
+
+/* ==========================================================
+   点2：新消息按钮（GPT 写码、栀审改 2026-12-06）
+   黑色实心圆形 44px，居中（用户定版式），不使用毛玻璃。
+   ========================================================== */
+@keyframes im-new-msg-enter {
+  from { opacity: 0; transform: translateX(-50%) scale(.9); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+.im-page.im-page .im-new-msg-btn {
+  position: fixed;
+  z-index: 80;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #17191D;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .12);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transform: translateX(-50%);
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), opacity 180ms ease;
+  animation: im-new-msg-enter 180ms ease-out both;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-new-msg-btn > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 23px;
+  line-height: 1;
+  font-weight: 500;
+  transform: translateY(-1px);
+}
+.im-page.im-page .im-new-msg-btn:active {
+  transform: translateX(-50%) scale(.92);
+  background: #17191D;
+}
+.im-page.im-page .im-new-msg-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--chat-bg);
+  border-radius: 999px;
+  background: var(--chat-bubble-out);
+  color: #FFFFFF;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .14);
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-new-msg-count {
+  border-color: #2A3542;
+}
+
+/* 点2：历史消息加载提示，滚动容器内 sticky 顶部实色小药丸 */
+.im-page.im-page .im-loading-older {
+  position: sticky;
+  top: 8px;
+  z-index: 12;
+  width: max-content;
+  max-width: calc(100% - 40px);
+  margin: 8px auto -36px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--chat-bubble-in-line);
+  border-radius: 999px;
+  background: var(--chat-day-bg);
+  color: var(--chat-muted);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(30, 50, 75, .06);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-new-msg-btn {
+    transition: none;
+    animation: none;
+  }
+  .im-page.im-page .im-new-msg-btn:active {
+    transform: translateX(-50%);
+  }
+  .im-page.im-page .im-loading-older {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ==========================================================
+   点4：视口高度统一（GPT 写码、栀审改 2026-12-06）
+   .im-page 高度只认 --im-viewport-height，外层 .chat-shell 保持 100dvh。
+   ========================================================== */
+.im-page.im-page {
+  height: var(--im-viewport-height, 100dvh);
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* 点4：语音静态波形占位（未初始化时不建 WaveSurfer、不拉音频） */
+.im-page.im-page .im-waveform {
+  position: relative;
+  height: 36px;
+}
+.im-page.im-page .im-waveform-static {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.im-page.im-page .im-waveform-static span {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 999px;
+  background: #aab7c9;
+}
+
+/* ==========================================================
+   点5：顶栏收缩 + 液态玻璃悬浮控件 + 输入区数值 + 壁纸开关
+   （GPT 写码、栀审改 2026-12-06；展开高保留本地 144+max(safe,16) 口径）
+   ========================================================== */
+.im-page.im-page .im-head {
+  transition: flex-basis 240ms cubic-bezier(.22, 1, .36, 1), min-height 240ms cubic-bezier(.22, 1, .36, 1);
+}
+.im-page.im-page .im-head--compact {
+  flex: 0 0 calc(60px + env(safe-area-inset-top, 0px)) !important;
+  min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+}
+.im-page.im-page .im-head--compact .im-contact-stack {
+  top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: max-content !important;
+  max-width: calc(100% - 112px) !important;
+  min-height: 40px !important;
+  padding: 4px 12px 4px 5px !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(255, 255, 255, .25) !important;
+  border-radius: 999px !important;
+  background: rgba(10, 24, 32, .72) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+  backdrop-filter: blur(18px) saturate(1.4) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .08) !important;
+  transition: padding 220ms cubic-bezier(.22, 1, .36, 1), background 220ms ease;
+}
+.im-page.im-page .im-head--compact .im-contact-stack:active {
+  transform: translateX(-50%) scale(.985) !important;
+}
+.im-page.im-page .im-head--compact .im-avatar {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  margin: 0 !important;
+  border-width: 1px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18) !important;
+  transition: width 220ms cubic-bezier(.22, 1, .36, 1), height 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.im-page.im-page .im-head--compact .im-contact-name-pill {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-head--compact .im-title {
+  max-width: 132px !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+}
+.im-page.im-page .im-head--compact .im-encryption-meta {
+  display: none !important;
+}
+.im-page.im-page .im-head--compact .im-sub {
+  display: inline-flex !important;
+  align-items: center !important;
+  max-width: 74px !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  color: rgba(255, 255, 255, .76) !important;
+  font-size: 10px !important;
+  line-height: 16px !important;
+}
+.im-page.im-page .im-head--compact .im-back,
+.im-page.im-page .im-head--compact .im-video-call {
+  top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  transition: width 220ms cubic-bezier(.22, 1, .36, 1), height 220ms cubic-bezier(.22, 1, .36, 1), top 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.im-page.im-page .im-head--compact .im-back { left: max(12px, env(safe-area-inset-left)) !important; }
+.im-page.im-page .im-head--compact .im-video-call { right: max(12px, env(safe-area-inset-right)) !important; }
+
+/* 点5：统一玻璃圆钮（展开态同规格） */
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call,
+.im-page.im-page .im-plus {
+  border: 1px solid rgba(255, 255, 255, .25) !important;
+  background: rgba(10, 24, 32, .72) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+  backdrop-filter: blur(18px) saturate(1.4) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .08) !important;
+  color: #fff !important;
+}
+.im-page.im-page .im-back:active,
+.im-page.im-page .im-video-call:active,
+.im-page.im-page .im-plus:active {
+  transform: scale(.94);
+}
+
+/* 点5：输入区液态玻璃 */
+.im-page.im-page .im-input-wrap {
+  min-height: 42px !important;
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, .25) !important;
+  background: rgba(10, 24, 32, .72) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+  backdrop-filter: blur(18px) saturate(1.4) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .08) !important;
+}
+.im-page.im-page .im-input {
+  max-height: 112px !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-send {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+}
+
+/* 点5：强制浅色气泡开关 */
+.im-page.im-page .im-force-light-toggle {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--chat-bubble-in-line);
+  border-radius: 14px;
+  background: var(--chat-day-bg);
+  color: var(--chat-text);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.im-page.im-page .im-force-light-toggle > :first-child {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.im-page.im-page .im-force-light-state {
+  min-width: 48px;
+  height: 28px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--chat-bubble-in-line);
+  border-radius: 999px;
+  background: var(--chat-bg);
+  color: var(--chat-muted);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  flex: 0 0 auto;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+.im-page.im-page .im-force-light-toggle.on .im-force-light-state {
+  background: var(--chat-bubble-out);
+  border-color: transparent;
+  color: #fff;
+}
+.im-page.im-page .im-force-light-toggle:active {
+  transform: scale(.99);
+}
+
+/* 点5：深色壁纸玻璃边缘增强 */
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head--compact .im-contact-stack,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-back,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-video-call,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-plus,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap {
+  border-color: rgba(255, 255, 255, .3) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .1) !important;
+}
+
+/* 点5：短屏旧规则覆盖（205px/68px 作废） */
+@media (max-height: 620px) and (max-width: 700px) {
+  .im-page.im-page .im-head:not(.im-head--compact) {
+    flex-basis: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
+    min-height: calc(144px + max(env(safe-area-inset-top, 0px), 16px)) !important;
+  }
+  .im-page.im-page .im-head:not(.im-head--compact) .im-avatar {
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+  }
+  .im-page.im-page .im-head.im-head--compact {
+    flex-basis: calc(60px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(60px + env(safe-area-inset-top, 0px)) !important;
+  }
+  .im-page.im-page .im-head.im-head--compact .im-avatar {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+  }
+}
+
+/* 点5：降级 */
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head--compact .im-contact-stack,
+  .im-page.im-page .im-back,
+  .im-page.im-page .im-video-call,
+  .im-page.im-page .im-plus {
+    background: rgba(10, 24, 32, .88) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .im-page.im-page .im-input-wrap {
+    background: rgba(10, 34, 40, .92) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-head,
+  .im-page.im-page .im-head--compact .im-contact-stack,
+  .im-page.im-page .im-head--compact .im-avatar,
+  .im-page.im-page .im-head--compact .im-back,
+  .im-page.im-page .im-head--compact .im-video-call,
+  .im-page.im-page .im-force-light-state {
+    transition: none !important;
+  }
+  .im-page.im-page .im-back:active,
+  .im-page.im-page .im-video-call:active,
+  .im-page.im-page .im-plus:active,
+  .im-page.im-page .im-force-light-toggle:active {
+    transform: none;
+  }
+}
+
+/* ==========================================================
+   点6：气泡数值 + 时间回执 + 单 emoji + 群头像（GPT 写码、栀审改 2026-12-06）
+   ========================================================== */
+.im-page.im-page .im-message-column {
+  max-width: min(78%, 560px) !important;
+  min-width: 0;
+  box-sizing: border-box;
+  position: relative;
+}
+.im-page.im-page .im-message-column .im-bubble {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 9px 13px !important;
+  border-radius: 18px !important;
+  font-size: 15px !important;
+  line-height: 1.55 !important;
+}
+.im-page.im-page .im-bubble.mine {
+  border: 0 !important;
+  border-bottom-right-radius: 18px !important;
+}
+.im-page.im-page .im-bubble.theirs {
+  border: .5px solid var(--chat-bubble-in-line) !important;
+  border-bottom-left-radius: 18px !important;
+}
+/* 连组相邻角收窄为 6（组首下角、组中上下角、组末上角；单条全 18） */
+.im-page.im-page .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 6px !important; }
+.im-page.im-page .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 6px !important; }
+.im-page.im-page .im-bubble.theirs.im-bubble-grouped-next { border-bottom-left-radius: 6px !important; }
+.im-page.im-page .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 6px !important; }
+
+/* 单 emoji */
+.im-page.im-page .im-single-emoji {
+  display: inline-block;
+  font-size: 40px;
+  line-height: 1.15;
+  vertical-align: middle;
+}
+.im-page.im-page .im-bubble:has(.im-single-emoji) {
+  min-width: 0 !important;
+  padding: 3px 4px !important;
+  line-height: 1.15 !important;
+}
+
+/* 群头像（组首气泡左下，兼容现有 JSX） */
+.im-page.im-page .im-message-column:has(.im-group-avatar) {
+  padding-left: 32px;
+}
+.im-page.im-page .im-group-avatar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--chat-day-bg);
+  color: var(--chat-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.im-page.im-page .im-group-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.im-page.im-page .im-message-column:has(.im-group-avatar):has(.im-message-footer) .im-group-avatar {
+  bottom: 17px;
+}
+.im-page.im-page .chatcn-group-sender-name {
+  margin: 0 0 4px;
+  color: var(--chat-muted) !important;
+  font-size: 11px !important;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+/* 时间回执与日期分隔 */
+.im-page.im-page .im-message-footer {
+  margin-top: 3px !important;
+  font-size: 10px !important;
+  line-height: 1.3;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .im-day {
+  margin: 8px auto 2px !important;
+}
+
+/* ==========================================================
+   点7：引用跳转高亮 + 引用块反馈（GPT 写码、栀审改 2026-12-06）
+   ========================================================== */
+.im-page.im-page .im-vrow-highlight .im-bubble {
+  outline: 2px solid var(--chat-bubble-out);
+  outline-offset: 2px;
+  animation: im-message-jump-highlight 1.2s ease-out both;
+}
+@keyframes im-message-jump-highlight {
+  0% { outline-color: var(--chat-bubble-out); box-shadow: 0 0 0 5px rgba(10, 132, 255, .22); }
+  35% { outline-color: var(--chat-bubble-out); box-shadow: 0 0 0 3px rgba(10, 132, 255, .14); }
+  100% { outline-color: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+.im-page.im-page .im-reply-quote-btn {
+  border-left: 3px solid var(--chat-bubble-out) !important;
+  border-radius: 7px;
+  padding: 6px 9px;
+  color: var(--chat-muted) !important;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  transition: background-color 140ms ease, opacity 140ms ease, transform 140ms ease;
+}
+.im-page.im-page .im-reply-quote-btn:active {
+  background-color: var(--chat-accent-soft);
+  opacity: .82;
+  transform: scale(.985);
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-vrow-highlight .im-bubble {
+    animation: none;
+    outline: 2px solid var(--chat-bubble-out);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .im-page.im-page .im-reply-quote-btn { transition: none; }
+  .im-page.im-page .im-reply-quote-btn:active { transform: none; }
+}
+
+/* 点9：顶栏免打扰小图标 + 资料页偏好开关间距 */
+.im-page.im-page .im-contact-muted-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  color: var(--chat-muted);
+}
+.im-page.im-page .im-profile-section .im-force-light-toggle + .im-force-light-toggle {
+  margin-top: 8px;
+}
+
+/* ==========================================================
+   点10：会话内搜索（GPT 写码、栀审改 2026-12-06）
+   ========================================================== */
+.im-page.im-page .im-message-search {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--chat-bg);
+  color: var(--chat-text);
+}
+.im-page.im-page .im-message-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  flex: 0 0 auto;
+}
+.im-page.im-page .im-message-search-input-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 13px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, .25);
+  background: rgba(10, 24, 32, .72);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.im-page.im-page .im-message-search-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.im-page.im-page .im-message-search-input::placeholder {
+  color: rgba(255, 255, 255, .58);
+}
+.im-page.im-page .im-message-search-cancel {
+  flex: 0 0 auto;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--chat-bubble-out);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.im-page.im-page .im-search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 14px 18px;
+  -webkit-overflow-scrolling: touch;
+}
+.im-page.im-page .im-search-result {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--chat-bubble-in-line);
+  background: transparent;
+  color: var(--chat-text);
+  text-align: left;
+  cursor: pointer;
+}
+.im-page.im-page .im-search-result:active {
+  background: var(--chat-accent-soft);
+}
+.im-page.im-page .im-search-result-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.im-page.im-page .im-search-sender {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--chat-text);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.im-page.im-page .im-search-result-top time {
+  flex: 0 0 auto;
+  color: var(--chat-muted);
+  font-size: 11px;
+}
+.im-page.im-page .im-search-summary {
+  display: block;
+  color: var(--chat-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.im-page.im-page .im-search-mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--chat-accent-soft);
+  color: var(--chat-text);
+  font-weight: 700;
+}
+.im-page.im-page .im-search-empty {
+  display: flex;
+  flex: 1;
+  min-height: 120px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  color: var(--chat-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.im-page.im-page .im-search-retry {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chat-bubble-out);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-message-search-input-wrap {
+    background: rgba(10, 34, 40, .92);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 主线同步（2026-12-06 合并）：头像不涂背景板、气泡去阴影去滤镜。
+   只取与点5 液态玻璃不冲突的部分；主线 data-im-tone 浅色顶栏方案与
+   A6 壁纸亮度自适应冲突，未采用。 */
+.im-page.im-page .im-head .im-contact-stack .im-avatar {
+  display: grid !important;
+  place-items: center !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  overflow: hidden !important;
+}
+.im-page.im-page .im-head .im-contact-stack .im-avatar img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border: 0 !important;
+  border-radius: inherit !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+.im-page.im-page .im-bubble,
+.im-page.im-page .im-bubble.mine,
+.im-page.im-page .im-bubble.theirs {
+  box-shadow: none !important;
+  filter: none !important;
+  -webkit-filter: none !important;
+}
+.im-page.im-page .im-row {
+  filter: none !important;
+  -webkit-filter: none !important;
+}
+.im-page.im-page .im-bubble::before {
+  filter: none !important;
+  box-shadow: none !important;
 }

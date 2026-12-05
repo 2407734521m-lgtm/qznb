@@ -355,3 +355,186 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
     + 16px
   ) !important;
 }
+
+/* 点9：会话长按操作菜单 */
+.friends-action-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(16, 24, 38, .38);
+}
+.friends-action-sheet {
+  width: min(100%, 520px);
+  box-sizing: border-box;
+  padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  box-shadow: 0 -12px 40px rgba(16, 24, 38, .18);
+}
+.friends-action-title {
+  padding: 6px 6px 10px;
+  color: #8A94A6;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.friends-action-item {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-top: 1px solid rgba(28, 39, 57, .08);
+  background: transparent;
+  color: #171b20;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.friends-action-item:active { background: rgba(30, 42, 60, .05); }
+.friends-action-item:disabled { opacity: .45; }
+.friends-action-item.is-danger { color: #d92d20; }
+.friends-action-item.is-cancel {
+  margin-top: 8px;
+  border-top: 0;
+  border-radius: 14px;
+  background: #F1F5FA;
+}
+
+/* 点10：已隐藏会话入口与列表 */
+.friends-hidden-entry {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid rgba(28, 39, 57, .08);
+  border-radius: 14px;
+  background: #F7FAFF;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.friends-hidden-entry-title {
+  color: #171b20;
+  font-size: 13px;
+  font-weight: 650;
+}
+.friends-hidden-entry-sub {
+  color: #8A94A6;
+  font-size: 11px;
+}
+.friends-hidden-sheet {
+  max-height: min(78dvh, 620px);
+  display: flex;
+  flex-direction: column;
+}
+.friends-hidden-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 10px;
+  color: #171b20;
+  font-size: 15px;
+}
+.friends-hidden-header button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #F1F5FA;
+  color: #5a6b7f;
+  font-size: 17px;
+  cursor: pointer;
+}
+.friends-hidden-state {
+  padding: 28px 12px;
+  color: #8A94A6;
+  font-size: 13px;
+  text-align: center;
+}
+.friends-hidden-retry {
+  margin-top: 10px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #0A84FF;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.friends-hidden-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.friends-hidden-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 2px;
+  border-top: 1px solid rgba(28, 39, 57, .08);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.friends-hidden-avatar {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #EAF0F7;
+  color: #8A94A6;
+  font-size: 15px;
+  font-weight: 700;
+}
+.friends-hidden-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.friends-hidden-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.friends-hidden-name {
+  overflow: hidden;
+  color: #171b20;
+  font-size: 14px;
+  font-weight: 620;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.friends-hidden-preview {
+  overflow: hidden;
+  color: #8A94A6;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.friends-hidden-restore {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #EAF4FF;
+  color: #0A84FF;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}

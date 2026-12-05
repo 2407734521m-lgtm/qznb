@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import { isChatAutoplayBlocked } from '../lib/chatPlayback';
 import { getNextVoicePlaybackRate } from '../lib/chatVoiceRecording';
@@ -22,6 +22,23 @@ function rememberAutoPlay(id: number) {
   }
 }
 
+// 点4：未初始化时的静态波形，同一 url 永远同一组柱高，不拉音频。
+const STATIC_WAVE_COUNT = 28;
+function createStaticPeaks(url: string): number[] {
+  let seed = 2166136261;
+  for (let i = 0; i < url.length; i += 1) {
+    seed ^= url.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  return Array.from({ length: STATIC_WAVE_COUNT }, (_, index) => {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519);
+    seed = Math.imul(seed ^ (seed >>> 13), 3266489917);
+    const random = (seed >>> 0) / 4294967295;
+    const envelope = 0.55 + 0.45 * Math.sin(((index + 1) / STATIC_WAVE_COUNT) * Math.PI);
+    return Math.round(7 + random * 23 * envelope);
+  });
+}
+
 function clock(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const value = Math.floor(seconds);
@@ -40,6 +57,10 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
   const [currentTime, setCurrentTime] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 点4：懒初始化——点播或连播才建 WaveSurfer。
+  const [initialized, setInitialized] = useState(false);
+  const wantPlayRef = useRef(false);
+  const staticPeaks = useMemo(() => createStaticPeaks(url), [url]);
   const [playbackRate, setPlaybackRate] = useState(1);
   const playbackRateRef = useRef(1);
 
@@ -47,7 +68,14 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
   onAutoplayBlockedRef.current = onAutoplayBlocked;
   autoPlayRef.current = autoPlay;
 
+  // url 变化时回到未初始化（连播 autoPlay 时立即初始化）。
   useEffect(() => {
+    wantPlayRef.current = autoPlayRef.current;
+    setInitialized(autoPlayRef.current);
+  }, [url]);
+
+  useEffect(() => {
+    if (!initialized) return;
     const container = containerRef.current;
     if (!container) return;
     let alive = true;
@@ -125,7 +153,27 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
       player.destroy();
       if (playerRef.current === player) playerRef.current = null;
     };
-  }, [url, messageId]);
+  }, [url, messageId, initialized]);
+
+  // 点4：连播触发时初始化；ready 后按 wantPlay 播放。
+  useEffect(() => {
+    if (autoPlay && !initialized) {
+      wantPlayRef.current = true;
+      setInitialized(true);
+    }
+  }, [autoPlay, initialized]);
+
+  useEffect(() => {
+    if (!ready || failed || !wantPlayRef.current) return;
+    wantPlayRef.current = false;
+    const player = playerRef.current;
+    if (player) void player.play().catch(error => {
+      setPlaying(false);
+      if (messageId !== undefined && isChatAutoplayBlocked(error)) {
+        onAutoplayBlockedRef.current?.(messageId);
+      }
+    });
+  }, [ready, failed, messageId]);
 
   useEffect(() => {
     if (!autoPlay || !ready || (messageId !== undefined && autoPlayedMessageIds.has(messageId))) return;
@@ -172,6 +220,11 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
   };
 
   const toggle = () => {
+    if (!initialized) {
+      wantPlayRef.current = true;
+      setInitialized(true);
+      return;
+    }
     if (!ready) return;
     if (failed) {
       const audio = audioRef.current;
@@ -196,8 +249,8 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
   return (
     <div className={"im-audio-card" + (playing ? " is-playing" : "")} data-message-id={messageId} data-player="custom" data-playback-state={!ready ? "loading" : playing ? "playing" : "paused"} role="group" aria-label="语音消息">
       <button type="button" className="im-audio-symbol" onClick={toggle}
-        aria-label={playing ? '暂停语音' : '播放语音'} disabled={!ready}>
-        {!ready ? '…' : playing ? 'Ⅱ' : '▶'}
+        aria-label={playing ? '暂停语音' : '播放语音'} disabled={initialized && !ready}>
+        {initialized && !ready ? '…' : playing ? 'Ⅱ' : '▶'}
       </button>
       <div className="im-audio-main">
         {failed ? (
@@ -238,7 +291,15 @@ export default function ChatAudioWaveform({ url, messageId, autoPlay = false, on
             />
           </>
         ) : (
-          <div className="im-waveform" ref={containerRef} aria-label="语音波形，可点击或拖动定位" />
+          <div className="im-waveform" ref={containerRef} aria-label="语音波形，可点击或拖动定位">
+            {!initialized && (
+              <div className="im-waveform-static" aria-hidden="true">
+                {staticPeaks.map((height, index) => (
+                  <span key={index} style={{ height: height + 'px' }} />
+                ))}
+              </div>
+            )}
+          </div>
         )}
         <div className="im-audio-meta">
           <span>{clock(currentTime)}</span>

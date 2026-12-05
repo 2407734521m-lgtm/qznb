@@ -4,7 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { downscaleImage, downloadMediaWithProgress, uploadMediaWithProgress, useSignedUrl } from '../lib/media';
+import { downscaleImage, downloadMediaWithProgress, uploadMediaWithProgress, useSignedUrl, useSignedUrls } from '../lib/media';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import VoiceGlow, { resolveVoiceGlow } from '../components/fx/VoiceGlow';
 import { useDelayedLoading } from '../components/fx/Skeleton';
@@ -42,6 +42,7 @@ import './Chat.polish.css';
 type ChatReaction = { message_id: number; profile_id: string; reaction: string; created_at: string };
 type ChatPeer = { id: string; username: string; display_name: string | null; avatar_path: string | null };
 
+// 主线同步：内容未变时复用旧数组引用，避免无谓重渲染。
 function areChatMessagesUnchanged(previous: ChatMessage[], next: ChatMessage[]): boolean {
   if (previous === next) return true;
   if (previous.length !== next.length) return false;
@@ -218,6 +219,7 @@ function MessageContent({ body, onMentionClick, messageId, autoPlayMedia = false
     </div>
   ) : <div className="fx-skel-wrap" role="status" aria-label="文件加载中"><div className="fx-skel" style={{ width: 200, height: 44, maxWidth: '68vw', borderRadius: 12 }} /></div>;
   if (audioPath) return url ? <ChatAudioWaveform url={url} messageId={messageId} autoPlay={autoPlayMedia} onEnded={onMediaEnded} onAutoplayBlocked={onMediaAutoplayBlocked} /> : <div className="fx-skel-wrap" role="status" aria-label="语音加载中"><div className="fx-skel" style={{ width: 240, height: 60, maxWidth: '68vw', borderRadius: 12 }} /></div>;
+  if (isSingleEmoji(body)) return <span className="im-single-emoji">{renderRichText(renderBody, { onMentionClick })}</span>;
   return <>{renderRichText(renderBody, { onMentionClick })}</>;
 }
 
@@ -250,6 +252,25 @@ function canShowInlineMeta(body: string, hasReply: boolean) {
     && !content.includes('\n')
     && Array.from(content).length >= 4
     && Array.from(content).length <= 18;
+}
+
+// 单个 emoji 放大显示（B8）：用 Intl.Segmenter 切分字素簇，不引新库。
+// 当前 tsconfig lib 未含 es2022 Segmenter 类型，用本地守卫类型访问，运行时不支持则回退 false。
+type GraphemeSegmenter = new (locale: string, options: { granularity: 'grapheme' }) => {
+  segment(input: string): Iterable<{ segment: string }>;
+};
+function isSingleEmoji(body: string): boolean {
+  const content = stripChatBubbleEffect(body).trim();
+  if (!content || content.startsWith('[[')) return false;
+  try {
+    const SegmenterCtor = (Intl as unknown as { Segmenter?: GraphemeSegmenter }).Segmenter;
+    if (!SegmenterCtor) return false;
+    const segments = Array.from(new SegmenterCtor('zh', { granularity: 'grapheme' }).segment(content));
+    if (segments.length !== 1) return false;
+    return /\p{Extended_Pictographic}/u.test(segments[0].segment);
+  } catch {
+    return false;
+  }
 }
 
 function ClockIcon() {
@@ -329,6 +350,12 @@ export default function Chat() {
   const activeMediaIdRef = useRef<number | null>(null);
   const msgsRef = useRef(msgs);
   useEffect(() => { msgsRef.current = msgs; }, [msgs]);
+  // 点3：当前会话 Ref，异步闭包按它过滤，防切会话串话。
+  const cidRef = useRef(cid);
+  useEffect(() => { cidRef.current = cid; }, [cid]);
+  const pendingReactionIdsRef = useRef(new Set<number>());
+  const incrementalInFlightRef = useRef(false);
+  const incrementalQueuedRef = useRef(false);
   useEffect(() => {
     const onMediaPlay = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: number | null }>).detail;
@@ -415,6 +442,120 @@ export default function Chat() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [showDetails, setShowDetails] = useState(false);
+  // 点9：本会话置顶/免打扰状态（进页取一次，切换走 RPC 乐观更新+失败回滚）。
+  const [conversationPinned, setConversationPinned] = useState(false);
+  const [conversationMuted, setConversationMuted] = useState(false);
+  const prefPendingRef = useRef(false);
+  useEffect(() => {
+    if (!cid || !me) return;
+    let alive = true;
+    void (async () => {
+      const { data, error } = isGroup
+        ? await supabase.rpc('my_group_conversations')
+        : await supabase.rpc('my_conversations');
+      if (!alive || error) return;
+      const found = ((data ?? []) as Array<{ conversation_id: number; pinned_at: string | null; muted: boolean }>)
+        .find(item => Number(item.conversation_id) === Number(cid));
+      if (!found) return;
+      setConversationPinned(Boolean(found.pinned_at));
+      setConversationMuted(Boolean(found.muted));
+    })();
+    return () => { alive = false; };
+  }, [cid, isGroup, me]);
+  const toggleConversationPreference = async (field: 'pin' | 'mute') => {
+    if (!cid || prefPendingRef.current) return;
+    prefPendingRef.current = true;
+    const next = field === 'pin' ? !conversationPinned : !conversationMuted;
+    if (field === 'pin') setConversationPinned(next); else setConversationMuted(next);
+    const { error } = field === 'pin'
+      ? await supabase.rpc('set_conversation_pin', { p_conversation_id: Number(cid), p_pinned: next })
+      : await supabase.rpc('set_conversation_mute', { p_conversation_id: Number(cid), p_muted: next });
+    if (error) {
+      if (field === 'pin') setConversationPinned(!next); else setConversationMuted(!next);
+      toast.error('操作失败，请检查网络后重试。');
+    }
+    prefPendingRef.current = false;
+  };
+  // 点10：会话内搜索（防抖+序号守卫，结果点按复用 jumpToMessage）。
+  const [showMessageSearch, setShowMessageSearch] = useState(false);
+  const [messageSearchQuery, setMessageSearchQuery] = useState('');
+  const [messageSearchResults, setMessageSearchResults] = useState<Array<{ message_id: number; body: string; sender_id: string; created_at: string }>>([]);
+  const [messageSearchLoading, setMessageSearchLoading] = useState(false);
+  const [messageSearchError, setMessageSearchError] = useState(false);
+  const messageSearchRequestIdRef = useRef(0);
+  const messageSearchInputRef = useRef<HTMLInputElement>(null);
+  const closeMessageSearch = () => {
+    messageSearchRequestIdRef.current += 1;
+    setShowMessageSearch(false);
+    setMessageSearchLoading(false);
+  };
+  async function runMessageSearch(query: string) {
+    if (!cid) return;
+    const requestId = ++messageSearchRequestIdRef.current;
+    setMessageSearchLoading(true);
+    setMessageSearchError(false);
+    const { data, error } = await supabase.rpc('search_conversation_messages', {
+      p_conversation_id: Number(cid),
+      p_query: query,
+      p_limit: 30,
+    });
+    if (requestId !== messageSearchRequestIdRef.current) return;
+    if (error) {
+      console.error('search conversation messages failed', error);
+      setMessageSearchError(true);
+      setMessageSearchResults([]);
+      setMessageSearchLoading(false);
+      return;
+    }
+    setMessageSearchResults((data ?? []) as Array<{ message_id: number; body: string; sender_id: string; created_at: string }>);
+    setMessageSearchLoading(false);
+  }
+  useEffect(() => {
+    if (!showMessageSearch) return;
+    const frame = requestAnimationFrame(() => messageSearchInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [showMessageSearch]);
+  useEffect(() => {
+    if (!showMessageSearch) return;
+    const query = messageSearchQuery.trim();
+    if (!query) {
+      messageSearchRequestIdRef.current += 1;
+      setMessageSearchResults([]);
+      setMessageSearchLoading(false);
+      setMessageSearchError(false);
+      return;
+    }
+    const timer = window.setTimeout(() => { void runMessageSearch(query); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [messageSearchQuery, showMessageSearch, cid]);
+  const searchSenderName = (senderId: string) => {
+    if (senderId === me) return '我';
+    if (isGroup) {
+      const member = groupMembers.find(item => item.id === senderId);
+      return member?.display_name ?? member?.username ?? '成员';
+    }
+    return name;
+  };
+  const searchSummary = (body: string, query: string) => {
+    const plain = stripRichText(stripChatBubbleEffect(body)).replace(/\s+/g, ' ').trim();
+    const keyword = query.trim().toLocaleLowerCase();
+    const index = keyword ? plain.toLocaleLowerCase().indexOf(keyword) : -1;
+    if (index < 0) return plain.length > 90 ? plain.slice(0, 90) + '…' : plain;
+    const start = Math.max(0, index - 24);
+    const slice = plain.slice(start, start + 90);
+    return (start > 0 ? '…' : '') + slice + (start + 90 < plain.length ? '…' : '');
+  };
+  const renderSearchHighlight = (text: string, query: string) => {
+    const keyword = query.trim();
+    if (!keyword) return text;
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+    return parts.map((part, index) => (
+      part.toLocaleLowerCase() === keyword.toLocaleLowerCase()
+        ? <mark key={index} className="im-search-mark">{part}</mark>
+        : part
+    ));
+  };
   const [disappearingMode, setDisappearingMode] = useState<DisappearingMode>('off');
   const [disappearingSeconds, setDisappearingSeconds] = useState<number | null>(null);
   const [showCustomDuration, setShowCustomDuration] = useState(false);
@@ -534,9 +675,7 @@ export default function Chat() {
     // 已收起的节点、被裁成看不见；id key 让消失行直接卸载、样式跟着走。
     getItemKey: (index) => msgs[index].id,
   });
-  // Keep each virtual row's ref stable. An inline ref callback is detached and
-  // reattached on every Chat render, repeatedly measuring rows and churning
-  // ResizeObservers while the user scrolls.
+  // 主线同步：行 ref 回调按消息 id 缓存，避免每次渲染解绑/重绑导致反复测量。
   const getRowRef = useCallback((messageId: number) => {
     let callback = rowRefCallbacksRef.current.get(messageId);
     if (!callback) {
@@ -576,6 +715,47 @@ export default function Chat() {
     setPendingAttachmentEffect(null);
   }, [cid]);
   const stickToBottomRef = useRef(true);
+  const scrollToBottomRef = useRef<((behavior?: ScrollBehavior) => void) | null>(null);
+  // A2/A3/A4：分页游标、增量水位、未读新消息计数与顶栏收缩状态。
+  const [pendingNewCount, setPendingNewCount] = useState(0);
+  // 点2：角标计数统一入口，Ref 守卫避免 onScroll 高频重复清零。
+  const pendingNewCountRef = useRef(0);
+  const updatePendingNewCount = useCallback((updater: (current: number) => number) => {
+    setPendingNewCount(current => {
+      const next = Math.max(0, updater(current));
+      pendingNewCountRef.current = next;
+      return next;
+    });
+  }, []);
+  const clearPendingNewCount = useCallback(() => {
+    if (pendingNewCountRef.current !== 0) updatePendingNewCount(() => 0);
+  }, [updatePendingNewCount]);
+  const [headerCompact, setHeaderCompact] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  const [wallpaperTone, setWallpaperTone] = useState<'light' | 'dark'>('light');
+  const [forceLightBubbles, setForceLightBubbles] = useState<boolean>(() => {
+    try { return localStorage.getItem('qz-chat-force-light-bubbles') === '1'; } catch { return false; }
+  });
+  const loadingOlderRef = useRef(false);
+  const oldestCursorRef = useRef<{ created_at: string; id: number } | null>(null);
+  const watermarkRef = useRef<{ created_at: string; id: number } | null>(null);
+  const channelJoinedRef = useRef(false);
+  const membersRef = useRef<Array<{ profile_id: string; last_receipt_message_id: number | null }>>([]);
+  const markReadTimerRef = useRef<number | null>(null);
+  const draftTimerRef = useRef<number | null>(null);
+  const headerCompactRef = useRef(false);
+  const groupAvatarUrls = useSignedUrls('avatars', groupMembers.map(member => member.avatar_path));
+  const groupAvatarUrlById = useMemo(() => {
+    const map = new Map<string, string>();
+    groupMembers.forEach(member => {
+      const url = member.avatar_path ? groupAvatarUrls[member.avatar_path] : undefined;
+      if (url) map.set(member.id, url);
+    });
+    return map;
+  }, [groupMembers, groupAvatarUrls]);
   // 渲染期 O(n²) 查找改为 O(1)：回复父消息与每条消息的回应分组各建一次索引。
   const msgsById = useMemo(() => new Map(msgs.map(m => [m.id, m])), [msgs]);
   const reactionsByMessage = useMemo(() => {
@@ -680,23 +860,41 @@ export default function Chat() {
     return () => window.clearTimeout(timer);
   }, [msgs, vanishingIds]);
 
-  // Android 虚拟键盘打开时，可视视口会缩小；用它同步聊天容器高度。
+  // 点4：高度只认 VisualViewport 一个来源（--im-viewport-height 由 CSS 消费）；
+  // rAF 合并高频事件；键盘开合时仅贴底补位，上翻阅读不接管滚动。
   useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
     const viewport = window.visualViewport;
+    let rafId = 0;
+    let previousKeyboardOpen = false;
     const updateHeight = () => {
-      const height = viewport?.height ?? window.innerHeight;
-      page.style.setProperty('--im-viewport-height', height + 'px');
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const visualHeight = viewport?.height ?? window.innerHeight;
+        const keyboard = window.innerHeight - visualHeight > 120;
+        pageRef.current?.style.setProperty('--im-viewport-height', Math.round(visualHeight) + 'px');
+        setKeyboardOpen(current => (current === keyboard ? current : keyboard));
+        if (previousKeyboardOpen !== keyboard) {
+          previousKeyboardOpen = keyboard;
+          if (stickToBottomRef.current) {
+            requestAnimationFrame(() => {
+              if (stickToBottomRef.current) scrollToBottomRef.current?.('auto');
+            });
+          }
+        }
+      });
     };
     updateHeight();
     viewport?.addEventListener('resize', updateHeight);
     viewport?.addEventListener('scroll', updateHeight);
     window.addEventListener('resize', updateHeight);
+    window.addEventListener('orientationchange', updateHeight);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       viewport?.removeEventListener('resize', updateHeight);
       viewport?.removeEventListener('scroll', updateHeight);
       window.removeEventListener('resize', updateHeight);
+      window.removeEventListener('orientationchange', updateHeight);
     };
   }, []);
 
@@ -735,81 +933,65 @@ export default function Chat() {
     };
   }, []);
 
-  async function load() {
-    const requestId = ++loadSequenceRef.current;
-    if (!cid || !Number.isFinite(Number(cid))) { setLoadingMsgs(false); return; }
-    const conversationId = Number(cid);
-    const { data, error: loadError } = await supabase.from('messages').select('*')
-      .eq('conversation_id', conversationId).order('created_at');
-    // Realtime、轮询和手动刷新可能同时完成；只应用最后发起的请求结果。
-    if (requestId !== loadSequenceRef.current) return;
-    if (data) {
-      // 正在播消失动画的消息先留着，等动画跑完再由定时器移除，避免中途被抽掉。
-      const visible = data.filter(message => !isExpiredMessage(message) || vanishingIdsRef.current.has(message.id));
-      setMsgs(previous => areChatMessagesUnchanged(previous, visible) ? previous : visible);
-      setError('');
-      // 已到期的消息还没被清理时，在这里触发一次软删；删完经 Realtime 再刷新。
-      // 清理函数在迁移上线前还不存在，失败时静默跳过、不影响消息加载。
-      if (data.some(message => !message.deleted_at && isExpiredMessage(message))) {
-        void supabase.rpc('cleanup_expired_messages', { p_conversation_id: conversationId })
-          .then(({ error: cleanupError }) => {
-            if (cleanupError) console.error('cleanup expired messages failed', cleanupError);
-          });
-      }
-      const messageIds = visible.map(message => message.id);
-      if (messageIds.length) {
-        const { data: reactionRows, error: reactionError } = await supabase
-          .from('message_reactions').select('message_id,profile_id,reaction,created_at')
-          .in('message_id', messageIds);
-        if (requestId !== loadSequenceRef.current) return;
-        if (!reactionError) {
-          const nextReactions = (reactionRows ?? []) as ChatReaction[];
-          setReactions(previous => areChatReactionsUnchanged(previous, nextReactions) ? previous : nextReactions);
-        }
-      } else {
-        setReactions([]);
-      }
-    } else if (loadError) {
-      setError('消息加载失败，请检查网络后重试。');
-      setLoadingMsgs(false);
-      return;
-    }
-    setLoadingMsgs(false);
+  // A3/A4 数据层：首屏游标分页（最近 50 条）+ Realtime 定向合并 + 断线增量兜底。
+  // 不再全量 select、不再整表重拉、不再 12 秒轮询。
+  const PAGE_SIZE = 50;
+  type MsgCursor = { created_at: string; id: number };
+  const cursorOf = (message: ChatMessage): MsgCursor => ({ created_at: message.created_at, id: message.id });
+  const compareMsgs = (a: ChatMessage, b: ChatMessage) =>
+    a.created_at === b.created_at ? a.id - b.id : (a.created_at < b.created_at ? -1 : 1);
 
-    const { data: members } = await supabase.from('conversation_members')
-      .select('profile_id,last_receipt_message_id')
-      .eq('conversation_id', conversationId);
-    if (requestId !== loadSequenceRef.current) return;
-    const otherMembers = (members ?? []).filter(member => member.profile_id !== me);
-    const otherMember = isGroup ? null : otherMembers[0];
-    setOtherLastReadMessageId(otherMember?.last_receipt_message_id ?? null);
-    const latestOutgoingId = [...(data ?? [])].reverse().find(message => message.sender_id === me)?.id ?? null;
-    const readMemberCount = isGroup && latestOutgoingId !== null
-      ? otherMembers.filter(member => Number(member.last_receipt_message_id ?? 0) >= latestOutgoingId).length
-      : 0;
-    setGroupReadMemberCount(readMemberCount);
-
-    const { data: conversationRow } = await supabase.from('conversations').select('disappearing_mode,disappearing_seconds')
-      .eq('id', conversationId).maybeSingle();
-    if (requestId !== loadSequenceRef.current) return;
-    // 迁移上线前还没有 disappearing_mode 列，查不到时保持关闭，不报错。
-    if (conversationRow && isDisappearingMode(conversationRow.disappearing_mode)) {
-      setDisappearingMode(conversationRow.disappearing_mode);
-      setDisappearingSeconds(typeof conversationRow.disappearing_seconds === 'number' ? conversationRow.disappearing_seconds : null);
-    }
-
-    if (document.visibilityState === 'visible') {
-      const { error: readError } = await supabase.rpc('mark_conversation_read', {
-        p_conversation_id: conversationId,
-      });
-      if (requestId !== loadSequenceRef.current) return;
-      if (readError) console.error('mark conversation read failed', readError);
-    }
+  function refreshCursors(list: ChatMessage[]) {
+    if (!list.length) { oldestCursorRef.current = null; watermarkRef.current = null; return; }
+    oldestCursorRef.current = cursorOf(list[0]);
+    watermarkRef.current = cursorOf(list[list.length - 1]);
   }
 
-  // Refresh only reactions during the healthy realtime session. The previous
-  // 12-second fallback reran the full message, member, conversation and
-  // mark-as-read pipeline even when nothing had changed.
+  function mergeMessages(incoming: ChatMessage[]) {
+    // 点3：只合并当前会话的消息，旧会话的异步结果一律丢弃。
+    const conversationId = Number(cidRef.current);
+    const valid = incoming.filter(message => message.conversation_id === conversationId);
+    if (!valid.length) return;
+    setMsgs(prev => {
+      const byId = new Map(prev
+        .filter(message => message.conversation_id === conversationId)
+        .map(message => [message.id, message]));
+      for (const message of valid) byId.set(message.id, message);
+      const merged = [...byId.values()]
+        .filter(message => !isExpiredMessage(message) || vanishingIdsRef.current.has(message.id))
+        .sort(compareMsgs);
+      refreshCursors(merged);
+      // 主线同步：合并结果与现列表逐字段一致时复用旧引用，避免无谓重渲染。
+      return areChatMessagesUnchanged(prev, merged) ? prev : merged;
+    });
+  }
+
+  function removeMessageById(id: number) {
+    setMsgs(prev => {
+      const next = prev.filter(message => message.id !== id);
+      refreshCursors(next);
+      return next;
+    });
+    setReactions(prev => prev.filter(item => item.message_id !== id));
+  }
+
+  async function fetchReactionsFor(ids: number[]) {
+    if (!ids.length) return;
+    const { data: reactionRows, error: reactionError } = await supabase
+      .from('message_reactions').select('message_id,profile_id,reaction,created_at')
+      .in('message_id', ids);
+    if (reactionError) return;
+    const idSet = new Set(ids);
+    setReactions(prev => {
+      const next = [
+        ...prev.filter(item => !idSet.has(item.message_id)),
+        ...((reactionRows ?? []) as ChatReaction[]),
+      ];
+      return areChatReactionsUnchanged(prev, next) ? prev : next;
+    });
+  }
+
+  // 主线同步：断线期间的兜底刷新——只拉已加载消息的 reactions，不整表重拉。
   async function refreshReactions() {
     const currentMessages = msgsRef.current;
     if (!currentMessages.length) {
@@ -825,8 +1007,209 @@ export default function Chat() {
     setReactions(previous => areChatReactionsUnchanged(previous, nextReactions) ? previous : nextReactions);
   }
 
+  // 点3：消息补载后，把期间攒下的未加载 reaction 事件按库里现状态刷新一遍。
+  async function drainPendingReactions(loadedIds: number[]) {
+    const pending = loadedIds.filter(id => pendingReactionIdsRef.current.has(id));
+    if (!pending.length) return;
+    pending.forEach(id => pendingReactionIdsRef.current.delete(id));
+    await fetchReactionsFor(pending);
+  }
+
+  function recomputeReceipts(members: Array<{ profile_id: string; last_receipt_message_id: number | null }>) {
+    membersRef.current = members;
+    const otherMembers = members.filter(member => member.profile_id !== me);
+    const otherMember = isGroup ? null : otherMembers[0];
+    setOtherLastReadMessageId(otherMember?.last_receipt_message_id ?? null);
+    const latestOutgoingId = [...msgsRef.current].reverse().find(message => message.sender_id === me)?.id ?? null;
+    const readMemberCount = isGroup && latestOutgoingId !== null
+      ? otherMembers.filter(member => Number(member.last_receipt_message_id ?? 0) >= latestOutgoingId).length
+      : 0;
+    setGroupReadMemberCount(readMemberCount);
+  }
+
+  function markReadSoon() {
+    if (!cid || document.visibilityState !== 'visible') return;
+    if (markReadTimerRef.current !== null) window.clearTimeout(markReadTimerRef.current);
+    markReadTimerRef.current = window.setTimeout(() => {
+      markReadTimerRef.current = null;
+      void supabase.rpc('mark_conversation_read', { p_conversation_id: Number(cid) })
+        .then(({ error: readError }) => { if (readError) console.error('mark conversation read failed', readError); });
+    }, 400);
+  }
+
+  async function loadMeta(conversationId: number, requestId: number) {
+    const { data: members } = await supabase.from('conversation_members')
+      .select('profile_id,last_receipt_message_id')
+      .eq('conversation_id', conversationId);
+    if (requestId !== loadSequenceRef.current) return;
+    recomputeReceipts((members ?? []) as Array<{ profile_id: string; last_receipt_message_id: number | null }>);
+
+    const { data: conversationRow } = await supabase.from('conversations').select('disappearing_mode,disappearing_seconds')
+      .eq('id', conversationId).maybeSingle();
+    if (requestId !== loadSequenceRef.current) return;
+    if (conversationRow && isDisappearingMode(conversationRow.disappearing_mode)) {
+      setDisappearingMode(conversationRow.disappearing_mode);
+      setDisappearingSeconds(typeof conversationRow.disappearing_seconds === 'number' ? conversationRow.disappearing_seconds : null);
+    }
+    markReadSoon();
+  }
+
+  async function loadInitial() {
+    const requestId = ++loadSequenceRef.current;
+    if (!cid || !Number.isFinite(Number(cid))) { setLoadingMsgs(false); return; }
+    const conversationId = Number(cid);
+    const { data, error: loadError } = await supabase.from('messages').select('*')
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(PAGE_SIZE);
+    if (requestId !== loadSequenceRef.current) return;
+    if (!data) {
+      if (loadError) setError('消息加载失败，请检查网络后重试。');
+      setLoadingMsgs(false);
+      return;
+    }
+    const rows = [...(data as ChatMessage[])].reverse();
+    const visible = rows.filter(message => !isExpiredMessage(message) || vanishingIdsRef.current.has(message.id));
+    setMsgs(visible);
+    refreshCursors(visible);
+    setHasMoreOlder(rows.length === PAGE_SIZE);
+    clearPendingNewCount();
+    setError('');
+    if (rows.some(message => !message.deleted_at && isExpiredMessage(message))) {
+      void supabase.rpc('cleanup_expired_messages', { p_conversation_id: conversationId })
+        .then(({ error: cleanupError }) => { if (cleanupError) console.error('cleanup expired messages failed', cleanupError); });
+    }
+    await fetchReactionsFor(visible.map(message => message.id));
+    await drainPendingReactions(visible.map(message => message.id));
+    if (requestId !== loadSequenceRef.current) return;
+    setLoadingMsgs(false);
+    await loadMeta(conversationId, requestId);
+  }
+
+  async function loadOlder() {
+    const cursor = oldestCursorRef.current;
+    if (!cid || !cursor || loadingOlderRef.current || !hasMoreOlder) return;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    const feed = feedRef.current;
+    const prevScrollTop = feed?.scrollTop ?? 0;
+    const prevScrollHeight = feed?.scrollHeight ?? 0;
+    // 点2 锚点：合并前记下当前可视首条消息 id 与其相对偏移，合并后按 id 恢复。
+    const anchorOffsetNow = virtualizer.scrollOffset ?? prevScrollTop;
+    const anchorItem = virtualizer.getVirtualItems().find(item => item.end > anchorOffsetNow);
+    const anchorMessageId = anchorItem ? (msgsRef.current[anchorItem.index]?.id ?? null) : null;
+    const anchorDelta = anchorItem ? anchorItem.start - anchorOffsetNow : 0;
+    try {
+      const { data, error: loadError } = await supabase.from('messages').select('*')
+        .eq('conversation_id', Number(cid))
+        .or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(PAGE_SIZE);
+      if (loadError || !data) return;
+      const rows = [...(data as ChatMessage[])].reverse();
+      setHasMoreOlder(rows.length === PAGE_SIZE);
+      if (!rows.length) return;
+      mergeMessages(rows);
+      await fetchReactionsFor(rows.map(message => message.id));
+      await drainPendingReactions(rows.map(message => message.id));
+      // 保锚点（点2）：按消息 id 恢复可视位置；虚拟行高实测落地后再微调偏移。
+      requestAnimationFrame(() => {
+        virtualizer.measure();
+        const newIndex = anchorMessageId === null
+          ? -1
+          : msgsRef.current.findIndex(message => message.id === anchorMessageId);
+        if (newIndex < 0) {
+          const el = feedRef.current;
+          if (el) el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight);
+          return;
+        }
+        virtualizer.scrollToIndex(newIndex, { align: 'start', behavior: 'auto' });
+        requestAnimationFrame(() => {
+          const restored = virtualizer.getVirtualItems().find(item => item.index === newIndex);
+          if (restored) virtualizer.scrollToOffset(restored.start - anchorDelta, { behavior: 'auto' });
+        });
+      });
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }
+
+  async function loadIncremental() {
+    if (!cid || !Number.isFinite(Number(cid))) return;
+    // 点3：单飞 + 会话守卫 + 未追平续拉。并发触发只排队一次。
+    if (incrementalInFlightRef.current) { incrementalQueuedRef.current = true; return; }
+    incrementalInFlightRef.current = true;
+    const sequence = loadSequenceRef.current;
+    const stillCurrent = () => sequence === loadSequenceRef.current && Number(cidRef.current) === Number(cid);
+    try {
+      const watermark = watermarkRef.current;
+      if (!watermark) { await loadInitial(); return; }
+      const conversationId = Number(cid);
+      let cursor = watermark;
+      let hitRoundLimit = false;
+      for (let round = 0; round < 5; round += 1) {
+        const { data, error: loadError } = await supabase.from('messages').select('*')
+          .eq('conversation_id', conversationId)
+          .or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(200);
+        if (!stillCurrent()) return;
+        if (loadError || !data || !data.length) break;
+        const rows = data as ChatMessage[];
+        mergeMessages(rows);
+        await fetchReactionsFor(rows.map(message => message.id));
+        if (!stillCurrent()) return;
+        cursor = cursorOf(rows[rows.length - 1]);
+        if (rows.length < 200) break;
+        if (round === 4) hitRoundLimit = true;
+      }
+      if (hitRoundLimit) incrementalQueuedRef.current = true;
+      const { data: members } = await supabase.from('conversation_members')
+        .select('profile_id,last_receipt_message_id')
+        .eq('conversation_id', conversationId);
+      if (!stillCurrent()) return;
+      if (members) recomputeReceipts(members as Array<{ profile_id: string; last_receipt_message_id: number | null }>);
+      if (stickToBottomRef.current) markReadSoon();
+    } finally {
+      incrementalInFlightRef.current = false;
+      if (incrementalQueuedRef.current && stillCurrent()) {
+        incrementalQueuedRef.current = false;
+        queueMicrotask(() => { void loadIncremental(); });
+      } else {
+        incrementalQueuedRef.current = false;
+      }
+    }
+  }
+
+  async function refreshMessageById(id: number) {
+    const { data } = await supabase.from('messages').select('*').eq('id', id).maybeSingle();
+    if (data) mergeMessages([data as ChatMessage]);
+    else removeMessageById(id);
+  }
+
+  function handleRealtimeMessage(payload: { eventType: string; new: unknown; old: unknown }) {
+    if (payload.eventType === 'DELETE') {
+      const oldId = (payload.old as { id?: number } | null)?.id;
+      if (typeof oldId === 'number') removeMessageById(oldId);
+      return;
+    }
+    const row = payload.new as ChatMessage | null;
+    if (!row || typeof row.id !== 'number') return;
+    const isNew = !msgsRef.current.some(message => message.id === row.id);
+    mergeMessages([row]);
+    // 点3：角标只由 msgs effect 计数，handler 不再直接 +1，避免双计。
+    if (payload.eventType === 'INSERT' && isNew && row.sender_id !== me && stickToBottomRef.current) {
+      markReadSoon();
+    }
+    if (payload.eventType === 'INSERT' && isNew) void fetchReactionsFor([row.id]);
+  }
+
   useEffect(() => {
-    load();
+    loadInitial();
     let peerLookupActive = true;
     void (async () => {
       const { data: groupRows, error: groupError } = await supabase.rpc('get_group_conversation_details', { p_conversation_id: Number(cid) });
@@ -849,49 +1232,73 @@ export default function Chat() {
       const found = ((friends ?? []) as ChatPeer[]).find(item => item.id === other);
       if (peerLookupActive && found) { setPeer(found); setName(found.display_name ?? found.username ?? loc.state?.name ?? '聊天'); }
     })();
-    let realtimeConnected = false;
-    let pendingLoadTimer: number | null = null;
-    const scheduleLoad = () => {
-      if (pendingLoadTimer !== null) window.clearTimeout(pendingLoadTimer);
-      pendingLoadTimer = window.setTimeout(() => {
-        pendingLoadTimer = null;
-        void load();
-      }, 140);
-    };
     const channel = supabase.channel('chat-' + cid)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + cid }, scheduleLoad)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + cid }, (payload) => {
+        handleRealtimeMessage(payload as { eventType: string; new: unknown; old: unknown });
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: 'conversation_id=eq.' + cid }, (payload) => {
-        // Our own read-cursor UPDATE is caused by load(); ignoring it prevents
-        // a Realtime -> load -> mark-read -> Realtime feedback loop.
-        if ((payload.new as { profile_id?: string } | null)?.profile_id !== me) scheduleLoad();
+        const row = payload.new as { profile_id?: string; last_receipt_message_id?: number | null } | null;
+        if (!row?.profile_id) return;
+        // 自己 mark-read 的回声不触发回执重算，避免 Realtime→mark-read→Realtime 循环。
+        if ((payload.new as { profile_id?: string } | null)?.profile_id !== me) {
+          const next = membersRef.current.some(member => member.profile_id === row.profile_id)
+            ? membersRef.current.map(member => member.profile_id === row.profile_id
+              ? { ...member, last_receipt_message_id: row.last_receipt_message_id ?? member.last_receipt_message_id }
+              : member)
+            : [...membersRef.current, { profile_id: row.profile_id, last_receipt_message_id: row.last_receipt_message_id ?? null }];
+          recomputeReceipts(next);
+        }
+      })
+      // message_reactions 没有 conversation_id：全局订阅后按已加载消息 id 本地过滤，
+      // 只合并单行，不整表重拉。
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+        const loadedIds = new Set(msgsRef.current.map(message => message.id));
+        if (payload.eventType === 'DELETE') {
+          const old = payload.old as Partial<ChatReaction> | null;
+          if (old?.message_id !== undefined && !loadedIds.has(old.message_id)) {
+            pendingReactionIdsRef.current.add(old.message_id);
+          } else if (old?.message_id !== undefined) {
+            setReactions(prev => prev.filter(item => !(item.message_id === old.message_id && item.profile_id === old.profile_id && item.reaction === old.reaction)));
+          }
+          return;
+        }
+        const row = payload.new as ChatReaction | null;
+        // 点3：未加载消息的 reaction 事件先记下，消息补载后按库里现状态刷新。
+        if (!row) return;
+        if (!loadedIds.has(row.message_id)) { pendingReactionIdsRef.current.add(row.message_id); return; }
+        setReactions(prev => prev.some(item => item.message_id === row.message_id && item.profile_id === row.profile_id && item.reaction === row.reaction)
+          ? prev
+          : [...prev, row]);
       })
       .subscribe((status, subscribeError) => {
-        realtimeConnected = status === 'SUBSCRIBED';
-        if (status === 'SUBSCRIBED') scheduleLoad();
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        const joined = status === 'SUBSCRIBED';
+        const wasJoined = channelJoinedRef.current;
+        channelJoinedRef.current = joined;
+        // 断线重连后只拉水位之后的增量，不整表重拉。
+        if (joined && !wasJoined && watermarkRef.current) void loadIncremental();
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           console.error('chat realtime subscription failed', status, subscribeError);
         }
       });
-    // Healthy realtime sessions refresh reactions only. A full message sync is
-    // retained as a 15-second safety net only while realtime is disconnected.
+    // 主线同步：Realtime 健康时不轮询；断开时 15 秒兜底拉增量 + reactions。
     const fallback = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      void refreshReactions();
-      if (!realtimeConnected) scheduleLoad();
-    }, 15000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        scheduleLoad();
+      if (!channelJoinedRef.current) {
+        void loadIncremental();
         void refreshReactions();
       }
+    }, 15000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void loadIncremental();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       peerLookupActive = false;
       window.clearInterval(fallback);
-      if (pendingLoadTimer !== null) window.clearTimeout(pendingLoadTimer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       loadSequenceRef.current += 1;
+      channelJoinedRef.current = false;
+      if (markReadTimerRef.current !== null) window.clearTimeout(markReadTimerRef.current);
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -989,15 +1396,56 @@ export default function Chat() {
     };
   }, [cid, me]);
 
-  // 新消息到达时把视图钉到底部（与虚拟化前行为一致：每次条数变化都回到底部）。
-  useEffect(() => {
-    if (msgs.length > 0) {
-      virtualizer.scrollToIndex(msgs.length - 1, { align: 'end', behavior: firstRef.current ? 'auto' : 'smooth' });
+  // A2：仅贴底（距底 ≤96px）或自己发送时滚底；上翻读历史时新消息只累计计数，
+  // 由黑色圆形↓钮提示，不再把人拽走。
+  const prevLastIdRef = useRef<number | null>(null);
+  const prevOutboxLenRef = useRef(0);
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    if (msgsRef.current.length > 0) {
+      virtualizer.scrollToIndex(msgsRef.current.length - 1, { align: 'end', behavior });
     } else {
-      bottomRef.current?.scrollIntoView({ behavior: firstRef.current ? 'auto' : 'smooth' });
+      bottomRef.current?.scrollIntoView({ behavior });
     }
-    firstRef.current = false;
-  }, [msgs.length, outbox.length, virtualizer]);
+    clearPendingNewCount();
+    stickToBottomRef.current = true;
+    markReadSoon();
+  }, [virtualizer, clearPendingNewCount]);
+  scrollToBottomRef.current = scrollToBottom;
+
+  useEffect(() => {
+    const last = msgs[msgs.length - 1] ?? null;
+    const lastId = last?.id ?? null;
+    const grew = lastId !== null && prevLastIdRef.current !== null && lastId !== prevLastIdRef.current
+      && msgs.length > 0 && (prevLastIdRef.current === null || lastId > prevLastIdRef.current);
+    const ownSent = outbox.length > prevOutboxLenRef.current;
+    if (firstRef.current) {
+      if (msgs.length > 0) {
+        virtualizer.scrollToIndex(msgs.length - 1, { align: 'end', behavior: 'auto' });
+        firstRef.current = false;
+      }
+    } else if (ownSent) {
+      scrollToBottom('smooth');
+    } else if (grew && last) {
+      if (last.sender_id === me || stickToBottomRef.current) {
+        scrollToBottom('smooth');
+      } else {
+        const prevIdx = msgs.findIndex(message => message.id === prevLastIdRef.current);
+        const freshOthers = msgs.slice(prevIdx + 1).filter(message => message.sender_id !== me).length;
+        if (freshOthers > 0) updatePendingNewCount(count => count + freshOthers);
+      }
+    }
+    prevLastIdRef.current = lastId;
+    prevOutboxLenRef.current = outbox.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs, outbox.length, virtualizer]);
+
+  // 键盘弹起或输入聚焦时顶栏强制收缩（B4）。
+  useEffect(() => {
+    if (keyboardOpen || inputFocused) {
+      headerCompactRef.current = true;
+      setHeaderCompact(true);
+    }
+  }, [keyboardOpen, inputFocused]);
 
   // 只有条数变多且不是首次加载时，才把最后一条记为“新消息”做淡入动画。
   useEffect(() => {
@@ -1021,11 +1469,24 @@ export default function Chat() {
     const feed = feedRef.current;
     if (!feed) return;
     const onScroll = () => {
-      stickToBottomRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+      const distanceFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+      stickToBottomRef.current = distanceFromBottom <= 96;
+      if (stickToBottomRef.current) {
+        clearPendingNewCount();
+        markReadSoon();
+      }
+      // B4 顶栏收缩滞回：离底 >32px 收、<12px 展开，中间保持，避免抖动。
+      if (distanceFromBottom > 32) {
+        if (!headerCompactRef.current) { headerCompactRef.current = true; setHeaderCompact(true); }
+      } else if (distanceFromBottom < 12 && !keyboardOpen && !inputFocused) {
+        if (headerCompactRef.current) { headerCompactRef.current = false; setHeaderCompact(false); }
+      }
+      if (feed.scrollTop < 240) void loadOlder();
     };
     feed.addEventListener('scroll', onScroll, { passive: true });
     return () => feed.removeEventListener('scroll', onScroll);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboardOpen, inputFocused, hasMoreOlder]);
   useEffect(() => {
     if (msgs.length > 0 && stickToBottomRef.current) {
       virtualizer.scrollToIndex(msgs.length - 1, { align: 'end', behavior: 'auto' });
@@ -1159,11 +1620,11 @@ export default function Chat() {
       state.mode = 'blocked';
       longPressTriggeredRef.current = true;
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(8);
+        navigator.vibrate(10);
       }
       openMessageActions(messageId, element);
       longPressTimerRef.current = null;
-    }, 480);
+    }, 400);
   }
 
   function moveMessagePress(event: React.TouchEvent<HTMLDivElement>) {
@@ -1182,14 +1643,13 @@ export default function Chat() {
     const dy = touch.clientY - state.startY;
 
     if (state.mode === 'pending') {
-      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * 1.15) {
-        state.mode = 'scroll';
-      } else {
-        const towardCenter = state.mine ? dx < -9 : dx > 9;
+      // B9：移动超过 8px 即取消长按；横向占优且朝中心才转滑动回复。
+      if (Math.hypot(dx, dy) > 8) {
+        const towardCenter = state.mine ? dx < -8 : dx > 8;
         if (state.canSwipe && towardCenter && Math.abs(dx) > Math.abs(dy) * 1.15) {
           state.mode = 'swipe';
           state.element.classList.add('im-swipe-active');
-        } else if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+        } else {
           state.mode = 'scroll';
         }
       }
@@ -1226,6 +1686,7 @@ export default function Chat() {
       state.element.style.removeProperty('--im-swipe-progress');
       if (shouldReply) {
         event.preventDefault();
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(10);
         beginReply(message);
       }
       return;
@@ -1269,7 +1730,7 @@ export default function Chat() {
       setDisappearingMode(mode);
       setDisappearingSeconds(seconds);
       toast.success(mode === 'off' ? '已关闭消失的私信，消息会一直保留。' : '已开启消失的私信，之后的消息会按这个规则消失。');
-      await load();
+      await loadIncremental();
     }
     setModeSaving(false);
   }
@@ -1376,7 +1837,7 @@ export default function Chat() {
     setPendingAttachmentEffect(null);
     setShowStickers(false);
     setShowStickerEmojis(false);
-    await load();
+    await loadIncremental();
     const screenKind = getScreenEffectKind(decoratedBody);
     if (screenKind) {
       setActiveScreenEffect({ kind: screenKind, messageId: String(inserted.id), replay: ++screenEffectReplayRef.current });
@@ -1763,7 +2224,7 @@ export default function Chat() {
           setActiveScreenEffect(current => current?.messageId === entry.tempKey
             ? { ...current, messageId: String(realId) }
             : current);
-          load();
+          void loadIncremental();
         }, wait);
       } catch (err) {
         console.error('chat send failed', err);
@@ -2010,9 +2471,32 @@ export default function Chat() {
     send();
   }
 
+  // B7 草稿持久化：按会话存 localStorage，防抖保存、进会话恢复、发送成功清除。
+  useEffect(() => {
+    if (!cid) return;
+    try {
+      const draft = localStorage.getItem('qz-chat-draft-' + cid);
+      if (draft) setText(draft);
+    } catch { /* 本地存储不可用时静默 */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cid]);
+
+  useEffect(() => {
+    if (!cid) return;
+    if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => {
+      try {
+        if (text) localStorage.setItem('qz-chat-draft-' + cid, text);
+        else localStorage.removeItem('qz-chat-draft-' + cid);
+      } catch { /* 静默 */ }
+    }, 300);
+    return () => { if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current); };
+  }, [text, cid]);
+
   function send(effect: ChatBubbleEffect | null = null) {
     const b = text.trim();
     if (!b || !cid) return;
+    try { localStorage.removeItem('qz-chat-draft-' + cid); } catch { /* 静默 */ }
     notifyTyping('');
     const effectLength = effect ? withChatBubbleEffect('', effect).length : 0;
     const maxBodyLength = 2000 - effectLength;
@@ -2092,7 +2576,7 @@ export default function Chat() {
     if (editError) { setError('编辑失败：' + editError.message); return; }
     setEditingId(null);
     setEditingText('');
-    await load();
+    await refreshMessageById(messageId);
   }
 
   async function withdrawMessage(messageId: number) {
@@ -2102,7 +2586,7 @@ export default function Chat() {
       p_message_id: messageId,
     });
     if (deleteError) { setError('撤回失败：' + deleteError.message); return; }
-    await load();
+    await refreshMessageById(messageId);
   }
 
   async function copyMessage(message: ChatMessage) {
@@ -2303,6 +2787,44 @@ export default function Chat() {
     inputRef.current?.focus();
   }
 
+  // B6 引用点跳：定位原消息并高亮 1.2s；不在已加载范围时逐页补载到该消息。
+  async function jumpToMessage(targetId: number) {
+    const locate = () => {
+      const index = msgsRef.current.findIndex(message => message.id === targetId);
+      if (index < 0) return false;
+      virtualizer.scrollToIndex(index, { align: 'center', behavior: 'smooth' });
+      setHighlightId(targetId);
+      window.setTimeout(() => setHighlightId(current => (current === targetId ? null : current)), 1200);
+      return true;
+    };
+    if (locate()) return;
+    for (let round = 0; round < 30; round += 1) {
+      if (!hasMoreOlder) break;
+      await loadOlder();
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+      if (locate()) return;
+      const oldest = msgsRef.current[0];
+      if (oldest && oldest.id <= targetId && !msgsRef.current.some(message => message.id === targetId)) break;
+    }
+    toast.info('原消息不在已加载范围内，可能已被撤回或太久远。');
+  }
+
+  // B9：长按菜单打开期间，旋转/键盘变化时按消息元素重算坐标。
+  useEffect(() => {
+    if (actionFor === null) return;
+    const recompute = () => {
+      const el = rowElsRef.current.get(actionFor)?.querySelector<HTMLElement>('.im-bubble');
+      if (el) openMessageActions(actionFor, el);
+    };
+    window.addEventListener('resize', recompute);
+    window.visualViewport?.addEventListener('resize', recompute);
+    return () => {
+      window.removeEventListener('resize', recompute);
+      window.visualViewport?.removeEventListener('resize', recompute);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actionFor]);
+
   const handleMediaEnded = useCallback((messageId: number) => {
     // Ignore delayed ended events from a player that has already been replaced by another.
     if (activeMediaIdRef.current !== null && activeMediaIdRef.current !== messageId) return;
@@ -2415,11 +2937,49 @@ export default function Chat() {
         night: 'radial-gradient(ellipse at 50% -6%,rgba(64,156,255,.5),transparent 46%),radial-gradient(ellipse at 88% 34%,rgba(38,190,190,.22),transparent 40%),linear-gradient(180deg,#0a2a4a 0%,#06182e 55%,#030a19 100%)',
       } as Record<string, string>)[chatBackground] ?? '#ffffff';
 
-  // The current chat canvas is white for every preset except the explicit night theme.
-  // Keep the palette tied to the selected wallpaper mode instead of sampling a
-  // signed image URL (CORS failures and stale image loads previously selected
-  // white text over the white canvas).
-  const wallpaperTone = chatBackground === 'night' ? 'dark' : 'light';
+  // A6 壁纸亮度自适应：预设标注亮度，自定义照片 canvas 采样平均亮度，
+  // 阈值 0.65 切 data-wallpaper-tone，气泡/顶栏/输入区 token 整套切换。
+  useEffect(() => {
+    const presetLuminance: Record<string, number> = {
+      default: 0.98, sky: 0.95, lavender: 0.93, mint: 0.94, sunset: 0.9, night: 0.08,
+    };
+    if (!backgroundPath) {
+      setWallpaperTone((presetLuminance[chatBackground] ?? 0.98) > 0.65 ? 'light' : 'dark');
+      return;
+    }
+    if (!wallpaperUrl) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const response = await fetch(wallpaperUrl);
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('wallpaper decode failed'));
+          img.src = objectUrl;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 16;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 16, 16);
+        URL.revokeObjectURL(objectUrl);
+        const pixels = ctx.getImageData(0, 0, 16, 16).data;
+        let total = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          total += (0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2]) / 255;
+        }
+        const luminance = total / (pixels.length / 4);
+        if (alive) setWallpaperTone(luminance > 0.65 ? 'light' : 'dark');
+      } catch {
+        if (alive) setWallpaperTone('light');
+      }
+    })();
+    return () => { alive = false; };
+  }, [chatBackground, backgroundPath, wallpaperUrl]);
 
   // Paint the active conversation wallpaper on the full-screen shell as well as
   // the chat surface, so safe-area and viewport-height differences never expose
@@ -2447,141 +3007,10 @@ export default function Chat() {
   }, [chatWallpaper]);
 
   return (
-    <div ref={pageRef} className="im-page" data-im-tone={wallpaperTone} style={{
+    <div ref={pageRef} className="im-page" data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
       '--im-wallpaper': chatWallpaper,
     } as React.CSSProperties}>
-      <style>{`
-        .im-page{height:100vh;height:var(--im-viewport-height,100dvh);min-height:0;width:100%;max-width:none;margin:0;box-sizing:border-box;display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:0;background:#102a36;color:#f6fbff;border:0;box-shadow:none;isolation:isolate}.im-page:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% -8%,rgba(76,158,255,.72),transparent 43%),radial-gradient(ellipse at 8% 18%,rgba(29,190,226,.16),transparent 38%),radial-gradient(ellipse at 95% 44%,rgba(31,91,222,.18),transparent 38%),linear-gradient(180deg,#09254d 0%,#06152f 42%,#030a19 100%)}.im-page:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 15% 8%,rgba(114,196,213,.18),transparent 45%),linear-gradient(180deg,rgba(7,25,34,.1),rgba(7,25,34,.18))}
-        .im-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;flex:none;background:rgba(25,70,133,.32);-webkit-backdrop-filter:blur(14px) saturate(145%);backdrop-filter:blur(14px) saturate(145%);border-bottom:1px solid rgba(203,229,255,.18);position:sticky;top:0;z-index:2}
-        .im-back,.im-icon{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#f4fbff;border-radius:14px;min-width:42px;height:42px;font-size:22px;display:grid;place-items:center;cursor:pointer}
-        .im-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#8eb7ff,#c6a5ff);color:#fff;font-size:19px;font-weight:800;box-shadow:0 5px 16px #9ab8f044}
-        .im-title{font-weight:750;font-size:16px;letter-spacing:.1px;color:#fff;text-shadow:0 1px 12px #0005}.im-sub{font-size:11px;color:rgba(240,250,255,.72);margin-top:3px}
-        .im-feed{flex:1;min-height:0;padding:18px 14px 24px;overflow-y:auto;overscroll-behavior:contain;background:transparent}
-        .im-day{text-align:center;margin:10px auto 18px;font-size:11px;color:rgba(255,255,255,.9);background:rgba(7,24,34,.34);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(14px);padding:6px 12px;border-radius:999px;width:max-content;max-width:90%}
-        .im-row{display:flex;margin:9px 0;animation:im-arrive .24s ease-out both}.im-row.mine{justify-content:flex-end}.im-bubble{position:relative;max-width:min(78%,480px);padding:11px 14px 7px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;line-height:1.48;touch-action:pan-y;transition:transform .18s cubic-bezier(.2,.8,.2,1)}.im-bubble.im-swipe-active{transition:none}.im-bubble.im-swipe-active:before{content:'↩';position:absolute;top:50%;left:8px;transform:translateY(-50%) scale(calc(.72 + var(--im-swipe-progress,0)*.28));opacity:var(--im-swipe-progress,0);font-size:19px;line-height:1;color:rgba(255,255,255,.88);pointer-events:none}.im-bubble.theirs.im-swipe-active:before{left:auto;right:8px}
-        .im-bubble.mine{color:white;background:linear-gradient(135deg,rgba(48,151,255,.98),rgba(15,91,231,.96));border:1px solid rgba(197,229,255,.24);border-bottom-right-radius:7px}.im-bubble.theirs{color:#f4fbff;background:rgba(28,54,91,.62);border:1px solid rgba(203,229,255,.18);border-bottom-left-radius:7px}
-        .im-time{font-size:10px;opacity:.68;text-align:right;margin-top:4px}.im-empty{text-align:center;margin:10vh auto 0;max-width:260px;color:rgba(241,250,255,.78)}.im-empty-icon{width:76px;height:76px;border-radius:28px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);display:grid;place-items:center;font-size:32px;margin:0 auto 16px;box-shadow:0 10px 30px #001a2a40}
-        .im-composer{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:9px;background:rgba(8,25,54,.62);-webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);border-top:1px solid rgba(203,229,255,.18);position:sticky;bottom:0}
-        .im-plus{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:24px;cursor:pointer}
-        .im-input-wrap{display:flex;align-items:center;flex:1;min-width:0;background:rgba(6,24,34,.42);border:1px solid rgba(255,255,255,.22);border-radius:23px;padding:0 6px 0 15px;transition:border-color .2s,box-shadow .2s}
-        .im-input-wrap:focus-within{border-color:#9ed7ff;box-shadow:0 0 0 3px #a8e0ff26}.im-input{width:100%;min-width:0;border:0!important;outline:0!important;background:transparent!important;padding:12px 0!important;color:#fff!important;box-shadow:none!important;font-size:15px}.im-input::placeholder{color:rgba(237,248,255,.64)}
-        .im-send{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:linear-gradient(135deg,#5d9bff,#387bf5);color:white;font-size:19px;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 10px #4788f533}.im-send:disabled{opacity:.35;box-shadow:none}
-        .im-error{padding:8px 14px;color:#b64c5b;background:#fff0f1;font-size:12px}\n        .im-photo-link{display:block;max-width:min(68vw,320px);border-radius:14px;overflow:hidden;margin:1px 0 4px}.im-photo{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:14px}.im-photo-loading{padding:18px 26px;color:#8390a6;font-size:12px;background:#f1f4fa;border-radius:12px}.im-audio-card{display:flex;align-items:center;gap:10px;min-width:min(60vw,280px);max-width:100%}.im-audio-symbol{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.22);font-size:13px}.im-audio-main{flex:1;min-width:0}.im-waveform{height:25px;display:flex;align-items:center;gap:3px;margin-bottom:4px}.im-waveform i{width:3px;flex:none;display:block;border-radius:4px;background:currentColor;opacity:.75}.im-audio-main audio{width:100%;height:28px;max-width:260px;filter:invert(.92) hue-rotate(175deg);opacity:.92}.im-sticker-tray{display:flex;gap:10px;overflow-x:auto;padding:12px 14px;background:rgba(8,29,39,.78);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.14)}.im-sticker-choice{border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);border-radius:18px;min-width:52px;height:52px;font-size:29px;cursor:pointer;transition:transform .16s,background .16s}.im-sticker-choice:active{transform:scale(.9);background:rgba(255,255,255,.22)}.im-mic{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:18px;display:grid;place-items:center;cursor:pointer}.im-mic.recording{background:#f04455;border-color:#ffb1b9;animation:im-pulse 1.2s ease-in-out infinite}.im-mic:disabled{opacity:.45;cursor:wait}@keyframes im-pulse{50%{box-shadow:0 0 0 6px rgba(240,68,85,.2)}}
-        .im-details{padding:12px 16px;background:rgba(8,29,39,.76);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.15);display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:rgba(242,250,255,.8)}
-        .im-reply-banner{display:flex;align-items:center;gap:10px;padding:9px 14px;background:rgba(13,39,69,.82);border-top:1px solid rgba(203,229,255,.12);color:#e8f4ff;font-size:12px}
-        .im-reply-banner-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(232,244,255,.78)}
-        .im-reply-banner button{border:0;background:rgba(255,255,255,.12);color:white;border-radius:10px;padding:5px 9px}
-        .im-reply-quote{padding:7px 9px;margin:-2px 0 8px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:11px;line-height:1.4;color:rgba(246,251,255,.82);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .im-message-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:7px}
-        .im-action-btn{border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 7px;background:rgba(255,255,255,.10);color:inherit;font-size:10px;cursor:pointer}
-        .im-reaction-picker{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;padding:6px;background:rgba(3,18,36,.22);border:1px solid rgba(255,255,255,.12);border-radius:12px}
-        .im-reaction-picker button{border:0;background:rgba(255,255,255,.13);border-radius:9px;padding:5px 8px;font-size:17px}
-        .im-reaction-groups{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
-        .im-reaction-chip{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:3px 7px;font-size:11px}
-        .im-reaction-chip.mine{background:rgba(112,194,255,.28);border-color:rgba(170,221,255,.62)}
-        .im-edit-box{width:100%;min-width:180px;min-height:68px;resize:vertical;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(0,18,40,.26);color:inherit;padding:8px;font:inherit}
-        .im-edit-actions{display:flex;gap:6px;margin-top:6px}
-        .im-read-status{font-size:10px;opacity:.78;margin-left:4px}
-        @keyframes im-arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
-        .im-row-out{animation:im-send-in .26s cubic-bezier(.34,1.45,.64,1) both}
-        @keyframes im-send-in{0%{opacity:0;transform:translateY(20px) scale(.94)}70%{opacity:1;transform:translateY(-2px) scale(1.005)}100%{opacity:1;transform:translateY(0) scale(1)}}
-        .im-row-static{animation:none}
-        .im-row{transition:opacity .26s ease,transform .26s ease}
-        .im-row-vanishing{opacity:0;transform:scale(.92) translateY(2px);pointer-events:none}.im-ink{position:relative;display:inline-block;max-width:100%;vertical-align:top;touch-action:pan-y;cursor:pointer;outline:none}.im-ink:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:2px;border-radius:6px}.im-ink-char{opacity:0;transition:opacity .18s ease-out}.im-ink-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
-        .im-format-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px;animation:im-arrive .2s ease-out both}.im-format-chip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(6,24,34,.42);color:#eaf6ff;font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap}.im-format-chip:active{background:rgba(158,215,255,.28)}.im-format-chip:disabled{opacity:.45;cursor:default}.im-format-chip--bold{font-weight:700}.im-format-chip--italic{font-style:italic}.im-format-chip--code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.im-format-chip--strike{text-decoration:line-through}.im-format-chip--underline{text-decoration:underline}.im-format-btn{flex:none;width:32px;height:32px;margin-right:2px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#eaf6ff;font-size:16px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}.im-format-btn--on{background:rgba(158,215,255,.28);color:#bfe6ff}.im-format-btn:disabled{opacity:.45;cursor:default}
-        .im-quote{display:block;margin:2px 0;padding:7px 9px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:13px;line-height:1.5}.im-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:rgba(0,15,35,.28);border-radius:6px;padding:1px 5px}.im-mention{display:inline-block;padding:1px 7px;border-radius:999px;border:0;background:rgba(158,215,255,.2);color:#bfe6ff;font-size:14px;cursor:pointer}.im-link{color:#bfe6ff;text-decoration:underline;overflow-wrap:anywhere}
-        .im-vrow{box-sizing:border-box}
-        .im-page .im-vrow .im-row{margin:0 !important;animation:none !important}
-        .im-vrow-fresh{animation:im-vrow-fade .25s ease-out both}
-        @keyframes im-vrow-fade{from{opacity:0}to{opacity:1}}
-        .im-out-col{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
-        .im-bubble-failed{background:linear-gradient(135deg,#fde8e9,#fbd9dc)!important;color:#7c2d38!important;border-color:rgba(214,90,105,.45)!important}
-        .im-send-status{display:inline-flex;align-items:center;margin-left:5px;vertical-align:-2px;color:rgba(255,255,255,.78)}
-        .im-send-status.sent{color:#8df0b3}
-        .im-retry{display:inline-flex;align-items:center;gap:6px;margin-top:6px;border:0;background:transparent;color:#ff8f9b;font-size:11px;cursor:pointer;padding:2px 0}
-        .im-retry-dot{width:18px;height:18px;border-radius:50%;background:#e5484d;color:#fff;display:grid;place-items:center;font-size:12px;line-height:1;flex:none}
-        @media(min-width:700px){.im-page{height:var(--im-viewport-height,100dvh);min-height:0}.im-feed{padding:24px 28px}.im-composer{padding:14px 20px}}
-        @media(max-width:600px){.im-head{gap:10px}.im-avatar{width:40px;height:40px}.im-back,.im-icon{min-width:40px;height:40px}.im-feed{padding:14px 12px 18px}.im-bubble{max-width:84%;font-size:15px}.im-composer{gap:8px}.im-plus{width:40px;height:40px}}\n        @media(prefers-reduced-motion:reduce){.im-row{animation:none}.im-row-out{animation:none}.im-vrow-fresh{animation:none}.im-row-vanishing{transition:none}}
-        /* Final mobile visual contract: this style is colocated with the page so
-           it wins over legacy stylesheet imports and the component's old defaults. */
-        .im-page[data-im-tone="light"] .im-head,
-        .im-page[data-im-tone="light"] .im-head .im-contact-stack,
-        .im-page[data-im-tone="light"] .im-head .im-contact-name-pill,
-        .im-page[data-im-tone="light"] .im-head .im-encryption-meta,
-        .im-page[data-im-tone="light"] .im-head .im-encryption-status {
-          color:#26344a!important;background:transparent!important;background-color:transparent!important;
-          background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
-          -webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important;
-        }
-        .im-page[data-im-tone="light"] .im-head .im-contact-name-pill .im-title,
-        .im-page[data-im-tone="light"] .im-head .im-encryption-title,
-        .im-page[data-im-tone="light"] .im-head .im-encryption-status,
-        .im-page[data-im-tone="light"] .im-head .im-contact-chevron {color:#26344a!important;text-shadow:none!important}
-        .im-page[data-im-tone="light"] .im-head .im-encryption-status {color:#697586!important}
-        .im-page[data-im-tone="light"] .im-head .im-back,
-        .im-page[data-im-tone="light"] .im-head .im-video-call {color:#586575!important;background:transparent!important;border:0!important;box-shadow:none!important}
-        .im-page[data-im-tone="light"] .im-composer {
-          background:transparent!important;background-color:transparent!important;border:0!important;box-shadow:none!important;
-          -webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding-top:8px!important;
-        }
-        .im-page[data-im-tone="light"] .im-input-wrap,
-        .im-page[data-im-tone="light"] .im-input-wrap:focus-within {
-          background:#eef1f4!important;background-color:#eef1f4!important;border:1px solid rgba(55,68,82,.12)!important;
-          border-radius:999px!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-        }
-        .im-page[data-im-tone="light"] .im-input-wrap > textarea.im-input,
-        .im-page[data-im-tone="light"] .im-input-wrap > textarea.im-input:focus,
-        .im-page[data-im-tone="light"] .im-input-wrap > textarea.im-input:focus-visible {
-          color:#263342!important;background:transparent!important;background-color:transparent!important;
-          border:0!important;box-shadow:none!important;outline:0!important;
-        }
-        .im-page[data-im-tone="light"] .im-input-wrap > textarea.im-input::placeholder {color:#788391!important;opacity:1!important}
-        .im-page[data-im-tone="light"] .im-input-wrap > .im-format-btn,
-        .im-page[data-im-tone="light"] .im-input-wrap > .im-mic {
-          color:#586575!important;background:transparent!important;background-color:transparent!important;
-          border:0!important;box-shadow:none!important;
-        }
-        .im-page[data-im-tone="light"] .im-composer > .im-plus {
-          color:#586575!important;background:#eef1f4!important;background-color:#eef1f4!important;
-          border:1px solid rgba(55,68,82,.12)!important;box-shadow:none!important;
-          -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-        }
-        .im-page .im-bubble,
-        .im-page .im-bubble.mine,
-        .im-page .im-bubble.theirs {box-shadow:none!important;filter:none!important;-webkit-filter:none!important}
-        .im-page .im-row {filter:none!important;-webkit-filter:none!important}
-        .im-page .im-bubble::before {filter:none!important;box-shadow:none!important}
-        /* The contact control is one transparent button containing the real avatar,
-           name and status. Only the avatar image should paint pixels in its avatar slot. */
-        .im-page .im-head .im-contact-stack,
-        .im-page .im-head .im-back,
-        .im-page .im-head .im-video-call {
-          appearance:none!important;-webkit-appearance:none!important;
-          background:transparent!important;background-color:transparent!important;background-image:none!important;
-          border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;
-          -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-        }
-        .im-page .im-head .im-contact-stack .im-avatar {
-          display:grid!important;place-items:center!important;
-          background:transparent!important;background-color:transparent!important;background-image:none!important;
-          border:0!important;border-radius:50%!important;outline:0!important;box-shadow:none!important;filter:none!important;
-          overflow:hidden!important;
-        }
-        .im-page .im-head .im-contact-stack .im-avatar img {
-          display:block!important;width:100%!important;height:100%!important;
-          object-fit:cover!important;border:0!important;border-radius:inherit!important;
-          background:transparent!important;box-shadow:none!important;filter:none!important;
-        }
-        .im-page .im-head .im-contact-name-pill,
-        .im-page .im-head .im-encryption-meta,
-        .im-page .im-head .im-encryption-status {
-          background:transparent!important;background-color:transparent!important;background-image:none!important;
-          border:0!important;border-radius:0!important;box-shadow:none!important;
-          -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-        }
-
-      `}</style>
-      <header className="im-head">
+      <header className={'im-head' + (headerCompact ? ' im-head--compact' : '')}>
         <button className="im-back" aria-label="返回会话列表" onClick={() => goBackOr(nav, '/friends')}>
           <span aria-hidden="true">‹</span>
         </button>
@@ -2591,22 +3020,84 @@ export default function Chat() {
           </span>
           <span className="im-contact-name-pill">
             <span className="im-title">{name}</span>
+            {conversationMuted && (
+              <svg className="im-contact-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label="消息免打扰">
+                <path d="M18 9a6 6 0 0 0-11.8-1.5M5 17h14l-1.5-2v-4a5.5 5.5 0 0 0-.7-2.7M10 21h4M3 3l18 18" />
+              </svg>
+            )}
             <span className="im-contact-chevron" aria-hidden="true">›</span>
           </span>
-          <span className="im-encryption-meta" aria-label="私信信息，安全连接">
+          <span className="im-encryption-meta" aria-label="私信信息，消息经本站服务器转发">
             <span className="im-encryption-title">私信信息</span>
-            <span className="im-encryption-status"><span className="im-encryption-dot" aria-hidden="true" />安全连接</span>
+            <span className="im-encryption-status"><span className="im-encryption-dot" aria-hidden="true" />经本站服务器转发</span>
           </span>
           {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
         </button>
-        <button type="button" className="im-icon im-video-call" aria-label="视频通话（暂未开放）" title="视频通话暂未开放"
-          onClick={() => toast.info('当前版本仅支持语音通话，视频通话尚未开放。')}>
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="2.8" y="5.5" width="13.2" height="13" rx="2.8" />
-            <path d="m16 10 5.2-3v10L16 14" />
+        <button type="button" className="im-icon im-video-call im-voice-call" aria-label={isGroup ? '加入群语音' : '语音通话'} title={isGroup ? '加入群语音' : '语音通话'}
+          disabled={isGroup ? (groupCallBusy && currentConversationId !== Number(cid)) : (!peer || callBusy)}
+          onClick={() => {
+            if (!cid) return;
+            if (isGroup) void joinGroupCall(Number(cid), name);
+            else if (peer) startCall({ id: peer.id, name }, Number(cid));
+          }}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z" />
           </svg>
         </button>
       </header>
+      {showMessageSearch && (
+        <div className="im-message-search" role="dialog" aria-modal="true" aria-label="查找聊天记录">
+          <div className="im-message-search-bar">
+            <span className="im-message-search-input-wrap">
+              <input
+                ref={messageSearchInputRef}
+                className="im-message-search-input"
+                value={messageSearchQuery}
+                onChange={event => setMessageSearchQuery(event.target.value)}
+                placeholder="搜索当前会话中的消息"
+                aria-label="搜索关键词"
+              />
+            </span>
+            <button type="button" className="im-message-search-cancel" onClick={closeMessageSearch}>取消</button>
+          </div>
+          {!messageSearchQuery.trim() ? (
+            <div className="im-search-empty">输入关键词，查找当前会话中的消息</div>
+          ) : messageSearchLoading ? (
+            <div className="im-search-empty">正在搜索…</div>
+          ) : messageSearchError ? (
+            <div className="im-search-empty">
+              搜索失败，请检查网络后重试
+              <button type="button" className="im-search-retry" onClick={() => void runMessageSearch(messageSearchQuery.trim())}>重试</button>
+            </div>
+          ) : messageSearchResults.length === 0 ? (
+            <div className="im-search-empty">没有找到相关消息</div>
+          ) : (
+            <div className="im-search-results">
+              {messageSearchResults.map(result => {
+                const created = new Date(result.created_at);
+                const timeText = Number.isNaN(created.getTime()) ? '' : `${created.getMonth() + 1}月${created.getDate()}日 ${messageTimeLabel(result.created_at)}`;
+                return (
+                  <button
+                    type="button"
+                    key={result.message_id}
+                    className="im-search-result"
+                    onClick={() => {
+                      closeMessageSearch();
+                      requestAnimationFrame(() => { void jumpToMessage(result.message_id); });
+                    }}
+                  >
+                    <span className="im-search-result-top">
+                      <span className="im-search-sender">{searchSenderName(result.sender_id)}</span>
+                      <time>{timeText}</time>
+                    </span>
+                    <span className="im-search-summary">{renderSearchHighlight(searchSummary(result.body, messageSearchQuery), messageSearchQuery)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {showDetails && <div className="im-profile-overlay" role="presentation" onClick={() => setShowDetails(false)}>
         <section className="im-profile-sheet" role="dialog" aria-modal="true" aria-label="会话资料"
           onClick={event => event.stopPropagation()}>
@@ -2651,15 +3142,6 @@ export default function Chat() {
                     </svg>
                   </span>
                   <span>电话</span>
-                </button>
-                <button type="button" className="im-profile-action"
-                  onClick={() => toast.info('当前版本仅支持语音通话，视频通话尚未开放。')}>
-                  <span className="im-profile-action-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="2.5" y="6" width="13" height="12" rx="2.5" /><path d="m15.5 10 6-3v10l-6-3" />
-                    </svg>
-                  </span>
-                  <span>视频</span>
                 </button>
                 <button type="button" className="im-profile-action" disabled={!peer}
                   onClick={() => { if (peer) { setShowDetails(false); nav('/members/' + peer.id); } }}>
@@ -2713,6 +3195,26 @@ export default function Chat() {
                   }}>打开公开主页</button>
                 </div>
               )}
+              <section className="im-profile-section" aria-label="会话偏好">
+                <button type="button" className={'im-force-light-toggle' + (conversationPinned ? ' on' : '')} aria-pressed={conversationPinned} onClick={() => void toggleConversationPreference('pin')}>
+                  <span>置顶聊天</span>
+                  <span className="im-force-light-state">{conversationPinned ? '开' : '关'}</span>
+                </button>
+                <button type="button" className={'im-force-light-toggle' + (conversationMuted ? ' on' : '')} aria-pressed={conversationMuted} onClick={() => void toggleConversationPreference('mute')}>
+                  <span>消息免打扰</span>
+                  <span className="im-force-light-state">{conversationMuted ? '开' : '关'}</span>
+                </button>
+                <button type="button" className="im-force-light-toggle" onClick={() => {
+                  setShowDetails(false);
+                  setMessageSearchQuery('');
+                  setMessageSearchResults([]);
+                  setMessageSearchError(false);
+                  setShowMessageSearch(true);
+                }}>
+                  <span>查找聊天记录</span>
+                  <span className="im-force-light-state">›</span>
+                </button>
+              </section>
               {isGroup && <section className="im-profile-section">
                 <div className="im-profile-section-heading">群成员（{groupMembers.length}）
                   {(myGroupRole === 'owner' || myGroupRole === 'admin') && <button type="button" className="chatcn-group-add-trigger" disabled={groupInviteBusy} onClick={async () => {
@@ -2881,6 +3383,16 @@ export default function Chat() {
                 </button>
                 {chatBackground.startsWith('image:') && <span className="im-background-hint">当前使用自定义照片</span>}
               </div>
+              <button type="button" className={'im-force-light-toggle' + (forceLightBubbles ? ' on' : '')}
+                aria-pressed={forceLightBubbles}
+                onClick={() => {
+                  const next = !forceLightBubbles;
+                  setForceLightBubbles(next);
+                  try { localStorage.setItem('qz-chat-force-light-bubbles', next ? '1' : '0'); } catch { /* 静默 */ }
+                }}>
+                <span>强制浅色气泡</span>
+                <span className="im-force-light-state">{forceLightBubbles ? '开' : '关'}</span>
+              </button>
             </section>
             <section className="im-profile-section" ref={sharedMediaRef}>
               <div className="im-profile-section-heading">媒体、链接、文档</div>
@@ -2936,6 +3448,7 @@ export default function Chat() {
         </div>
       )}
       <main ref={feedRef} className="im-feed">
+        {loadingOlder && <div className="im-loading-older" role="status">正在加载更早的消息…</div>}
         {msgs.length === 0 && outbox.length === 0 ? (
           showMsgsSkeleton ? (
             <div role="status" aria-label="消息加载中" style={{ padding: '18px 14px' }}>
@@ -2958,6 +3471,7 @@ export default function Chat() {
           const mine = m.sender_id === me;
           const previousMessage = msgs[i - 1];
           const nextMessage = msgs[i + 1];
+          // 主线同步：纯日期消息按系统分隔行渲染，不参与气泡连组。
           const previousIsDateOnly = previousMessage
             ? parseChatDateOnlyLabel(previousMessage.body, previousMessage.created_at) !== null
             : false;
@@ -2982,15 +3496,12 @@ export default function Chat() {
           const dateOnlyLabel = !deleted && editingId !== m.id
             ? parseChatDateOnlyLabel(m.body, m.created_at)
             : null;
-          // The day separator already carries this first message's timestamp.
-          // Do not repeat the same time inside/below the bubble.
+          // 日期分隔行已带时间时，气泡内不再重复显示。
           const dateSeparatorLabel = dateOnlyLabel
             ? ''
             : dateLabel(m.created_at, msgs[i - 1]?.created_at);
-          const showMessageTimestamp = !dateSeparatorLabel;
-          const inlineMeta = showMessageTimestamp
-            && editingId !== m.id
-            && canShowInlineMeta(displayBody, Boolean(m.reply_to_id));
+          const showTime = !samePrevious && !dateSeparatorLabel;
+          const inlineMeta = editingId !== m.id && showTime && canShowInlineMeta(displayBody, Boolean(m.reply_to_id));
           const receiptLabel = mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts
             ? (isGroup
               ? (groupReadMemberCount > 0 ? `已读 ${groupReadMemberCount} 人` : '已送达')
@@ -2998,17 +3509,17 @@ export default function Chat() {
             : '';
           return (
             <div key={virtualRow.key} data-index={virtualRow.index} ref={getRowRef(m.id)}
-              className={'im-vrow' + (freshId === m.id ? ' im-vrow-fresh' : '')}
+              className={'im-vrow' + (freshId === m.id ? ' im-vrow-fresh' : '') + (highlightId === m.id ? ' im-vrow-highlight' : '')}
               onAnimationEnd={() => { if (freshId === m.id) setFreshId(null); }}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)`, padding: `${samePrevious ? 1 : 3}px 0 ${sameNext ? 1 : 3}px 0`, boxSizing: 'border-box' }}>
+              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)`, padding: `${samePrevious ? 1.5 : 6}px 0 ${sameNext ? 1.5 : 6}px 0`, boxSizing: 'border-box' }}>
               {dateOnlyLabel ? (
                 <div className="im-day im-day-system" role="separator">{dateOnlyLabel}</div>
-              ) : (
-                <>
-                  {dateSeparatorLabel && <div className="im-day">{dateSeparatorLabel}</div>}
-                  <div className={'im-row ' + (mine ? 'mine ' : '') + (mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts ? 'im-row-has-receipt ' : '') + (samePrevious ? 'im-row-grouped-prev ' : '') + (sameNext ? 'im-row-grouped-next ' : '') + (swappedIdsRef.current.has(m.id) ? 'im-row-static' : '') + (vanishingIds.has(m.id) ? 'im-row-vanishing ' : '')}>
+              ) : (<>
+              {dateSeparatorLabel && <div className="im-day">{dateSeparatorLabel}</div>}
+              <div className={'im-row ' + (mine ? 'mine ' : '') + (mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts ? 'im-row-has-receipt ' : '') + (samePrevious ? 'im-row-grouped-prev ' : '') + (sameNext ? 'im-row-grouped-next ' : '') + (swappedIdsRef.current.has(m.id) ? 'im-row-static' : '') + (vanishingIds.has(m.id) ? 'im-row-vanishing ' : '')}>
                 <div className={'im-message-column ' + (mine ? 'mine' : 'theirs')}>
                   {isGroup && !mine && !samePrevious && <span className="chatcn-group-sender-name">{groupMembers.find(member => member.id === m.sender_id)?.display_name ?? groupMembers.find(member => member.id === m.sender_id)?.username ?? '群成员'}</span>}
+                  {isGroup && !mine && <span className="im-group-avatar" aria-hidden="true">{!samePrevious && (groupAvatarUrlById.get(m.sender_id) ? <img src={groupAvatarUrlById.get(m.sender_id)} alt="" /> : (groupMembers.find(member => member.id === m.sender_id)?.display_name ?? groupMembers.find(member => member.id === m.sender_id)?.username ?? '群').trim().charAt(0))}</span>}
                   <div className={'im-bubble ' + (mine ? 'mine' : 'theirs') + (samePrevious ? ' im-bubble-grouped-prev' : '') + (sameNext ? ' im-bubble-grouped-next' : '')}
                     data-im-effect={getChatBubbleEffect(m.body) ?? undefined}
                     data-message-id={m.id}
@@ -3018,7 +3529,7 @@ export default function Chat() {
                     onTouchCancel={event => finishMessagePress(event, m, false)}
                     onContextMenu={event => { event.preventDefault(); openMessageActions(m.id, event.currentTarget); }}>
                     {!deleted && m.forwarded_from_name && <div className="im-forwarded-label"><span aria-hidden="true">↗</span> 转发自 {m.forwarded_from_name}</div>}
-                    {m.reply_to_id && <div className="im-reply-quote">回复：{messageSummary(parent)}</div>}
+                    {m.reply_to_id && <button type="button" className="im-reply-quote im-reply-quote-btn" aria-label="定位到原消息" onClick={event => { event.stopPropagation(); void jumpToMessage(m.reply_to_id as number); }}>回复：{messageSummary(parent)}</button>}
                     {editingId === m.id ? (
                       <>
                         <textarea className="im-edit-box" value={editingText} maxLength={2000} onChange={event => setEditingText(event.target.value)} aria-label="编辑消息" />
@@ -3039,14 +3550,13 @@ export default function Chat() {
                       })}
                     </div>}
                   </div>
-                  {!inlineMeta && (showMessageTimestamp || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
-                    {showMessageTimestamp && <span>{messageTimeLabel(m.created_at)}</span>}
+                  {!inlineMeta && (showTime || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
+                    {showTime && <span>{messageTimeLabel(m.created_at)}</span>}
                     {receiptLabel && <span>{receiptLabel}</span>}
                   </div>}
                 </div>
-                  </div>
-                </>
-              )}
+              </div>
+              </>)}
             </div>
           );
             })}
@@ -3057,10 +3567,10 @@ export default function Chat() {
           const phaseLabel = e.phase === 'sending' ? '发送中' : e.phase === 'failed' ? '发送失败' : '已送达';
           return (
           <motion.div key={e.tempKey}
-            initial={reduceMotion ? false : { opacity: 0, y: 15, scale: 0.94, filter: 'blur(2px)' }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 5, scale: 0.99 }}
-            transition={reduceMotion ? { duration: 0.01 } : SPRING_SNAPPY}>
+            initial={reduceMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
+            transition={reduceMotion ? { duration: 0.01 } : { duration: 0.15, ease: [0.22, 1, 0.36, 1] }}>
             <div className="im-row mine im-row-out">
               <div className="im-out-col im-message-column mine">
                 <div className={'im-bubble mine' + (e.phase === 'failed' ? ' im-bubble-failed' : '')}
@@ -3093,6 +3603,13 @@ export default function Chat() {
         </div>}
         <div ref={bottomRef} />
       </main>
+      {pendingNewCount > 0 && (
+        <button type="button" className="im-new-msg-btn" aria-label={`有 ${pendingNewCount} 条新消息，点按回到底部`}
+          onClick={() => scrollToBottom('smooth')}>
+          <span aria-hidden="true">↓</span>
+          <span className="im-new-msg-count">{pendingNewCount > 99 ? '99+' : pendingNewCount}</span>
+        </button>
+      )}
       {actionFor !== null && (() => {
         const message = msgsById.get(actionFor);
         if (!message) return null;

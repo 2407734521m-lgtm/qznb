@@ -22,7 +22,7 @@ const POPUP_OPTIONS = [
 const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5 } as const;
 
 /* ---------------- 内容审核 ---------------- */
-export default function BoardMgr({ me, setMsg }: { me: string; setMsg: (s: string) => void }) {
+export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: (s: string) => void; isSuper: boolean }) {
   const [bannerText, setBannerText] = useState('把我们的青春，留在这里');
   const [bannerUrl, setBannerUrl] = useState('');
   const [bannerBusy, setBannerBusy] = useState(false);
@@ -129,11 +129,14 @@ export default function BoardMgr({ me, setMsg }: { me: string; setMsg: (s: strin
   return (
     <div className="admin-announcements-page" style={card}>
       <h3 style={h3}>首页 16:9 横幅</h3>
+      {!isSuper && <p style={mut}>首页横幅只有超级管理员能修改，你可以查看当前设置。</p>}
+      {isSuper && <>
       <p style={mut}>在这里设置首页横幅文字和图片；可以直接上传一张图片（建议横向 16:9、不超过 5MB），也可以粘贴图片的 HTTPS 地址。</p>
       <input value={bannerText} onChange={e=>setBannerText(e.target.value)} maxLength={100} placeholder="横幅标题文字" />
       <input value={bannerUrl} onChange={e=>setBannerUrl(e.target.value)} placeholder="图片 HTTPS 地址（可留空）" />
       <input ref={bannerFileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{ void uploadBanner(e.target.files?.[0]); e.target.value=''; }} />
       <div style={rowBtn}><button className="pri" style={{width:'auto',padding:'10px 20px'}} disabled={bannerBusy} onClick={()=>void saveBanner()}>{bannerBusy?'保存中…':'保存横幅'}</button><button className="mini ghost" disabled={bannerBusy || bannerUploading} onClick={()=>bannerFileRef.current?.click()}>{bannerUploading?'上传中…':'上传图片'}</button><button className="mini ghost" disabled={bannerBusy} onClick={()=>{ setBannerUrl(''); void saveBanner(''); }}>移除图片</button></div>
+      </>}
       <hr style={{border:0,borderTop:'1px solid #e5e7eb',margin:'18px 0'}} />
       <h3 style={h3}>公告管理</h3>
       <input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="公告标题（可选）" style={{ marginBottom: 8 }} />

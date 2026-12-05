@@ -88,6 +88,9 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
   const [newWord, setNewWord] = useState('');
   const [newLevel, setNewLevel] = useState('hide');
   const [adding, setAdding] = useState(false);
+  const [testText, setTestText] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState<{ word: string; level: string }[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -197,6 +200,16 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     await load();
   }
 
+  async function runWordTest() {
+    const text = testText.trim();
+    if (!text) { setMsg('先输入一段要测试的话。'); return; }
+    setTestBusy(true);
+    const { data, error } = await supabase.rpc('moderation_check_text', { p_text: text });
+    setTestBusy(false);
+    if (error) { setMsg('测试失败：' + error.message); return; }
+    setTestResult((data ?? []) as { word: string; level: string }[]);
+  }
+
   async function restoreHit(hit: ModerationHit) {
     if (!hit.source_id) return;
     if (!(await confirmDialog('放行恢复这条内容？恢复后其他同学可以重新看到。', { confirmText: '确认放行' }))) return;
@@ -284,6 +297,27 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
             </div>
           </div>)}
         </div>}
+    </section>
+
+    <section style={card}>
+      <h3 style={h3}>敏感词测试</h3>
+      <p style={{ ...mut, marginTop: 0 }}>输入一段话，立即按当前词库检测会不会被拦。改词库前先在这里试，确认不会误伤正常聊天再保存。</p>
+      <div style={{ display: 'grid', gap: 8 }}>
+        <textarea value={testText} onChange={event => { setTestText(event.target.value); setTestResult(null); }} rows={3} maxLength={500} placeholder="例如：把一句话粘贴进来试试" style={{ minHeight: 72 }} />
+        <div>
+          <button className="mini" style={toggleBtnStyle} disabled={testBusy} onClick={() => void runWordTest()}>{testBusy ? '检测中…' : '开始检测'}</button>
+        </div>
+        {testResult !== null && (testResult.length === 0
+          ? <p style={{ ...mut, margin: 0 }}>未命中任何敏感词，这段话可以正常发布。</p>
+          : <div style={{ display: 'grid', gap: 6 }}>
+              {testResult.map((hit, index) => (
+                <div key={index} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11.5, color: hit.level === 'block' ? '#b42336' : '#a16207', fontWeight: 700 }}>{hit.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+                  <span style={{ fontSize: 13.5 }}>命中「{hit.word}」{hit.level === 'block' ? '，发布时会被拦下' : '，发布后会先藏起来'}</span>
+                </div>
+              ))}
+            </div>)}
+      </div>
     </section>
 
     <section style={card}>

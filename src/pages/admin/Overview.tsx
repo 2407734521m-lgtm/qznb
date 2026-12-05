@@ -401,6 +401,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   });
   const [loadTimedOut, setLoadTimedOut] = useState(false);
   const [refreshSeq, setRefreshSeq] = useState(0);
+  const [todo, setTodo] = useState<Record<string, number> | null>(null);
 
   // 管理总览复用站点唯一 Presence 连接，避免监听器再创建一条自计数连接。
   useEffect(() => startSitePresence(next => {
@@ -534,6 +535,16 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
     })();
     return () => { active = false; };
   }, [refreshSeq]);
+
+  // 统一待办计数：与审核中心汇总行共用 admin_todo_counts，刷新总览时一并刷新。
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('admin_todo_counts').then(({ data, error }) => {
+      if (!alive) return;
+      if (!error && data && typeof data === 'object') setTodo(data as Record<string, number>);
+    });
+    return () => { alive = false; };
+  }, [refreshSeq]);
   useEffect(() => {
     if (st) return;
     const timer = window.setTimeout(() => setLoadTimedOut(true), 12000);
@@ -630,6 +641,35 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           setRefreshSeq(value => value + 1);
         }}>刷新</button>
       </motion.div>
+
+      {todo && (
+        <motion.section className="admin-overview-todo-strip" aria-label="待办汇总" {...riseProps(reduce, 0.08)}>
+          <div className="admin-overview-todo-head">
+            <strong>待办</strong>
+            <span>{todo.total > 0 ? `共 ${todo.total} 件需要处理` : '队列已清，暂无待办'}</span>
+          </div>
+          {todo.total > 0 && (
+            <div className="admin-overview-todo-chips">
+              {([
+                ['reports', '举报', 'reviewCenter'],
+                ['appeals', '申诉', 'reviewCenter'],
+                ['hidden_posts', '被藏动态', 'moderate'],
+                ['moderation_hits', '防护命中', 'security'],
+                ['approvals', '审批', 'approvals'],
+                ['contact_requests', '开盒申请', 'authorizedRequests'],
+                ['feedbacks', '反馈', 'feedback'],
+                ['love_pending', '表白待审', 'reviewCenter'],
+                ['song_pending', '歌声待审', 'reviewCenter'],
+                ['game_pending', '段位待审', 'reviewCenter'],
+              ] as [string, string, string][]).filter(([key]) => (todo[key] ?? 0) > 0).map(([key, label, tab]) => (
+                <motion.button key={key} type="button" onClick={() => go(tab)} {...tapProps(reduce)}>
+                  {label}<strong>{todo[key]}</strong>
+                </motion.button>
+              ))}
+            </div>
+          )}
+        </motion.section>
+      )}
 
       <div className="admin-overview-start-grid">
         <motion.section className="admin-overview-guide-panel" {...riseProps(reduce, 0.1)}>

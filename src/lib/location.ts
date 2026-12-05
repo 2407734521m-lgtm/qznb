@@ -193,10 +193,18 @@ async function reverseGeocodeNominatim(latitude: number, longitude: number): Pro
       url.searchParams.set('accept-language', 'zh-CN');
       const result = await fetchJson(url.toString());
       const address = result?.address && typeof result.address === 'object' ? result.address : {};
-      const city = address.city || address.town || address.village || address.municipality
-        || address.city_district || address.county || address.district;
-      const region = address.state || address.province || address.region || address.state_district;
-      return joinRegionParts([city, region, address.country]);
+      // 与服务端同一口径：优先县级地名、滤掉街道级名称（如「同州街道」），
+      // 否则拼出的标签会被地区校验拒绝。
+      const streetLike = (value: unknown) => typeof value === 'string'
+        && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
+      const pick = (...values: unknown[]) => values.find(
+        value => typeof value === 'string' && value.trim().length > 0 && !streetLike(value)
+      ) as string | undefined;
+      const local = pick(address.county, address.town, address.village, address.municipality,
+        address.city_district, address.district, address.city);
+      const prefecture = pick(address.region, address.city);
+      const state = pick(address.state, address.province, address.state_district);
+      return joinRegionParts([local, prefecture, state, address.country]);
     } catch { /* 换更粗的层级再试 */ }
   }
   throw new Error('nominatim empty');
@@ -217,7 +225,11 @@ export async function resolveApproximateRegion(): Promise<string> {
   });
   if (!error) {
     const location = typeof data?.location === 'string' ? data.location : '';
-    if (location) return normalizeSharedRegion(location);
+    if (location) {
+      try {
+        return normalizeSharedRegion(location);
+      } catch { /* 服务端标签不合本站地区口径时继续走直连通道，不直接失败 */ }
+    }
   }
   // 服务端识别没成时依次走两个直连通道；都失败时把服务端的真实原因告诉用户。
   try {

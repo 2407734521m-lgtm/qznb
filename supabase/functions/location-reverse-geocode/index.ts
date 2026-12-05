@@ -143,31 +143,51 @@ Deno.serve(async (request: Request) => {
     endpointUrl.searchParams.set("format", "jsonv2");
     endpointUrl.searchParams.set("lat", latitude.toFixed(1));
     endpointUrl.searchParams.set("lon", longitude.toFixed(1));
-    endpointUrl.searchParams.set("zoom", "10");
     endpointUrl.searchParams.set("addressdetails", "1");
     endpointUrl.searchParams.set("accept-language", "zh-CN");
 
-    const response = await fetch(endpointUrl, {
-      headers: {
-        "Accept": "application/json",
-        "User-Agent": "QianzhiLocation/1.0 (+https://qianzhi.pw)",
-        "Referer": "https://qianzhi.pw/",
-      },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) {
-      return json({ error: "地区识别暂时不可用，请稍后重试，或手动填写城市/地区。" }, 503, origin);
+    // 粗化后的点在县城/山区可能落在没有县级地名的格子里：zoom 10 识别不到时
+    // 依次放宽到 8、5 再试；上游抖动（非 2xx/网络错误）同层级重试一次。
+    // 每次上游调用间隔至少 1.1 秒，守住 Nominatim 每秒 1 次的使用政策。
+    let parts: string[] = [];
+    let upstreamFailed = false;
+    let firstCall = true;
+    for (const zoom of ["10", "8", "5"]) {
+      endpointUrl.searchParams.set("zoom", zoom);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!firstCall) await new Promise(resolve => setTimeout(resolve, 1100));
+        firstCall = false;
+        try {
+          const response = await fetch(endpointUrl, {
+            headers: {
+              "Accept": "application/json",
+              "User-Agent": "QianzhiLocation/1.0 (+https://qianzhi.pw)",
+              "Referer": "https://qianzhi.pw/",
+            },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) {
+            upstreamFailed = true;
+            continue;
+          }
+          const result = await response.json();
+          const address = result?.address && typeof result.address === "object" ? result.address : {};
+          const city = address.city || address.town || address.village || address.municipality
+            || address.city_district || address.county || address.district;
+          const region = address.state || address.province || address.region || address.state_district;
+          parts = uniqueParts([city, region, address.country]);
+          upstreamFailed = false;
+          break;
+        } catch {
+          upstreamFailed = true;
+        }
+      }
+      if (parts.length) break;
     }
-
-    const result = await response.json();
-    const address = result?.address && typeof result.address === "object" ? result.address : {};
-    const city = address.city || address.town || address.village || address.municipality
-      || address.city_district || address.county || address.district;
-    const region = address.state || address.province || address.region || address.state_district;
-    const country = address.country;
-    const parts = uniqueParts([city, region, country]);
     if (!parts.length) {
-      return json({ error: "没有识别到城市或地区，请手动填写。" }, 422, origin);
+      return upstreamFailed
+        ? json({ error: "地区识别暂时不可用，请稍后重试，或手动填写城市/地区。" }, 503, origin)
+        : json({ error: "没有识别到城市或地区，请手动填写。" }, 422, origin);
     }
     const location = parts.join(" · ").slice(0, 80);
     const expiresAt = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();

@@ -265,6 +265,33 @@
   box-shadow: 0 0 0 3px rgba(224, 82, 96, 0.14);
 }
 .bc-manual-row .bc-ghost { flex: 0 0 auto; width: auto; min-height: 48px; padding: 12px 18px; }
+.bc-network {
+  margin-top: 12px;
+}
+.bc-network-candidate {
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(32, 36, 42, 0.1);
+  background: rgba(255, 255, 255, 0.6);
+}
+.bc-network-candidate p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--qz-ink, #20242a);
+}
+.bc-network-hint {
+  margin-top: 4px !important;
+  font-size: 12.5px !important;
+  color: #737b86 !important;
+}
+.bc-network-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 11px;
+}
+.bc-network-actions .bc-primary { flex: 1; width: auto; }
+.bc-network-actions .bc-ghost { flex: 0 0 auto; width: auto; padding: 12px 18px; }
 .bc-vote {
   display: flex;
   flex-direction: column;

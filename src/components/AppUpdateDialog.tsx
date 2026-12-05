@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { logAppClick, type AppClickApp } from '../lib/appClicks';
 import './AppUpdateDialog.css';
 
@@ -10,9 +10,23 @@ export type AppUpdateInfo = {
   app_force_update?: string;
 };
 
-// 安卓应用更新框：只在应用壳内（UA 带 QianzhiApp 标识）且后台版本更高时由
-// App Shell 挂载。样式照用户给的参考图：标题行、版本 A → B、说明面板可滚、
-// 更新/忽略双按钮；强制更新时没有忽略与关闭。
+type UpdateBridge = {
+  startUpdate: (url: string, force: string, versionName: string) => void;
+};
+
+function getUpdateBridge(): UpdateBridge | null {
+  const bridge = (window as unknown as { QianzhiUpdate?: UpdateBridge }).QianzhiUpdate;
+  return bridge && typeof bridge.startUpdate === 'function' ? bridge : null;
+}
+
+// 安卓应用更新：只在应用壳内（UA 带 QianzhiApp / QianzhiAdmin 标识）且后台
+// 版本更高时由 App Shell 挂载。两段式：先弹版本卡（说明 + 更新/忽略，强制
+// 更新时没有忽略与关闭），点更新后切到全屏下载页（灰底 + 应用图标 + 白卡片
+// 进度条，照用户 2026-12-05 给的参考图）。
+// 新版壳（主站 1.7+ / 管理版 1.2+）带 QianzhiUpdate 桥：原生全屏页盖在上面
+// 显示系统下载器的真百分比，取消/失败由原生页处理并通过 __qzUpdateEvent
+// 回报；旧壳没有桥，走下载监听兜底，网页下载页显示不确定进度动画，
+// 下载完成后壳仍会自动拉起安装。
 // app 区分主站 / 管理版：弹框、点更新、点忽略各记一次（软件点击统计）。
 export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
   currentName: string;
@@ -22,6 +36,9 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
 }) {
   const force = info.app_force_update === 'true';
   const notes = (info.app_update_notes || '').trim() || '修复了一些问题，体验更流畅了。';
+  const [phase, setPhase] = useState<'prompt' | 'downloading'>('prompt');
+  const [showRetry, setShowRetry] = useState(false);
+  const retryTimerRef = useRef<number | null>(null);
   const shownRef = useRef(false);
   useEffect(() => {
     if (shownRef.current) return;
@@ -35,12 +52,78 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
     appVersionName: info.app_version_name,
     appVersionCode: info.app_version_code ? Number(info.app_version_code) : undefined,
   });
+  // 原生下载页回报：cancelled = 用户在原生页取消/返回，回到版本卡；
+  // failed/done 时原生页自己有重试与安装流程，网页保持下载页垫底即可。
+  useEffect(() => {
+    const w = window as unknown as { __qzUpdateEvent?: (type: string) => void };
+    w.__qzUpdateEvent = (type: string) => {
+      if (type === 'cancelled') {
+        setPhase('prompt');
+        setShowRetry(false);
+      }
+    };
+    return () => { delete w.__qzUpdateEvent; };
+  }, []);
+  useEffect(() => () => {
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+  }, []);
   // APK 地址来自后台配置，只允许 HTTPS，避免错误或不安全协议触发跳转。
   let updateUrl = '';
   try {
     const parsed = new URL(info.app_apk_url || '', window.location.href);
     if (parsed.protocol === 'https:') updateUrl = parsed.href;
   } catch { /* Invalid update URL: keep the action disabled. */ }
+  const startDownload = () => {
+    if (!updateUrl) return;
+    logAppClick(app, 'update_click', 'update_dialog', {
+      appVersionName: info.app_version_name,
+      appVersionCode: info.app_version_code ? Number(info.app_version_code) : undefined,
+    });
+    setPhase('downloading');
+    setShowRetry(false);
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+    // 旧壳兜底时网页拿不到下载成败：停留太久就给出重新下载入口，避免卡死无路。
+    retryTimerRef.current = window.setTimeout(() => setShowRetry(true), 20000);
+    const bridge = getUpdateBridge();
+    if (bridge) {
+      try {
+        bridge.startUpdate(updateUrl, force ? '1' : '0', info.app_version_name || '');
+        return;
+      } catch { /* 桥调用失败就落回下载监听兜底 */ }
+    }
+    // 先让下载页画出来，再触发下载监听（页面不会真跳转，壳会接住 .apk）。
+    window.setTimeout(() => { window.location.assign(updateUrl); }, 60);
+  };
+  if (phase === 'downloading') {
+    return (
+      <div className="qz-update-download" role="dialog" aria-modal="true" aria-label="正在更新">
+        <div className="qz-update-download-main">
+          <img className="qz-update-download-icon" src="/logo.svg" alt="" aria-hidden="true" />
+          <div className="qz-update-download-card">
+            <div className="qz-update-download-title">正在更新</div>
+            <div className="qz-update-download-bar" role="progressbar" aria-label="正在下载更新包">
+              <div className="qz-update-download-fill" />
+            </div>
+            <div className="qz-update-download-status" aria-live="polite">正在下载更新包，请稍候…</div>
+            <div className="qz-update-download-version">{currentName} → {info.app_version_name || '新版本'}</div>
+            {(showRetry || !force) && (
+              <div className="qz-update-download-actions">
+                {showRetry && (
+                  <button type="button" className="qz-update-download-retry" onClick={startDownload}>重新下载</button>
+                )}
+                {!force && (
+                  <button type="button" className="qz-update-download-back" onClick={() => setPhase('prompt')}>先返回</button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className={force ? 'qz-update-download-bottom is-force' : 'qz-update-download-bottom'}>
+          {force ? '检测到强制更新，请先完成更新' : '下载完成后会自动打开安装'}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="qz-update-overlay" role="dialog" aria-modal="true" aria-label="版本更新">
       <div className="qz-update-card">
@@ -57,7 +140,7 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
         <div className="qz-update-versions">{currentName} → {info.app_version_name || '新版本'}{info.app_version_code ? ` · Build ${info.app_version_code}` : ''}</div>
         <div className="qz-update-notes">{notes}</div>
         <div className="qz-update-actions">
-          <button type="button" className="qz-update-go" disabled={!updateUrl} onClick={() => { if (updateUrl) { logAppClick(app, 'update_click', 'update_dialog', { appVersionName: info.app_version_name, appVersionCode: info.app_version_code ? Number(info.app_version_code) : undefined }); window.location.assign(updateUrl); } }}>{updateUrl ? '下载并更新' : '更新链接暂不可用'}</button>
+          <button type="button" className="qz-update-go" disabled={!updateUrl} onClick={startDownload}>{updateUrl ? '下载并更新' : '更新链接暂不可用'}</button>
           {!force && <button type="button" className="qz-update-skip" onClick={() => { logIgnored(); onIgnore(); }}>忽略</button>}
         </div>
       </div>

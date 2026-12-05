@@ -30,8 +30,6 @@ export default function SettingsShell({ title, children }: { title: string; chil
         .qz-settings-choice button:disabled{opacity:.5;cursor:default}
         .qz-settings-row-note{font-size:11px;color:#83786c;margin-top:8px}
         .qz-settings-subsection{margin-top:16px;padding-top:10px;border-top:1px solid #e9e1d6}
-        .qz-sub-key-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eee7dd;font-size:14px;color:#2b2823}
-        .qz-sub-key-row button{border:1px solid #e6dccf;border-radius:999px;background:#fff;color:#a33f2e;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
         .qz-sub-time-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eee7dd;font-size:14px;color:#2b2823}
         .qz-sub-time-row>button{border:1px solid #e6dccf!important;border-radius:9px!important;background:#fff!important;color:#302b24!important;padding:7px 10px!important;font:inherit;font-size:14px;cursor:pointer;box-shadow:none!important}
         @media(min-width:700px){

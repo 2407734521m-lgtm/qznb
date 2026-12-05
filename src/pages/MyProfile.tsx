@@ -74,13 +74,12 @@ export default function MyProfile() {
   const [baseOpen, setBaseOpen] = usePersistedSec('ca_sec_base', true);
   const [lookOpen, setLookOpen] = usePersistedSec('ca_sec_look', false);
   const [gameOpen, setGameOpen] = usePersistedSec('ca_sec_game', true);
-  const [keyOpen, setKeyOpen] = usePersistedSec('ca_sec_key', false);
   const [notifOpen, setNotifOpen] = usePersistedSec('ca_sec_notif', false);
-  // 个人中心与设置中心跳转：?sec=base|game|look|priv|key 自动展开并滚动
+  // 个人中心与设置中心跳转：?sec=base|game|look|priv 自动展开并滚动
   useEffect(() => {
     const sec = new URLSearchParams(window.location.hash.split('?')[1] || '').get('sec');
     const map: Record<string, (v: boolean) => void> = {
-      base: setBaseOpen, game: setGameOpen, look: setLookOpen, priv: setPrivOpen, key: setKeyOpen,
+      base: setBaseOpen, game: setGameOpen, look: setLookOpen, priv: setPrivOpen,
     };
     if (sec && map[sec]) {
       map[sec](true);
@@ -114,7 +113,6 @@ export default function MyProfile() {
   }
   const loadedRef = useRef(false); const savingRef = useRef(false); const pendingRef = useRef(false);
   const latestSaveRef = useRef<{ v: any; priv: any; theme: string; layout: string; phone: string } | null>(null);
-  const [keys, setKeys] = useState<Array<{ id: string; friendly_name?: string | null; created_at?: string }>>([]);
   const [role, setRole] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const avatarUrl = useSignedUrl('avatars', avatar);
@@ -282,31 +280,6 @@ export default function MyProfile() {
     setAvatar(path); setMsg('照片已更新 ✓');
   }
 
-  async function loadKeys() {
-    try {
-      const { data, error } = await supabase.auth.passkey.list();
-      if (!error && data) setKeys((data as unknown as { passkeys?: typeof keys }).passkeys ?? []);
-    } catch { /* 忽略，旧版本客户端不支持时不展示 */ }
-  }
-  useEffect(() => { loadKeys(); }, []);
-
-  async function regKey() {
-    setMsg('');
-    try {
-      const { error } = await supabase.auth.registerPasskey();
-      if (error) throw error;
-      setMsg('通行密钥已注册（当前版本登录页暂未提供通行密钥登录入口，入口上线后可用指纹 / 面容 ID 一键登录）');
-      loadKeys();
-    } catch (x) { setMsg('注册失败：' + (x as Error).message); }
-  }
-
-  async function delKey(id: string) {
-    if (!(await confirmDialog('确定删除这个通行密钥吗？删除后需要重新注册才能再用。', { danger: true, confirmText: '删除' }))) return;
-    const { error } = await supabase.auth.passkey.delete({ passkeyId: id });
-    setMsg(error ? '删除失败：' + error.message : '通行密钥已删除');
-    loadKeys();
-  }
-
   const fieldInput = (k: string, label: string, ph?: string) => (
     <label key={k}>{label}{k === 'bio'
       ? <textarea rows={3} maxLength={1000} placeholder={ph} value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} />
@@ -421,17 +394,6 @@ export default function MyProfile() {
         </div>
         <button type="button" className="pri" style={{ width: '100%', marginTop: 12 }}
           onClick={() => window.dispatchEvent(new Event('ca:wallpaper:open'))}>换壁纸</button>
-      </Collapsible>
-
-      <Collapsible sid="sec-key" title="通行密钥登录" open={keyOpen} onToggle={() => setKeyOpen(o => !o)}>
-        <p className="mut" style={{ fontSize: 12.5 }}>注册后，下次登录可用指纹 / 面容 ID 一键登录，不用输密码。</p>
-        <button onClick={regKey}>注册通行密钥</button>
-        {keys.map(k => (
-          <div key={k.id} className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-            <span style={{ fontSize: 13 }}>{k.friendly_name || '通行密钥'} · {k.created_at?.slice(0, 10) ?? ''}</span>
-            <button className="mini" onClick={() => delKey(k.id)}>删除</button>
-          </div>
-        ))}
       </Collapsible>
 
       <Collapsible title={`站内通知${notifUnread ? `（${notifUnread} 条未读）` : ''}`} open={notifOpen} onToggle={() => setNotifOpen(o => !o)}>

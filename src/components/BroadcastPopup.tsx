@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
-import { resolveApproximateRegion, saveSharedRegion } from '../lib/location';
+import { LocationError, resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from '../lib/location';
 import './BroadcastPopup.css';
 
 type BroadcastKind = 'popup' | 'location' | 'vote' | 'form' | 'signup' | 'refresh';
@@ -105,6 +105,8 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [manual, setManual] = useState('');
+  const [networkCandidate, setNetworkCandidate] = useState<string | null>(null);
+  const [busyLabel, setBusyLabel] = useState('');
   const [sharedRegion, setSharedRegion] = useState<string | null>(null);
   const [selected, setSelected] = useState('');
   const [formText, setFormText] = useState('');
@@ -183,6 +185,8 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
         setSharedRegion(null);
         setError('');
         setManual('');
+        setNetworkCandidate(null);
+        setBusyLabel('');
         setSelected('');
         setFormText('');
         setAnswered(null);
@@ -240,8 +244,10 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     setCurrent(null);
     setPokeTimes(null);
     setBusy(false);
+    setBusyLabel('');
     setError('');
     setManual('');
+    setNetworkCandidate(null);
     setSharedRegion(null);
     setSelected('');
     setFormText('');
@@ -305,7 +311,9 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   async function shareDevice() {
     if (!current) return;
     setBusy(true);
+    setBusyLabel('正在定位并识别地区…');
     setError('');
+    setNetworkCandidate(null);
     try {
       const region = await resolveApproximateRegion();
       const saved = await saveSharedRegion(region);
@@ -314,10 +322,45 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     } catch (e) {
       const message = e instanceof Error ? e.message : '分享失败，请稍后重试或手动填写城市/地区。';
       setError(message);
-      // 系统权限被明确拒绝时先记一笔，之后改手动填写成功会覆盖为 shared。
-      if (message.includes('没有允许')) void receipt('denied');
+      // 系统权限被明确拒绝时先记一笔，之后改网络识别或手动填写成功会覆盖为 shared。
+      if (e instanceof LocationError && e.kind === 'denied') void receipt('denied');
     } finally {
       setBusy(false);
+      setBusyLabel('');
+    }
+  }
+
+  async function shareNetwork() {
+    if (!current) return;
+    setBusy(true);
+    setBusyLabel('正在用网络位置识别…');
+    setError('');
+    try {
+      // 网络位置按上网地址估算，可能不准：先给成员看，确认了才保存。
+      setNetworkCandidate(await resolveRegionByNetwork());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '网络位置识别失败，请手动填写城市/地区。');
+    } finally {
+      setBusy(false);
+      setBusyLabel('');
+    }
+  }
+
+  async function confirmNetwork() {
+    if (!current || !networkCandidate) return;
+    setBusy(true);
+    setBusyLabel('正在保存…');
+    setError('');
+    try {
+      const saved = await saveSharedRegion(networkCandidate);
+      await receipt('shared', saved);
+      setSharedRegion(saved);
+      setNetworkCandidate(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败，请手动填写城市/地区。');
+    } finally {
+      setBusy(false);
+      setBusyLabel('');
     }
   }
 
@@ -458,16 +501,36 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
         {answered === null && isLocation && !sharedRegion && (
           <>
             <p className="bc-note">
-              同意后会弹出系统定位授权，只获取城市 / 地区（定位先粗化到约 10 公里），不会保存精确位置和街道地址。不同意也不会有任何影响。
+              有两种获取方式，都只保存城市 / 地区，不保存精确位置和街道地址。设备定位会弹出系统授权，定位先粗化到约 10 公里；网络位置识别不用定位授权，按上网地址估算所在城市，识别结果会先给你确认。不同意也不会有任何影响。
             </p>
             {error && <p className="bc-error">{error}</p>}
             <div className="bc-actions">
               <button type="button" className="bc-primary" disabled={busy} onClick={() => void shareDevice()}>
-                {busy ? '正在识别城市 / 地区…' : '同意并分享所在地区'}
+                {busy ? busyLabel || '正在处理…' : '用设备定位分享所在地区'}
               </button>
               <button type="button" className="bc-ghost" disabled={busy} onClick={() => void declineLocation()}>
                 暂不分享
               </button>
+            </div>
+            <div className="bc-network">
+              {networkCandidate ? (
+                <div className="bc-network-candidate">
+                  <p>网络位置识别到：<b>{networkCandidate}</b></p>
+                  <p className="bc-network-hint">这是按上网地址估算的，可能不准。是你所在的地区吗？</p>
+                  <div className="bc-network-actions">
+                    <button type="button" className="bc-primary" disabled={busy} onClick={() => void confirmNetwork()}>
+                      {busy ? busyLabel || '正在保存…' : '是，确认分享'}
+                    </button>
+                    <button type="button" className="bc-ghost" disabled={busy} onClick={() => setNetworkCandidate(null)}>
+                      不是
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="bc-ghost" disabled={busy} onClick={() => void shareNetwork()}>
+                  {busy ? busyLabel || '正在处理…' : '定位用不了？改用网络位置识别'}
+                </button>
+              )}
             </div>
             <div className="bc-manual">
               <label htmlFor="bc-manual-input">定位用不了时，也可以自己填写城市 / 地区</label>

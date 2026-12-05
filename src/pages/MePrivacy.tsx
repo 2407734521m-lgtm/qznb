@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { withRetry } from '../lib/retry';
 import { confirmDialog } from '../lib/dialog';
-import { resolveApproximateRegion, revokeSharedRegion, saveSharedRegion } from '../lib/location';
+import { resolveApproximateRegion, resolveRegionByNetwork, revokeSharedRegion, saveSharedRegion } from '../lib/location';
 import SettingsShell from '../components/SettingsShell';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 
@@ -32,6 +32,7 @@ export default function MePrivacy() {
   const [locationLoading, setLocationLoading] = useState(true);
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationInput, setLocationInput] = useState('');
+  const [networkCandidate, setNetworkCandidate] = useState<string | null>(null);
   const [locationStatus, setLocationStatus] = useState('');
 
   useEffect(() => {
@@ -97,7 +98,8 @@ export default function MePrivacy() {
 
   async function shareDeviceLocation() {
     setLocationBusy(true);
-    setLocationStatus('正在获取城市 / 地区…');
+    setNetworkCandidate(null);
+    setLocationStatus('正在定位并识别城市 / 地区…');
     try {
       const region = await resolveApproximateRegion();
       const saved = await saveSharedRegion(region);
@@ -105,6 +107,36 @@ export default function MePrivacy() {
       setLocationStatus('已保存。该地区仅超级管理员可见。');
     } catch (error) {
       setLocationStatus(error instanceof Error ? error.message : '获取失败，请手动填写城市或地区。');
+    } finally {
+      setLocationBusy(false);
+    }
+  }
+
+  async function detectNetworkLocation() {
+    setLocationBusy(true);
+    setLocationStatus('正在用网络位置识别…');
+    try {
+      // 网络位置按上网地址估算，可能不准：先给本人看，确认了才保存。
+      setNetworkCandidate(await resolveRegionByNetwork());
+      setLocationStatus('请确认识别到的地区是否正确。');
+    } catch (error) {
+      setLocationStatus(error instanceof Error ? error.message : '网络位置识别失败，请手动填写城市或地区。');
+    } finally {
+      setLocationBusy(false);
+    }
+  }
+
+  async function confirmNetworkLocation() {
+    if (!networkCandidate) return;
+    setLocationBusy(true);
+    setLocationStatus('正在保存…');
+    try {
+      const saved = await saveSharedRegion(networkCandidate);
+      setSharedLocation(saved);
+      setNetworkCandidate(null);
+      setLocationStatus('已保存。该地区仅超级管理员可见。');
+    } catch (error) {
+      setLocationStatus(error instanceof Error ? error.message : '保存失败，请稍后重试。');
     } finally {
       setLocationBusy(false);
     }
@@ -160,8 +192,33 @@ export default function MePrivacy() {
           <>
             <button type="button" style={{ ...locationButton, width: '100%', marginTop: 10 }}
               disabled={locationLoading || locationBusy} onClick={() => void shareDeviceLocation()}>
-              {locationBusy ? '正在处理…' : '获取并分享设备所在地区'}
+              {locationBusy ? '正在处理…' : '用设备定位获取并分享地区'}
             </button>
+            {networkCandidate ? (
+              <div style={{ marginTop: 10, padding: 12, borderRadius: 12, border: '1px solid var(--qz26-border, #e4e8ee)', background: 'var(--qz26-surface, #fff)' }}>
+                <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--qz26-ink, #243044)' }}>
+                  网络位置识别到：<b>{networkCandidate}</b>
+                </div>
+                <div style={{ marginTop: 3, fontSize: 12, color: 'var(--qz26-muted, #697586)' }}>
+                  这是按上网地址估算的，可能不准。是你所在的地区吗？
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
+                  <button type="button" style={{ ...locationButton, flex: 1 }}
+                    disabled={locationBusy} onClick={() => void confirmNetworkLocation()}>
+                    是，确认分享
+                  </button>
+                  <button type="button" style={{ ...locationButton, flex: '0 0 auto' }}
+                    disabled={locationBusy} onClick={() => setNetworkCandidate(null)}>
+                    不是
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" style={{ ...locationButton, width: '100%', marginTop: 8 }}
+                disabled={locationLoading || locationBusy} onClick={() => void detectNetworkLocation()}>
+                定位用不了？改用网络位置识别
+              </button>
+            )}
             <div style={{ marginTop: 10 }}>
               <label htmlFor="privacy-manual-region" style={{ display: 'block', fontSize: 12, fontWeight: 650, marginBottom: 6 }}>
                 无法定位？也可以手动填写城市 / 地区
@@ -188,7 +245,7 @@ export default function MePrivacy() {
         )}
         {locationStatus && <p role="status" style={{ margin: '9px 0 0', fontSize: 12, lineHeight: 1.6 }}>{locationStatus}</p>}
         <p style={{ margin: '8px 0 0', color: 'var(--qz26-muted, #7b8794)', fontSize: 11, lineHeight: 1.5 }}>
-          设备定位会先粗略到约 10 公里级别，再由地区识别服务转换为城市 / 地区。地区识别：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
+          设备定位会先粗略到约 10 公里级别，再由地区识别服务转换为城市 / 地区；网络位置识别按上网地址估算城市，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
         </p>
       </div>
       {status && <p role="status">{status}</p>}

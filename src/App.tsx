@@ -87,7 +87,7 @@ const Daily = lazyWithRetry(() => import('./pages/Daily'));
 const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
 import { alertDialog, slideConfirmDialog } from './lib/dialog';
-import { resolveApproximateRegion, saveSharedRegion } from './lib/location';
+import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 import GlobalSearch from './components/GlobalSearch';
 import MusicIsland from './components/MusicIsland';
 import { BRAND_NAME, BRAND_SUBTITLE, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
@@ -1075,6 +1075,7 @@ function Shell() {
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsResult, setGpsResult] = useState<string | null>(null);
   const [gpsManualLocation, setGpsManualLocation] = useState('');
+  const [gpsNetworkCandidate, setGpsNetworkCandidate] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState('');
   const [pwReset, setPwReset] = useState(() => {
     try {
@@ -1352,6 +1353,7 @@ function Shell() {
     setGpsOffer(false);
     setGpsResult(null);
     setGpsManualLocation('');
+    setGpsNetworkCandidate(null);
     setGpsError('');
     setGpsBusy(false);
   }
@@ -1360,6 +1362,7 @@ function Shell() {
     if (!session) return;
     setGpsBusy(true);
     setGpsError('');
+    setGpsNetworkCandidate(null);
     try {
       const region = await resolveApproximateRegion();
       const saved = await saveSharedRegion(region);
@@ -1367,6 +1370,36 @@ function Shell() {
       setGpsManualLocation('');
     } catch (error) {
       setGpsError(error instanceof Error ? error.message : '分享失败，请稍后重试或手动填写城市/地区。');
+    } finally {
+      setGpsBusy(false);
+    }
+  }
+
+  async function detectNetworkRegion() {
+    if (!session) return;
+    setGpsBusy(true);
+    setGpsError('');
+    try {
+      // 网络位置按上网地址估算，可能不准：先给本人看，确认了才保存。
+      setGpsNetworkCandidate(await resolveRegionByNetwork());
+    } catch (error) {
+      setGpsError(error instanceof Error ? error.message : '网络位置识别失败，请手动填写城市/地区。');
+    } finally {
+      setGpsBusy(false);
+    }
+  }
+
+  async function confirmNetworkRegion() {
+    if (!session || !gpsNetworkCandidate) return;
+    setGpsBusy(true);
+    setGpsError('');
+    try {
+      const saved = await saveSharedRegion(gpsNetworkCandidate);
+      setGpsResult(saved);
+      setGpsNetworkCandidate(null);
+      setGpsManualLocation('');
+    } catch (error) {
+      setGpsError(error instanceof Error ? error.message : '保存失败，请检查城市/地区名称。');
     } finally {
       setGpsBusy(false);
     }
@@ -1779,8 +1812,9 @@ function Shell() {
             }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#285b68', marginBottom: 8 }}>分享前请了解</div>
               <ul style={{ margin: 0, paddingLeft: 19, lineHeight: 1.75, color: '#607985', fontSize: 13 }}>
-                <li>只有点击“获取并分享所在地区”后，浏览器才会请求一次设备定位；你可以在系统权限提示中拒绝。</li>
-                <li>发送给地区识别服务前，定位点会先粗略到约 10 公里级别；服务提供方 OpenStreetMap 会收到这个粗略点。</li>
+                <li>只有点击“用设备定位获取并分享”后，浏览器才会请求一次设备定位；你可以在系统权限提示中拒绝。</li>
+                <li>发送给地区识别服务前，定位点会先粗略到约 10 公里级别；识别服务（本站服务端、BigDataCloud 或 OpenStreetMap）只会收到这个粗略点。</li>
+                <li>定位用不了时可以改用网络位置识别：按上网地址估算所在城市，不需要定位授权，识别结果会先让你确认，确认后才保存。</li>
                 <li>本站只保存识别出的城市 / 地区文字，不保存原始 GPS 坐标、街道或门牌号。</li>
                 <li>该地区仅在管理员后台成员管理中向超级管理员显示，其他普通成员看不到；拒绝分享不影响网站功能。</li>
                 <li>你可以随时到“我的 → 隐私设置”撤回分享，撤回后会删除已保存的地区。</li>
@@ -1810,8 +1844,38 @@ function Shell() {
                   background: 'linear-gradient(135deg,#176477,#2c9999)', color: '#fff',
                   boxShadow: '0 8px 22px rgba(22,100,117,.18)',
                 }}>
-                  {gpsBusy ? '正在识别城市 / 地区…' : '获取并分享所在地区'}
+                  {gpsBusy ? '正在处理…' : '用设备定位获取并分享'}
                 </button>
+                {gpsNetworkCandidate ? (
+                  <div style={{
+                    marginTop: 10, padding: '12px 13px', borderRadius: 14,
+                    background: '#f5fafb', border: '1px solid #dcebee', color: '#315b68',
+                  }}>
+                    <div style={{ fontSize: 13, lineHeight: 1.6 }}>网络位置识别到：<b>{gpsNetworkCandidate}</b></div>
+                    <div style={{ marginTop: 3, fontSize: 12, color: '#7b97a1' }}>这是按上网地址估算的，可能不准。是你所在的地区吗？</div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
+                      <button className="pri" disabled={gpsBusy} onClick={() => void confirmNetworkRegion()} style={{
+                        flex: 1, padding: 11, borderRadius: 12,
+                        background: 'linear-gradient(135deg,#176477,#2c9999)', color: '#fff',
+                      }}>
+                        是，确认分享
+                      </button>
+                      <button className="ghost" disabled={gpsBusy} onClick={() => setGpsNetworkCandidate(null)} style={{
+                        padding: '11px 16px', borderRadius: 12,
+                        border: '1px solid #dce8eb', background: '#fff', color: '#456773',
+                      }}>
+                        不是
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="ghost" disabled={gpsBusy} onClick={() => void detectNetworkRegion()} style={{
+                    width: '100%', marginTop: 8, padding: 12, borderRadius: 14,
+                    border: '1px solid #dce8eb', background: '#f5f9fa', color: '#456773',
+                  }}>
+                    定位用不了？改用网络位置识别
+                  </button>
+                )}
                 <div style={{ marginTop: 13, paddingTop: 13, borderTop: '1px solid #e7eff0' }}>
                   <label htmlFor="gps-manual-region" style={{ display: 'block', color: '#456773', fontSize: 12, fontWeight: 700, marginBottom: 7 }}>
                     也可以手动填写城市 / 地区
@@ -1830,7 +1894,7 @@ function Shell() {
               </>
             )}
             <p style={{ margin: '10px 0 0', textAlign: 'center', color: '#8a9ba2', fontSize: 11, lineHeight: 1.5 }}>
-              地区识别：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: '#557d89' }}>© OpenStreetMap contributors</a>
+              地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: '#557d89' }}>© OpenStreetMap contributors</a>
             </p>
             <button className="ghost" disabled={gpsBusy} onClick={closeGpsOffer} style={{
               width: '100%', marginTop: 8, padding: 12, borderRadius: 14,

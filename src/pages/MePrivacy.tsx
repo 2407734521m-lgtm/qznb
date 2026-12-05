@@ -34,6 +34,48 @@ export default function MePrivacy() {
   const [locationInput, setLocationInput] = useState('');
   const [networkCandidate, setNetworkCandidate] = useState<string | null>(null);
   const [locationStatus, setLocationStatus] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportStatus, setExportStatus] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteRequest, setDeleteRequest] = useState<{ status: string; created_at: string; decision_note: string | null } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    supabase.rpc('member_my_deletion_request').then(({ data, error }) => {
+      if (active && !error && data) setDeleteRequest(data as { status: string; created_at: string; decision_note: string | null });
+    });
+    return () => { active = false; };
+  }, [uid]);
+
+  async function exportMyData() {
+    setExportBusy(true); setExportStatus('');
+    const { data, error } = await supabase.rpc('member_export_my_data');
+    setExportBusy(false);
+    if (error) { setExportStatus('导出失败：' + error.message); return; }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '我的班级数据-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportStatus('已导出。文件包含你的资料与投稿，请妥善保管，不要发给陌生人。');
+  }
+
+  async function requestDeletion() {
+    const reason = deleteReason.trim();
+    if (reason.length < 8) { setExportStatus('申请删除账号需要填写至少 8 个字的原因。'); return; }
+    if (!(await confirmDialog('确定申请删除账号？管理员批准后账号将被删除且无法恢复。建议先点上面的「导出我的数据」留一份备份。', { danger: true, confirmText: '确认申请删除' }))) return;
+    setDeleteBusy(true);
+    const { data, error } = await supabase.rpc('member_request_account_deletion', { p_reason: reason });
+    setDeleteBusy(false);
+    if (error) { setExportStatus('提交失败：' + error.message); return; }
+    const st = (data as { status?: string } | null)?.status;
+    setExportStatus(st === 'already_pending' ? '你已有一条待处理的删除申请，管理员处理后会通知你。' : '删除申请已提交，管理员批准后账号将被删除。');
+    const { data: mine } = await supabase.rpc('member_my_deletion_request');
+    if (mine) setDeleteRequest(mine as { status: string; created_at: string; decision_note: string | null });
+  }
 
   useEffect(() => {
     let active = true;
@@ -247,6 +289,38 @@ export default function MePrivacy() {
         <p style={{ margin: '8px 0 0', color: 'var(--qz26-muted, #7b8794)', fontSize: 11, lineHeight: 1.5 }}>
           设备定位会先粗略到约 10 公里级别，再由地区识别服务转换为城市 / 地区；网络位置识别按上网地址估算城市，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
         </p>
+      </div>
+      <div className="qz-settings-subsection" style={{ marginTop: 16 }}>
+        <h3 style={{ margin: '0 0 7px', fontSize: 15 }}>我的数据</h3>
+        <p style={{ margin: '0 0 10px', lineHeight: 1.7 }}>
+          你可以随时导出自己的资料与投稿（动态、表白、歌声、评论、心愿、申诉记录）。时光胶囊在开启时间前只导出标题与开启时间，内容开启后才能在站内查看。
+        </p>
+        <button type="button" style={{ ...locationButton, width: '100%' }} disabled={exportBusy} onClick={() => void exportMyData()}>
+          {exportBusy ? '正在导出…' : '导出我的数据'}
+        </button>
+        <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--qz26-border, #e4e8ee)' }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#a83f48' }}>申请删除账号</div>
+          <p style={{ margin: '6px 0 10px', lineHeight: 1.7, fontSize: 13 }}>
+            提交后进入管理员审批，批准后账号将被删除且无法恢复。删除前建议先导出一份数据备份。申请 14 天内未处理会自动过期。
+          </p>
+          {deleteRequest?.status === 'pending' ? (
+            <p style={{ margin: 0, fontSize: 13 }}>你的删除申请已提交（{new Date(deleteRequest.created_at).toLocaleString()}），等待管理员处理。</p>
+          ) : deleteRequest?.status === 'rejected' ? (
+            <p style={{ margin: 0, fontSize: 13 }}>上次删除申请未被批准{deleteRequest.decision_note ? `：${deleteRequest.decision_note}` : ''}。如仍需删除，可以重新提交。</p>
+          ) : null}
+          {deleteRequest?.status !== 'pending' && (
+            <>
+              <textarea value={deleteReason} onChange={event => setDeleteReason(event.target.value)} rows={3} maxLength={300}
+                placeholder="请简单说明删除原因（至少 8 个字）"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--qz26-border, #dce2e9)', background: 'var(--qz26-surface, #fff)', color: 'var(--qz26-ink, #243044)' }} />
+              <button type="button" style={{ ...locationButton, width: '100%', marginTop: 8, borderColor: '#dc7777', color: '#a83f48' }}
+                disabled={deleteBusy} onClick={() => void requestDeletion()}>
+                {deleteBusy ? '正在提交…' : '申请删除账号'}
+              </button>
+            </>
+          )}
+        </div>
+        {exportStatus && <p role="status" style={{ margin: '9px 0 0', fontSize: 12, lineHeight: 1.6 }}>{exportStatus}</p>}
       </div>
       {status && <p role="status">{status}</p>}
     </SettingsShell>

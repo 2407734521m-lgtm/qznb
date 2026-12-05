@@ -38,6 +38,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
   const [form, setForm] = useState({ display_name: '', signature: '', bio: '', personality: '', hobbies: '', age: '' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [memberStats, setMemberStats] = useState<Record<string, any> | null>(null);
   const videoUrl = useSignedUrl('videos', f?.intro_video_path);
   const canEditProfile = isSuper || f?.role === 'member';
 
@@ -78,6 +79,8 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
         if (ct.social) parts.push(ct.social);
         if (parts.length) setContact(parts.join('；'));
       }
+      const { data: ms } = await supabase.rpc('admin_member_stats', { p_user_id: memberId });
+      if (ms && typeof ms === 'object') setMemberStats(ms as Record<string, any>);
       const pc = await supabase.from('posts').select('id', { count: 'exact', head: true }).eq('author_id', memberId);
       const hc = await supabase.from('album_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', memberId);
       setStats(`${pc.count ?? 0}条动态 · ${hc.count ?? 0}张照片`);
@@ -154,6 +157,34 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
             {presence && <div>位置 / 设备：{presence}</div>}
             {game && <div>游戏：{game}</div>}
           </div>
+
+          {memberStats && (
+            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #ffffff16', background: '#ffffff06' }}>
+              <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>内容与纪律</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+                {([
+                  ['动态', memberStats.posts_count],
+                  ['评论', memberStats.comments_count],
+                  ['表白投稿', memberStats.love_count],
+                  ['歌声投稿', memberStats.song_count],
+                  ['被举报', memberStats.reports_against],
+                  ['提交举报', memberStats.reports_filed],
+                  ['防护命中', memberStats.hits_total],
+                  ['命中待复核', memberStats.hits_unresolved],
+                  ['申诉', memberStats.appeals_count],
+                ] as [string, number][]).map(([label, value]) => (
+                  <div key={label} style={{ padding: 9, borderRadius: 9, background: '#ffffff08' }}>
+                    <div className="mut" style={{ fontSize: 11 }}>{label}</div>
+                    <strong style={{ fontSize: 19, color: (label === '被举报' || label === '命中待复核') && value > 0 ? '#ffaaaa' : undefined }}>{value ?? 0}</strong>
+                  </div>
+                ))}
+              </div>
+              <div className="mut" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.8 }}>
+                <div>邮箱状态：{memberStats.email_confirmed ? '已确认' : '未确认'}</div>
+                <div>最近登录：{memberStats.last_sign_in_at ? new Date(memberStats.last_sign_in_at).toLocaleString() : '暂无记录'}</div>
+              </div>
+            </section>
+          )}
 
           {isSuper && (
             <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #ffffff16', background: '#ffffff06' }}>

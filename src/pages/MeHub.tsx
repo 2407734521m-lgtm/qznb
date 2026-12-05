@@ -75,6 +75,7 @@ export default function MeHub() {
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
   const [joinedAt, setJoinedAt] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ greetings: number; notices: number } | null>(null);
   const feedImageUrls = useSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
   const avUrl = useSignedUrl('avatars', avatar);
   const activeRestrictions = accountStatus?.restrictions ?? [];
@@ -152,6 +153,26 @@ export default function MeHub() {
     })().catch(() => {
       if (alive) setStats(current => ({ ...current, loading: false }));
     });
+    return () => { alive = false; };
+  }, [me]);
+
+  // 待处理提示：未读留言（通知 type=greeting）+ 其他未读通知，口径与全站红点一致（notifications.is_read）。
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [greetingResult, totalResult] = await Promise.all([
+          supabase.from('notifications').select('id', { count: 'exact', head: true })
+            .eq('profile_id', me).eq('is_read', false).eq('type', 'greeting'),
+          supabase.from('notifications').select('id', { count: 'exact', head: true })
+            .eq('profile_id', me).eq('is_read', false),
+        ]);
+        if (!alive || greetingResult.error || totalResult.error) return;
+        const greetings = greetingResult.count ?? 0;
+        const total = totalResult.count ?? 0;
+        setPending({ greetings, notices: Math.max(0, total - greetings) });
+      } catch { /* 查询失败就不显示提示，不打扰 */ }
+    })();
     return () => { alive = false; };
   }, [me]);
 
@@ -292,6 +313,24 @@ export default function MeHub() {
           </div>
         )}
       </section>
+
+      {pending && (pending.greetings > 0 || pending.notices > 0) && (
+        <div className="me-hub-pending" role="status" aria-label="待处理事项">
+          <span className="me-hub-pending-dot" aria-hidden="true" />
+          {pending.greetings > 0 && (
+            <button type="button" className="me-hub-pending-link" onClick={() => nav('/greetings')}>
+              你有 {pending.greetings} 条未读留言
+            </button>
+          )}
+          {pending.greetings > 0 && pending.notices > 0 && <span className="me-hub-pending-sep" aria-hidden="true">·</span>}
+          {pending.notices > 0 && (
+            <button type="button" className="me-hub-pending-link" onClick={() => nav('/me/notifications')}>
+              {pending.greetings > 0 ? `还有 ${pending.notices} 条未读通知` : `你有 ${pending.notices} 条未读通知`}
+            </button>
+          )}
+          <span className="me-hub-pending-arrow" aria-hidden="true">›</span>
+        </div>
+      )}
 
       <section className="me-hub-stats" aria-label="我的社区数据">
         <div className="me-hub-stat-grid">

@@ -502,6 +502,11 @@
 .me-hub-feed-all { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: #1b6875; font-size: 13px; font-weight: 600; cursor: pointer; }
 .me-hub-home-link { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; min-height: 44px; padding: 0 12px; border: 1px solid var(--mh-line, #e7eaee); border-radius: 999px; background: #fff; color: #1b6875; font-size: 13px; font-weight: 600; cursor: pointer; }
 .me-hub-home-link span:last-child { font-size: 16px; line-height: 1; }
+.me-hub-pending { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 14px; border: 1px solid #f0dfc8; border-radius: 13px; background: #fdf6ec; }
+.me-hub-pending-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 999px; background: #de8f3e; }
+.me-hub-pending-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: #8a5a12; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.me-hub-pending-sep { color: #c9a86a; font-size: 13px; }
+.me-hub-pending-arrow { margin-left: auto; color: #c9a86a; font-size: 18px; line-height: 1; }
 .me-hub-feed-list { display: grid; gap: 10px; margin-top: 12px; }
 .me-hub-feed-note, .me-hub-feed-empty { padding: 26px 14px; border: 1px dashed #dfe3ea; border-radius: 18px; color: #62818a; font-size: 13px; text-align: center; }
 .me-hub-feed-empty strong { display: block; color: #2b4a55; font-size: 15px; }

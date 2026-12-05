@@ -242,9 +242,9 @@ jobs:
         working-directory: music/folia
         run: npm run test:unit -- test/unit/qianzhiNeteaseSync/syncClient.test.ts
 
-      - name: Test Kugou, Qishui, Bodian and QQ provider transports
+      - name: Test Kugou, Qishui, Bodian, Migu and QQ provider transports
         working-directory: music/folia
-        run: npm run test:unit -- test/unit/onlineMusic/kugouTransport.test.ts test/unit/onlineMusic/kugouProvider.test.ts test/unit/onlineMusic/bodianTransport.test.ts test/unit/onlineMusic/bodianProvider.test.ts test/unit/qishui test/unit/onlineMusic/qqServerlessAdapter.test.ts test/unit/worker/qqQrChannel.test.ts
+        run: npm run test:unit -- test/unit/onlineMusic/kugouTransport.test.ts test/unit/onlineMusic/kugouProvider.test.ts test/unit/onlineMusic/bodianTransport.test.ts test/unit/onlineMusic/bodianProvider.test.ts test/unit/onlineMusic/miguTransport.test.ts test/unit/onlineMusic/miguNormalize.test.ts test/unit/onlineMusic/miguLyrics.test.ts test/unit/qishui test/unit/onlineMusic/qqServerlessAdapter.test.ts test/unit/worker/qqQrChannel.test.ts
 
       - name: Test adaptive Qianzhi performance profile
         working-directory: music/folia

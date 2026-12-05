@@ -22,7 +22,17 @@ assert.deepEqual(MIGU_OPERATIONS, [
   "search", "search_singer", "search_album", "search_playlist", "song_info",
   "lyric", "mrc", "url", "can_listen", "login_send_code", "login_sms",
   "login_np", "login_status", "logout", "user_header", "user_my_list",
+  "playlist_info", "playlist_song", "album_info", "album_song", "singer_index",
+  "singer_song", "singer_album", "singer_similar", "recommend_song",
+  "recommend_playlist", "rank_index", "rank_info", "radio_song",
+  "user_my_list_add", "user_my_list_edit", "user_my_list_remove",
+  "user_my_list_song_add", "user_my_list_song_remove", "user_like_list",
+  "user_like_add", "user_like_remove", "user_collect_list", "user_collect_add",
+  "user_collect_remove", "user_home_page",
 ]);
+for (const excluded of ["dalbum_pay", "cloud_upload", "cloud_dl", "cloud_delete", "comment_add", "ticket", "follow_add", "follow_remove"]) {
+  assert.ok(!MIGU_OPERATIONS.includes(excluded), `${excluded} stays off the whitelist`);
+}
 
 // --- phone validation ---
 assert.equal(MIGU_PHONE_PATTERN.test("13800000000"), true);
@@ -185,6 +195,143 @@ const loggedOut = await api.request("logout", {});
 assert.equal(loggedOut.data.loggedIn, false);
 assert.equal(sessions.peek(), null, "logout clears the DO session");
 
+// --- stage-2 catalog operations: parameter clamping and shaping ---
+const catalogCalls = [];
+const catalogSdk = {
+  ...fakeSdk,
+  getPlaylistInfo: async id => { catalogCalls.push(["getPlaylistInfo", id]); return { code: "000000", data: { title: "歌单", musicListId: id } }; },
+  getPlaylistSong: async (id, page, size) => { catalogCalls.push(["getPlaylistSong", id, page, size]); return { code: "000000", data: { totalCount: 1, songList: [] } }; },
+  getAlbumInfo: async id => ({ code: "000000", data: { title: "专辑", contentId: id } }),
+  getAlbumSong: async (id, page) => { catalogCalls.push(["getAlbumSong", id, page]); return { code: "000000", data: { songList: [], totalCount: 0 } }; },
+  getSingerIndex: async id => ({ code: "000000", data: { header: {}, contents: [] } }),
+  getSingerSong: async (id, page) => { catalogCalls.push(["getSingerSong", id, page]); return { code: "000000", data: { contents: [] } }; },
+  getSingerAlbum: async () => ({ code: "000000", data: { contents: [] } }),
+  getSingerSimilar: async () => ({ code: "000000", data: [] }),
+  getSceneRecommend: async (scene, size) => { catalogCalls.push(["getSceneRecommend", scene, size]); return { code: "000000", data: { songItemList: [] } }; },
+  getRecommendPlaylist: async () => ({ code: "000000", data: [] }),
+  getRankIndex: async () => ({ code: "000000", data: { contents: [] } }),
+  getRankInfo: async (id, page) => { catalogCalls.push(["getRankInfo", id, page]); return { code: "000000", data: { contents: [] } }; },
+  getRadioSong: async () => ({ code: "000000", data: { nextPageNo: 2 } }),
+};
+const catalogApi = createMiguApiCore(catalogSdk, { sessions: makeSessions() });
+assert.equal((await catalogApi.request("playlist_info", { playlistId: "225291289" })).ok, true);
+assert.equal((await catalogApi.request("playlist_info", { playlistId: "../etc/passwd" })).ok, false, "path-like ids are rejected");
+assert.equal((await catalogApi.request("playlist_info", { playlistId: "" })).ok, false, "empty ids are rejected");
+assert.equal((await catalogApi.request("playlist_info", { playlistId: "x".repeat(200) })).ok, false, "oversized ids are rejected");
+await catalogApi.request("playlist_song", { playlistId: "225291289", page: 99999, size: 99999 });
+assert.deepEqual(catalogCalls.at(-1), ["getPlaylistSong", "225291289", 1, 20], "page/size are clamped to safe defaults");
+await catalogApi.request("album_song", { albumId: "600927015009001083", page: 2 });
+assert.deepEqual(catalogCalls.at(-1), ["getAlbumSong", "600927015009001083", 2]);
+await catalogApi.request("singer_song", { singerId: "112", page: 3 });
+assert.deepEqual(catalogCalls.at(-1), ["getSingerSong", "112", 3]);
+assert.equal((await catalogApi.request("singer_index", { singerId: "112" })).ok, true);
+assert.equal((await catalogApi.request("singer_album", { singerId: "112" })).ok, true);
+assert.equal((await catalogApi.request("singer_similar", { singerId: "112" })).ok, true);
+await catalogApi.request("recommend_song", { scene: "PRIVATE_FM", size: 500 });
+assert.deepEqual(catalogCalls.at(-1), ["getSceneRecommend", "PRIVATE_FM", 10], "scene size is clamped");
+await catalogApi.request("recommend_song", { scene: "WHATEVER", size: 5 });
+assert.deepEqual(catalogCalls.at(-1), ["getSceneRecommend", "TODAY_RECOMMEND", 5], "unknown scenes fall back to TODAY_RECOMMEND");
+assert.equal((await catalogApi.request("recommend_playlist", {})).ok, true);
+assert.equal((await catalogApi.request("rank_index", {})).ok, true);
+await catalogApi.request("rank_info", { rankId: "83048887", page: 1 });
+assert.deepEqual(catalogCalls.at(-1), ["getRankInfo", "83048887", 1]);
+assert.equal((await catalogApi.request("radio_song", { radioId: "123" })).ok, true);
+// Extra params never reach upstream: only whitelisted fields are forwarded.
+await catalogApi.request("playlist_info", { playlistId: "225291289", pacmtoken: "forged", extra: "x" });
+assert.deepEqual(catalogCalls.at(-1), ["getPlaylistInfo", "225291289"], "arbitrary params are not passed through");
+
+// Upstream business failures surface structured, with the upstream code.
+catalogSdk.getPlaylistInfo = async () => ({ code: "199999", info: "系统繁忙，请稍后重试" });
+const busy = await catalogApi.request("playlist_info", { playlistId: "225291289" });
+assert.equal(busy.ok, false);
+assert.equal(busy.error.code, "unavailable");
+assert.equal(busy.data.code, "199999");
+catalogSdk.getPlaylistInfo = async () => ({ code: "290001", info: "请先登录" });
+const needsLogin = await catalogApi.request("playlist_info", { playlistId: "225291289" });
+assert.equal(needsLogin.error.code, "auth-required", "290001 maps to auth-required");
+
+// Operations whose vendored module is still pending answer unsupported, not a crash.
+const pendingApi = createMiguApiCore({ ...fakeSdk }, { sessions: makeSessions() });
+const pending = await pendingApi.request("playlist_info", { playlistId: "225291289" });
+assert.equal(pending.ok, false);
+assert.equal(pending.error.code, "unsupported", "missing SDK module resolves to structured unsupported");
+
+// --- stage-2 user operations: auth gate, rotation, write error mapping ---
+const userCalls = [];
+let writeResult = { data: { code: "000000", data: {} }, newPacmToken: "pacm-rotated" };
+const userSdk = {
+  ...catalogSdk,
+  getUserMyList: async (token, queryType, page, size) => { userCalls.push(["getUserMyList", token, queryType, page, size]); return writeResult; },
+  addUserMyList: async (token, title) => { userCalls.push(["addUserMyList", token, title]); return writeResult; },
+  editUserMyList: async (token, title, id) => { userCalls.push(["editUserMyList", token, title, id]); return writeResult; },
+  removeUserMyList: async (token, id) => { userCalls.push(["removeUserMyList", token, id]); return writeResult; },
+  addSongToMyList: async (token, id, ids) => { userCalls.push(["addSongToMyList", token, id, ids]); return writeResult; },
+  removeSongFromMyList: async (token, id, contentId) => { userCalls.push(["removeSongFromMyList", token, id, contentId]); return writeResult; },
+  getUserLikeList: async (id, page, size, token) => { userCalls.push(["getUserLikeList", id, page, size, token]); return writeResult; },
+  likeSong: async (token, ids) => { userCalls.push(["likeSong", token, ids]); return writeResult; },
+  dislikeSong: async (token, id) => { userCalls.push(["dislikeSong", token, id]); return writeResult; },
+  getUserCollectList: async (token, page, size) => { userCalls.push(["getUserCollectList", token, page, size]); return writeResult; },
+  addUserCollect: async (token, type, id, title) => { userCalls.push(["addUserCollect", token, type, id, title]); return writeResult; },
+  removeUserCollect: async (token, type, id) => { userCalls.push(["removeUserCollect", token, type, id]); return writeResult; },
+  getUserHomePage: async token => { userCalls.push(["getUserHomePage", token]); return writeResult; },
+};
+const userSessions = makeSessions();
+const userApi = createMiguApiCore(userSdk, { sessions: userSessions });
+for (const [operation, params] of [
+  ["user_my_list_add", { title: "新歌单" }],
+  ["user_like_add", { contentId: "600913000007163534" }],
+  ["user_collect_list", {}],
+  ["user_home_page", {}],
+]) {
+  const result = await userApi.request(operation, params);
+  assert.equal(result.error.code, "auth-required", `${operation} requires login`);
+}
+assert.equal(userCalls.length, 0, "anonymous user operations never reach upstream");
+
+await userApi.request("login_sms", { phone: "13800000000", code: "123456" });
+assert.equal((await userApi.request("user_my_list_add", { title: "  我的新歌单  " })).ok, true);
+assert.deepEqual(userCalls.at(-1), ["addUserMyList", "pacm-fake", "我的新歌单"], "titles are trimmed and the stored token is used");
+assert.equal(userSessions.peek().pacmtoken, "pacm-rotated", "write operations persist token rotation");
+assert.equal((await userApi.request("user_my_list_add", { title: "   " })).ok, false, "blank titles are rejected");
+assert.equal((await userApi.request("user_my_list_add", { title: "x".repeat(500) })).ok, true);
+assert.equal(userCalls.at(-1)[2].length, 100, "titles are length-capped");
+await userApi.request("user_my_list_edit", { title: "改名", playlistId: "225291289" });
+assert.deepEqual(userCalls.at(-1), ["editUserMyList", "pacm-rotated", "改名", "225291289"]);
+await userApi.request("user_my_list_remove", { playlistId: "225291289" });
+assert.deepEqual(userCalls.at(-1), ["removeUserMyList", "pacm-rotated", "225291289"]);
+await userApi.request("user_my_list_song_add", { playlistId: "225291289", contentIds: "600913000007163534,600908000003562466" });
+assert.deepEqual(userCalls.at(-1), ["addSongToMyList", "pacm-rotated", "225291289", "600913000007163534,600908000003562466"]);
+assert.equal((await userApi.request("user_my_list_song_add", { playlistId: "225291289", contentIds: "../x" })).ok, false, "malformed song ids are rejected");
+await userApi.request("user_my_list_song_remove", { playlistId: "225291289", contentId: "600913000007163534" });
+assert.deepEqual(userCalls.at(-1), ["removeSongFromMyList", "pacm-rotated", "225291289", "600913000007163534"]);
+await userApi.request("user_like_list", { playlistId: "liked-1", page: 2, size: 50 });
+assert.deepEqual(userCalls.at(-1), ["getUserLikeList", "liked-1", 2, 50, "pacm-rotated"], "like list passes the token last per the spike signature");
+await userApi.request("user_like_add", { contentId: "600913000007163534" });
+assert.deepEqual(userCalls.at(-1), ["likeSong", "pacm-rotated", "600913000007163534"]);
+await userApi.request("user_like_remove", { contentId: "600913000007163534" });
+assert.deepEqual(userCalls.at(-1), ["dislikeSong", "pacm-rotated", "600913000007163534"]);
+await userApi.request("user_collect_list", { page: 1, size: 20 });
+assert.deepEqual(userCalls.at(-1), ["getUserCollectList", "pacm-rotated", 1, 20]);
+await userApi.request("user_collect_add", { type: "album", contentId: "600927015009001083", title: "太阳之子" });
+assert.deepEqual(userCalls.at(-1), ["addUserCollect", "pacm-rotated", "album", "600927015009001083", "太阳之子"]);
+assert.equal((await userApi.request("user_collect_add", { type: "comment", contentId: "1", title: "x" })).ok, false, "comment collects stay excluded");
+assert.equal((await userApi.request("user_collect_add", { type: "playlist", contentId: "1" })).ok, false, "collects require a title");
+await userApi.request("user_collect_remove", { type: "playlist", contentId: "225291289" });
+assert.deepEqual(userCalls.at(-1), ["removeUserCollect", "pacm-rotated", "playlist", "225291289"]);
+assert.equal((await userApi.request("user_home_page", {})).ok, true);
+
+// Write failures keep the upstream code and message; empty rotation keeps the token.
+writeResult = { data: { code: "299999", info: "参数错误" }, newPacmToken: "" };
+const writeFailed = await userApi.request("user_like_add", { contentId: "600913000007163534" });
+assert.equal(writeFailed.ok, false);
+assert.equal(writeFailed.error.code, "unavailable");
+assert.equal(writeFailed.data.code, "299999");
+assert.ok(writeFailed.error.message.includes("参数错误"));
+assert.equal(userSessions.peek().pacmtoken, "pacm-rotated", "empty rotation on writes does not overwrite the token");
+writeResult = { data: { code: "290001", info: "请先登录" }, newPacmToken: "" };
+const writeNeedsLogin = await userApi.request("user_my_list_remove", { playlistId: "225291289" });
+assert.equal(writeNeedsLogin.error.code, "auth-required", "write 290001 maps to auth-required");
+
 // --- adapter with a fake Durable Object namespace ---
 const fakeNamespace = {
   idFromName: name => name,
@@ -266,17 +413,20 @@ const decrypted = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1
 assert.equal(decrypted.toString("utf8"), "13800000000", "PKCS#1 v1.5 construction round-trips");
 
 // --- generated registry and Worker wiring (present after the apply scripts run) ---
-const generated = await readFile(new URL("../folia/worker/migu-modules.generated.ts", import.meta.url), "utf8");
+const generated = await readFile(new URL("../folia/worker/migu/modules.generated.ts", import.meta.url), "utf8");
 for (const name of ["getUrlV2", "loginPhone", "getMrc", "createMiguApi"]) {
   assert.ok(generated.includes(name), `migu registry includes ${name}`);
 }
+for (const name of ["getPlaylistInfo", "getSingerSong", "getRankInfo", "addUserMyList", "likeSong", "getUserCollectList", "getUserHomePage"]) {
+  assert.ok(generated.includes(name), `migu registry wires stage-2 ${name} (imported or pending)`);
+}
 const workerEntry = await readFile(new URL("../folia/worker/index.ts", import.meta.url), "utf8");
 assert.ok(workerEntry.includes("/api/migu/"), "worker entry wires /api/migu/");
-const sdkH5fetch = await readFile(new URL("../folia/worker/migu-sdk/utils/h5fetch.ts", import.meta.url), "utf8");
+const sdkH5fetch = await readFile(new URL("../folia/worker/migu/sdk/utils/h5fetch.ts", import.meta.url), "utf8");
 assert.ok(!sdkH5fetch.includes("cache: 'no-store'"), "patched h5fetch drops the cache option");
 assert.ok(sdkH5fetch.includes("adapter: ['fetch']"), "patched h5fetch narrows the axios adapter");
 assert.ok(sdkH5fetch.includes("X-Forwarded-For"), "patched h5fetch passes the real client IP through");
-const sdkLogin = await readFile(new URL("../folia/worker/migu-sdk/modules/login_phone.ts", import.meta.url), "utf8");
+const sdkLogin = await readFile(new URL("../folia/worker/migu/sdk/modules/login_phone.ts", import.meta.url), "utf8");
 assert.ok(!sdkLogin.includes("rsalib"), "patched login uses the BigInt RSA replacement");
 assert.ok(!sdkLogin.includes("'Host'"), "patched login drops the Host header");
 

@@ -9,7 +9,7 @@ import {
   createBodianApi,
   BODIAN_OPERATIONS,
 } from "../folia/worker/provider-modules.generated.ts";
-import { createMiguApi, MIGU_OPERATIONS } from "../folia/worker/migu-modules.generated.ts";
+import { createMiguApi, MIGU_OPERATIONS } from "../folia/worker/migu/modules.generated.ts";
 import { sealSession, unsealSession, isValidDeviceId } from "./provider-token.mjs";
 
 const SESSION_STORAGE_KEY = "provider-session-v1";

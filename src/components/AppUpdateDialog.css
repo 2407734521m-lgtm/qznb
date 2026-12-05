@@ -103,3 +103,108 @@
   opacity: .48;
   background: #8a96a8;
 }
+
+/* 全屏下载页：照用户参考图——灰底、应用图标、白卡片、蓝色进度条、底部提示。
+   新版壳的原生页盖在上面显示真百分比；这里是旧壳兜底的不确定进度动画。 */
+.qz-update-download {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #d2d2d2;
+  display: flex;
+  flex-direction: column;
+  animation: qz-update-download-in .24s ease both;
+}
+@keyframes qz-update-download-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.qz-update-download-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 64px;
+}
+.qz-update-download-icon {
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  box-shadow: 0 6px 22px rgba(20, 30, 50, .16);
+  margin-bottom: 16px;
+}
+.qz-update-download-card {
+  width: min(340px, 100%);
+  background: #fff;
+  border-radius: 22px;
+  padding: 22px 20px 20px;
+  box-shadow: 0 8px 26px rgba(20, 30, 50, .10);
+  text-align: center;
+  color: #1c2733;
+}
+.qz-update-download-title { font-size: 19px; font-weight: 700; margin-bottom: 14px; }
+.qz-update-download-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: hidden;
+  position: relative;
+}
+.qz-update-download-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 42%;
+  border-radius: 999px;
+  background: #0a84ff;
+  animation: qz-update-download-slide 1.25s ease-in-out infinite;
+}
+@keyframes qz-update-download-slide {
+  0% { left: -42%; }
+  100% { left: 100%; }
+}
+.qz-update-download-status { margin-top: 12px; font-size: 14px; color: #8a8f98; }
+.qz-update-download-version {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b0b5bd;
+  font-variant-numeric: tabular-nums;
+}
+.qz-update-download-actions { display: flex; gap: 10px; margin-top: 16px; }
+.qz-update-download-retry {
+  flex: 1;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: #0a84ff;
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.qz-update-download-back {
+  flex: 1;
+  height: 42px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #e3e6ec;
+  color: #5d6575;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.qz-update-download-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  font-size: 13px;
+  color: #8a8f98;
+  padding: 0 20px;
+}
+.qz-update-download-bottom.is-force { color: #d93b3b; }
+@media (prefers-reduced-motion: reduce) {
+  .qz-update-download { animation: none; }
+  .qz-update-download-fill { animation: none; left: 0; width: 100%; opacity: .55; }
+}

@@ -29,7 +29,7 @@ const THEMES = [['aurora', '极光', '#7c9cff', '#c27cff'], ['sunset', '晚霞',
   ['forest', '森林', '#4ade80', '#14b8a6'], ['mono', '黑白', '#e8e8e8', '#777777'],
   ['stars', '星空', '#818cf8', '#38bdf8'], ['ocean', '海洋', '#22d3ee', '#3b82f6']];
 const LAYOUTS = [['left', '照片在左'], ['right', '照片在右'], ['center', '居中']];
-const PRIV_ROWS: [string, string][] = [['show_avatar', '个人照片'], ...ALL_FIELDS.map(([, label, flag]) => [flag, label] as [string, string]), ['show_game_id', '游戏 ID'], ['show_title', '社区荣誉']];
+const PRIV_ROWS: [string, string][] = [['show_avatar', '个人照片'], ...ALL_FIELDS.map(([, label, flag]) => [flag, label] as [string, string]), ['show_game_profile', '游戏称号'], ['show_game_id', '游戏 ID'], ['show_title', '社区荣誉']];
 
 // 通用折叠栏
 // 折叠栏展开/收起状态持久化：记住，下次打开保持上次的样子
@@ -158,6 +158,7 @@ export default function MyProfile() {
       show_contact: pr.data.show_contact,
       show_social: pr.data.show_social,
       show_title: pr.data.show_title,
+      show_game_profile: pr.data.show_game_profile,
       show_game_id: pr.data.show_game_id,
       hide_love_wall_name: pr.data.hide_love_wall_name,
     });
@@ -174,9 +175,14 @@ export default function MyProfile() {
   })(); }, [uid]);
 
   async function reloadGame() {
-    const { data } = await supabase.from('game_profiles')
-      .select('game_name, game_uid, rank, status').eq('profile_id', uid).maybeSingle();
+    const [{ data }, { data: pr }] = await Promise.all([
+      supabase.from('game_profiles')
+        .select('game_name, game_uid, rank, status').eq('profile_id', uid).maybeSingle(),
+      supabase.from('profile_privacy')
+        .select('show_game_profile, show_game_id').eq('profile_id', uid).maybeSingle(),
+    ]);
     setGprof((data as GameProfile) ?? null);
+    if (pr) setPriv(prev => ({ ...prev, show_game_profile: !!(pr as any).show_game_profile, show_game_id: !!(pr as any).show_game_id }));
   }
   async function clearGame() {
     if (!(await confirmDialog('清除游戏段位资料？成员卡片上的标签也会消失。', { danger: true, confirmText: '确认清除' }))) return;
@@ -220,7 +226,8 @@ export default function MyProfile() {
         show_contact: !!snapshot.priv.show_contact,
         show_social: !!snapshot.priv.show_social,
         show_title: !!snapshot.priv.show_title,
-        show_game_id: !!snapshot.priv.show_game_id,
+        show_game_profile: !!snapshot.priv.show_game_profile,
+        show_game_id: !!snapshot.priv.show_game_profile && !!snapshot.priv.show_game_id,
         hide_love_wall_name: !!snapshot.priv.hide_love_wall_name,
       }).eq('profile_id', uid)),
       withRetry(() => supabase.from('profile_contacts').upsert({ profile_id: uid, contact: n(snapshot.v.contact), social: n(snapshot.v.social) }, { onConflict: 'profile_id' }))]);
@@ -335,7 +342,7 @@ export default function MyProfile() {
             <GameBadge gameName={gprof.game_name} rank={gprof.rank} effect="full" />
             {gprof.game_uid && <div className="mut" style={{ fontSize: 12.5, marginTop: 6 }}>游戏 ID：{gprof.game_uid}</div>}
             <div className="mut" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>
-              {gprof.status === 'approved' && '状态：已发布'}
+              {gprof.status === 'approved' && (priv.show_game_profile ? '状态：已发布' : '状态：已发布 · 仅自己可见')}
               {gprof.status === 'pending' && '状态：等待复核中，复核完成前不对外展示'}
               {gprof.status === 'pending' && reviewEst?.game && <div style={{ marginTop: 2 }}>{estimateText(reviewEst.game, reviewEst.adminActive)}</div>}
               {gprof.status === 'rejected' && '状态：需要修改，修改后可以重新发布'}
@@ -355,17 +362,25 @@ export default function MyProfile() {
       </Collapsible>
 
       <Collapsible sid="sec-priv" title="隐私设置"
-        sub={`${PRIV_ROWS.filter(([f]) => priv[f]).length}/${PRIV_ROWS.length} 项公开`}
+        sub={`${PRIV_ROWS.filter(([f]) => f === 'show_game_id' ? !!(priv.show_game_profile && priv.show_game_id) : priv[f]).length}/${PRIV_ROWS.length} 项公开`}
         open={privOpen} onToggle={() => setPrivOpen(o => !o)}>
         <p className="priv-note">哪些资料对其他成员公开，点一下开关就行</p>
         <div className="priv-list">
-          {PRIV_ROWS.map(([flag, label]) => (
-            <button key={flag} type="button" className={'priv-btn' + (priv[flag] ? ' on' : '')}
-              onClick={() => setPriv({ ...priv, [flag]: !priv[flag] })}>
-              <span>{label}</span>
-              <span className="sw"><span className="knob" /></span>
-            </button>
-          ))}
+          {PRIV_ROWS.map(([flag, label]) => {
+            const idLocked = flag === 'show_game_id' && !priv.show_game_profile;
+            const on = flag === 'show_game_id' ? !!(priv.show_game_profile && priv.show_game_id) : !!priv[flag];
+            return (
+              <button key={flag} type="button" className={'priv-btn' + (on ? ' on' : '')}
+                disabled={idLocked} style={idLocked ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                onClick={() => {
+                  if (flag === 'show_game_profile' && priv.show_game_profile) setPriv({ ...priv, show_game_profile: false, show_game_id: false });
+                  else setPriv({ ...priv, [flag]: !priv[flag] });
+                }}>
+                <span>{label}{idLocked && <small style={{ display: 'block', fontSize: 11, opacity: 0.75 }}>先开启游戏称号公开</small>}</span>
+                <span className="sw"><span className="knob" /></span>
+              </button>
+            );
+          })}
         </div>
         <p className="priv-note" style={{ marginTop: 12 }}>表白墙：开启后，新发布的表白默认匿名；关闭后，新帖子显示你的昵称。只影响新帖子，老帖子保持原样。</p>
         <div className="priv-list">
@@ -435,8 +450,9 @@ export default function MyProfile() {
       {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={uploadCropped} />}
       {fbOpen && <FeedbackModal kind="general" onClose={() => setFbOpen(false)} />}
 
-      {gpickOpen && <GamePicker initial={gprof} origin={gpickOrigin} onClose={() => setGpickOpen(false)}
-        onDone={() => { setGpickOpen(false); reloadGame(); setMsg('已提交，等待管理员审核 ✓'); }} />}
+      {gpickOpen && <GamePicker initial={gprof} origin={gpickOrigin}
+        onClose={() => { setGpickOpen(false); reloadGame(); }}
+        onDone={() => { setGpickOpen(false); reloadGame(); }} />}
       {/* 上传视频确认弹窗 */}
       {videoFile && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: '#000c', display: 'grid', placeItems: 'center', padding: 20 }}

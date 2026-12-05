@@ -80,6 +80,7 @@ export default function MeHub() {
   const [username, setUsername] = useState('');
   const [profileTitle, setProfileTitle] = useState<string | null>(null);
   const [titlePublic, setTitlePublic] = useState<boolean | null>(null);
+  const [gamePublic, setGamePublic] = useState<boolean | null>(null);
   const [gameProfile, setGameProfile] = useState<GameProfile | null>(null);
   const [accountStatus, setAccountStatus] = useState<AccountStatus | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -112,7 +113,7 @@ export default function MeHub() {
           .eq('profile_id', me).maybeSingle(),
         (supabase as any).rpc('my_account_status'),
         supabase.from('profile_privacy')
-          .select('show_title')
+          .select('show_title, show_game_profile')
           .eq('profile_id', me).maybeSingle(),
       ]);
       if (!alive) return;
@@ -138,6 +139,7 @@ export default function MeHub() {
       }
       if (!privacyResult.error && privacyResult.data) {
         setTitlePublic(!!(privacyResult.data as any).show_title);
+        setGamePublic(!!(privacyResult.data as any).show_game_profile);
       }
       if (!accountResult.error && accountResult.data) {
         const status = accountResult.data as Partial<AccountStatus>;
@@ -284,8 +286,11 @@ export default function MeHub() {
                 </button>
               )}
               {gameProfile?.status === 'approved' ? (
-                <GameBadge gameName={gameProfile.game_name} rank={gameProfile.rank} size="sm" effect="full"
-                  onClick={() => nav('/me/edit?sec=game')} ariaLabel="编辑游戏称号" />
+                <>
+                  <GameBadge gameName={gameProfile.game_name} rank={gameProfile.rank} size="sm" effect="full"
+                    onClick={() => nav('/me/edit?sec=game')} ariaLabel="编辑游戏称号" />
+                  {gamePublic === false && <span className="me-hub-game-private-note">游戏称号 · 仅自己可见</span>}
+                </>
               ) : gameProfile?.status === 'pending' ? (
                 <button type="button" className="me-hub-game-chip is-pending" onClick={() => nav('/me/edit?sec=game')}>游戏称号 · 等待复核</button>
               ) : gameProfile?.status === 'rejected' ? (

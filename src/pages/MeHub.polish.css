@@ -574,3 +574,12 @@
     padding: 10px;
   }
 }
+
+/* 批次 2：游戏称号未公开时的小字（与徽章同行，弱强调） */
+.me-hub .me-hub-identity .me-hub-game-private-note {
+  align-self: center;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #7a8894;
+  white-space: nowrap;
+}

@@ -89,6 +89,18 @@ export default function Home() {
   const [notices, setNotices] = useState<any[]>([]);
   const [lovePosts, setLovePosts] = useState<LovePost[]>([]);
   const [feedPosts, setFeedPosts] = useState<FeedPost[]>([]);
+  type CommunityStats = {
+    members_joined: number; posts_7d: number; active_members_7d: number;
+    photos_total: number; songs_total: number; events_upcoming: number; capsules_total: number;
+  };
+  const [stats, setStats] = useState<CommunityStats | null>(null);
+  useEffect(() => {
+    let live = true;
+    void supabase.rpc('member_community_stats').then(({ data }) => {
+      if (live && data) setStats(data as unknown as CommunityStats);
+    });
+    return () => { live = false; };
+  }, []);
   const [feedLikes, setFeedLikes] = useState<Record<number, number>>({});
   const [feedComments, setFeedComments] = useState<Record<number, number>>({});
   const [loveComments, setLoveComments] = useState<Record<string, number>>({});
@@ -380,6 +392,12 @@ export default function Home() {
         <div className="vh-section-head" ref={wallRef}>
           <div><h2>帖子墙</h2><p>表白与动态，按时间排在一起</p></div>
         </div>
+        {stats && (
+          <p className="vh-stats-line">
+            已有 {stats.members_joined} 位同学加入 · 最近 7 天新发 {stats.posts_7d} 条
+            {stats.active_members_7d > 0 ? ` · ${stats.active_members_7d} 位同学在分享` : ''}
+          </p>
+        )}
         <div className="vh-wall-filters" role="group" aria-label="筛选帖子">
           {FILTERS.map(([key, label]) => (
             <button
@@ -395,12 +413,19 @@ export default function Home() {
         </div>
 
         {loading ? (showWallLoading ? <div className="vh-load-state"><InlineLoading label="帖子加载中…" /></div> : null) : bothEmpty ? (
-          <div className="vh-wall-empty">
-            <p>还没有内容，去表白墙或动态发第一条吧。</p>
+          <div className="vh-wall-empty vh-wall-empty-rich">
+            <strong>这里还空着，等第一份分享</strong>
+            <p>发一条动态、写一句表白，或者去相册看看大家的照片——班级的故事从第一条开始。</p>
+            <div className="vh-welcome-actions">
+              <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发第一条动态</button>
+              <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
+            </div>
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="vh-wall-empty">
+          <div className="vh-wall-empty vh-wall-empty-rich">
             <p>{filter === 'love' ? '表白墙这里还没有内容。' : filter === 'feed' ? '动态这里还没有内容。' : '这里还没有内容。'}</p>
+            {filter === 'love' && <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>去写第一条表白</button>}
+            {filter === 'feed' && <button type="button" className="vh-wall-compose" onClick={() => nav('/feed?compose=1')}>去发第一条动态</button>}
           </div>
         ) : (
           <div className="vh-wall-list">
@@ -453,6 +478,45 @@ export default function Home() {
             <button type="button" className="vh-wall-more-btn" onClick={loadMore}>加载更多</button>
           </div>
         )}
+      </motion.section>
+
+      <motion.section
+        initial={!reduceMotion && { opacity: 0, y: 18 }}
+        whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.14 }}
+        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div className="vh-section-head">
+          <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
+        </div>
+        <div className="vh-explore-grid">
+          <Link className="vh-explore-item" to="/albums">
+            <strong>相册</strong>
+            <span>{stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片'}</span>
+          </Link>
+          <Link className="vh-explore-item" to="/songs">
+            <strong>歌声墙</strong>
+            <span>{stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '听听大家唱的'}</span>
+          </Link>
+          {stats && stats.events_upcoming > 0 && (
+            <Link className="vh-explore-item" to="/events">
+              <strong>活动</strong>
+              <span>{stats.events_upcoming} 个活动报名中</span>
+            </Link>
+          )}
+          <Link className="vh-explore-item" to="/capsule">
+            <strong>时光胶囊</strong>
+            <span>{stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '写给未来的自己'}</span>
+          </Link>
+          <Link className="vh-explore-item" to="/questions">
+            <strong>匿名提问</strong>
+            <span>问问大家</span>
+          </Link>
+          <Link className="vh-explore-item" to="/explore">
+            <strong>发现更多</strong>
+            <span>全部功能</span>
+          </Link>
+        </div>
       </motion.section>
 
       {annPop && (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { downscaleImage } from '../lib/media';
 import { alog } from '../pages/admin/shared';
 import {
   ADMIN_WALLPAPER_KEY,
@@ -79,13 +80,15 @@ export default function AdminWallpaperSettings({ setMsg }: { setMsg: (message: s
     try {
       let next = draft;
       if (draft.type === 'image' && file) {
-        const extension = ALLOWED_IMAGE_TYPES[file.type];
+        // 壁纸在手机上加载：上传前压到最宽 1600，省流量也更快。
+        const uploadFile = await downscaleImage(file, 1600, 0.85);
+        const extension = ALLOWED_IMAGE_TYPES[uploadFile.type] ?? 'jpg';
         const path = `admin-wallpapers/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${extension}`;
         const { error: uploadError } = await supabase.storage
           .from('site-assets')
-          .upload(path, file, {
+          .upload(path, uploadFile, {
             cacheControl: '3600',
-            contentType: file.type,
+            contentType: uploadFile.type,
             upsert: false,
           });
         if (uploadError) throw new Error('壁纸上传失败：' + uploadError.message);

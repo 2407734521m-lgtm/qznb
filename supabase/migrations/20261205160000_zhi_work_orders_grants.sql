@@ -1,0 +1,22 @@
+-- Fix: zhi_work_orders table grants for authenticated (work-order history unreadable).
+--
+-- Root cause: migration 20261128134000 created the RLS policies zhi_sel /
+-- zhi_del but never granted table privileges to the authenticated role.
+-- With this project's secure defaults (no inherited client grants), every
+-- direct read from the admin UI failed with permission denied, so the
+-- work-order history list and the awaiting-confirm badge count could not
+-- load. Writes were unaffected because they go through SECURITY DEFINER
+-- RPCs.
+--
+-- Fix: grant exactly the two operations the UI performs directly --
+-- SELECT (history list + badge count; RLS zhi_sel limits rows to
+-- admin / super_admin) and DELETE (super_admin-only delete button; RLS
+-- zhi_del limits it to super_admin). INSERT/UPDATE stay RPC-only.
+--
+-- Impact: no data or policy change; restores the read path the original
+-- migration intended.
+--
+-- Rollback:
+--   revoke select, delete on public.zhi_work_orders from authenticated;
+
+grant select, delete on public.zhi_work_orders to authenticated;

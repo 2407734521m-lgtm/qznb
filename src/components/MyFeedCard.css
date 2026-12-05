@@ -1,0 +1,16 @@
+/* “我的发布”卡片（个人中心预览与内容管理完整列表共用）。 */
+.me-hub-feed-card { padding: 14px 16px; border: 1px solid rgba(179, 221, 224, .78); border-radius: 18px; background: #fffefb; box-shadow: 0 6px 18px rgba(30, 40, 60, .05); cursor: pointer; }
+.me-hub-feed-card:focus-visible { outline: 2px solid #1d8790; outline-offset: 2px; }
+.me-hub-feed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #62818a; font-size: 12px; }
+.me-hub-feed-meta time { margin-left: auto; }
+.me-hub-feed-tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.me-hub-feed-tag.is-post { background: #eef2ff; color: #4c5ec2; }
+.me-hub-feed-tag.is-love { background: #fdeef0; color: #b0404f; }
+.me-hub-feed-tag.is-answer { background: #e9f6f3; color: #1d8790; }
+.me-hub-feed-question { margin: 8px 0 0; color: #62818a; font-size: 13px; line-height: 1.6; }
+.me-hub-feed-text { margin: 8px 0 0; color: #153f50; font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.me-hub-feed-foot { display: flex; gap: 14px; margin-top: 10px; color: #62818a; font-size: 12px; }
+.me-hub-feed-more { margin-left: auto; color: #1d8790; }
+@media (prefers-reduced-motion: reduce) {
+  .me-hub-feed-card { transition: none !important; }
+}

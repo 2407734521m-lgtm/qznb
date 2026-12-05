@@ -9,7 +9,8 @@ import LargeTitleBar from '../components/LargeTitleBar';
 import SettingIcon from '../components/SettingIcon';
 import { ME_QUICK_ENTRIES } from '../lib/meQuickEntries';
 import NumberTicker from '../components/fx/NumberTicker';
-import PostMedia from '../components/PostMedia';
+import MyFeedCard from '../components/MyFeedCard';
+import { fetchMyFeed, feedItemTarget, type FeedItem, type FeedPostItem } from '../lib/myFeed';
 import AppealButton from '../components/AppealButton';
 import GameBadge from '../components/GameBadge';
 
@@ -26,34 +27,12 @@ type AccountStatus = {
   restrictions: ModerationRestriction[];
 };
 
-/** 个人中心下方直接展示的“我发过的内容”，不用点进子页。 */
-type FeedPostItem = {
-  kind: 'post'; id: string; content: string; image_url: string | null; section: string;
-  created_at: string; likes: number; comments: number;
-};
-type FeedLoveItem = {
-  kind: 'love'; id: string; content: string; recipient_name: string | null; category: string;
-  is_anonymous: boolean; status: string; created_at: string;
-};
-type FeedAnswerItem = {
-  kind: 'answer'; id: string; question: string; answer: string; is_public: boolean; created_at: string;
-};
-type FeedItem = FeedPostItem | FeedLoveItem | FeedAnswerItem;
-
 /** 加入时间一行小字：只到年月，不精确到日。 */
 function formatJoined(value: string | null) {
   if (!value) return '';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
   return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月加入班级`;
-}
-
-function formatFeedTime(value: string) {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return date.toLocaleString('zh-CN', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
 }
 
 function formatStatusExpiry(value: string | null) {
@@ -181,51 +160,8 @@ export default function MeHub() {
     (async () => {
       setFeedLoading(true);
       try {
-        const [postResult, loveResult, inboxResult] = await Promise.all([
-          supabase.from('posts')
-            .select('id, content, image_url, created_at, section').eq('author_id', me)
-            .is('deleted_at', null).order('created_at', { ascending: false }).limit(50),
-          supabase.from('love_wall_posts')
-            .select('id,author_id,recipient_name,category,content,is_anonymous,status,created_at')
-            .eq('author_id', me).order('created_at', { ascending: false }).limit(50),
-          (supabase as any).rpc('my_anonymous_question_inbox'),
-        ]);
+        const items = await fetchMyFeed(me);
         if (!alive) return;
-        if (postResult.error || loveResult.error || inboxResult.error) {
-          setFeedError('我的发布暂时无法加载，请稍后再试。');
-          return;
-        }
-        const postRows = (postResult.data ?? []) as any[];
-        const postIds = postRows.map(row => row.id);
-        const likeMap = new Map<string, number>();
-        const commentMap = new Map<string, number>();
-        if (postIds.length) {
-          const [likeRows, commentRows] = await Promise.all([
-            supabase.from('post_likes').select('post_id').in('post_id', postIds),
-            supabase.from('comments').select('post_id').is('deleted_at', null).in('post_id', postIds),
-          ]);
-          for (const row of (likeRows.data ?? []) as any[]) likeMap.set(row.post_id, (likeMap.get(row.post_id) ?? 0) + 1);
-          for (const row of (commentRows.data ?? []) as any[]) commentMap.set(row.post_id, (commentMap.get(row.post_id) ?? 0) + 1);
-        }
-        if (!alive) return;
-        const items: FeedItem[] = [
-          ...postRows.map((row): FeedPostItem => ({
-            kind: 'post', id: row.id, content: row.content ?? '', image_url: row.image_url ?? null,
-            section: row.section ?? 'feed', created_at: row.created_at,
-            likes: likeMap.get(row.id) ?? 0, comments: commentMap.get(row.id) ?? 0,
-          })),
-          ...((loveResult.data ?? []) as any[]).map((row): FeedLoveItem => ({
-            kind: 'love', id: row.id, content: row.content ?? '', recipient_name: row.recipient_name ?? null,
-            category: row.category ?? '', is_anonymous: !!row.is_anonymous, status: row.status ?? '', created_at: row.created_at,
-          })),
-          ...((inboxResult.data ?? []) as any[])
-            .filter(row => row && typeof row.answer === 'string' && row.answer.trim().length > 0)
-            .map((row): FeedAnswerItem => ({
-              kind: 'answer', id: row.id, question: row.question ?? '', answer: row.answer,
-              is_public: !!row.is_public, created_at: row.answered_at ?? row.created_at,
-            })),
-        ];
-        items.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
         setFeed(items);
       } catch {
         if (alive) setFeedError('我的发布暂时无法加载，请稍后再试。');
@@ -242,7 +178,7 @@ export default function MeHub() {
     love: feed.filter(item => item.kind === 'love').length,
     answer: feed.filter(item => item.kind === 'answer').length,
   };
-  // 个人中心只预览最近 2 条，完整列表在内容管理页（批次 2 承接筛选与加载更多）。
+  // 个人中心只预览最近 2 条，完整列表在内容管理页「我的发布」页签。
   const shownFeed = feed.slice(0, 2);
 
   const statNum = (value: number, loading: boolean) => loading
@@ -250,9 +186,8 @@ export default function MeHub() {
     : <NumberTicker value={value} />;
 
   function openFeedItem(item: FeedItem) {
-    if (item.kind === 'post') nav(item.section === 'daily' ? '/daily' : '/feed', { state: { searchQuery: String(item.content || '').slice(0, 32) } });
-    else if (item.kind === 'love') nav('/love-wall?mine=1');
-    else nav('/questions');
+    const target = feedItemTarget(item);
+    nav(target.to, target.state ? { state: target.state } : undefined);
   }
 
   return (
@@ -363,10 +298,10 @@ export default function MeHub() {
           <button onClick={() => nav('/me/posts')}>
             <strong>{statNum(stats.posts, stats.loading)}</strong><span>我的动态</span>
           </button>
-          <button onClick={() => nav('/me/content')}>
+          <button onClick={() => nav('/me/content?tab=interactions&sub=comments')}>
             <strong>{statNum(stats.comments, stats.loading)}</strong><span>我的评论</span>
           </button>
-          <button onClick={() => nav('/me/content')}>
+          <button onClick={() => nav('/me/content?tab=interactions&sub=likes')}>
             <strong>{statNum(stats.likes, stats.loading)}</strong><span>收到点赞</span>
           </button>
           <button onClick={() => nav('/albums')}>
@@ -398,7 +333,7 @@ export default function MeHub() {
           <div><h2>我的发布</h2><p>最近发布</p></div>
           <div className="me-hub-feed-head-side">
             <span className="me-hub-feed-count">共 {feedCounts.all} 条</span>
-            <button type="button" className="me-hub-feed-all" onClick={() => nav('/me/content')} aria-label="查看全部发布">
+            <button type="button" className="me-hub-feed-all" onClick={() => nav('/me/content?tab=posts')} aria-label="查看全部发布">
               查看全部<span aria-hidden="true"> ›</span>
             </button>
           </div>
@@ -415,46 +350,9 @@ export default function MeHub() {
         ) : (
           <div className="me-hub-feed-list">
             {shownFeed.map(item => (
-              <article className="me-hub-feed-card" key={`${item.kind}-${item.id}`}
-                role="button" tabIndex={0} onClick={() => openFeedItem(item)}
-                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openFeedItem(item); } }}>
-                {item.kind === 'post' && (
-                  <>
-                    <div className="me-hub-feed-meta">
-                      <span className="me-hub-feed-tag is-post">{item.section === 'daily' ? '日常' : '动态'}</span>
-                      <time>{formatFeedTime(item.created_at)}</time>
-                    </div>
-                    <p className="me-hub-feed-text">{item.content}</p>
-                    {item.image_url && feedImageUrls[item.image_url] && (
-                      <PostMedia url={feedImageUrls[item.image_url]} style={{ width: '100%', borderRadius: 10, marginTop: 8 }} />
-                    )}
-                    <div className="me-hub-feed-foot"><span>♥ {item.likes}</span><span>💬 {item.comments}</span><span className="me-hub-feed-more">查看 ›</span></div>
-                  </>
-                )}
-                {item.kind === 'love' && (
-                  <>
-                    <div className="me-hub-feed-meta">
-                      <span className="me-hub-feed-tag is-love">表白</span>
-                      <span>{item.is_anonymous ? '匿名投稿' : '署名投稿'}{item.recipient_name ? ` · 写给 ${item.recipient_name}` : ''}</span>
-                      <time>{formatFeedTime(item.created_at)}</time>
-                    </div>
-                    <p className="me-hub-feed-text">{item.content}</p>
-                    <div className="me-hub-feed-foot"><span>{item.status === 'published' ? '已公开展示' : item.status === 'pending' ? '待展示' : '未公开展示'}</span><span className="me-hub-feed-more">查看 ›</span></div>
-                  </>
-                )}
-                {item.kind === 'answer' && (
-                  <>
-                    <div className="me-hub-feed-meta">
-                      <span className="me-hub-feed-tag is-answer">匿名回答</span>
-                      <span>{item.is_public ? '已公开' : '仅提问者可见'}</span>
-                      <time>{formatFeedTime(item.created_at)}</time>
-                    </div>
-                    <p className="me-hub-feed-question">问：{item.question}</p>
-                    <p className="me-hub-feed-text">答：{item.answer}</p>
-                    <div className="me-hub-feed-foot"><span className="me-hub-feed-more">去提问箱 ›</span></div>
-                  </>
-                )}
-              </article>
+              <MyFeedCard key={`${item.kind}-${item.id}`} item={item}
+                imageUrl={item.kind === 'post' && item.image_url ? feedImageUrls[item.image_url] : undefined}
+                onOpen={openFeedItem} />
             ))}
           </div>
         )}

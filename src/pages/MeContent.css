@@ -1,0 +1,23 @@
+/* 我的全部内容：页签与记录列表。 */
+.mc-tabs { display: flex; gap: 8px; margin: 0 0 14px; }
+.mc-tab { flex: 1; min-height: 44px; padding: 0 8px; border: 1px solid #e6edf0; border-radius: 999px; background: #fff; color: #244351; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mc-tab.active { border-color: #1d8790; background: #1d8790; color: #fff; }
+.mc-subtabs { display: flex; gap: 8px; margin: 0 0 12px; }
+.mc-subtab { min-height: 40px; padding: 0 16px; border: 1px solid rgba(166, 207, 211, .7); border-radius: 999px; background: #fff; color: #1b6875; font-size: 13px; cursor: pointer; }
+.mc-subtab.active { border-color: #1d8790; background: #1d8790; color: #fff; }
+.mc-filters { display: flex; gap: 8px; margin: 0 0 12px; overflow-x: auto; }
+.mc-filters button { flex: 0 0 auto; min-height: 40px; padding: 6px 14px; border: 1px solid rgba(166, 207, 211, .7); border-radius: 999px; background: #fff; color: #1b6875; font-size: 13px; cursor: pointer; }
+.mc-filters button.active { border-color: #1d8790; background: #1d8790; color: #fff; }
+.mc-feed-list { display: grid; gap: 10px; }
+.mc-more-btn { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid rgba(166, 207, 211, .7); border-radius: 12px; background: #fff; color: #1b6875; font-size: 14px; cursor: pointer; }
+.mc-note { padding: 26px 14px; border: 1px dashed #dfe3ea; border-radius: 18px; color: #62818a; font-size: 13px; text-align: center; }
+.mc-record { display: block; width: 100%; padding: 13px 15px; border: 1px solid rgba(179, 221, 224, .78); border-radius: 16px; background: #fffefb; text-align: left; cursor: pointer; }
+.mc-record + .mc-record { margin-top: 10px; }
+.mc-record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #62818a; font-size: 12px; }
+.mc-record-meta time { margin-left: auto; }
+.mc-record-text { display: block; margin: 7px 0 0; color: #153f50; font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.mc-record-post { display: block; margin: 7px 0 0; padding: 8px 10px; border-radius: 10px; background: #f4f8f9; color: #62818a; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.mc-record-foot { display: block; margin-top: 8px; color: #1d8790; font-size: 12px; text-align: right; }
+@media (prefers-reduced-motion: reduce) {
+  .mc-tab, .mc-subtab, .mc-filters button, .mc-more-btn { transition: none !important; }
+}

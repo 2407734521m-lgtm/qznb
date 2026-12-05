@@ -191,13 +191,16 @@ def storage_manifest():
 
 
 def ensure_private_bucket():
-    status, bucket = storage_request("GET", f"/bucket/{BUCKET}")
-    if status == 200:
-        if bucket.get("public"):
-            raise RuntimeError(f"bucket {BUCKET} is PUBLIC; refusing to store backups in it")
-        return
-    if status != 404:
-        raise RuntimeError(f"get bucket failed: HTTP {status}")
+    # List-based check: GET /bucket/{id} returns HTTP 400 (not 404) for a
+    # missing bucket, so membership in the list is the reliable signal.
+    status, buckets = storage_request("GET", "/bucket")
+    if status != 200:
+        raise RuntimeError(f"list buckets failed: HTTP {status}")
+    for bucket in buckets:
+        if bucket.get("id") == BUCKET:
+            if bucket.get("public"):
+                raise RuntimeError(f"bucket {BUCKET} is PUBLIC; refusing to store backups in it")
+            return
     status, _ = storage_request("POST", "/bucket", {"id": BUCKET, "name": BUCKET, "public": False})
     if status not in (200, 201):
         raise RuntimeError(f"create bucket failed: HTTP {status}")

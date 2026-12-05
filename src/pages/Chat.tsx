@@ -1239,12 +1239,15 @@ export default function Chat() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: 'conversation_id=eq.' + cid }, (payload) => {
         const row = payload.new as { profile_id?: string; last_receipt_message_id?: number | null } | null;
         if (!row?.profile_id) return;
-        const next = membersRef.current.some(member => member.profile_id === row.profile_id)
-          ? membersRef.current.map(member => member.profile_id === row.profile_id
-            ? { ...member, last_receipt_message_id: row.last_receipt_message_id ?? member.last_receipt_message_id }
-            : member)
-          : [...membersRef.current, { profile_id: row.profile_id, last_receipt_message_id: row.last_receipt_message_id ?? null }];
-        recomputeReceipts(next);
+        // 自己 mark-read 的回声不触发回执重算，避免 Realtime→mark-read→Realtime 循环。
+        if ((payload.new as { profile_id?: string } | null)?.profile_id !== me) {
+          const next = membersRef.current.some(member => member.profile_id === row.profile_id)
+            ? membersRef.current.map(member => member.profile_id === row.profile_id
+              ? { ...member, last_receipt_message_id: row.last_receipt_message_id ?? member.last_receipt_message_id }
+              : member)
+            : [...membersRef.current, { profile_id: row.profile_id, last_receipt_message_id: row.last_receipt_message_id ?? null }];
+          recomputeReceipts(next);
+        }
       })
       // message_reactions 没有 conversation_id：全局订阅后按已加载消息 id 本地过滤，
       // 只合并单行，不整表重拉。

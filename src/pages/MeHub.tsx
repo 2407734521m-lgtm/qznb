@@ -209,7 +209,13 @@ export default function MeHub() {
         所以标题移到 hero 卡片上方（与首页/发现页同一 pattern）；副标题不另写，
         身份信息都在下方头像旁的身份区里。
       */}
-      <LargeTitleBar title="个人中心" headerClassName="me-hub-large-title" />
+      <LargeTitleBar title="个人中心" headerClassName="me-hub-large-title"
+        action={(
+          <button type="button" className="me-hub-settings-gear" aria-label="设置"
+            onClick={() => nav('/me/settings')}>
+            <SettingIcon name="settings" size={21} />
+          </button>
+        )} />
       <section className="me-hub-hero">
         <div className="me-hub-profile">
           <button className="me-hub-avatar" onClick={() => nav('/members/' + me)} aria-label="打开我的个人主页">
@@ -387,9 +393,6 @@ export default function MeHub() {
         )}
       </section>
 
-      <button type="button" className="me-hub-settings-btn" onClick={() => nav('/me/settings')}>
-        <span>设置</span><span aria-hidden="true">›</span>
-      </button>
     </main>
   );
 }

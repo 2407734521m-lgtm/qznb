@@ -91,6 +91,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
   const [testText, setTestText] = useState('');
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ word: string; level: string }[] | null>(null);
+  const [riskList, setRiskList] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,6 +110,8 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     setWindowMin(vals.moderation_rate_window_minutes || '10');
     setRateMax(vals.moderation_rate_max || '5');
     setWords(wordsRes.data ?? []);
+    const { data: risk } = await supabase.rpc('admin_member_risk_list');
+    if (Array.isArray(risk)) setRiskList(risk as any[]);
     setHits(hitsRes.data ?? []);
     const authorIds = new Set<string>();
     (hitsRes.data ?? []).forEach(hit => { if (hit.author_id) authorIds.add(hit.author_id); });
@@ -346,6 +349,27 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
             </div>}
           </div>)}
         </div>}
+    </section>
+
+    <section style={card}>
+      <h3 style={h3}>异常成员提醒</h3>
+      <p style={{ ...mut, marginTop: 0 }}>出现以下任一情况的成员会列在这里：有未复核的防护命中、被举报 2 次以上、或 24 小时内发动态 10 条以上。只是提醒，不自动处罚，处理请到账号管理里点开成员详情。</p>
+      {riskList.length === 0
+        ? <p style={mut}>暂无异常成员。</p>
+        : <div style={{ display: 'grid', gap: 8 }}>
+            {riskList.map((row: any) => (
+              <div key={row.user_id} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={mut}> @{row.username}</span></span>
+                <span style={{ fontSize: 12.5, color: '#a16207' }}>
+                  {[
+                    row.hits_unresolved > 0 ? `命中待复核 ${row.hits_unresolved}` : '',
+                    row.reports_against >= 2 ? `被举报 ${row.reports_against} 次` : '',
+                    row.posts_24h >= 10 ? `24 小时发了 ${row.posts_24h} 条` : '',
+                  ].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+            ))}
+          </div>}
     </section>
 
     {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"

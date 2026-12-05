@@ -3727,6 +3727,11 @@ export type Database = {
         Args: { p_target_user_id: string }
         Returns: Json
       }
+      admin_member_risk_list: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_member_stats: { Args: { p_user_id: string }; Returns: Json }
       admin_moderate_content: {
         Args: {
           p_action: string
@@ -3802,6 +3807,7 @@ export type Database = {
         Args: { p_found: boolean; p_request_id: string }
         Returns: Json
       }
+      admin_resource_usage: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_review_recruit_application: {
         Args: {
           p_id: number
@@ -4368,8 +4374,17 @@ export type Database = {
       }
       member_event_cancel: { Args: { p_event_id: number }; Returns: Json }
       member_event_signup: { Args: { p_event_id: number }; Returns: Json }
+      member_export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
       member_moderation_allows: { Args: { p_scope: string }; Returns: boolean }
+      member_my_deletion_request: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       member_my_discipline: { Args: Record<PropertyKey, never>; Returns: Json }
+      member_request_account_deletion: {
+        Args: { p_reason: string }
+        Returns: Json
+      }
       member_video: {
         Args: { uid: string }
         Returns: {

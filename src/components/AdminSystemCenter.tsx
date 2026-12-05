@@ -196,6 +196,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const [usage, setUsage] = useState<any>(null);
   const [presence, setPresence] = useState<SitePresenceSnapshot>({
     status: 'connecting', online: null, updatedAt: null,
   });
@@ -347,6 +348,14 @@ export default function AdminSystemCenter({ setMsg, go }: {
       if (!silent) setBusy(false);
     }
   }
+
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('admin_resource_usage').then(({ data, error }) => {
+      if (alive && !error && data) setUsage(data);
+    });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     void refresh(true);
@@ -558,6 +567,38 @@ export default function AdminSystemCenter({ setMsg, go }: {
         </p>
       </div>
     </section>
+
+    {usage && (
+      <section style={panel}>
+        <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 10 }}>资源用量明细（免费额度）</div>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {([
+            ['数据库', Number(usage.db_size_bytes) || 0, 500 * 1024 * 1024],
+            ['文件存储', (usage.storage ?? []).reduce((sum: number, b: any) => sum + (Number(b.bytes) || 0), 0), 1024 * 1024 * 1024],
+          ] as [string, number, number][]).map(([label, used, limit]) => (
+            <div key={label}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                <span>{label}</span>
+                <span style={muted}>{formatBytes(used)} / 免费版参考上限 {formatBytes(limit)}（{Math.min(100, Math.round(used / limit * 100))}%）</span>
+              </div>
+              <div style={{ height: 8, borderRadius: 999, background: 'rgba(43,33,19,.08)', marginTop: 5, overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#b42336' : '#D97831', borderRadius: 999 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', marginTop: 13, paddingTop: 11 }}>
+          <div style={{ fontSize: 13, fontWeight: 800 }}>占用最大的数据表</div>
+          {(usage.tables ?? []).slice(0, 8).map((t: any) => (
+            <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(190,210,255,.07)', fontSize: 12 }}>
+              <span style={{ overflowWrap: 'anywhere' }}>{t.name}</span>
+              <span style={{ whiteSpace: 'nowrap', color: '#526176' }}>约 {Number(t.rows_estimate).toLocaleString()} 行 · {formatBytes(Number(t.bytes) || 0)}</span>
+            </div>
+          ))}
+          <p style={{ ...muted, marginTop: 8 }}>行数为数据库估算值。成员 {usage.members_total} 人 · 动态 {usage.posts_total} 条。免费版参考上限为 Supabase 免费套餐的数据库 500MB 与文件存储 1GB，接近上限时需要清理或升级。</p>
+        </div>
+      </section>
+    )}
 
     <section style={panel}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>

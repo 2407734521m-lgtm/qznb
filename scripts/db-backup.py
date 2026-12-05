@@ -281,9 +281,30 @@ def main():
         psql("create database scratch_restore", prefix="SCRATCH_")
         scratch_env = pg_env("SCRATCH_")
         scratch_env["PGDATABASE"] = "scratch_restore"
+        # Stub the Supabase-managed objects the public schema references
+        # (auth.users FK target, auth.uid()/jwt()/role(), the private
+        # secondary-session table my_role() reads). Without stubs, table
+        # creation that depends on them fails and the drill cannot count
+        # rows. Stubs only need to exist; FK validation against the empty
+        # stub users table may still error in post-data, which is fine --
+        # row counts are what the drill verifies.
+        stubs = (
+            "create schema if not exists auth; "
+            "create table if not exists auth.users (id uuid primary key); "
+            "create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$; "
+            "create or replace function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$; "
+            "create or replace function auth.role() returns text language sql stable as $$ select 'authenticated'::text $$; "
+            "create schema if not exists extensions; "
+            "create schema if not exists private; "
+            "create table if not exists private.admin_secondary_verified_sessions "
+            "(user_id uuid, session_id uuid, verified_at timestamptz, expires_at timestamptz);"
+        )
+        run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-c", stubs], env=scratch_env)
         restore = run(["pg_restore", "--no-owner", "--no-privileges", "-n", "public",
                        "-d", "scratch_restore", dump_path], env=scratch_env, check=False)
         restore_errors = restore.stderr.count("ERROR")
+        error_lines = [ln.strip() for ln in restore.stderr.splitlines() if "ERROR" in ln]
+        restore_error_sample = " | ".join(error_lines[:5])[:400]
         # counts on scratch_restore need its own PGDATABASE override:
         env2 = pg_env("SCRATCH_"); env2["PGDATABASE"] = "scratch_restore"
         listing = run(["psql", "-v", "ON_ERROR_STOP=1", "-At", "-c",
@@ -314,6 +335,7 @@ def main():
 
         detail = (
             f"restore_errors={restore_errors}; "
+            f"restore_error_sample={restore_error_sample}; "
             f"mismatches={'; '.join(mismatches[:10]) if mismatches else 'none'}; "
             f"storage_manifest={json.dumps(manifest, ensure_ascii=False)}; "
             "数据库备份不含 Storage 文件本体，仅记录对象计数清单"

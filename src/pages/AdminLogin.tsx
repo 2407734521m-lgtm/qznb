@@ -5,7 +5,7 @@ import PasswordField from '../components/PasswordField';
 import PinBoxes from '../components/PinBoxes';
 import { alog } from './admin/shared';
 
-type Step = 'credentials' | 'pin_setup' | 'pin_verify' | 'success';
+type Step = 'credentials' | 'pin_setup' | 'pin_verify' | 'recover' | 'success';
 
 function isValidPin(value: string) {
   return /^\d{6}$/.test(value);
@@ -18,6 +18,7 @@ function isWeakPin(value: string) {
 }
 
 const LAST_IDENT_KEY = 'qz_admin_last_ident';
+export const SEPARATE_PW_HINT_KEY = 'qz_admin_separate_pw_hint';
 
 function initialIdent() {
   try {
@@ -52,9 +53,16 @@ export default function AdminLogin({
   const [pin, setPin] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [err, setErr] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(false);
   const [step, setStep] = useState<Step>('credentials');
+  // 忘记后台密码恢复表单
+  const [recoverMainPw, setRecoverMainPw] = useState('');
+  const [recoverPin, setRecoverPin] = useState('');
+  const [recoverTotp, setRecoverTotp] = useState('');
+  const [recoverNewPw, setRecoverNewPw] = useState('');
+  const [recoverNewPw2, setRecoverNewPw2] = useState('');
   // 六格输满自动提交与回车/按钮提交可能同一次触发，用 ref 挡住重复验证。
   const pinVerifyRef = useRef(false);
 
@@ -190,43 +198,51 @@ export default function AdminLogin({
       return;
     }
     if (!pw) {
-      setErr('请输入密码');
+      setErr('请输入后台密码');
       return;
     }
 
     setErr('');
+    setNotice('');
     setBusy(true);
     let signedIn = false;
 
     try {
-      if (id.includes('@')) {
-        const { error: loginError } = await supabase.auth.signInWithPassword({ email: id, password: pw });
-        if (loginError) throw loginError;
-      } else {
-        // 用户名登录走 admin-account 函数：resolve_login_email 只允许
-        // 服务器端调用（防账号枚举），函数在服务器解析账号名并登录，
-        // 失败一律返回 invalid_login，不暴露账号是否存在。
-        const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
-          body: { action: 'admin_login', ident: id, password: pw },
-        });
-        if (invokeError) {
-          const body = await invokeErrorBody(invokeError);
-          if (body.code === 'rate_limited') throw new Error('rate_limited');
-          if (body.code === 'invalid_login') throw new Error('invalid_login');
-          throw new Error('network');
-        }
-        const result = data as { ok?: boolean; access_token?: string; refresh_token?: string } | null;
-        if (!result?.ok || !result.access_token || !result.refresh_token) {
-          throw new Error('invalid_login');
-        }
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: result.access_token,
-          refresh_token: result.refresh_token,
-        });
-        if (sessionError) throw sessionError;
+      // 所有后台登录统一走 admin-account 函数：服务器解析账号、
+      // 校验后台独立密码（未设置时校验主站密码）并确认管理员身份，
+      // 失败一律返回 invalid_login，不暴露账号是否存在。
+      const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
+        body: { action: 'admin_login', ident: id, password: pw },
+      });
+      if (invokeError) {
+        const body = await invokeErrorBody(invokeError);
+        if (body.code === 'rate_limited') throw new Error('rate_limited');
+        if (body.code === 'invalid_login') throw new Error('invalid_login');
+        throw new Error('network');
       }
+      const result = data as {
+        ok?: boolean;
+        access_token?: string;
+        refresh_token?: string;
+        separate_password_set?: boolean;
+      } | null;
+      if (!result?.ok || !result.access_token || !result.refresh_token) {
+        throw new Error('invalid_login');
+      }
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: result.access_token,
+        refresh_token: result.refresh_token,
+      });
+      if (sessionError) throw sessionError;
       signedIn = true;
       setPw('');
+      try {
+        if (result.separate_password_set === true) {
+          sessionStorage.removeItem(SEPARATE_PW_HINT_KEY);
+        } else {
+          sessionStorage.setItem(SEPARATE_PW_HINT_KEY, '1');
+        }
+      } catch { /* 忽略存储失败 */ }
 
       try {
         await beginSecondaryPasswordFlow();
@@ -247,8 +263,96 @@ export default function AdminLogin({
       if (!/admin_identity_required/.test(message)) await recordFailure(failureClass);
       setErr(message.includes('admin_identity_required')
         ? '账号或密码错误，或该账号没有管理权限'
-        : '账号或密码错误，或暂时无法登录，请检查后重试');
+        : failureClass === 'rate_limited'
+          ? '试得太频繁了，稍后再试'
+          : '账号或密码错误，或暂时无法登录，请检查后重试');
       setStep('credentials');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openRecover() {
+    setErr('');
+    setNotice('');
+    setRecoverMainPw('');
+    setRecoverPin('');
+    setRecoverTotp('');
+    setRecoverNewPw('');
+    setRecoverNewPw2('');
+    setStep('recover');
+  }
+
+  async function doRecover() {
+    const id = ident.trim();
+    if (!id) {
+      setErr('请输入管理员账号');
+      return;
+    }
+    if (!recoverMainPw) {
+      setErr('请输入主站密码');
+      return;
+    }
+    if (!isValidPin(recoverPin)) {
+      setErr('请输入 6 位数字二级密码。');
+      return;
+    }
+    if (recoverNewPw.length < 8) {
+      setErr('新后台密码至少 8 位。');
+      return;
+    }
+    if (recoverNewPw !== recoverNewPw2) {
+      setErr('两次输入的新后台密码不一致。');
+      return;
+    }
+    if (recoverNewPw === recoverMainPw) {
+      setErr('后台密码不能与主站密码相同，请换一个。');
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
+        body: {
+          action: 'recover_admin_password',
+          ident: id,
+          main_password: recoverMainPw,
+          current_pin: recoverPin,
+          totp_code: recoverTotp.trim(),
+          new_password: recoverNewPw,
+        },
+      });
+      if (invokeError) {
+        const body = await invokeErrorBody(invokeError);
+        if (body.code === 'server_unavailable') {
+          setErr('恢复服务暂不可用，请稍后重试。');
+        } else {
+          setErr('恢复失败，请检查账号、主站密码、二级密码和动态码后重试。');
+        }
+        setRecoverPin('');
+        setRecoverTotp('');
+        return;
+      }
+      const result = data as { ok?: boolean } | null;
+      if (!result?.ok) {
+        setErr('恢复失败，请检查账号、主站密码、二级密码和动态码后重试。');
+        setRecoverPin('');
+        setRecoverTotp('');
+        return;
+      }
+      setRecoverMainPw('');
+      setRecoverPin('');
+      setRecoverTotp('');
+      setRecoverNewPw('');
+      setRecoverNewPw2('');
+      setPw('');
+      setNotice('后台密码已重置。所有设备已退出登录，请用新后台密码登录。');
+      setStep('credentials');
+    } catch {
+      setRecoverPin('');
+      setRecoverTotp('');
+      setErr('恢复失败，请检查账号、主站密码、二级密码和动态码后重试。');
     } finally {
       setBusy(false);
     }
@@ -258,6 +362,7 @@ export default function AdminLogin({
     if (step === 'credentials') void doLogin();
     else if (step === 'pin_setup') void setupPin();
     else if (step === 'pin_verify') void verifyPin();
+    else if (step === 'recover') void doRecover();
   }
 
   return (
@@ -267,7 +372,8 @@ export default function AdminLogin({
         <p className="sub">
           {step === 'credentials' ? '管理员登录'
             : step === 'pin_setup' ? '设置二级密码'
-              : step === 'pin_verify' ? '二级密码验证' : '验证成功'}
+              : step === 'pin_verify' ? '二级密码验证'
+                : step === 'recover' ? '恢复后台密码' : '验证成功'}
         </p>
 
         {step === 'credentials' && <>
@@ -275,9 +381,10 @@ export default function AdminLogin({
           <input id="admin-ident" value={ident} onChange={(event) => setIdent(event.target.value)}
             placeholder="管理员账号（用户名或 QQ 邮箱）" autoComplete="username"
             onKeyDown={(event) => event.key === 'Enter' && submit()} disabled={busy} />
-          <label htmlFor="admin-password">密码</label>
-          <PasswordField value={pw} onChange={setPw} placeholder="管理员密码" autoComplete="current-password"
+          <label htmlFor="admin-password">后台密码</label>
+          <PasswordField value={pw} onChange={setPw} placeholder="后台密码" autoComplete="current-password"
             onKeyDown={(event) => event.key === 'Enter' && submit()} />
+          <p className="priv-note">未设置独立后台密码时，这里填主站密码；设置后填后台密码，主站密码将不能登录后台。</p>
         </>}
 
         {step === 'pin_setup' && <div style={{ display: 'grid', gap: 12 }}>
@@ -300,12 +407,42 @@ export default function AdminLogin({
             onEnterKey={submit} />
         </div>}
 
+        {step === 'recover' && <div style={{ display: 'grid', gap: 12 }}>
+          <p className="priv-note">忘记后台密码时，用主站密码加二级密码重置一个新后台密码。主站密码不变；重置后所有设备会退出登录。</p>
+          <label htmlFor="admin-recover-ident">管理员账号</label>
+          <input id="admin-recover-ident" value={ident} onChange={(event) => setIdent(event.target.value)}
+            placeholder="管理员账号（用户名或 QQ 邮箱）" autoComplete="username" disabled={busy} />
+          <label htmlFor="admin-recover-main-pw">主站密码</label>
+          <PasswordField value={recoverMainPw} onChange={setRecoverMainPw} placeholder="主站密码" autoComplete="current-password"
+            disabled={busy} ariaLabel="主站密码" />
+          <label htmlFor="admin-recover-pin">二级密码</label>
+          <PinBoxes id="admin-recover-pin" value={recoverPin} onChange={setRecoverPin}
+            autoComplete="current-password" disabled={busy} />
+          <label htmlFor="admin-recover-totp">身份验证器动态码（绑了验证器才填）</label>
+          <PinBoxes id="admin-recover-totp" value={recoverTotp} onChange={setRecoverTotp}
+            autoComplete="one-time-code" disabled={busy} label="身份验证器动态码" />
+          <label htmlFor="admin-recover-new-pw">新后台密码</label>
+          <PasswordField value={recoverNewPw} onChange={setRecoverNewPw} placeholder="新后台密码（至少 8 位，不能与主站密码相同）" autoComplete="new-password"
+            disabled={busy} ariaLabel="新后台密码" strength />
+          <label htmlFor="admin-recover-confirm-pw">确认新后台密码</label>
+          <PasswordField value={recoverNewPw2} onChange={setRecoverNewPw2} placeholder="再输入一次新后台密码" autoComplete="new-password"
+            disabled={busy} ariaLabel="确认新后台密码" onKeyDown={(event) => event.key === 'Enter' && submit()} />
+        </div>}
+
         {success && <p className="priv-note" role="status">验证成功，正在进入后台…</p>}
+        {notice && <p className="priv-note" role="status">{notice}</p>}
         {err && <p className="err" role="alert">{err}</p>}
         {step !== 'success' && <button className="pri" disabled={busy} onClick={submit}>
           {busy ? '验证中…' : step === 'credentials' ? '验证账号密码并继续'
-            : step === 'pin_setup' ? '设置二级密码并进入后台' : '验证二级密码并进入后台'}
+            : step === 'pin_setup' ? '设置二级密码并进入后台'
+              : step === 'recover' ? '重置后台密码' : '验证二级密码并进入后台'}
         </button>}
+        {step === 'credentials' && <p className="login-switch">
+          <button type="button" className="mini ghost" disabled={busy} onClick={openRecover}>忘记后台密码</button>
+        </p>}
+        {step === 'recover' && <p className="login-switch">
+          <button type="button" className="mini ghost" disabled={busy} onClick={() => { setErr(''); setStep('credentials'); }}>返回登录</button>
+        </p>}
         {showBack && step === 'credentials' && <p className="login-switch"><Link to="/home">← 返回站点</Link></p>}
       </div>
     </div>

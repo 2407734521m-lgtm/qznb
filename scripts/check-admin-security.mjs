@@ -18,8 +18,10 @@ assert.equal(supabaseClient.includes('recoveryCodes'), false,
 
 assert.equal(login.includes('.mfa.'), false,
   'admin login must not invoke Supabase MFA');
-assert.equal(login.toLowerCase().includes('totp'), false,
-  'admin login must not contain the old authenticator flow');
+// 登录本身仍不用动态码；恢复后台密码表单会收集动态码并交给服务器校验，
+// 页面不直接调用 MFA（上一条 .mfa. 禁令不变）。
+assert.equal(login.includes('mfa.challenge') || login.includes('mfa.verify'), false,
+  'admin login must not verify authenticator codes in the browser');
 assert.ok(login.includes('admin_secondary_password_status'),
   'admin login must determine whether a secondary PIN needs first-time setup');
 assert.ok(login.includes('admin_set_secondary_password'),
@@ -93,7 +95,7 @@ assert.ok(accountFunction.includes('my_role') && accountFunction.includes('.mfa.
   'the admin-account function must verify PIN-gated admin role, authenticator code and current password');
 assert.ok(accountFunction.includes('updateUserById') && accountFunction.includes('admin_revoke_other_admin_sessions'),
   'the admin-account function must update the password via the Admin API and revoke other sessions');
-assert.ok(accountFunction.includes('admin_login') && accountFunction.includes('resolve_login_email') && accountFunction.includes('admin_login_is_admin'),
+assert.ok(accountFunction.includes('admin_login') && accountFunction.includes('admin_resolve_login_identity') && accountFunction.includes('admin_login_is_admin'),
   'the admin-account function must resolve usernames server-side and require an admin account');
 assert.ok(accountFunction.includes('change_username') && accountFunction.includes('admin_change_own_username'),
   'the admin-account function must perform username changes server-side');
@@ -157,5 +159,42 @@ assert.ok(securityOverviewGuard.includes('revoke all on function public.admin_se
   'admin security overview must revoke default/public execution privileges');
 assert.ok(securityOverviewGuard.includes('grant execute on function public.admin_security_overview()'),
   'admin security overview must retain authenticated RPC access with its internal super-admin guard');
+
+// 2026-12-06 用户令：后台密码与主站密码分开。后台登录统一走
+// admin-account 函数（独立密码在服务器校验，未设置时走主站密码旧路），
+// 登录页不再直调 Auth；独立密码的校验/写入 RPC 只授 service_role。
+assert.equal(login.includes('signInWithPassword'), false,
+  'admin login must not sign in through Auth directly anymore');
+assert.ok(login.includes("action: 'admin_login'") && login.includes('separate_password_set'),
+  'admin login must use the server login action and read the separate-password state');
+assert.ok(login.includes('后台密码') && login.includes('忘记后台密码') && login.includes('recover_admin_password'),
+  'admin login must label the admin password and offer main-password recovery');
+assert.ok(settings.includes('admin_login_password_status') && settings.includes("action: 'set_admin_password'"),
+  'the account security page must manage the separate admin password through the server function');
+assert.ok(settings.includes('后台独立密码') && settings.includes('主站登录密码'),
+  'the account security page must present main-site and admin passwords as separate credentials');
+assert.ok(accountFunction.includes('set_admin_password') && accountFunction.includes('recover_admin_password'),
+  'the admin-account function must implement separate-password setup and recovery');
+assert.ok(accountFunction.includes('generateLink') && accountFunction.includes('verifyOtp') && accountFunction.includes('admin_verify_login_password'),
+  'separate-password login must verify in the database and mint the session server-side');
+assert.ok(accountFunction.includes('same_as_main_password') && accountFunction.includes('admin_upsert_login_password'),
+  'the admin password must be rejected when it equals the main-site password');
+assert.ok(accountFunction.includes('admin_login_password_set') && accountFunction.includes('admin_login_password_recovered'),
+  'separate-password setup and recovery must be audited');
+const separateMigration = read('supabase/migrations/20261206020000_admin_separate_password.sql');
+assert.ok(separateMigration.includes('private.admin_login_passwords') && separateMigration.includes('enable row level security'),
+  'separate admin passwords must live in an RLS-protected private table');
+assert.ok(separateMigration.includes("extensions.crypt(p_password, extensions.gen_salt('bf', 12))"),
+  'separate admin passwords must be stored with a salted bcrypt hash');
+assert.ok(separateMigration.includes('revoke all on function public.admin_verify_login_password(uuid, text) from public, anon, authenticated')
+  && separateMigration.includes('grant execute on function public.admin_verify_login_password(uuid, text) to service_role'),
+  'separate-password verification must be service-role only');
+assert.ok(separateMigration.includes('revoke all on function public.admin_upsert_login_password(uuid, text) from public, anon, authenticated')
+  && separateMigration.includes('grant execute on function public.admin_upsert_login_password(uuid, text) to service_role'),
+  'separate-password storage must be service-role only');
+assert.ok(separateMigration.includes("when v_attempts >= 5 then now() + interval '15 minutes'"),
+  'five failed separate-password attempts must trigger a temporary lockout');
+assert.ok(separateMigration.includes('admin_resolve_login_identity'),
+  'admin login identifiers must resolve server-side for both usernames and emails');
 
 console.log('Admin secondary PIN and security overview regression checks passed.');

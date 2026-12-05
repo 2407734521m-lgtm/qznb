@@ -209,6 +209,16 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
   }, []);
   const [q0, setQ0] = useState('');
+  // 后台独立密码未设置提示：登录时由 AdminLogin 写入 sessionStorage 标记，
+  // 进入后台后显示一条可关闭横幅，引导到账户安全设置；设置成功或手动
+  // 关闭后清除标记，本次会话不再出现。
+  const [separatePwHint, setSeparatePwHint] = useState(() => {
+    try { return sessionStorage.getItem('qz_admin_separate_pw_hint') === '1'; } catch { return false; }
+  });
+  function dismissSeparatePwHint() {
+    try { sessionStorage.removeItem('qz_admin_separate_pw_hint'); } catch { /* 忽略存储失败 */ }
+    setSeparatePwHint(false);
+  }
   const [adminWallpaper, setAdminWallpaper] = useState<AdminWallpaper>({ type: 'none' });
   const isSuper = verifiedRole === 'super_admin';
 
@@ -311,6 +321,23 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
             }}>×</button>
           </div>,
           document.body,
+        )}
+        {separatePwHint && tab !== 'mySecurity' && (
+          <div role="status" style={{
+            display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
+            margin: '0 0 12px', padding: '12px 14px', borderRadius: 14,
+            border: '1px solid rgba(217,120,49,.45)', background: 'rgba(255,251,235,.75)',
+          }}>
+            <span style={{ fontSize: 13.5, flex: '1 1 220px' }}>
+              你还没设置独立后台密码，现在后台和主站共用一个密码。设置后两个密码分开，主站密码将不能登录后台。
+            </span>
+            <button type="button" className="mini" onClick={() => { dismissSeparatePwHint(); switchTab('mySecurity'); }}>
+              去设置
+            </button>
+            <button type="button" className="mini ghost" aria-label="关闭提示" onClick={dismissSeparatePwHint}>
+              关闭
+            </button>
+          </div>
         )}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div

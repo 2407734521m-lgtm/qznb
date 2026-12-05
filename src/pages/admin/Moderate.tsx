@@ -30,11 +30,11 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
 
   async function load() {
     const [p, c, r, tp, tc, tb] = await Promise.all([
-      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section').order('created_at', { ascending: false }).limit(50),
-      supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at').order('created_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at').order('created_at', { ascending: false }).limit(50),
+      supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at, moderation_status, hidden_reason, hidden_at').order('created_at', { ascending: false }).limit(50),
       supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(50),
-      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
-      supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('id, author_id, content, image_url, created_at, deleted_at, section, moderation_status, hidden_reason, hidden_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
+      supabase.from('comments').select('id, post_id, author_id, content, created_at, deleted_at, moderation_status, hidden_reason, hidden_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
       supabase.from('board_messages').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(50),
     ]);
     const aq = await (supabase as any).rpc('admin_list_anonymous_questions');
@@ -85,6 +85,12 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
     const { error } = await supabase.from('posts').delete().eq('id', p.id);
     if (!error) { await alog('post_delete', { id: p.id }); load(); }
+    else setMsg('失败：' + error.message);
+  }
+  async function restoreModerated(kind: 'post' | 'comment', id: number) {
+    if (!(await confirmDialog('恢复显示这条内容？恢复后其他同学可以重新看到，相关命中记录会标记为已解决。', { confirmText: '确认恢复' }))) return;
+    const { error } = await supabase.rpc('admin_moderate_content', { p_kind: kind, p_id: String(id), p_action: 'restore' });
+    if (!error) { load(); setMsg('已恢复显示。'); }
     else setMsg('失败：' + error.message);
   }
   async function hideCmt(c: Cmt, hide: boolean) {
@@ -139,13 +145,15 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
 
   const needle = query.trim().toLocaleLowerCase();
   const matches = (value: unknown) => !needle || String(value ?? '').toLocaleLowerCase().includes(needle);
+  const isModerationHidden = (row: { deleted_at: string | null; moderation_status: string }) =>
+    !!row.deleted_at || row.moderation_status === 'hidden';
   const filteredPosts = posts.filter(p =>
-    (contentStatus === 'all' || (contentStatus === 'hidden' ? !!p.deleted_at : !p.deleted_at))
-    && (matches(p.content) || matches(names[p.author_id]) || matches(String(p.id)))
+    (contentStatus === 'all' || (contentStatus === 'hidden' ? isModerationHidden(p) : !isModerationHidden(p)))
+    && (matches(p.content) || matches(names[p.author_id]) || matches(String(p.id)) || matches(p.hidden_reason))
   );
   const filteredComments = cmts.filter(comment =>
-    (contentStatus === 'all' || (contentStatus === 'hidden' ? !!comment.deleted_at : !comment.deleted_at))
-    && (matches(comment.content) || matches(names[comment.author_id]) || matches(String(comment.post_id)))
+    (contentStatus === 'all' || (contentStatus === 'hidden' ? isModerationHidden(comment) : !isModerationHidden(comment)))
+    && (matches(comment.content) || matches(names[comment.author_id]) || matches(String(comment.post_id)) || matches(comment.hidden_reason))
   );
   const filteredReports = reports.filter(report =>
     (reportStatus === 'all' || report.status === reportStatus)
@@ -311,7 +319,7 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
 
     {sub === 'posts' && (<>
       {filteredPosts.map(p => (
-        <div key={p.id} style={{ ...card, opacity: p.deleted_at ? 0.55 : 1 }}>
+        <div key={p.id} style={{ ...card, opacity: p.deleted_at || p.moderation_status === 'hidden' ? 0.55 : 1 }}>
           <label className="admin-moderation-item-select">
             <input type="checkbox" checked={selectedPosts.has(p.id)}
               onChange={event => setSelectedPosts(current => {
@@ -322,9 +330,11 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
             <span>选择帖子 #{p.id}</span>
           </label>
           <div style={{ fontSize: 11.5, color: '#9aa4c7', marginBottom: 4 }}>{p.section === 'daily' ? '日常' : '动态'}</div>
+          {p.moderation_status === 'hidden' && <div style={{ fontSize: 12, color: '#a16207', fontWeight: 700, marginBottom: 4 }}>已被隐藏{p.hidden_reason ? ` · ${p.hidden_reason}` : ''}</div>}
           <div style={{ fontSize: 13.5 }}>{(p.content || '').slice(0, 120)}</div>
-          <div style={mut}>{names[p.author_id] || '…'} · {timeAgo(p.created_at)}{p.deleted_at ? ' · 已隐藏' : ''}</div>
+          <div style={mut}>{names[p.author_id] || '…'} · {timeAgo(p.created_at)}{p.deleted_at ? ' · 已隐藏（回收站）' : ''}</div>
           <div style={rowBtn}>
+            {p.moderation_status === 'hidden' && <button className="mini" onClick={() => restoreModerated('post', p.id)}>恢复显示</button>}
             {p.deleted_at
               ? <button className="mini" onClick={() => hidePost(p, false)}>恢复</button>
               : <button className="mini ghost" onClick={() => hidePost(p, true)}>隐藏</button>}
@@ -337,7 +347,7 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
 
     {sub === 'comments' && (<>
       {filteredComments.map(c => (
-        <div key={c.id} style={{ ...card, opacity: c.deleted_at ? 0.55 : 1 }}>
+        <div key={c.id} style={{ ...card, opacity: c.deleted_at || c.moderation_status === 'hidden' ? 0.55 : 1 }}>
           <label className="admin-moderation-item-select">
             <input type="checkbox" checked={selectedComments.has(c.id)}
               onChange={event => setSelectedComments(current => {
@@ -347,9 +357,11 @@ export default function Moderate({ setMsg }: { setMsg: (s: string) => void }) {
               })} />
             <span>选择评论 #{c.id}</span>
           </label>
+          {c.moderation_status === 'hidden' && <div style={{ fontSize: 12, color: '#a16207', fontWeight: 700, marginBottom: 4 }}>已被隐藏{c.hidden_reason ? ` · ${c.hidden_reason}` : ''}</div>}
           <div style={{ fontSize: 13.5 }}>{(c.content || '').slice(0, 120)}</div>
-          <div style={mut}>{names[c.author_id] || '…'} · {postSections[c.post_id] === 'daily' ? '日常' : postSections[c.post_id] === 'feed' ? '动态' : '帖子'} #{c.post_id} · {timeAgo(c.created_at)}{c.deleted_at ? ' · 已隐藏' : ''}</div>
+          <div style={mut}>{names[c.author_id] || '…'} · {postSections[c.post_id] === 'daily' ? '日常' : postSections[c.post_id] === 'feed' ? '动态' : '帖子'} #{c.post_id} · {timeAgo(c.created_at)}{c.deleted_at ? ' · 已隐藏（回收站）' : ''}</div>
           <div style={rowBtn}>
+            {c.moderation_status === 'hidden' && <button className="mini" onClick={() => restoreModerated('comment', c.id)}>恢复显示</button>}
             {c.deleted_at
               ? <button className="mini" onClick={() => hideCmt(c, false)}>恢复</button>
               : <button className="mini ghost" onClick={() => hideCmt(c, true)}>隐藏</button>}

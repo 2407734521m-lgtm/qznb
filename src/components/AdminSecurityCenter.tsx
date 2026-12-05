@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { card, h3, mut, timeAgo } from '../pages/admin/shared';
+import type { Database } from '../lib/database.types';
+import { alog, card, h3, mut, rowBtn, timeAgo } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
+import OptionSheet from './OptionSheet';
+
+type SensitiveWord = Database['public']['Tables']['sensitive_words']['Row'];
+type ModerationHit = Database['public']['Tables']['moderation_hits']['Row'];
+
+const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
+const HIT_ACTION_LABEL: Record<string, string> = { hidden: '已隐藏', blocked: '已拒绝', rate_limited: '限流隐藏' };
+const LEVEL_OPTIONS = [
+  { value: 'hide', label: '隐藏（命中后先藏起来，可放行）' },
+  { value: 'block', label: '直接拒绝（发布时报错拦下）' },
+];
+const toggleBtnStyle: React.CSSProperties = { minHeight: 44, padding: '10px 16px', flexShrink: 0 };
 
 type SecurityData = {
   generated_at?: string;
@@ -52,6 +65,271 @@ function Metric({ label, value, hint, warn = false }: { label: string; value: st
     <div style={{ fontSize: 25, fontWeight: 800, color: warn ? '#b42336' : '#172033', margin: '7px 0 4px' }}>{value}</div>
     <div style={mut}>{hint}</div>
   </div>;
+}
+
+function AutoModerationPanel({ session, setMsg }: { session: Session; setMsg: (s: string) => void }) {
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [enabled, setEnabled] = useState(true);
+  const [rateEnabled, setRateEnabled] = useState(true);
+  const [windowMin, setWindowMin] = useState('10');
+  const [rateMax, setRateMax] = useState('5');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [words, setWords] = useState<SensitiveWord[]>([]);
+  const [hits, setHits] = useState<ModerationHit[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [wordBusyId, setWordBusyId] = useState<number | null>(null);
+  const [hitBusyId, setHitBusyId] = useState<number | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newWord, setNewWord] = useState('');
+  const [newLevel, setNewLevel] = useState('hide');
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    const [settingsRes, wordsRes, hitsRes] = await Promise.all([
+      supabase.from('site_settings').select('key, value').like('key', 'moderation%'),
+      supabase.from('sensitive_words').select('*').order('id'),
+      supabase.from('moderation_hits').select('*').order('created_at', { ascending: false }).limit(50),
+    ]);
+    const firstError = settingsRes.error || wordsRes.error || hitsRes.error;
+    if (firstError) setLoadError(firstError.message);
+    const vals: Record<string, string> = {};
+    (settingsRes.data ?? []).forEach(row => { vals[row.key] = row.value; });
+    setEnabled(vals.moderation_enabled !== 'false');
+    setRateEnabled(vals.moderation_rate_enabled !== 'false');
+    setWindowMin(vals.moderation_rate_window_minutes || '10');
+    setRateMax(vals.moderation_rate_max || '5');
+    setWords(wordsRes.data ?? []);
+    setHits(hitsRes.data ?? []);
+    const authorIds = new Set<string>();
+    (hitsRes.data ?? []).forEach(hit => { if (hit.author_id) authorIds.add(hit.author_id); });
+    if (authorIds.size) {
+      const { data: dir } = await supabase.rpc('member_directory', { q: '', lim: 200, skip: 0 });
+      const mp: Record<string, string> = {};
+      ((dir ?? []) as any[]).forEach((x: any) => { mp[x.id] = x.display_name ?? x.username; });
+      setNames(mp);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function saveSettings() {
+    const windowValue = Number(windowMin);
+    const maxValue = Number(rateMax);
+    if (!Number.isInteger(windowValue) || windowValue < 1 || windowValue > 1440) {
+      setMsg('限流窗口请填写 1–1440 的整数分钟。');
+      return;
+    }
+    if (!Number.isInteger(maxValue) || maxValue < 1 || maxValue > 1000) {
+      setMsg('连发上限请填写 1–1000 的整数条数。');
+      return;
+    }
+    setSavingSettings(true);
+    const { error } = await supabase.from('site_settings').upsert([
+      { key: 'moderation_enabled', value: String(enabled) },
+      { key: 'moderation_rate_enabled', value: String(rateEnabled) },
+      { key: 'moderation_rate_window_minutes', value: String(windowValue) },
+      { key: 'moderation_rate_max', value: String(maxValue) },
+    ], { onConflict: 'key' });
+    setSavingSettings(false);
+    if (error) {
+      setMsg('自动防护设置保存失败：' + error.message);
+      return;
+    }
+    await alog('moderation_settings_changed', { enabled, rateEnabled, windowMinutes: windowValue, max: maxValue });
+    setMsg('自动防护设置已保存，数据库触发器立即按新设置执行。');
+    await load();
+  }
+
+  async function toggleWord(word: SensitiveWord) {
+    setWordBusyId(word.id);
+    const { error } = await supabase.from('sensitive_words').update({ enabled: !word.enabled }).eq('id', word.id);
+    setWordBusyId(null);
+    if (error) { setMsg('敏感词更新失败：' + error.message); return; }
+    await alog('sensitive_word_toggled', { word: word.word, enabled: !word.enabled });
+    await load();
+  }
+
+  async function changeWordLevel(word: SensitiveWord, level: string) {
+    if (level === word.level) return;
+    setWordBusyId(word.id);
+    const { error } = await supabase.from('sensitive_words').update({ level }).eq('id', word.id);
+    setWordBusyId(null);
+    if (error) { setMsg('敏感词等级更新失败：' + error.message); return; }
+    await alog('sensitive_word_level_changed', { word: word.word, level });
+    await load();
+  }
+
+  async function deleteWord(word: SensitiveWord) {
+    if (!(await confirmDialog(`删除敏感词「${word.word}」？删除后包含该词的新内容不再被自动防护处理。`, { danger: true, confirmText: '确认删除' }))) return;
+    setWordBusyId(word.id);
+    const { error } = await supabase.from('sensitive_words').delete().eq('id', word.id);
+    setWordBusyId(null);
+    if (error) { setMsg('敏感词删除失败：' + error.message); return; }
+    await alog('sensitive_word_deleted', { word: word.word });
+    setMsg(`敏感词「${word.word}」已删除。`);
+    await load();
+  }
+
+  async function addWord() {
+    const word = newWord.trim();
+    if (!word) { setMsg('请先填写敏感词。'); return; }
+    if (word.length > 50) { setMsg('敏感词请控制在 50 个字以内。'); return; }
+    setAdding(true);
+    const { error } = await supabase.from('sensitive_words').insert({ word, level: newLevel, enabled: true, created_by: session.user.id });
+    setAdding(false);
+    if (error) {
+      setMsg(error.code === '23505' ? `敏感词「${word}」已存在。` : '敏感词添加失败：' + error.message);
+      return;
+    }
+    await alog('sensitive_word_added', { word, level: newLevel });
+    setAddOpen(false);
+    setNewWord('');
+    setNewLevel('hide');
+    setMsg(`敏感词「${word}」已添加。`);
+    await load();
+  }
+
+  async function restoreHit(hit: ModerationHit) {
+    if (!hit.source_id) return;
+    if (!(await confirmDialog('放行恢复这条内容？恢复后其他同学可以重新看到。', { confirmText: '确认放行' }))) return;
+    setHitBusyId(hit.id);
+    const { error } = await supabase.rpc('admin_moderate_content', {
+      p_kind: hit.source_kind, p_id: hit.source_id, p_action: 'restore',
+    });
+    setHitBusyId(null);
+    if (error) { setMsg('放行失败：' + error.message); return; }
+    setMsg('已放行恢复，该条命中记录已标记解决。');
+    await load();
+  }
+
+  async function markHitHandled(hit: ModerationHit) {
+    setHitBusyId(hit.id);
+    const { error } = await supabase.from('moderation_hits')
+      .update({ resolved_at: new Date().toISOString(), resolved_by: session.user.id })
+      .eq('id', hit.id);
+    setHitBusyId(null);
+    if (error) { setMsg('标记失败：' + error.message); return; }
+    await alog('moderation_hit_handled', { hitId: hit.id, kind: hit.source_kind, action: hit.action });
+    await load();
+  }
+
+  return <>
+    <section style={card}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <h3 style={h3}>自动防护设置</h3>
+        <button className="mini" style={toggleBtnStyle} disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
+      </div>
+      {loadError && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{loadError}</p>}
+      <div style={{ display: 'grid', gap: 10 }}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <div>
+            <strong style={{ fontSize: 13.5 }}>敏感词自动防护</strong>
+            <div style={mut}>帖子、评论、表白、歌声发布时在数据库层检查；管理员本人发布不受影响。</div>
+          </div>
+          <button className={'mini' + (enabled ? '' : ' ghost')} style={toggleBtnStyle} aria-pressed={enabled} onClick={() => setEnabled(value => !value)}>{enabled ? '已开启' : '已关闭'}</button>
+        </div>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <div>
+            <strong style={{ fontSize: 13.5 }}>连发限流</strong>
+            <div style={mut}>同一成员短时间内发布过多时，超出的内容先隐藏，等管理员放行。</div>
+          </div>
+          <button className={'mini' + (rateEnabled ? '' : ' ghost')} style={toggleBtnStyle} aria-pressed={rateEnabled} onClick={() => setRateEnabled(value => !value)}>{rateEnabled ? '已开启' : '已关闭'}</button>
+        </div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
+            <span style={mut}>限流窗口（分钟）</span>
+            <input value={windowMin} onChange={event => setWindowMin(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
+          </label>
+          <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
+            <span style={mut}>窗口内上限（条）</span>
+            <input value={rateMax} onChange={event => setRateMax(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
+          </label>
+        </div>
+        <p style={{ ...mut, margin: 0 }}>窗口内帖子、评论、表白、歌声合计达到上限后，下一条起会被隐藏并记入下方命中记录。</p>
+        <div>
+          <button className="mini" style={toggleBtnStyle} disabled={savingSettings} onClick={() => void saveSettings()}>{savingSettings ? '保存中…' : '保存设置'}</button>
+        </div>
+      </div>
+    </section>
+
+    <section style={card}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <h3 style={h3}>敏感词管理</h3>
+        <button className="mini" style={toggleBtnStyle} onClick={() => setAddOpen(true)}>添加敏感词</button>
+      </div>
+      <p style={{ ...mut, marginTop: 0 }}>「隐藏」级命中后内容先藏起来，作者本人能看到并收到原因；「直接拒绝」级命中时发布会被拦下并提示修改。匹配会忽略空格与常见分隔符（如「加 微 信」）。</p>
+      {words.length === 0
+        ? <p style={mut}>暂无敏感词。</p>
+        : <div style={{ display: 'grid', gap: 8 }}>
+          {words.map(word => <div key={word.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{word.word}</strong>
+              <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#b42336' : '#a16207', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+            </div>
+            <div style={rowBtn}>
+              <OptionSheet title={`「${word.word}」的处理等级`} value={word.level} options={LEVEL_OPTIONS}
+                onChange={level => void changeWordLevel(word, level)} buttonText={word.level === 'block' ? '直接拒绝' : '隐藏'} />
+              <button className={'mini' + (word.enabled ? '' : ' ghost')} style={toggleBtnStyle} disabled={wordBusyId === word.id} onClick={() => void toggleWord(word)}>{word.enabled ? '已启用' : '已停用'}</button>
+              <button className="mini danger" style={toggleBtnStyle} disabled={wordBusyId === word.id} onClick={() => void deleteWord(word)}>删除</button>
+            </div>
+          </div>)}
+        </div>}
+    </section>
+
+    <section style={card}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <h3 style={h3}>自动防护命中记录</h3>
+        <span style={mut}>最近 {hits.length} 条</span>
+      </div>
+      {hits.length === 0
+        ? <p style={mut}>暂无命中记录。</p>
+        : <div style={{ display: 'grid', gap: 8 }}>
+          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 13 }}>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</strong>
+              <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#a16207', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>
+            </div>
+            <div style={mut}>
+              {hit.author_id ? (names[hit.author_id] || '班级成员') : '未知作者'}
+              {hit.matched_word ? ` · 命中词「${hit.matched_word}」` : ''}
+              {hit.action === 'rate_limited' ? ' · 连发限流' : ''}
+              {` · ${timeAgo(hit.created_at)} · ${new Date(hit.created_at).toLocaleString()}`}
+            </div>
+            {!hit.resolved_at && <div style={rowBtn}>
+              {(hit.action === 'hidden' || hit.action === 'rate_limited') && hit.source_id
+                ? <button className="mini" style={toggleBtnStyle} disabled={hitBusyId === hit.id} onClick={() => void restoreHit(hit)}>{hitBusyId === hit.id ? '处理中…' : '放行恢复'}</button>
+                : <button className="mini ghost" style={toggleBtnStyle} disabled={hitBusyId === hit.id} onClick={() => void markHitHandled(hit)}>{hitBusyId === hit.id ? '处理中…' : '标记已处理'}</button>}
+            </div>}
+          </div>)}
+        </div>}
+    </section>
+
+    {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      onClick={() => setAddOpen(false)}>
+      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: 'var(--admin-surface, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', boxShadow: '0 12px 34px rgba(28,39,55,.12)' }}
+        onClick={event => event.stopPropagation()}>
+        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>添加敏感词</div>
+        <label style={{ display: 'grid', gap: 5 }}>
+          <span style={mut}>敏感词</span>
+          <input value={newWord} onChange={event => setNewWord(event.target.value)} placeholder="例如：加微信" maxLength={50} style={{ minHeight: 44 }} autoFocus />
+        </label>
+        <div style={{ marginTop: 12 }}>
+          <div style={{ ...mut, marginBottom: 6 }}>处理等级</div>
+          <OptionSheet title="选择处理等级" value={newLevel} options={LEVEL_OPTIONS} onChange={setNewLevel}
+            buttonText={newLevel === 'block' ? '直接拒绝' : '隐藏'} />
+        </div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+          <button className="mini ghost" style={{ flex: 1, minHeight: 44 }} disabled={adding} onClick={() => setAddOpen(false)}>取消</button>
+          <button className="mini" style={{ flex: 1, minHeight: 44 }} disabled={adding} onClick={() => void addWord()}>{adding ? '添加中…' : '添加'}</button>
+        </div>
+      </div>
+    </div>}
+  </>;
 }
 
 export default function AdminSecurityCenter({ session, setMsg }: { session: Session; setMsg: (s: string) => void }) {
@@ -145,6 +423,8 @@ export default function AdminSecurityCenter({ session, setMsg }: { session: Sess
       </div>
       <p style={mut}>失败计数仅记录登录方式、固定失败类别和分钟时间桶，不保存邮箱、用户名、密码、验证码、IP 或设备标识。它统计网站登录表单捕获的失败，不等于 Supabase 全平台认证日志；客户端未能上报的失败不会计入。</p>
     </section>
+
+    <AutoModerationPanel session={session} setMsg={setMsg} />
 
     <section style={card}>
       <h3 style={h3}>当前管理员会话</h3>

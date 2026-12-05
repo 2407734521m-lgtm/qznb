@@ -10,6 +10,7 @@ import BlurImg from '../components/fx/BlurImg';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
+import { moderationBlockMessage } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import OptionSheet from '../components/OptionSheet';
 import Daily from './Daily';
@@ -358,6 +359,8 @@ export default function LoveWall() {
     if (!session) return;
     const text = content.trim();
     if (text.length < 2 || text.length > 500) { setFormErr('内容请填写 2–500 个字。'); return; }
+    const blockMsg = await moderationBlockMessage(`${recipientLabel || ''} ${text}`, 'love');
+    if (blockMsg) { setFormErr(blockMsg); return; }
     setBusy(true); setFormErr('');
     const uploaded: { path: string; kind: 'image' | 'video' }[] = [];
     let attachmentsCommitted = false;
@@ -383,7 +386,7 @@ export default function LoveWall() {
         recipient_name: recipientLabel || null,
         category, content: text, is_anonymous: anon, status: 'published'
       }).select('id').single();
-      if (error || !post) throw new Error('发布失败：请确认网站数据库迁移已执行。');
+      if (error || !post) throw new Error(error ? '发布失败：' + error.message : '发布失败：请稍后重试。');
       let attachFailed = false;
       let cleanupFailed = false;
       if (uploaded.length) {
@@ -464,7 +467,7 @@ export default function LoveWall() {
     <div style={{ display: 'grid', gap: 12 }}>
       {shown.map(p => {
         const cc = catColor[p.category] || { bg: '#eef1f6', fg: '#5a6472' };
-        const statusText = p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已隐藏' : timeAgo(p.created_at);
+        const statusText = p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at);
         const est = mine && p.status === 'pending' ? estimates?.byId.get(p.id) : undefined;
         const canDelete = mine && !!session?.user.id && (p as MyPost).author_id === session.user.id;
         return <article key={p.id} style={{ padding: 17, borderRadius: 18, border: '1px solid #e9ebf0', background: '#fff', boxShadow: '0 8px 28px #202a3d0a' }}>
@@ -475,7 +478,7 @@ export default function LoveWall() {
           {p.recipient_name && <div style={{ marginTop: 10, fontSize: 12.5, color: '#333946' }}>TO · <b>{p.recipient_name}</b></div>}
           <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, margin: '10px 0 12px', overflowWrap: 'anywhere', fontSize: 14.5 }}>{p.content}</p>
           {(mediaByPost[p.id] || []).length > 0 && <LoveMediaGrid items={mediaByPost[p.id]} />}
-          <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'pending' ? '审核通过后公开展示' : p.status === 'published' ? '已公开展示' : '未公开展示'}</div>
+          <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'pending' ? '审核通过后公开展示' : p.status === 'published' ? '已公开展示' : p.status === 'hidden' ? '已被隐藏，其他同学看不到' : '未公开展示'}</div>
           {est && <div style={{ fontSize: 11, color: '#606673', marginTop: 4 }}>{estimateText(est, estimates?.adminActive ?? false)}</div>}
           {canDelete && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10, paddingTop: 9, borderTop: '1px solid #f0f2f6' }}>

@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import { useSignedUrl } from '../lib/media';
 import type { SongWallPost as Song, PublicSongWallPost } from '../types/song';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
+import { moderationBlockMessage } from '../lib/moderation';
 import { confirmDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 
@@ -16,7 +17,7 @@ function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | Pu
         <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>{song.title}</div>
         <div style={{ color: '#606673', fontSize: 11, marginTop: 4 }}>{mine ? '我的投稿' : '匿名同学'} · {new Date(song.created_at).toLocaleDateString()}</div>
       </div>
-      {mine && <span style={{ flexShrink: 0, fontSize: 10, borderRadius: 999, padding: '4px 7px', background: status === 'published' ? '#e6f4ea' : '#f1f3f6', color: status === 'published' ? '#1a7a4a' : '#606673' }}>{status === 'pending' ? '审核中' : status === 'published' ? '已发布' : status === 'rejected' ? '未通过' : '已隐藏'}</span>}
+      {mine && <span style={{ flexShrink: 0, fontSize: 10, borderRadius: 999, padding: '4px 7px', background: status === 'published' ? '#e6f4ea' : '#f1f3f6', color: status === 'published' ? '#1a7a4a' : '#606673' }}>{status === 'pending' ? '审核中' : status === 'published' ? '已发布' : status === 'rejected' ? '未通过' : '已被隐藏'}</span>}
     </div>
     {estText && <div style={{ color: '#606673', fontSize: 11, marginTop: 6 }}>{estText}</div>}
     {song.description && <p style={{ color: '#333946', fontSize: 12, lineHeight: 1.7, margin: '9px 0' }}>{song.description}</p>}
@@ -67,6 +68,8 @@ export default function SongWall() {
     if (!file) { setNotice('请先选择一段音频文件。'); return; }
     if (file.size > 20 * 1024 * 1024) { setNotice('音频不能超过 20 MB。'); return; }
     if (!(file.type.startsWith('audio/') || /\.(mp3|m4a|aac|ogg|wav|webm|flac)$/i.test(file.name))) { setNotice('请选择 MP3、M4A、AAC、OGG、WAV、WebM 或 FLAC 音频。'); return; }
+    const blockMsg = await moderationBlockMessage(`${cleanTitle} ${description.trim()}`, 'song');
+    if (blockMsg) { setNotice(blockMsg); return; }
     setBusy(true); setNotice('');
     let uploadedPath = '';
     try {

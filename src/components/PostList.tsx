@@ -12,6 +12,7 @@ import { useSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImage, re
 import { timeAgo } from '../lib/time';
 import { withRetry } from '../lib/retry';
 import { fetchMembersByIds } from '../lib/memberDirectory';
+import { moderationBlockMessage } from '../lib/moderation';
 import type { ProfileSummary as Profile } from '../types/profile';
 import type { FeedPost as Post, FeedComment as Cmt } from '../types/content';
 import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
@@ -336,6 +337,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         return setErr('投票选项不能重复。');
       }
     }
+    const blockMsg = await moderationBlockMessage(text.trim() || (impressionEnabled ? '来收集一下大家对我的印象吧。' : ''), 'post');
+    if (blockMsg) {
+      if (isFeed) toast.error(blockMsg); else setErr(blockMsg);
+      return;
+    }
     setBusy(true); setErr('');
     let uploadedPath: string | null = null;
     try {
@@ -452,6 +458,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   async function addCmt(p: Post) {
     const t = (cmtText[p.id] || '').trim();
     if (!t || sendingComment[p.id]) return;
+    const blockMsg = await moderationBlockMessage(t, 'comment');
+    if (blockMsg) { alertDialog(blockMsg); return; }
     setSendingComment(current => ({ ...current, [p.id]: true }));
     try {
       const { error } = await withRetry(() => supabase.from('comments').insert({ post_id: p.id, author_id: me, content: t }));
@@ -792,6 +800,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}</div>
                 <div className="tm">{timeAgo(p.created_at)}</div></div>
             </div>
+            {p.moderation_status === 'hidden' && (
+              <div role="note" style={{ margin: '8px 0 2px', padding: '8px 10px', borderRadius: 10, background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12', fontSize: 12.5, lineHeight: 1.55 }}>
+                <strong>已被隐藏</strong>{p.author_id === me ? '，其他同学看不到这条内容。' : '（仅作者与管理员可见）'}{p.hidden_reason ? ` 原因：${p.hidden_reason}` : ''}
+              </div>
+            )}
             {editPostId === p.id ? (
               <div className="card" style={{ margin: '10px 0', padding: 12 }}>
                 <textarea value={editPostText} onChange={e => setEditPostText(e.target.value)} rows={3} maxLength={2000} />
@@ -863,6 +876,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   <div key={c.id} className="one">
                     <b>{ca ? (ca.display_name ?? ca.username) : '…'}</b>
                     <span className="tm">{timeAgo(c.created_at)}</span>
+                    {c.moderation_status === 'hidden' && (
+                      <span style={{ marginLeft: 8, fontSize: 11, borderRadius: 999, padding: '2px 7px', background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12' }}>已被隐藏{c.hidden_reason ? ` · ${c.hidden_reason}` : ''}</span>
+                    )}
                     {c.author_id === me && <button className="mini ghost" style={{ marginLeft: 8 }} onClick={() => { setEditCommentId(c.id); setEditCommentText(c.content); }}>编辑</button>}
                     {(c.author_id === me || isAdmin) && <button className="mini danger" style={{ marginLeft: 8 }} onClick={() => delCmt(c)}>删</button>}
                     {editCommentId === c.id ? <div style={{ marginTop: 7 }}><textarea value={editCommentText} onChange={e => setEditCommentText(e.target.value)} rows={2} maxLength={500} /><div className="row" style={{ gap: 7 }}><button disabled={editCommentBusy} onClick={() => void saveComment(c)}>{editCommentBusy ? '保存中…' : '保存'}</button><button disabled={editCommentBusy} onClick={() => { setEditCommentId(null); setEditCommentText(''); }}>取消</button></div></div> : <div>{c.content}</div>}

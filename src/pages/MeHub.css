@@ -498,10 +498,11 @@
 .me-hub-feed-head h2 { margin: 0; color: #153f50; font-size: 17px; letter-spacing: -.02em; }
 .me-hub-feed-head p { margin: 2px 0 0; color: #62818a; font-size: 12px; }
 .me-hub-feed-count { color: #62818a; font-size: 12px; }
-.me-hub-feed-filters { display: flex; gap: 8px; margin: 12px 0; overflow-x: auto; }
-.me-hub-feed-filters button { flex: 0 0 auto; min-height: 34px; padding: 6px 14px; border: 1px solid rgba(166, 207, 211, .7); border-radius: 999px; background: #fff; color: #1b6875; font-size: 13px; cursor: pointer; }
-.me-hub-feed-filters button.active { border-color: #1d8790; background: #1d8790; color: #fff; }
-.me-hub-feed-list { display: grid; gap: 10px; }
+.me-hub-feed-head-side { display: flex; align-items: center; gap: 10px; }
+.me-hub-feed-all { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: #1b6875; font-size: 13px; font-weight: 600; cursor: pointer; }
+.me-hub-home-link { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; min-height: 44px; padding: 0 12px; border: 1px solid var(--mh-line, #e7eaee); border-radius: 999px; background: #fff; color: #1b6875; font-size: 13px; font-weight: 600; cursor: pointer; }
+.me-hub-home-link span:last-child { font-size: 16px; line-height: 1; }
+.me-hub-feed-list { display: grid; gap: 10px; margin-top: 12px; }
 .me-hub-feed-card { padding: 14px 16px; border: 1px solid rgba(179, 221, 224, .78); border-radius: 18px; background: #fffefb; box-shadow: 0 6px 18px rgba(30, 40, 60, .05); cursor: pointer; }
 .me-hub-feed-card:focus-visible { outline: 2px solid #1d8790; outline-offset: 2px; }
 .me-hub-feed-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #62818a; font-size: 12px; }
@@ -515,16 +516,18 @@
 .me-hub-feed-foot { display: flex; gap: 14px; margin-top: 10px; color: #62818a; font-size: 12px; }
 .me-hub-feed-more { margin-left: auto; color: #1d8790; }
 .me-hub-feed-note, .me-hub-feed-empty { padding: 26px 14px; border: 1px dashed #dfe3ea; border-radius: 18px; color: #62818a; font-size: 13px; text-align: center; }
-.me-hub-feed-more-btn { display: block; width: 100%; min-height: 42px; margin-top: 10px; border: 1px solid rgba(166, 207, 211, .7); border-radius: 12px; background: #fff; color: #1b6875; font-size: 14px; cursor: pointer; }
+.me-hub-feed-empty strong { display: block; color: #2b4a55; font-size: 15px; }
+.me-hub-feed-empty p { margin: 8px 0 14px; }
+.me-hub-feed-explore { min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #de8f3e, #bf671f); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
-  .me-hub-feed-card, .me-hub-feed-filters button, .me-hub-feed-more-btn { transition: none !important; }
+  .me-hub-feed-card { transition: none !important; }
 }
 
-/* 快捷入口：设置页常用入口直接放个人中心，4 列 × 2 行紧凑网格。 */
+/* 快捷入口：设置页常用入口直接放个人中心，3 列 × 2 行网格（6 个入口）。 */
 .me-hub-quick { margin: 0 0 14px; padding: 14px 12px 12px; border: 1px solid var(--mh-line, #e7eaee); border-radius: 13px; background: #fff; }
 .me-hub-quick-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 10px; }
 .me-hub-quick-head h2 { margin: 0; color: var(--mh-ink, #202733); font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
-.me-hub-quick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 4px; }
+.me-hub-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 4px; }
 .me-hub-quick-item { display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 8px 2px 7px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
 .me-hub-quick-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--mh-line, #e7eaee); border-radius: 11px; background: #f7f8fa; color: #526b8c; }
 .me-hub-quick-item strong { overflow: hidden; width: 100%; color: var(--mh-ink, #202733); font-size: 12px; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }

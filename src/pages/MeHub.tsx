@@ -39,7 +39,14 @@ type FeedAnswerItem = {
   kind: 'answer'; id: string; question: string; answer: string; is_public: boolean; created_at: string;
 };
 type FeedItem = FeedPostItem | FeedLoveItem | FeedAnswerItem;
-type FeedFilter = 'all' | 'post' | 'love' | 'answer';
+
+/** 加入时间一行小字：只到年月，不精确到日。 */
+function formatJoined(value: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月加入班级`;
+}
 
 function formatFeedTime(value: string) {
   const date = new Date(value);
@@ -88,8 +95,7 @@ export default function MeHub() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
-  const [feedVisible, setFeedVisible] = useState(10);
+  const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const feedImageUrls = useSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
   const avUrl = useSignedUrl('avatars', avatar);
   const activeRestrictions = accountStatus?.restrictions ?? [];
@@ -106,7 +112,7 @@ export default function MeHub() {
     (async () => {
       const [profileResult, gameResult, accountResult, privacyResult] = await Promise.all([
         supabase.from('profiles')
-          .select('display_name, username, avatar_path, profile_title')
+          .select('display_name, username, avatar_path, profile_title, created_at')
           .eq('id', me).maybeSingle(),
         supabase.from('game_profiles')
           .select('game_name, rank, status')
@@ -123,7 +129,7 @@ export default function MeHub() {
       let profileData = profileResult.data as any;
       if (profileResult.error) {
         const fallback = await supabase.from('profiles')
-          .select('display_name, username, avatar_path')
+          .select('display_name, username, avatar_path, created_at')
           .eq('id', me).maybeSingle();
         if (!alive) return;
         profileData = fallback.data as any;
@@ -133,6 +139,7 @@ export default function MeHub() {
         setUsername(profileData.username || '');
         setAvatar(profileData.avatar_path ?? null);
         setProfileTitle(profileData.profile_title ?? null);
+        setJoinedAt(typeof profileData.created_at === 'string' ? profileData.created_at : null);
       }
       if (!gameResult.error && gameResult.data) {
         setGameProfile(gameResult.data as GameProfile);
@@ -235,7 +242,8 @@ export default function MeHub() {
     love: feed.filter(item => item.kind === 'love').length,
     answer: feed.filter(item => item.kind === 'answer').length,
   };
-  const shownFeed = feed.filter(item => feedFilter === 'all' || item.kind === feedFilter).slice(0, feedVisible);
+  // 个人中心只预览最近 2 条，完整列表在内容管理页（批次 2 承接筛选与加载更多）。
+  const shownFeed = feed.slice(0, 2);
 
   const statNum = (value: number, loading: boolean) => loading
     ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 26, height: 20, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span>
@@ -253,7 +261,7 @@ export default function MeHub() {
         大标题收起：LargeTitleBar 必须直接挂在页面滚动流里——.me-hub-hero 有
         overflow:hidden，吸顶条放卡片里会被裁在卡片范围内、滚走后留不住。
         所以标题移到 hero 卡片上方（与首页/发现页同一 pattern）；副标题不另写，
-        “管理你的资料、内容与账号设置”已在下方头像旁的身份区里。
+        身份信息都在下方头像旁的身份区里。
       */}
       <LargeTitleBar title="个人中心" headerClassName="me-hub-large-title" />
       <section className="me-hub-hero">
@@ -300,8 +308,11 @@ export default function MeHub() {
               )}
             </div>
             <span>{username ? '@' + username : '班级成员'}</span>
-            <small>管理你的资料、内容与账号设置</small>
+            {joinedAt && <small>{formatJoined(joinedAt)}</small>}
           </div>
+          <button type="button" className="me-hub-home-link" onClick={() => nav('/members/' + me)} aria-label="查看我的个人主页">
+            <span>个人主页</span><span aria-hidden="true">›</span>
+          </button>
         </div>
         {accountStatus && (accountStatus.banned_until || accountStatus.joined === false || activeRestrictions.length > 0) && (
           <div className="me-hub-status-stack" role="status" aria-label="账号限制与处理状态">
@@ -384,27 +395,23 @@ export default function MeHub() {
 
       <section className="me-hub-feed" aria-label="我的发布">
         <header className="me-hub-feed-head">
-          <div><h2>我的发布</h2><p>不用点开，直接往下看</p></div>
-          <span className="me-hub-feed-count">{feedCounts.all} 条</span>
-        </header>
-        <div className="me-hub-feed-filters" role="tablist" aria-label="发布类型">
-          {([
-            ['all', `全部 ${feedCounts.all}`],
-            ['post', `动态 ${feedCounts.post}`],
-            ['love', `表白 ${feedCounts.love}`],
-            ['answer', `回答 ${feedCounts.answer}`],
-          ] as [FeedFilter, string][]).map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={feedFilter === key}
-              className={feedFilter === key ? 'active' : ''} onClick={() => { setFeedFilter(key); setFeedVisible(10); }}>
-              {label}
+          <div><h2>我的发布</h2><p>最近发布</p></div>
+          <div className="me-hub-feed-head-side">
+            <span className="me-hub-feed-count">共 {feedCounts.all} 条</span>
+            <button type="button" className="me-hub-feed-all" onClick={() => nav('/me/content')} aria-label="查看全部发布">
+              查看全部<span aria-hidden="true"> ›</span>
             </button>
-          ))}
-        </div>
+          </div>
+        </header>
         {feedError && <p className="me-hub-feed-note" role="status">{feedError}</p>}
         {feedLoading ? (
           <div className="me-hub-feed-note">正在加载我的发布…</div>
         ) : shownFeed.length === 0 ? (
-          <div className="me-hub-feed-empty">还没有发布过{feedFilter === 'post' ? '动态' : feedFilter === 'love' ? '表白投稿' : feedFilter === 'answer' ? '匿名回答' : '内容'}</div>
+          <div className="me-hub-feed-empty">
+            <strong>还没有发布内容</strong>
+            <p>先去逛逛，看看同学们都在聊什么。</p>
+            <button type="button" className="me-hub-feed-explore" onClick={() => nav('/explore')}>去逛逛</button>
+          </div>
         ) : (
           <div className="me-hub-feed-list">
             {shownFeed.map(item => (
@@ -450,9 +457,6 @@ export default function MeHub() {
               </article>
             ))}
           </div>
-        )}
-        {!feedLoading && !feedError && shownFeed.length > 0 && feed.filter(item => feedFilter === 'all' || item.kind === feedFilter).length > feedVisible && (
-          <button type="button" className="me-hub-feed-more-btn" onClick={() => setFeedVisible(current => current + 10)}>加载更多</button>
         )}
       </section>
 

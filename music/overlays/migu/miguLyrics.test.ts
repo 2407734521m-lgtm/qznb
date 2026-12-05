@@ -21,6 +21,12 @@ describe('Migu MRC parsing', () => {
         expect(lines[0].endMs).toBe(29661);
     });
 
+    it('skips [0,0] credit lines from real MRC payloads', () => {
+        const lines = parseMiguMrc('[ti:晴天 （Live）]\r\n[0,0]歌(0,0)曲(0,0)名 (0,0)晴(0,0)天(0,0)\r\n' + MG_SAMPLE);
+        expect(lines).toHaveLength(2);
+        expect(lines[0].words.map(word => word.text).join('')).toBe('故事的小黄花');
+    });
+
     it('ignores lines without the mg head', () => {
         expect(parseMiguMrc('[00:01.00]plain lrc\nnot a lyric')).toEqual([]);
         expect(parseMiguMrc('')).toEqual([]);

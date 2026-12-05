@@ -25,7 +25,9 @@ export const parseMiguMrc = (mg: string): MiguMrcLine[] => {
             const startMs = Number(match[2]);
             words.push({ text: match[1], startMs, endMs: startMs + Number(match[3]) });
         }
-        if (!words.length) continue;
+        // Credit lines ride along as [0,0] heads with (0,0) words; they are
+        // metadata, not timed lyrics.
+        if (!words.length || lineEnd <= 0) continue;
         lines.push({
             startMs: Math.min(lineStart, words[0].startMs),
             endMs: Math.max(lineEnd, words[words.length - 1].endMs),

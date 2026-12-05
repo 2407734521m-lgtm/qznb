@@ -269,7 +269,8 @@ def main():
         filename = f"qznb-{ts}.dump"
         dump_path = f"/tmp/{filename}"
         run(["pg_dump", "-Fc", "--no-owner", "--no-privileges",
-             "-n", "public", "-n", "auth", "-n", "storage", "-f", dump_path], env=pg_env())
+             "-n", "public", "-n", "auth", "-n", "storage",
+             "-n", "private", "-n", "maintenance_private", "-f", dump_path], env=pg_env())
         after = table_counts()
         size = os.path.getsize(dump_path)
         sha = hashlib.sha256(open(dump_path, "rb").read()).hexdigest()

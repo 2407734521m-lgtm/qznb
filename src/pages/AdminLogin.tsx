@@ -17,6 +17,29 @@ function isWeakPin(value: string) {
       '987654', '876543', '765432', '654321', '543210'].includes(value);
 }
 
+const LAST_IDENT_KEY = 'qz_admin_last_ident';
+
+function initialIdent() {
+  try {
+    return localStorage.getItem(LAST_IDENT_KEY) || 'qianzhi';
+  } catch {
+    return 'qianzhi';
+  }
+}
+
+async function invokeErrorBody(error: unknown): Promise<{ code?: string }> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (context instanceof Response) {
+    try {
+      const body = await context.clone().json() as { code?: unknown };
+      return { code: typeof body.code === 'string' ? body.code : undefined };
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
 export default function AdminLogin({
   showBack = true,
   onAuthenticated,
@@ -24,7 +47,7 @@ export default function AdminLogin({
   showBack?: boolean;
   onAuthenticated?: () => void;
 }) {
-  const [ident, setIdent] = useState('');
+  const [ident, setIdent] = useState(initialIdent);
   const [pw, setPw] = useState('');
   const [pin, setPin] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -176,20 +199,38 @@ export default function AdminLogin({
     let signedIn = false;
 
     try {
-      let email = id;
-      if (!id.includes('@')) {
-        const { data, error } = await supabase.rpc('resolve_login_email', { ident: id });
-        if (error || !data) throw new Error('invalid_login');
-        email = data as string;
+      if (id.includes('@')) {
+        const { error: loginError } = await supabase.auth.signInWithPassword({ email: id, password: pw });
+        if (loginError) throw loginError;
+      } else {
+        // 用户名登录走 admin-account 函数：resolve_login_email 只允许
+        // 服务器端调用（防账号枚举），函数在服务器解析账号名并登录，
+        // 失败一律返回 invalid_login，不暴露账号是否存在。
+        const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
+          body: { action: 'admin_login', ident: id, password: pw },
+        });
+        if (invokeError) {
+          const body = await invokeErrorBody(invokeError);
+          if (body.code === 'rate_limited') throw new Error('rate_limited');
+          if (body.code === 'invalid_login') throw new Error('invalid_login');
+          throw new Error('network');
+        }
+        const result = data as { ok?: boolean; access_token?: string; refresh_token?: string } | null;
+        if (!result?.ok || !result.access_token || !result.refresh_token) {
+          throw new Error('invalid_login');
+        }
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: result.access_token,
+          refresh_token: result.refresh_token,
+        });
+        if (sessionError) throw sessionError;
       }
-
-      const { error: loginError } = await supabase.auth.signInWithPassword({ email, password: pw });
-      if (loginError) throw loginError;
       signedIn = true;
       setPw('');
 
       try {
         await beginSecondaryPasswordFlow();
+        try { localStorage.setItem(LAST_IDENT_KEY, id); } catch { /* 忽略存储失败 */ }
       } catch (error) {
         await supabase.auth.signOut({ scope: 'local' });
         signedIn = false;
@@ -232,7 +273,7 @@ export default function AdminLogin({
         {step === 'credentials' && <>
           <label htmlFor="admin-ident">管理员账号</label>
           <input id="admin-ident" value={ident} onChange={(event) => setIdent(event.target.value)}
-            placeholder="QQ 邮箱 / 用户名" autoComplete="username"
+            placeholder="管理员账号（用户名或 QQ 邮箱）" autoComplete="username"
             onKeyDown={(event) => event.key === 'Enter' && submit()} disabled={busy} />
           <label htmlFor="admin-password">密码</label>
           <PasswordField value={pw} onChange={setPw} placeholder="管理员密码" autoComplete="current-password"

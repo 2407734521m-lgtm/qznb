@@ -223,14 +223,53 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
+  const [totpNeeded, setTotpNeeded] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   async function doReset() {
     if (pw.length < 8) return setErr('密码至少 8 位');
     if (pw !== pw2) return setErr('两次输入的密码不一致');
     setErr(''); setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    setBusy(false);
-    if (error) return setErr('设置失败：' + error.message + '（链接可能过期了，重新发一封重置邮件吧）');
-    setOk(true);
+    try {
+      // 账号绑了身份验证器时，重置链接的会话还要再过动态码，服务端才允许改密码。
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        if (!/^\d{6}$/.test(totpCode.trim())) {
+          setTotpNeeded(true);
+          setErr('这个账号已开启身份验证器，请输入验证器上的 6 位动态码完成重设。');
+          return;
+        }
+        const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+        if (factorsError) throw factorsError;
+        const factor = (factors?.totp ?? []).find((item) => item.status === 'verified');
+        if (!factor) throw new Error('totp factor missing');
+        const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: factor.id });
+        if (challengeError || !challenge?.id) throw challengeError ?? new Error('challenge failed');
+        const { error: verifyError } = await supabase.auth.mfa.verify({
+          factorId: factor.id,
+          challengeId: challenge.id,
+          code: totpCode.trim(),
+        });
+        if (verifyError) {
+          setTotpCode('');
+          setErr('动态码不正确或已过期，请用最新动态码重试。');
+          return;
+        }
+      }
+      const { error } = await supabase.auth.updateUser({ password: pw });
+      if (error) {
+        if (/aal2|insufficient_aal/i.test(error.message)) {
+          setTotpNeeded(true);
+          setErr('这个账号已开启身份验证器，请输入验证器上的 6 位动态码完成重设。');
+          return;
+        }
+        throw error;
+      }
+      setOk(true);
+    } catch (resetError) {
+      setErr('设置失败：' + errorMessage(resetError, '网络错误') + '（链接可能过期了，重新发一封重置邮件吧）');
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <div style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
@@ -247,6 +286,11 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
           <label>确认新密码</label>
           <input type="password" value={pw2} onChange={e => setPw2(e.target.value)} placeholder="再输一次"
             autoComplete="new-password" onKeyDown={e => e.key === 'Enter' && doReset()} />
+          {totpNeeded && (<>
+            <label>身份验证器动态码</label>
+            <CodeInput value={totpCode} onChange={setTotpCode} onEnter={doReset} />
+            <p className="priv-note">这个账号已开启身份验证器，重置链接之外还要动态码才能设置新密码。</p>
+          </>)}
           {err && <p className="err">{err}</p>}
           <button className="pri" disabled={busy} onClick={doReset}>{busy ? '设置中…' : '设置新密码'}</button>
         </>)}

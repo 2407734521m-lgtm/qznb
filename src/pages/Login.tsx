@@ -74,6 +74,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   const [forgotCode, setForgotCode] = useState('');
   const [forgotNewPw, setForgotNewPw] = useState('');
   const [forgotNewPw2, setForgotNewPw2] = useState('');
+  const [forgotTotpNeeded, setForgotTotpNeeded] = useState(false); // 账号绑了身份验证器时，重设密码还要动态码
+  const [forgotTotpCode, setForgotTotpCode] = useState('');
   const [bg, setBg] = useState<string>(readLoginBackground);
   // 失焦校验：填完离开某个框，才在框正下方提示怎么改；没碰过的框不打扰，改对了自动消失
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -330,7 +332,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       const redirectTo = window.location.origin + window.location.pathname;
       const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo });
       if (error) throw error;
-      setForgotSent(true); setForgotCode(''); setResendIn(60);
+      setForgotSent(true); setForgotCode(''); setForgotTotpNeeded(false); setForgotTotpCode(''); setResendIn(60);
     } catch (e) {
       const m = errorMessage(e);
       setErr(/rate limit|429/i.test(m) ? '发得太频繁了，稍后再试'
@@ -339,22 +341,51 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
     } finally { setBusy(false); }
   }
 
-  // 忘记密码第二步：核对 6 位重置码，通过后直接改密码，再回登录页
+  // 忘记密码第二步：核对 6 位重置码，通过后直接改密码，再回登录页。
+  // 账号绑了身份验证器时，邮箱码通过后还要再验动态码（Auth 服务端要求），
+  // 否则改密码会被拒绝；动态码通过后才真正重设。
   async function doForgotVerify() {
     const em = email.trim();
     const c = forgotCode.trim();
     if (!/^\d{6,10}$/.test(c)) return setErr('请输入邮箱收到的 6 位数字验证码');
     if (forgotNewPw.length < 8) return setErr('新密码至少 8 位');
     if (forgotNewPw !== forgotNewPw2) return setErr('两次输入的新密码不一致');
+    if (forgotTotpNeeded && !/^\d{6}$/.test(forgotTotpCode.trim())) return setErr('请输入身份验证器上的 6 位动态码');
     setErr(''); setBusy(true);
     try {
-      const { data, error } = await supabase.auth.verifyOtp({ email: em, token: c, type: 'recovery' });
-      if (error) throw error;
-      if (!data.session) throw new Error('no session');
+      if (!forgotTotpNeeded) {
+        const { data, error } = await supabase.auth.verifyOtp({ email: em, token: c, type: 'recovery' });
+        if (error) throw error;
+        if (!data.session) throw new Error('no session');
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+          setForgotTotpNeeded(true);
+          setErr('这个账号已开启身份验证器。邮箱验证码已通过，请输入验证器上的 6 位动态码完成重设。');
+          return;
+        }
+      } else {
+        const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+        if (factorsError) throw factorsError;
+        const factor = (factors?.totp ?? []).find((item) => item.status === 'verified');
+        if (!factor) throw new Error('totp factor missing');
+        const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: factor.id });
+        if (challengeError || !challenge?.id) throw challengeError ?? new Error('challenge failed');
+        const { error: verifyError } = await supabase.auth.mfa.verify({
+          factorId: factor.id,
+          challengeId: challenge.id,
+          code: forgotTotpCode.trim(),
+        });
+        if (verifyError) {
+          setForgotTotpCode('');
+          setErr('动态码不正确或已过期，请用最新动态码重试。');
+          return;
+        }
+      }
       const { error: e2 } = await supabase.auth.updateUser({ password: forgotNewPw });
       if (e2) throw e2;
       await supabase.auth.signOut();
       setMode('login'); setForgotSent(false); setForgotCode(''); setForgotNewPw(''); setForgotNewPw2('');
+      setForgotTotpNeeded(false); setForgotTotpCode('');
       setPw(''); setPw2(''); setErr('');
       alertDialog('密码已重设成功，去登录吧');
     } catch (e) {
@@ -430,7 +461,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <p className="sub">找 回 密 码</p>
             <p className="priv-note" style={{ margin: '0 0 4px' }}>输入注册时的 QQ 邮箱，我们会发一个 6 位重置验证码给你<br />不用点邮件里的链接，在下面填码、设新密码就行</p>
             <FloatField label="QQ 邮箱" value={email} error={terr('email', emailErr)}>
-              <input disabled={codeSent} value={email} onChange={e => { setEmail(e.target.value); if (forgotSent) { setForgotSent(false); setForgotCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱"
+              <input disabled={codeSent} value={email} onChange={e => { setEmail(e.target.value); if (forgotSent) { setForgotSent(false); setForgotCode(''); setForgotTotpNeeded(false); setForgotTotpCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱"
                 onKeyDown={e => e.key === 'Enter' && doForgot()} />
             </FloatField>
             <button className="ghost" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={doForgot}>
@@ -447,6 +478,11 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
                 <PasswordField value={forgotNewPw2} onChange={setForgotNewPw2} onBlur={touch('fPw2')} placeholder="再输一次" autoComplete="new-password" ariaLabel="确认新密码"
                   onKeyDown={e => e.key === 'Enter' && doForgotVerify()} />
               </FloatField>
+              {forgotTotpNeeded && (<>
+                <label>身份验证器动态码</label>
+                <CodeInput value={forgotTotpCode} onChange={setForgotTotpCode} onEnter={doForgotVerify} />
+                <p className="priv-note" style={{ margin: '4px 0 0' }}>这个账号已开启身份验证器，邮箱验证码之外还要动态码才能重设密码。</p>
+              </>)}
             </>)}
             {err && <p className="err">{err}</p>}
             {forgotSent && <button className="pri" disabled={busy} onClick={doForgotVerify}>{busy ? <><Spin />重设中…</> : '验证并重设密码'}</button>}

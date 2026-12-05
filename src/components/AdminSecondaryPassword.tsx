@@ -1,9 +1,55 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import PinBoxes from './PinBoxes';
+import PasswordField from './PasswordField';
+import { confirmDialog } from '../lib/dialog';
+import { errorMessage } from '../lib/errorMessage';
 import { alog, card, h3, mut } from '../pages/admin/shared';
 
+// 账户安全（2026-12-06）：登录账号名、登录密码与二级密码都在这里改。
+// 登录密码修改走双重验证：当前密码 + 身份验证器动态码，由
+// admin-account Edge Function 在服务器端校验后才真正改密码。
+// 身份验证器只用于改密码；管理员登录仍是账号密码 + 二级密码。
+
+interface OwnAccount {
+  username: string;
+  display_name: string | null;
+  role: string;
+  email: string;
+}
+
+interface TotpFactorInfo {
+  id: string;
+  friendlyName: string;
+  createdAt: string;
+}
+
+const labelStyle: React.CSSProperties = { fontSize: 13, fontWeight: 700 };
+const errStyle: React.CSSProperties = { color: '#b42336', fontSize: 13, margin: 0 };
+const okStyle: React.CSSProperties = { color: '#166534', fontSize: 13, margin: 0 };
+
+function roleLabel(role: string) {
+  return role === 'super_admin' ? '超级管理员' : role === 'admin' ? '管理员' : role;
+}
+
+async function invokeErrorBody(error: unknown): Promise<{ code?: string; error?: string }> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (context instanceof Response) {
+    try {
+      const body = await context.clone().json() as { code?: unknown; error?: unknown };
+      return {
+        code: typeof body.code === 'string' ? body.code : undefined,
+        error: typeof body.error === 'string' ? body.error : undefined,
+      };
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
 export default function AdminSecondaryPassword() {
+  // 二级密码（原有区块，状态名保持不变）
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -12,6 +58,36 @@ export default function AdminSecondaryPassword() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  // 登录账号
+  const [account, setAccount] = useState<OwnAccount | null>(null);
+  const [accountLoading, setAccountLoading] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [usernamePin, setUsernamePin] = useState('');
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountError, setAccountError] = useState('');
+  const [accountNotice, setAccountNotice] = useState('');
+
+  // 身份验证器与登录密码
+  const [totpFactor, setTotpFactor] = useState<TotpFactorInfo | null>(null);
+  const [factorsLoading, setFactorsLoading] = useState(false);
+  const [enrollStep, setEnrollStep] = useState<'idle' | 'pin' | 'scan'>('idle');
+  const [enrollPin, setEnrollPin] = useState('');
+  const [enrollFactorId, setEnrollFactorId] = useState('');
+  const [enrollQr, setEnrollQr] = useState('');
+  const [enrollSecret, setEnrollSecret] = useState('');
+  const [enrollCode, setEnrollCode] = useState('');
+  const [enrollBusy, setEnrollBusy] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [pwTotp, setPwTotp] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [unenrollPin, setUnenrollPin] = useState('');
+  const [unenrollCode, setUnenrollCode] = useState('');
+  const [unenrollBusy, setUnenrollBusy] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwNotice, setPwNotice] = useState('');
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -30,7 +106,306 @@ export default function AdminSecondaryPassword() {
     }
   }, []);
 
-  useEffect(() => { void loadStatus(); }, [loadStatus]);
+  const loadAccount = useCallback(async () => {
+    setAccountLoading(true);
+    try {
+      const { data, error: accountError } = await supabase.rpc('admin_own_account' as any);
+      if (accountError) throw accountError;
+      const rows = (data ?? []) as OwnAccount[];
+      setAccount(rows[0] ?? null);
+      if (!rows[0]) setAccountError('暂时无法读取账号信息，请刷新后重试。');
+    } catch {
+      setAccount(null);
+      setAccountError('暂时无法读取账号信息，请刷新后重试。');
+    } finally {
+      setAccountLoading(false);
+    }
+  }, []);
+
+  const loadFactors = useCallback(async () => {
+    setFactorsLoading(true);
+    try {
+      const { data, error: factorsError } = await supabase.auth.mfa.listFactors();
+      if (factorsError) throw factorsError;
+      const verified = (data?.totp ?? []).find((factor) => factor.status === 'verified');
+      setTotpFactor(verified ? {
+        id: verified.id,
+        friendlyName: verified.friendly_name || '身份验证器',
+        createdAt: verified.created_at,
+      } : null);
+    } catch {
+      setTotpFactor(null);
+    } finally {
+      setFactorsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+    void loadAccount();
+    void loadFactors();
+  }, [loadStatus, loadAccount, loadFactors]);
+
+  async function verifyPinFresh(pin: string): Promise<boolean> {
+    const { data, error: verifyError } = await supabase.rpc(
+      'admin_verify_secondary_password' as any,
+      { p_pin: pin } as any
+    );
+    return !verifyError && data === true;
+  }
+
+  async function changeUsername() {
+    const name = newUsername.trim();
+    if (name.length < 2 || name.length > 20 || /\s/.test(name) || name.includes('@')) {
+      setAccountError('账号名需 2-20 个字符，不能有空格或 @。');
+      return;
+    }
+    if (account && name.toLowerCase() === account.username.toLowerCase()) {
+      setAccountError('新账号名与当前相同。');
+      return;
+    }
+    if (!/^\d{6}$/.test(usernamePin)) {
+      setAccountError('请输入 6 位二级密码确认本次修改。');
+      return;
+    }
+    const confirmed = await confirmDialog(
+      `把登录账号名改成「${name}」？改后用新账号名登录，旧账号名立即失效；QQ 邮箱登录不受影响。`,
+      { confirmText: '确认修改' }
+    );
+    if (!confirmed) return;
+
+    setAccountBusy(true);
+    setAccountError('');
+    setAccountNotice('');
+    try {
+      const from = account?.username ?? '';
+      const { data, error: changeError } = await supabase.rpc(
+        'admin_change_own_username' as any,
+        { p_new_username: name, p_current_pin: usernamePin } as any
+      );
+      if (changeError) throw changeError;
+      const status = String(data ?? '');
+      if (status === 'ok') {
+        try { localStorage.setItem('qz_admin_last_ident', name); } catch { /* 忽略存储失败 */ }
+        void alog('admin_username_changed', { from, to: name });
+        setNewUsername('');
+        setUsernamePin('');
+        setAccountNotice(`登录账号名已改成「${name}」，下次登录请用新账号名。`);
+        await loadAccount();
+        return;
+      }
+      setUsernamePin('');
+      setAccountError(
+        status === 'taken' ? '这个账号名已被占用，换一个试试。'
+          : status === 'pin_failed' ? '二级密码不正确，或验证次数过多已暂时锁定。'
+            : status === 'invalid' ? '账号名需 2-20 个字符，不能有空格或 @。'
+              : status === 'same' ? '新账号名与当前相同。'
+                : '当前会话没有管理员权限，请重新登录后台。'
+      );
+    } catch {
+      setUsernamePin('');
+      setAccountError('修改失败，请稍后重试。');
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  async function startEnroll() {
+    if (!/^\d{6}$/.test(enrollPin)) {
+      setPwError('请输入 6 位二级密码确认绑定。');
+      return;
+    }
+    setEnrollBusy(true);
+    setPwError('');
+    setPwNotice('');
+    try {
+      if (!(await verifyPinFresh(enrollPin))) {
+        setEnrollPin('');
+        setPwError('二级密码不正确，或验证次数过多已暂时锁定。');
+        return;
+      }
+      // 清理上次未完成的绑定，避免残留未验证的验证器。
+      const { data: existing } = await supabase.auth.mfa.listFactors();
+      for (const factor of existing?.totp ?? []) {
+        if (factor.status !== 'verified') {
+          await supabase.auth.mfa.unenroll({ factorId: factor.id }).catch(() => undefined);
+        }
+      }
+      const { data, error: enrollError } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        issuer: 'Class Memory',
+        friendlyName: '管理员身份验证器',
+      });
+      if (enrollError || !data?.id) throw enrollError ?? new Error('enroll_failed');
+      setEnrollFactorId(data.id);
+      setEnrollQr(data.totp.qr_code);
+      setEnrollSecret(data.totp.secret);
+      setEnrollCode('');
+      setEnrollPin('');
+      setEnrollStep('scan');
+    } catch (enrollFailure) {
+      setPwError(`绑定启动失败：${errorMessage(enrollFailure, '请稍后重试。')}`);
+    } finally {
+      setEnrollBusy(false);
+    }
+  }
+
+  async function confirmEnroll() {
+    if (!/^\d{6}$/.test(enrollCode)) {
+      setPwError('请输入身份验证器上的 6 位动态码。');
+      return;
+    }
+    setEnrollBusy(true);
+    setPwError('');
+    try {
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId: enrollFactorId,
+      });
+      if (challengeError || !challenge?.id) throw challengeError ?? new Error('challenge_failed');
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: enrollFactorId,
+        challengeId: challenge.id,
+        code: enrollCode,
+      });
+      if (verifyError) throw verifyError;
+      void alog('admin_totp_enrolled', { method: 'totp' });
+      setEnrollStep('idle');
+      setEnrollFactorId('');
+      setEnrollQr('');
+      setEnrollSecret('');
+      setEnrollCode('');
+      setPwNotice('身份验证器已绑定。以后改登录密码时需要输入动态码；登录后台仍用账号密码加二级密码。');
+      await loadFactors();
+    } catch {
+      setEnrollCode('');
+      setPwError('动态码不正确或已过期，请用最新动态码重试。');
+    } finally {
+      setEnrollBusy(false);
+    }
+  }
+
+  async function cancelEnroll() {
+    if (enrollFactorId) {
+      await supabase.auth.mfa.unenroll({ factorId: enrollFactorId }).catch(() => undefined);
+    }
+    setEnrollStep('idle');
+    setEnrollFactorId('');
+    setEnrollQr('');
+    setEnrollSecret('');
+    setEnrollCode('');
+    setEnrollPin('');
+    setPwError('');
+  }
+
+  async function changeLoginPassword() {
+    if (!curPw) {
+      setPwError('请输入当前登录密码。');
+      return;
+    }
+    if (newPw.length < 8) {
+      setPwError('新密码至少 8 位。');
+      return;
+    }
+    if (newPw !== newPw2) {
+      setPwError('两次输入的新密码不一致。');
+      return;
+    }
+    if (newPw === curPw) {
+      setPwError('新密码不能与当前密码相同。');
+      return;
+    }
+    if (!/^\d{6}$/.test(pwTotp)) {
+      setPwError('请输入身份验证器上的 6 位动态码。');
+      return;
+    }
+    const confirmed = await confirmDialog(
+      '修改登录密码后，其他设备会退出登录，本机保持登录。确定修改吗？',
+      { confirmText: '确认修改' }
+    );
+    if (!confirmed) return;
+
+    setPwBusy(true);
+    setPwError('');
+    setPwNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('admin-account', {
+        body: {
+          action: 'change_password',
+          current_password: curPw,
+          totp_code: pwTotp,
+          new_password: newPw,
+        },
+      });
+      if (invokeError) {
+        const body = await invokeErrorBody(invokeError);
+        throw new Error(body.error || '修改失败，请稍后重试。');
+      }
+      const result = data as { ok?: boolean; sessions_revoked?: boolean; error?: string } | null;
+      if (!result?.ok) throw new Error(result?.error || '修改失败，请稍后重试。');
+      setCurPw('');
+      setNewPw('');
+      setNewPw2('');
+      setPwTotp('');
+      setPwNotice(result.sessions_revoked === false
+        ? '登录密码已修改。其他设备退出未完成，请到安全中心手动退出其他设备。'
+        : '登录密码已修改。其他设备已退出登录，本机保持登录；下次登录请用新密码。');
+    } catch (changeFailure) {
+      setPwTotp('');
+      setPwError(errorMessage(changeFailure, '修改失败，请稍后重试。'));
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
+  async function unenrollTotp() {
+    if (!totpFactor) return;
+    if (!/^\d{6}$/.test(unenrollPin)) {
+      setPwError('请输入 6 位二级密码确认解绑。');
+      return;
+    }
+    if (!/^\d{6}$/.test(unenrollCode)) {
+      setPwError('请输入身份验证器上的 6 位动态码。');
+      return;
+    }
+    const confirmed = await confirmDialog(
+      '解除绑定后，将不能再修改登录密码，直到重新绑定身份验证器。登录后台不受影响。确定解绑吗？',
+      { danger: true, confirmText: '确认解绑' }
+    );
+    if (!confirmed) return;
+
+    setUnenrollBusy(true);
+    setPwError('');
+    setPwNotice('');
+    try {
+      if (!(await verifyPinFresh(unenrollPin))) {
+        setUnenrollPin('');
+        setPwError('二级密码不正确，或验证次数过多已暂时锁定。');
+        return;
+      }
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({
+        factorId: totpFactor.id,
+      });
+      if (challengeError || !challenge?.id) throw challengeError ?? new Error('challenge_failed');
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: totpFactor.id,
+        challengeId: challenge.id,
+        code: unenrollCode,
+      });
+      if (verifyError) throw verifyError;
+      const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId: totpFactor.id });
+      if (unenrollError) throw unenrollError;
+      void alog('admin_totp_unenrolled', { method: 'totp' });
+      setUnenrollPin('');
+      setUnenrollCode('');
+      setPwNotice('身份验证器已解除绑定。需要改登录密码时，请重新绑定。');
+      await loadFactors();
+    } catch {
+      setUnenrollCode('');
+      setPwError('解绑失败：动态码不正确或已过期，请用最新动态码重试。');
+    } finally {
+      setUnenrollBusy(false);
+    }
+  }
 
   async function changePassword() {
     if (!/^\d{6}$/.test(currentPin)) {
@@ -77,7 +452,114 @@ export default function AdminSecondaryPassword() {
     }
   }
 
+  const qrSrc = enrollQr
+    ? (enrollQr.startsWith('data:') ? enrollQr : `data:image/svg+xml;utf8,${encodeURIComponent(enrollQr)}`)
+    : '';
+
   return <div style={{ display: 'grid', gap: 12 }}>
+    <section style={{ ...card, margin: 0 }}>
+      <h3 style={h3}>登录账号</h3>
+      {accountLoading && <p style={mut}>正在读取账号信息…</p>}
+      {account && <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
+        <p style={{ ...mut, margin: 0 }}>当前登录账号名</p>
+        <p style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{account.username}</p>
+        <p style={{ ...mut, margin: 0 }}>
+          {account.display_name ? `${account.display_name} · ` : ''}{roleLabel(account.role)} · 登录邮箱 {account.email}
+        </p>
+        <p style={{ ...mut, margin: 0 }}>邮箱用于找回密码和接收通知，不在这里修改。用账号名或邮箱都能登录。</p>
+      </div>}
+      <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+        <label htmlFor="admin-new-username" style={labelStyle}>新账号名</label>
+        <input id="admin-new-username" value={newUsername} onChange={(event) => setNewUsername(event.target.value)}
+          placeholder="2-20 个字符，不能有空格或 @" autoComplete="off" disabled={accountBusy || accountLoading} />
+        <label htmlFor="admin-username-pin" style={labelStyle}>二级密码（确认本次修改）</label>
+        <PinBoxes id="admin-username-pin" value={usernamePin} onChange={setUsernamePin}
+          autoComplete="current-password" disabled={accountBusy || accountLoading} />
+        <button type="button" className="mini" disabled={accountBusy || accountLoading} onClick={() => void changeUsername()}>
+          {accountBusy ? '正在修改…' : '修改账号名'}
+        </button>
+      </div>
+      {accountError && <p role="alert" style={errStyle}>{accountError}</p>}
+      {accountNotice && <p role="status" style={okStyle}>{accountNotice}</p>}
+    </section>
+
+    <section style={{ ...card, margin: 0 }}>
+      <h3 style={h3}>登录密码</h3>
+      <p style={mut}>
+        修改登录密码需要双重验证：当前密码加身份验证器动态码，两样都在服务器校验通过才会修改。
+        身份验证器只用于改密码；登录后台仍用账号密码加二级密码。
+      </p>
+      {factorsLoading && <p style={mut}>正在读取身份验证器状态…</p>}
+      {!factorsLoading && !totpFactor && enrollStep === 'idle' && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+        <p style={{ ...mut, margin: 0 }}>尚未绑定身份验证器。绑定后才能修改登录密码；绑定时请用验证器 App（如 2FAS）扫码。</p>
+        <button type="button" className="mini" disabled={enrollBusy} onClick={() => { setPwError(''); setEnrollStep('pin'); }}>
+          绑定身份验证器
+        </button>
+      </div>}
+      {!factorsLoading && !totpFactor && enrollStep === 'pin' && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+        <label htmlFor="admin-enroll-pin" style={labelStyle}>二级密码（确认绑定）</label>
+        <PinBoxes id="admin-enroll-pin" value={enrollPin} onChange={setEnrollPin}
+          autoComplete="current-password" disabled={enrollBusy} />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="mini" disabled={enrollBusy} onClick={() => void startEnroll()}>
+            {enrollBusy ? '正在生成二维码…' : '下一步：生成绑定二维码'}
+          </button>
+          <button type="button" className="mini" disabled={enrollBusy} onClick={() => void cancelEnroll()}>取消</button>
+        </div>
+      </div>}
+      {!factorsLoading && !totpFactor && enrollStep === 'scan' && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+        <p style={{ ...mut, margin: 0 }}>用验证器 App 扫下面的二维码，然后输入 App 里的 6 位动态码完成绑定。二维码和密钥只显示这一次，不要发给任何人。</p>
+        {qrSrc && <div style={{ background: '#ffffff', border: '1px solid #e5e8ec', borderRadius: 12, padding: 12, width: 'fit-content' }}>
+          <img src={qrSrc} alt="身份验证器绑定二维码" width={200} height={200} style={{ display: 'block' }} />
+        </div>}
+        <p style={{ ...mut, margin: 0 }}>扫不了时可手动输入密钥：</p>
+        <code style={{ fontSize: 12.5, wordBreak: 'break-all', background: 'rgba(255,255,255,.55)', border: '1px solid rgba(255,255,255,.62)', borderRadius: 8, padding: '8px 10px' }}>{enrollSecret}</code>
+        <label htmlFor="admin-enroll-code" style={labelStyle}>身份验证器动态码</label>
+        <PinBoxes id="admin-enroll-code" value={enrollCode} onChange={setEnrollCode}
+          autoComplete="one-time-code" disabled={enrollBusy} label="身份验证器动态码" />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="mini" disabled={enrollBusy} onClick={() => void confirmEnroll()}>
+            {enrollBusy ? '正在绑定…' : '确认绑定'}
+          </button>
+          <button type="button" className="mini" disabled={enrollBusy} onClick={() => void cancelEnroll()}>取消绑定</button>
+        </div>
+      </div>}
+      {!factorsLoading && totpFactor && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+        <p style={{ ...mut, margin: 0 }}>
+          身份验证器已绑定（{totpFactor.friendlyName}）。验证器丢了改不了密码时找栀处理；登录后台不受影响。
+        </p>
+        <label htmlFor="admin-current-login-pw" style={labelStyle}>当前登录密码</label>
+        <PasswordField value={curPw} onChange={setCurPw} placeholder="当前密码" autoComplete="current-password"
+          disabled={pwBusy} ariaLabel="当前登录密码" />
+        <label htmlFor="admin-new-login-pw" style={labelStyle}>新登录密码</label>
+        <PasswordField value={newPw} onChange={setNewPw} placeholder="新密码（至少 8 位）" autoComplete="new-password"
+          disabled={pwBusy} ariaLabel="新登录密码" strength />
+        <label htmlFor="admin-confirm-login-pw" style={labelStyle}>确认新登录密码</label>
+        <PasswordField value={newPw2} onChange={setNewPw2} placeholder="再输入一次新密码" autoComplete="new-password"
+          disabled={pwBusy} ariaLabel="确认新登录密码" />
+        <label htmlFor="admin-pw-totp" style={labelStyle}>身份验证器动态码</label>
+        <PinBoxes id="admin-pw-totp" value={pwTotp} onChange={setPwTotp}
+          autoComplete="one-time-code" disabled={pwBusy} label="身份验证器动态码" />
+        <button type="button" className="mini" disabled={pwBusy} onClick={() => void changeLoginPassword()}>
+          {pwBusy ? '正在验证并修改…' : '修改登录密码'}
+        </button>
+        <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 12, display: 'grid', gap: 8 }}>
+          <p style={{ ...mut, margin: 0 }}>解除绑定需要二级密码加动态码。解绑后改密码功能停用，直到重新绑定。</p>
+          <label htmlFor="admin-unenroll-pin" style={labelStyle}>二级密码（确认解绑）</label>
+          <PinBoxes id="admin-unenroll-pin" value={unenrollPin} onChange={setUnenrollPin}
+            autoComplete="current-password" disabled={unenrollBusy} />
+          <label htmlFor="admin-unenroll-code" style={labelStyle}>身份验证器动态码</label>
+          <PinBoxes id="admin-unenroll-code" value={unenrollCode} onChange={setUnenrollCode}
+            autoComplete="one-time-code" disabled={unenrollBusy} label="身份验证器动态码" />
+          <button type="button" className="mini danger" disabled={unenrollBusy} onClick={() => void unenrollTotp()}>
+            {unenrollBusy ? '正在解绑…' : '解除绑定'}
+          </button>
+        </div>
+      </div>}
+      {pwError && <p role="alert" style={errStyle}>{pwError}</p>}
+      {pwNotice && <p role="status" style={okStyle}>{pwNotice}</p>}
+    </section>
+
     <section style={{ ...card, margin: 0 }}>
       <h3 style={h3}>管理员二级密码</h3>
       <p style={mut}>
@@ -88,27 +570,27 @@ export default function AdminSecondaryPassword() {
         当前账号尚未完成二级密码设置。请退出后台后重新登录，按照登录页提示完成首次设置。
       </p>}
       {configured === true && <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
-        <label htmlFor="admin-current-pin" style={{ fontSize: 13, fontWeight: 700 }}>当前二级密码</label>
+        <label htmlFor="admin-current-pin" style={labelStyle}>当前二级密码</label>
         <PinBoxes id="admin-current-pin" value={currentPin} onChange={setCurrentPin}
           autoComplete="current-password" disabled={busy || loading} />
-        <label htmlFor="admin-new-pin" style={{ fontSize: 13, fontWeight: 700 }}>新二级密码</label>
+        <label htmlFor="admin-new-pin" style={labelStyle}>新二级密码</label>
         <PinBoxes id="admin-new-pin" value={newPin} onChange={setNewPin}
           autoComplete="new-password" disabled={busy || loading} />
-        <label htmlFor="admin-confirm-pin" style={{ fontSize: 13, fontWeight: 700 }}>确认新二级密码</label>
+        <label htmlFor="admin-confirm-pin" style={labelStyle}>确认新二级密码</label>
         <PinBoxes id="admin-confirm-pin" value={confirmPin} onChange={setConfirmPin}
           autoComplete="new-password" disabled={busy || loading} />
         <button type="button" className="mini" disabled={busy || loading} onClick={() => void changePassword()}>
           {busy ? '正在更新…' : '更新二级密码'}
         </button>
       </div>}
-      {error && <p role="alert" style={{ color: '#b42336', fontSize: 13 }}>{error}</p>}
-      {notice && <p role="status" style={{ color: '#166534', fontSize: 13 }}>{notice}</p>}
+      {error && <p role="alert" style={errStyle}>{error}</p>}
+      {notice && <p role="status" style={okStyle}>{notice}</p>}
       <button type="button" className="mini" disabled={busy || loading} onClick={() => void loadStatus()}>
         {loading ? '读取中…' : '刷新状态'}
       </button>
     </section>
     <p style={{ ...mut, margin: 0 }}>
-      6 位密码的强度低于身份验证器。请使用不重复、不连续的数字组合，并避免与账号登录密码相同。
+      6 位二级密码的强度低于身份验证器。请使用不重复、不连续的数字组合，并避免与账号登录密码相同。
     </p>
   </div>;
 }

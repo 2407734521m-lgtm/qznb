@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { downscaleImage } from '../../lib/media';
 import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import OptionSheet from '../../components/OptionSheet';
@@ -64,9 +65,11 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     if (!file.type.startsWith('image/')) { setMsg('请选择图片文件。'); return; }
     if (file.size > 5 * 1024 * 1024) { setMsg('图片不能超过 5MB，请压缩后再传。'); return; }
     setBannerUploading(true);
-    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    // 首页横幅在手机上打开：上传前压到最宽 1600，避免原图拖慢首页。
+    const uploadFile = await downscaleImage(file, 1600, 0.85);
+    const ext = (uploadFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `banner/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from('site-assets').upload(path, file, { contentType: file.type, upsert: false });
+    const { error } = await supabase.storage.from('site-assets').upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
     if (error) { setBannerUploading(false); setMsg('图片上传失败：' + error.message); return; }
     const { data } = supabase.storage.from('site-assets').getPublicUrl(path);
     setBannerUploading(false);

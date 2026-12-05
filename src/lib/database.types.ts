@@ -3451,6 +3451,10 @@ export type Database = {
       }
       admin_backup_latest: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_backup_overview: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_change_own_username: {
+        Args: { p_current_pin: string; p_new_username: string }
+        Returns: string
+      }
       admin_change_secondary_password: {
         Args: { p_current_pin: string; p_new_pin: string }
         Returns: boolean
@@ -3746,6 +3750,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      admin_own_account: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          display_name: string
+          email: string
+          role: string
+          username: string
+        }[]
+      }
       admin_patrol_latest: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_presence_summary: {
         Args: Record<PropertyKey, never>
@@ -3844,6 +3857,10 @@ export type Database = {
       }
       admin_revoke_member_moderation: {
         Args: { p_action_id: string; p_reason: string }
+        Returns: undefined
+      }
+      admin_revoke_other_admin_sessions: {
+        Args: { p_keep_session_id: string; p_user_id: string }
         Returns: undefined
       }
       admin_save_guest_access_setting: {
@@ -4337,6 +4354,10 @@ export type Database = {
           title: string
           visual_style: string
         }[]
+      }
+      member_community_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       member_create_appeal: {
         Args: { p_reason: string; p_target_id: string; p_target_type: string }

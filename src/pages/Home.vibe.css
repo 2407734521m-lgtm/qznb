@@ -1299,3 +1299,62 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   font-size: 12px;
   color: #8a93a1;
 }
+
+
+/* 首页改版第三批：社区小统计、探索入口、丰富空状态 */
+.vh-stats-line {
+  margin: 2px 2px 12px;
+  font-size: 12.5px;
+  color: #8a93a1;
+}
+
+.vh-wall-empty-rich {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 26px 18px;
+}
+
+.vh-wall-empty-rich strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #4a3a3d;
+}
+
+.vh-wall-empty-rich p { margin: 0; }
+
+.vh-explore-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.vh-explore-item {
+  display: grid;
+  gap: 3px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--vh-border, #e3e8ef);
+  background: var(--vh-surface, #fff);
+  text-decoration: none;
+  color: inherit;
+}
+
+.vh-explore-item strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: #2b2113;
+}
+
+.vh-explore-item span {
+  font-size: 11.5px;
+  color: #8a93a1;
+  line-height: 1.45;
+}
+
+.vh-explore-item:active { transform: scale(0.98); }
+
+@media (max-width: 380px) {
+  .vh-explore-grid { grid-template-columns: repeat(2, 1fr); }
+}

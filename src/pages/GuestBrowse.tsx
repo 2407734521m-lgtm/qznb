@@ -256,7 +256,7 @@ export default function GuestBrowse({
           <section onClick={event => event.stopPropagation()} style={{ maxWidth: 360, width: '100%', background: '#fff', borderRadius: 20, padding: 22, textAlign: 'center' }}>
             <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>登录入口暂未开放</h2>
             <p style={{ color: '#697386', fontSize: 13, lineHeight: 1.7 }}>管理员暂时关闭了登录与注册入口，请稍后再来。</p>
-            <button type="button" onClick={onCloseLogin} style={{ padding: '10px 18px', borderRadius: 999, border: 0, background: '#202632', color: '#fff' }}>知道了</button>
+            <button type="button" onClick={onCloseLogin} style={{ padding: '10px 18px', borderRadius: 999, border: 0, background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff' }}>知道了</button>
           </section>
         </div>
       )}

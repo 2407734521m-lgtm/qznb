@@ -41,10 +41,10 @@ export default function MeContent() {
     ] = await Promise.all([
       supabase.from('posts').select('id', { count: 'exact', head: true }).eq('author_id', me).is('deleted_at', null),
       supabase.from('comments').select('id', { count: 'exact', head: true }).eq('author_id', me).is('deleted_at', null),
-      supabase.from('album_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', me),
+      supabase.from('album_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', me).is('deleted_at', null),
       supabase.from('albums').select('id', { count: 'exact', head: true }).eq('created_by', me).is('deleted_at', null),
-      supabase.from('timelines').select('id', { count: 'exact', head: true }).eq('profile_id', me),
-      supabase.from('wishes').select('id', { count: 'exact', head: true }).eq('author_id', me),
+      supabase.from('timelines').select('id', { count: 'exact', head: true }).eq('profile_id', me).is('deleted_at', null),
+      supabase.from('wishes').select('id', { count: 'exact', head: true }).eq('author_id', me).is('deleted_at', null),
       supabase.from('song_posts').select('id', { count: 'exact', head: true }).eq('author_id', me),
       supabase.from('love_wall_posts').select('id', { count: 'exact', head: true }).eq('author_id', me),
       supabase.from('time_capsules').select('id', { count: 'exact', head: true }).eq('author_id', me).is('deleted_at', null),

@@ -56,6 +56,7 @@ import GameTab from './admin/GameTab';
 import TestTab from './admin/TestTab';
 import EventTab from './admin/EventTab';
 import Moderate from './admin/Moderate';
+import AdminContentManager from '../components/AdminContentManager';
 import Settings from './admin/Settings';
 import Overview from './admin/Overview';
 import BoardMgr from './admin/BoardMgr';
@@ -76,6 +77,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['invite', '邀请码', false],
   ['moderate', '审核', false],
   ['reviewCenter', '审核中心', false],
+  ['contentManager', '内容管理', false],
   ['loveWall', '表白墙', false],
   ['authorizedRequests', '开盒队列', false],
   ['songWall', '歌声墙', false],
@@ -299,6 +301,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'accounts' && isSuper && <AdminAccountManagement me={me} isSuper={isSuper} setMsg={setMsg} extQ={q0} />}
           {tab === 'moderate' && <Moderate setMsg={setMsg} />}
           {tab === 'reviewCenter' && <AdminReviewCenter me={me} isSuper={isSuper} setMsg={setMsg} go={switchTab} />}
+          {tab === 'contentManager' && <AdminContentManager setMsg={setMsg} />}
           {tab === 'loveWall' && <AdminLoveWall setMsg={setMsg} />}
           
           {tab === 'authorizedRequests' && <AdminAuthorizedRequests setMsg={setMsg} />}

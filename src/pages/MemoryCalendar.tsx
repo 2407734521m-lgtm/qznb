@@ -47,7 +47,7 @@ export default function MemoryCalendar() {
       const [events, timelines, posts, notices] = await Promise.all([
         db.from('events').select('id, title, description, event_at, location')
           .gte('event_at', from).lt('event_at', to).order('event_at', { ascending: true }).limit(250),
-        db.from('timelines').select('id, title, content, happened_on')
+        db.from('timelines').select('id, title, content, happened_on').is('deleted_at', null)
           .gte('happened_on', firstKey).lte('happened_on', lastKey)
           .order('happened_on', { ascending: true }).limit(250),
         db.from('posts').select('id, content, created_at, section')

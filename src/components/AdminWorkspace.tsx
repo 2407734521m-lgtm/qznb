@@ -20,7 +20,7 @@ interface AdminWorkspaceProps {
 const NAV_GROUPS = [
   { label: '工作台', ids: ['overview', 'analytics'] },
   { label: '成员与权限', ids: ['accounts', 'invite', 'approvals', 'mySecurity'] },
-  { label: '内容运营', ids: ['moderate', 'reviewCenter', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit'] },
+  { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit'] },
   { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'broadcast', 'feedback', 'zhiOrders'] },
   { label: '系统管理', ids: ['backups', 'release', 'appCenter', 'appClickStats', 'logs', 'security', 'system', 'guestAccess', 'settings', 'test'] },
 ] as const;
@@ -34,6 +34,7 @@ const ICON_PATHS: Record<string, string> = {
   approvals: 'M5 12l4 4L19 6 M3 3h18v18H3z',
   moderate: 'M4 5h16 M4 12h16 M4 19h10 M7 2v6 M17 9v6',
   reviewCenter: 'M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  contentManager: 'M12 2l9 5-9 5-9-5z M3 12l9 5 9-5 M3 17l9 5 9-5',
   musicDownloads: 'M12 3v10 M7 8l5 5 5-5 M4 21h16',
   notifications: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
   loveWall: 'M20.8 8.7c0 5.2-8.8 10.3-8.8 10.3S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5z',
@@ -89,6 +90,7 @@ function descriptionFor(id: string) {
     approvals: '集中处理需要超级管理员审批的申请。',
     moderate: '处理举报、违规内容与社区审核任务。',
     reviewCenter: '集中处理歌声墙、表白墙、游戏段位、举报与反馈的待审核事项。',
+    contentManager: '管理相册照片、时间线、心愿与时光胶囊：隐藏、恢复、删除与撤销删除。',
     musicDownloads: '查看成员下载音乐的记录。',
     notifications: '查看全站通知与发送通知活动。',
     loveWall: '管理表白墙内容与发布状态。',

@@ -11,7 +11,7 @@ import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import './Timeline.starterblog.css';
 
-type T = { id: number; profile_id: string; happened_on: string; title: string; content: string | null; media_url: string | null };
+type T = { id: number; profile_id: string; happened_on: string; title: string; content: string | null; media_url: string | null; hidden_at?: string | null; hidden_reason?: string | null };
 
 
 function MediaView({ path }: { path: string }) {
@@ -47,7 +47,7 @@ export default function Timeline() {
   const fref = useRef<HTMLInputElement>(null);
 
   async function load() {
-    const { data, error } = await supabase.from('timelines').select('*').eq('profile_id', target)
+    const { data, error } = await supabase.from('timelines').select('*').eq('profile_id', target).is('deleted_at', null)
       .order('happened_on', { ascending: false }).order('id', { ascending: false });
     // 查询失败不要显示“还没有记录”空态，那会误导用户以为时间线是空的（审计 FIX-3-3）。
     if (error) { setLoadError('时间线暂时无法加载：' + error.message); setLoading(false); return; }
@@ -193,6 +193,11 @@ export default function Timeline() {
                 </div>}
                 <div className="d">{r.happened_on}</div>
                 <h4>{r.title}</h4>
+                {r.hidden_at && (
+                  <p style={{ fontSize: 12, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.85)', borderRadius: 8, padding: '4px 8px', margin: '0 0 8px' }}>
+                    已被管理员隐藏{r.hidden_reason ? `：${r.hidden_reason}` : ''}（只有你能看到这条）
+                  </p>
+                )}
                 {r.content && <p>{r.content}</p>}
                 {r.media_url && <MediaView path={r.media_url} />}
               </motion.div>

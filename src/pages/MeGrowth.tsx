@@ -40,7 +40,7 @@ export default function MeGrowth() {
         supabase.from('comments').select('id,content,created_at')
           .eq('author_id', me).is('deleted_at', null).order('created_at', { ascending: false }).limit(30),
         supabase.from('album_photos').select('id,caption,created_at')
-          .eq('uploaded_by', me).order('created_at', { ascending: false }).limit(30),
+          .eq('uploaded_by', me).is('deleted_at', null).order('created_at', { ascending: false }).limit(30),
         supabase.from('board_messages').select('id,title,content,created_at')
           .eq('author_id', me).eq('is_admin_msg', false).is('deleted_at', null)
           .order('created_at', { ascending: false }).limit(30),

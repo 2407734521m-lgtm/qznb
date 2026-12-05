@@ -21,7 +21,7 @@ export default function Wishes() {
   const [loadError, setLoadError] = useState('');
 
   async function load() {
-    const { data, error } = await supabase.from('wishes').select('*').order('created_at', { ascending: false }).limit(100);
+    const { data, error } = await supabase.from('wishes').select('*').is('deleted_at', null).order('created_at', { ascending: false }).limit(100);
     // 查询失败不要显示“还没有愿望”空态，那会误导用户以为墙是空的（审计 FIX-3-3）。
     if (error) { setLoadError('愿望墙暂时无法加载：' + error.message); setLoading(false); return; }
     setLoadError('');
@@ -99,6 +99,11 @@ export default function Wishes() {
                 <button className="mini ghost" disabled={editBusy} onClick={() => { setEditId(null); setEditText(''); }}>取消</button>
               </div>
             </div> : <p style={{ fontSize: 14, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{w.content}</p>}
+            {w.hidden_at && (
+              <p style={{ fontSize: 11.5, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.85)', borderRadius: 8, padding: '4px 8px', margin: '0 0 8px' }}>
+                已被管理员隐藏{w.hidden_reason ? `：${w.hidden_reason}` : ''}（只有你能看到）
+              </p>
+            )}
             <div style={{ fontSize: 11.5, color: 'var(--mut)' }}>— {names[w.author_id] || '同学'}</div>
             {w.author_id === me && editId !== w.id && <div className="row" style={{ gap: 7, marginTop: 6 }}>
               <button className="mini ghost" onClick={() => beginEdit(w)}>编辑</button>

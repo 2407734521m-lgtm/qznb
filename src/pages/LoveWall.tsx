@@ -182,6 +182,15 @@ export default function LoveWall() {
     supabase.rpc('my_role').then(({ data }) => setIsAdmin(data === 'admin' || data === 'super_admin'));
   }, [session]);
 
+  // 从首页「写表白」直达：?compose=1 时直接打开写表白弹窗。
+  const composeOpenedRef = useRef(false);
+  useEffect(() => {
+    if (searchParams.get('compose') !== '1' || composeOpenedRef.current) return;
+    composeOpenedRef.current = true;
+    void openCompose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   async function openCompose() {
     setFormErr('');
     // 匿名开关的默认值取个人隐私设置（表白墙隐藏姓名）：读取失败或设置缺失时默认匿名。

@@ -174,7 +174,7 @@ function PostListSidePanels({ section, loadedCount, myCount, totalLikes }: {
   );
 }
 
-export default function PostList({ section, searchQuery = '', embedded = false, focusPostId = null }: { section: PostSection; searchQuery?: string; embedded?: boolean; focusPostId?: number | null }) {
+export default function PostList({ section, searchQuery = '', embedded = false, focusPostId = null, openComposer = false }: { section: PostSection; searchQuery?: string; embedded?: boolean; focusPostId?: number | null; openComposer?: boolean }) {
   const nav = useNavigate();
   const me = useAuth().session!.user.id; const reduce = useReducedMotion();
   const isFeed = section === 'feed';
@@ -682,6 +682,16 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     composer.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     composer.focus({ preventScroll: true });
   };
+
+  // 从首页「发动态」直达：挂载后滚到发布框并聚焦，只触发一次。
+  const composerOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!openComposer || composerOpenedRef.current) return;
+    composerOpenedRef.current = true;
+    const timer = window.setTimeout(() => focusComposer(), 380);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openComposer]);
 
   return (
     <div className={isFeed ? 'page feed-page postlist-longform' : 'page postlist-longform'}>

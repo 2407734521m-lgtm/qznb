@@ -1,5 +1,5 @@
-import type { RefObject } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import './LargeTitleBar.css';
 
 /**
@@ -17,13 +17,14 @@ import './LargeTitleBar.css';
 const COLLAPSE = 110;
 const clamp01 = (v: number, a: number, b: number) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 
-export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassName, headerClassName, scrollContainerRef }: {
+export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassName, headerClassName, scrollContainerRef, action }: {
   title: string;
   subtitle?: string;
   eyebrow?: string;
   eyebrowClassName?: string;
   headerClassName: string;
   scrollContainerRef?: RefObject<HTMLElement | null>;
+  action?: ReactNode;
 }) {
   const reduce = useReducedMotion();
   const { scrollY } = useScroll(scrollContainerRef ? { container: scrollContainerRef } : undefined);
@@ -33,19 +34,25 @@ export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassNa
   const barBgOpacity = useTransform(scrollY, (v: number) => (reduce ? (v > 24 ? 1 : 0) : clamp01(v, COLLAPSE - 52, COLLAPSE)));
   const barTitleOpacity = useTransform(scrollY, (v: number) => (reduce ? (v > 24 ? 1 : 0) : clamp01(v, COLLAPSE - 34, COLLAPSE + 8)));
   const barTitleX = useTransform(scrollY, (v: number) => (reduce ? 0 : -10 + 10 * clamp01(v, COLLAPSE - 34, COLLAPSE + 8)));
+  const [collapsed, setCollapsed] = useState(false);
+  useMotionValueEvent(scrollY, 'change', (v: number) => setCollapsed(v > COLLAPSE - 30));
 
   return (
     <>
-      <div className="ltb-sticky" aria-hidden="true">
-        <motion.div className="ltb-sticky-bg" style={{ opacity: barBgOpacity }} />
-        <motion.span className="ltb-sticky-title" style={{ opacity: barTitleOpacity, x: barTitleX }}>{title}</motion.span>
+      <div className="ltb-sticky">
+        <motion.div className="ltb-sticky-bg" aria-hidden="true" style={{ opacity: barBgOpacity }} />
+        <motion.span className="ltb-sticky-title" aria-hidden="true" style={{ opacity: barTitleOpacity, x: barTitleX }}>{title}</motion.span>
+        {action && collapsed ? <span className="ltb-sticky-action">{action}</span> : null}
       </div>
       <header className={headerClassName}>
-        <motion.div className="ltb-large" style={{ y: bigTitleY, scale: bigTitleScale }}>
-          {eyebrow ? <span className={eyebrowClassName ?? 'ltb-eyebrow'}>{eyebrow}</span> : null}
-          <h1>{title}</h1>
-          {subtitle ? <motion.p style={{ opacity: subtitleOpacity }}>{subtitle}</motion.p> : null}
-        </motion.div>
+        <div className="ltb-row">
+          <motion.div className="ltb-large" style={{ y: bigTitleY, scale: bigTitleScale }}>
+            {eyebrow ? <span className={eyebrowClassName ?? 'ltb-eyebrow'}>{eyebrow}</span> : null}
+            <h1>{title}</h1>
+            {subtitle ? <motion.p style={{ opacity: subtitleOpacity }}>{subtitle}</motion.p> : null}
+          </motion.div>
+          {action ? <span className="ltb-action">{action}</span> : null}
+        </div>
       </header>
     </>
   );

@@ -1193,3 +1193,77 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
     transform: none !important;
   }
 }
+
+
+/* 首页改版第一批：搜索图标、发帖入口行、新成员欢迎卡 */
+.vh-search-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--vh-border, #e3e8ef);
+  background: var(--vh-surface, #fff);
+  color: var(--vh-accent, #b0404f);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(32, 38, 50, 0.06);
+}
+
+.vh-search-btn:active { transform: scale(0.96); }
+
+.vh-compose-row {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.vh-compose-row > button { flex: 1; }
+
+.vh-welcome {
+  position: relative;
+  margin-top: 14px;
+  padding: 16px 16px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(176, 64, 79, 0.16);
+  background: linear-gradient(150deg, #fff7f4 0%, #fdf1ec 55%, #fbe9e4 100%);
+}
+
+.vh-welcome strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: #7a2b38;
+  letter-spacing: -0.2px;
+}
+
+.vh-welcome p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #6d4a4f;
+}
+
+.vh-welcome-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.vh-welcome-close {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  color: #a06a70;
+  font-size: 12px;
+  cursor: pointer;
+  line-height: 1;
+}

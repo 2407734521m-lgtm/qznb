@@ -8,6 +8,7 @@ on:
       - feat/music-first-run-login-tour
       - feat/music-screenshot-player-card
       - feat/music-fullscreen-haloflux-style
+      - feat/music-provider-logins
   workflow_dispatch:
     inputs:
       target:
@@ -37,11 +38,13 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           QQ_SECRET: ${{ secrets.QQ_SESSION_SECRET }}
+          PROVIDER_SECRET: ${{ secrets.MUSIC_PROVIDER_SESSION_SECRET }}
           QZNB_ANON_KEY: ${{ secrets.QZNB_SUPABASE_ANON_KEY }}
         run: |
           test -n "$CF_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
           test -n "$CF_ACCOUNT" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
           test -n "$QQ_SECRET" || { echo "::error::Missing QQ_SESSION_SECRET repository secret"; exit 1; }
+          test -n "$PROVIDER_SECRET" || { echo "::error::Missing MUSIC_PROVIDER_SESSION_SECRET repository secret"; exit 1; }
           test -n "$QZNB_ANON_KEY" || { echo "::error::Missing QZNB_SUPABASE_ANON_KEY repository secret"; exit 1; }
 
       - name: Select Worker target (main is production; feature branch is preview)
@@ -102,6 +105,18 @@ jobs:
 
       - name: Apply Folia NetEase API Workers adapter
         run: node music/scripts/apply-folia-netease-workers.mjs
+
+      - name: Apply Folia Kugou API Workers adapter
+        run: node music/scripts/apply-folia-kugou-workers.mjs
+
+      - name: Apply Folia Qishui web login channel
+        run: node music/scripts/apply-folia-qishui-workers.mjs
+
+      - name: Apply Folia Bodian web login channel
+        run: node music/scripts/apply-folia-bodian-workers.mjs
+
+      - name: Test provider login Worker helpers
+        run: node music/scripts/test-provider-logins.mjs
 
       - name: Apply free music catalog provider and license UI
         run: node music/scripts/apply-folia-free-catalog.mjs
@@ -220,6 +235,10 @@ jobs:
         working-directory: music/folia
         run: npm run test:unit -- test/unit/qianzhiNeteaseSync/syncClient.test.ts
 
+      - name: Test Kugou, Qishui, Bodian and QQ provider transports
+        working-directory: music/folia
+        run: npm run test:unit -- test/unit/onlineMusic/kugouTransport.test.ts test/unit/onlineMusic/kugouProvider.test.ts test/unit/onlineMusic/bodianTransport.test.ts test/unit/onlineMusic/bodianProvider.test.ts test/unit/qishui test/unit/onlineMusic/qqServerlessAdapter.test.ts test/unit/worker/qqQrChannel.test.ts
+
       - name: Test adaptive Qianzhi performance profile
         working-directory: music/folia
         run: npm run test:unit -- test/unit/utils/qianzhiPerformance.test.ts
@@ -241,6 +260,9 @@ jobs:
         env:
           VITE_QQ_API_BASE: /api/qq
           VITE_NETEASE_API_BASE: /api/netease
+          VITE_KUGOU_API_BASE: /api/kugou
+          VITE_QISHUI_API_BASE: /api/qishui
+          VITE_BODIAN_API_BASE: /api/bodian
           VITE_QZNB_SUPABASE_URL: https://ldypnxxxgscibopgiaso.supabase.co
           VITE_QZNB_SUPABASE_ANON_KEY: ${{ secrets.QZNB_SUPABASE_ANON_KEY }}
         run: npm run build
@@ -260,6 +282,15 @@ jobs:
           QQ_SESSION_SECRET: ${{ secrets.QQ_SESSION_SECRET }}
         run: |
           printf '%s' "$QQ_SESSION_SECRET" | npx --yes wrangler@4.120.0 secret put QQ_SESSION_SECRET --config "$WRANGLER_CONFIG"
+
+      - name: Store provider login session secret
+        working-directory: music
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MUSIC_PROVIDER_SESSION_SECRET: ${{ secrets.MUSIC_PROVIDER_SESSION_SECRET }}
+        run: |
+          printf '%s' "$MUSIC_PROVIDER_SESSION_SECRET" | npx --yes wrangler@4.120.0 secret put MUSIC_PROVIDER_SESSION_SECRET --config "$WRANGLER_CONFIG"
 
       - name: Publish Worker with QQ login enabled
         working-directory: music

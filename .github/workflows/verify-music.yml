@@ -54,6 +54,18 @@ jobs:
       - name: Apply Folia NetEase API Workers adapter
         run: node music/scripts/apply-folia-netease-workers.mjs
 
+      - name: Apply Folia Kugou API Workers adapter
+        run: node music/scripts/apply-folia-kugou-workers.mjs
+
+      - name: Apply Folia Qishui web login channel
+        run: node music/scripts/apply-folia-qishui-workers.mjs
+
+      - name: Apply Folia Bodian web login channel
+        run: node music/scripts/apply-folia-bodian-workers.mjs
+
+      - name: Test provider login Worker helpers
+        run: node music/scripts/test-provider-logins.mjs
+
       - name: Test free music catalog Worker API
         run: node music/scripts/test-free-music-api.mjs
 
@@ -195,6 +207,9 @@ jobs:
         env:
           VITE_QQ_API_BASE: /api/qq
           VITE_NETEASE_API_BASE: /api/netease
+          VITE_KUGOU_API_BASE: /api/kugou
+          VITE_QISHUI_API_BASE: /api/qishui
+          VITE_BODIAN_API_BASE: /api/bodian
           VITE_QZNB_SUPABASE_URL: https://ldypnxxxgscibopgiaso.supabase.co
         run: npm run build
 

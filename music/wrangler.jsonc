@@ -17,6 +17,15 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "QQ_QR_CHANNEL", "class_name": "QqQrChannel" },
+      { "name": "PROVIDER_LOGIN_CHANNEL", "class_name": "ProviderLoginChannel" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["QqQrChannel", "ProviderLoginChannel"] }
+  ],
   "routes": [
     {
       "pattern": "music.qianzhi.pw",

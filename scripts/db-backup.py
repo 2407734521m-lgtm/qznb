@@ -283,12 +283,26 @@ def main():
         scratch_env["PGDATABASE"] = "scratch_restore"
         # Stub the Supabase-managed objects the public schema references
         # (auth.users FK target, auth.uid()/jwt()/role(), the private
-        # secondary-session table my_role() reads). Without stubs, table
-        # creation that depends on them fails and the drill cannot count
-        # rows. Stubs only need to exist; FK validation against the empty
-        # stub users table may still error in post-data, which is fine --
-        # row counts are what the drill verifies.
-        stubs = (
+        # secondary-session table my_role() reads, custom schemas like
+        # maintenance_private, extensions like citext that profiles uses,
+        # and the anon/authenticated/service_role roles policies name).
+        # Without stubs, table creation that depends on them fails and the
+        # drill cannot count rows. Stubs only need to exist; FK validation
+        # against the empty stub users table may still error in post-data,
+        # which is fine -- row counts are what the drill verifies.
+        prod_schemas = [s for s in psql(
+            "select nspname from pg_namespace where nspname not in "
+            "('pg_catalog','information_schema','pg_toast') and nspname not like 'pg\\_%' order by 1"
+        ).splitlines() if s]
+        prod_extensions = []
+        for line in psql(
+            "select e.extname || '|' || n.nspname from pg_extension e "
+            "join pg_namespace n on n.oid = e.extnamespace order by 1"
+        ).splitlines():
+            if "|" in line:
+                ext, schema = line.rsplit("|", 1)
+                prod_extensions.append((ext, schema))
+        stub_parts = [
             "create schema if not exists auth; "
             "create table if not exists auth.users (id uuid primary key); "
             "create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$; "
@@ -298,8 +312,20 @@ def main():
             "create schema if not exists private; "
             "create table if not exists private.admin_secondary_verified_sessions "
             "(user_id uuid, session_id uuid, verified_at timestamptz, expires_at timestamptz);"
-        )
-        run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-c", stubs], env=scratch_env)
+        ]
+        for schema in prod_schemas:
+            stub_parts.append(f'create schema if not exists "{schema}";')
+        for role in ("anon", "authenticated", "service_role"):
+            stub_parts.append(
+                f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{role}') "
+                f"then create role {role} nologin; end if; end $$;")
+        run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-c", " ".join(stub_parts)], env=scratch_env)
+        for ext, schema in prod_extensions:
+            if ext == "plpgsql":
+                continue
+            run(["psql", "-q", "-c",
+                 f'create extension if not exists "{ext}" with schema "{schema}";'],
+                env=scratch_env, check=False)
         restore = run(["pg_restore", "--no-owner", "--no-privileges", "-n", "public",
                        "-d", "scratch_restore", dump_path], env=scratch_env, check=False)
         restore_errors = restore.stderr.count("ERROR")

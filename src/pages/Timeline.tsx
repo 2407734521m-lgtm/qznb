@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -77,7 +78,7 @@ export default function Timeline() {
         .insert({ profile_id: me, happened_on: date, title: title.trim(), content: content.trim() || null, media_url });
       if (error) throw error;
       setTitle(''); setContent(''); setFile(null); setShow(false); load();
-    } catch (e: any) { setErr('保存失败：' + (e.message || '网络错误')); }
+    } catch (e) { setErr('保存失败：' + errorMessage(e, '网络错误')); }
     finally { setBusy(false); setUpPct(null); }
   }
 

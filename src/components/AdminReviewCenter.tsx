@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { getSignedUrls, useSignedUrl } from '../lib/media';
@@ -296,7 +297,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       setReplyOpen(null);
       await alog('feedback_reply', { id: f.id });
       setMsg('消息已发送，对方在「好友 - 聊天」里能看到。');
-    } catch (e: any) { setMsg('发送失败：' + (e?.message || '')); }
+    } catch (e) { setMsg('发送失败：' + errorMessage(e)); }
     finally { setReplyBusy(false); }
   }
 

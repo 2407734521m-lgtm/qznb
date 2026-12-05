@@ -56,9 +56,9 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
         });
       }
       const { data: em } = await supabase.from('profile_emails').select('email').eq('profile_id', memberId).maybeSingle();
-      if (em) setEmail((em as any).email || '');
+      if (em) setEmail(em.email || '');
       const { data: gp } = await supabase.from('game_profiles').select('game_name, rank, status').eq('profile_id', memberId).maybeSingle();
-      if (gp) setGame(`${(gp as any).game_name}${(gp as any).rank ? ' · ' + (gp as any).rank : ''}（${(gp as any).status === 'approved' ? '已通过' : (gp as any).status === 'pending' ? '待审核' : '已驳回'}）`);
+      if (gp) setGame(`${gp.game_name}${gp.rank ? ' · ' + gp.rank : ''}（${gp.status === 'approved' ? '已通过' : gp.status === 'pending' ? '待审核' : '已驳回'}）`);
       if (isSuper) {
         const { data: accounts } = await supabase.rpc('admin_member_accounts');
         const accountRows = (accounts ?? []) as Array<{ id: string; location: string | null; device: string | null }>;
@@ -74,8 +74,8 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
       const { data: ct } = await supabase.from('profile_contacts').select('contact, social').eq('profile_id', memberId).maybeSingle();
       if (ct) {
         const parts: string[] = [];
-        if ((ct as any).contact) parts.push((ct as any).contact);
-        if ((ct as any).social) parts.push((ct as any).social);
+        if (ct.contact) parts.push(ct.contact);
+        if (ct.social) parts.push(ct.social);
         if (parts.length) setContact(parts.join('；'));
       }
       const pc = await supabase.from('posts').select('id', { count: 'exact', head: true }).eq('author_id', memberId);
@@ -219,13 +219,13 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
           </div>
           {edit && canEditProfile && (
             <div style={{ marginBottom: 8 }}>
-              {[['display_name', '显示名'], ['age', '年龄'], ['personality', '性格'], ['signature', '签名'], ['bio', '个人简介'], ['hobbies', '兴趣爱好']].map(([k, label]) => (
+              {([['display_name', '显示名'], ['age', '年龄'], ['personality', '性格'], ['signature', '签名'], ['bio', '个人简介'], ['hobbies', '兴趣爱好']] as const).map(([k, label]) => (
                 <div key={k} style={{ marginBottom: 8 }}>
                   <label style={{ fontSize: 12.5 }} className="mut">{label}</label>
                   {k === 'bio' || k === 'hobbies' ? (
-                    <textarea rows={2} value={(form as any)[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} style={{ marginTop: 4 }} />
+                    <textarea rows={2} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} style={{ marginTop: 4 }} />
                   ) : (
-                    <input value={(form as any)[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}
+                    <input value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}
                       inputMode={k === 'age' ? 'numeric' : undefined} style={{ marginTop: 4 }} />
                   )}
                 </div>

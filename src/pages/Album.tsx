@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -48,8 +49,8 @@ export default function Album() {
         list.forEach(x => { x.n = cnt[x.id] || 0; x.first_photo = first[x.id] ?? null; });
       }
       setRows(list);
-    } catch (e: any) {
-      setLoadError(e?.message || '相册加载失败，请稍后重试。');
+    } catch (e) {
+      setLoadError(errorMessage(e, '相册加载失败，请稍后重试。'));
     } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);

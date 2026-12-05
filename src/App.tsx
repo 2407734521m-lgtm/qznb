@@ -1,3 +1,4 @@
+import { errorMessage } from './lib/errorMessage';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
@@ -288,8 +289,8 @@ function MaintenanceScreen({ title, msg, allowCode, hasSession, onLogout, onAcce
       try { sessionStorage.setItem('ca_maintenance_access', payload.token); } catch {}
       setCode('');
       onAccessGranted();
-    } catch (e: any) {
-      setError(e?.message || '验证失败，请稍后重试');
+    } catch (e) {
+      setError(errorMessage(e, '验证失败，请稍后重试'));
     } finally { setBusy(false); }
   }
   return (<><div className="glow" /><div style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>

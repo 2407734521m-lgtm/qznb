@@ -2269,7 +2269,7 @@ export default function Chat() {
         const { error: forwardError } = await supabase.rpc('forward_chat_message', {
           p_source_message_id: source.id,
           p_target_conversation_id: target.conversationId,
-          p_forwarded_media_body: forwardedMediaBody,
+          p_forwarded_media_body: forwardedMediaBody ?? undefined,
         });
         if (forwardError) throw forwardError;
         succeeded += 1;

@@ -1,3 +1,4 @@
+import { errorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase, supabaseAnonKey, supabaseBaseUrl } from '../../lib/supabase';
 import { classifyNotifyProbe } from '../../lib/healthProbe';
@@ -119,8 +120,8 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         auditNote = '（开关已保存，但审计日志写入失败）';
       }
       setMsg(`「${feature.label}」已${enabled ? '恢复开放' : '暂停'}。数据库写入权限已同步更新。${auditNote}`);
-    } catch (error: any) {
-      setMsg('功能开关保存失败：' + (error?.message || '网络异常，请重试。'));
+    } catch (error) {
+      setMsg('功能开关保存失败：' + errorMessage(error, '网络异常，请重试。'));
     } finally {
       setFeatureBusy(null);
     }
@@ -140,8 +141,8 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         ? (value === 'true' ? '维护模式已开启，主站访客将看到维护页面。' : '维护模式已关闭，主站已恢复正常访问。')
         : '设置已保存。');
       void load();
-    } catch (error: any) {
-      setMsg('设置保存失败：' + (error?.message || '网络异常，请重试。'));
+    } catch (error) {
+      setMsg('设置保存失败：' + errorMessage(error, '网络异常，请重试。'));
     } finally {
       setSavingKeys(current => ({ ...current, [key]: false }));
     }
@@ -329,7 +330,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         ? '数据导出完成，但备份日志写入失败：' + logError.message + '。注意：未包含媒体文件本体。'
         : '数据库数据导出完成：' + tableNames.length + ' 张表、' + totalRows + ' 行、' + storageObjects + ' 个文件清单项。注意：未包含媒体文件本体，不能视为完整灾备。');
       load();
-    } catch (e: any) {
+    } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setMsg('导出中止，未生成成功备份：' + message);
       try {

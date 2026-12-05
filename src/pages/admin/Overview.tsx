@@ -1,3 +1,4 @@
+import { errorMessage } from '../../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type MotionProps } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -529,7 +530,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           dbOk: !pingErr, dbMs: Date.now() - t0,
           dPro, dPost, dDailyPost, dPhoto, cum, guide,
         });
-      } catch (e: any) { if (active) setMsg('总览加载失败：' + (e.message || '')); }
+      } catch (e) { if (active) setMsg('总览加载失败：' + errorMessage(e)); }
     })();
     return () => { active = false; };
   }, [refreshSeq]);

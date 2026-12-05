@@ -1,3 +1,4 @@
+import { errorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -89,7 +90,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
       setReplyText({ ...replyText, [fb.id]: '' }); setReplyOpen(null);
       await alog('feedback_reply', { id: fb.id });
       setMsg('消息已发送，对方在「好友 - 聊天」里能看到。');
-    } catch (e: any) { setMsg('发送失败：' + (e?.message || '')); }
+    } catch (e) { setMsg('发送失败：' + errorMessage(e)); }
     finally { setReplyBusy(false); }
   }
 

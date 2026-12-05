@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
@@ -173,7 +174,7 @@ export default function AlbumDetail() {
       if (!album?.cover_url && firstPath) await withRetry(() => supabase.from('albums').update({ cover_url: firstPath }).eq('id', Number(id)));
       setCap(''); setUpProg(''); load();
       toast.success(`已上传 ${list.length} 张照片`);
-    } catch (e: any) { toast.error('上传失败：' + (e.message || '网络错误')); }
+    } catch (e) { toast.error('上传失败：' + errorMessage(e, '网络错误')); }
     finally { setBusy(false); setUpProg(''); setUpPct(null); }
   }
 

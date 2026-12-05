@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -174,13 +175,13 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         });
         if (sessionError) throw sessionError;
       }
-    } catch (e: any) {
+    } catch (e) {
       try {
         sessionStorage.removeItem('ca_login_success');
         sessionStorage.removeItem('ca_login_started_at');
         sessionStorage.removeItem('ca_login_elapsed_ms');
       } catch {}
-      const m = e?.message || '';
+      const m = errorMessage(e);
       const method = em ? 'email' : 'username';
       const failureClass = /invalid login credentials|invalid_credentials/i.test(m)
         ? 'invalid_credentials'
@@ -272,8 +273,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         setCodeSent(true);
       }
       setCode(''); setResendIn(60);
-    } catch (e: any) {
-      const m = e?.message || '';
+    } catch (e) {
+      const m = errorMessage(e);
       setErr(/already registered|already exists/i.test(m) ? '这个 QQ 邮箱已经注册过，直接登录吧'
         : /rate limit|429/i.test(m) ? '发得太频繁了，稍后再试'
         : '发送失败：' + (m || '网络错误'));
@@ -290,8 +291,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       if (error) throw error;
       if (data.session) await finishJoin(data.session.user.id);
       setCodeSent(false); setCode('');
-    } catch (e: any) {
-      const m = e?.message || '';
+    } catch (e) {
+      const m = errorMessage(e);
       setErr(/expired|invalid/i.test(m) ? '验证码不正确或已过期，请核对后重试' : '验证失败：' + (m || '网络错误'));
     } finally { setBusy(false); }
   }
@@ -306,8 +307,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       if (error) throw error;
       if (data.session) await finishJoin(data.session.user.id);
       setVerifyEmail(null); setCode('');
-    } catch (e: any) {
-      const m = e?.message || '';
+    } catch (e) {
+      const m = errorMessage(e);
       setErr(/expired|invalid/i.test(m) ? '验证码不正确或已过期，请核对后重试' : '验证失败：' + (m || '网络错误'));
     } finally { setBusy(false); }
   }
@@ -330,8 +331,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo });
       if (error) throw error;
       setForgotSent(true); setForgotCode(''); setResendIn(60);
-    } catch (e: any) {
-      const m = e?.message || '';
+    } catch (e) {
+      const m = errorMessage(e);
       setErr(/rate limit|429/i.test(m) ? '发得太频繁了，稍后再试'
         : /redirect/i.test(m) ? '发送失败：跳转地址未在 Supabase 后台放行，请联系管理员'
         : '发送失败：' + (m || '网络错误'));
@@ -356,8 +357,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       setMode('login'); setForgotSent(false); setForgotCode(''); setForgotNewPw(''); setForgotNewPw2('');
       setPw(''); setPw2(''); setErr('');
       alertDialog('密码已重设成功，去登录吧');
-    } catch (e: any) {
-      const m = e?.message || '';
+    } catch (e) {
+      const m = errorMessage(e);
       setErr(/expired|invalid/i.test(m) ? '验证码不正确或已过期，请核对后重试'
         : /rate limit|429/i.test(m) ? '试得太频繁了，稍后再试'
         : '重设失败：' + (m || '网络错误'));

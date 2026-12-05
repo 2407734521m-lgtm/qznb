@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -396,8 +397,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         void load();
       }
       toast.success('发布成功');
-    } catch (e: any) {
-      const failure = e.message || '网络错误';
+    } catch (e) {
+      const failure = errorMessage(e, '网络错误');
       if (isFeed) {
         if (uploadedPath) await removeOwnedMedia(uploadedPath, me);
         toast.error('发布失败：' + failure);

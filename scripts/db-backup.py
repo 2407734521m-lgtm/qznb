@@ -113,7 +113,9 @@ def pg_env(prefix=""):
 
 
 def psql(sql, prefix=""):
-    result = run(["psql", "-v", "ON_ERROR_STOP=1", "-At", "-F", "|", "-c", sql], env=pg_env(prefix))
+    # -q suppresses command tags (e.g. "INSERT 0 1") that would otherwise
+    # pollute parsed output like the RETURNING id below.
+    result = run(["psql", "-q", "-v", "ON_ERROR_STOP=1", "-At", "-F", "|", "-c", sql], env=pg_env(prefix))
     return result.stdout.strip()
 
 
@@ -256,7 +258,7 @@ def main():
     filename = None
     try:
         run_id = int(psql(
-            "insert into public.backup_runs (status) values ('running') returning id"))
+            "insert into public.backup_runs (status) values ('running') returning id").splitlines()[0])
         print(f"backup run #{run_id} started")
 
         before = table_counts()

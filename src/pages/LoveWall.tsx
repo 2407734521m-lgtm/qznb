@@ -184,6 +184,7 @@ export default function LoveWall() {
 
   // 从首页「写表白」直达：?compose=1 时直接打开写表白弹窗。
   const composeOpenedRef = useRef(false);
+
   useEffect(() => {
     if (searchParams.get('compose') !== '1' || composeOpenedRef.current) return;
     composeOpenedRef.current = true;
@@ -439,6 +440,27 @@ export default function LoveWall() {
   }
 
   const shown = mine ? myPosts : posts;
+
+  const [focusedPostId, setFocusedPostId] = useState<string | null>(null);
+  const focusDoneRef = useRef<string | null>(null);
+  // 从首页卡片直达：?post=<id> 时定位到该表白、展开评论并高亮。
+  useEffect(() => {
+    const target = searchParams.get('post');
+    if (!target || focusDoneRef.current === target || loading) return;
+    if (!shown.some(x => x.id === target)) {
+      if (mine) setMine(false);
+      return;
+    }
+    focusDoneRef.current = target;
+    setFocusedPostId(target);
+    if (openId !== target) void toggleComments(target);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`love-post-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    const clear = window.setTimeout(() => setFocusedPostId(null), 2600);
+    return () => { window.clearTimeout(timer); window.clearTimeout(clear); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, loading, shown, mine]);
   const tabStyle = (selected: boolean): React.CSSProperties => ({
     border: selected ? '1px solid #202632' : '1px solid #e2e6ed',
     borderRadius: 999,
@@ -480,7 +502,7 @@ export default function LoveWall() {
         const statusText = p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at);
         const est = mine && p.status === 'pending' ? estimates?.byId.get(p.id) : undefined;
         const canDelete = mine && !!session?.user.id && (p as MyPost).author_id === session.user.id;
-        return <article key={p.id} style={{ padding: 17, borderRadius: 18, border: '1px solid #e9ebf0', background: '#fff', boxShadow: '0 8px 28px #202a3d0a' }}>
+        return <article key={p.id} id={`love-post-${p.id}`} style={{ padding: 17, borderRadius: 18, border: focusedPostId === p.id ? '1.5px solid #d97831' : '1px solid #e9ebf0', background: '#fff', boxShadow: focusedPostId === p.id ? '0 0 0 4px rgba(217,120,49,.16), 0 8px 28px #202a3d0a' : '0 8px 28px #202a3d0a', transition: 'border-color .3s ease, box-shadow .3s ease' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 11, fontWeight: 700, background: cc.bg, color: cc.fg, borderRadius: 999, padding: '4px 10px' }}>{p.category}</span>
             <span style={{ fontSize: 11, color: '#8a93a1' }}>{statusText}</span>

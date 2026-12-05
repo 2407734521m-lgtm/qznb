@@ -89,6 +89,9 @@ export default function Home() {
   const [notices, setNotices] = useState<any[]>([]);
   const [lovePosts, setLovePosts] = useState<LovePost[]>([]);
   const [feedPosts, setFeedPosts] = useState<FeedPost[]>([]);
+  const [feedLikes, setFeedLikes] = useState<Record<number, number>>({});
+  const [feedComments, setFeedComments] = useState<Record<number, number>>({});
+  const [loveComments, setLoveComments] = useState<Record<string, number>>({});
   const [names, setNames] = useState<Record<string, string>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const feedImageUrls = useSignedUrls('media', feedPosts.map(post => post.image_url));
@@ -188,6 +191,31 @@ export default function Home() {
         setLovePosts(nextLove);
         setFeedPosts(nextFeed);
 
+        // 卡片上的点赞/评论计数（只数已加载的帖子，失败不影响主内容）。
+        void (async () => {
+          const feedIds = nextFeed.map(x => x.id);
+          const loveIds = nextLove.map(x => x.id);
+          const countBy = (rows: { post_id: unknown }[] | null, key: (r: { post_id: unknown }) => string) => {
+            const m: Record<string, number> = {};
+            (rows ?? []).forEach(r => { const k = key(r); m[k] = (m[k] ?? 0) + 1; });
+            return m;
+          };
+          if (feedIds.length) {
+            const [lk, cm] = await Promise.all([
+              supabase.from('post_likes').select('post_id').in('post_id', feedIds),
+              supabase.from('comments').select('post_id').is('deleted_at', null).in('post_id', feedIds),
+            ]);
+            if (live) {
+              setFeedLikes(countBy(lk.data as { post_id: unknown }[] | null, r => String(r.post_id)) as Record<number, number>);
+              setFeedComments(countBy(cm.data as { post_id: unknown }[] | null, r => String(r.post_id)) as Record<number, number>);
+            }
+          }
+          if (loveIds.length) {
+            const lc = await supabase.from('love_wall_comments').select('post_id').in('post_id', loveIds);
+            if (live) setLoveComments(countBy(lc.data as { post_id: unknown }[] | null, r => String(r.post_id)));
+          }
+        })();
+
         const hasQueryError = [settingsError, n.error, l.error, p.error].some(Boolean);
         if (hasQueryError) {
           setLoadError('部分首页内容暂时无法加载，请检查网络后重试。');
@@ -248,6 +276,31 @@ export default function Home() {
       ? feedPosts.length > feedVisible
       : lovePosts.length > loveVisible || feedPosts.length > feedVisible;
   const bothEmpty = !loading && lovePosts.length === 0 && feedPosts.length === 0;
+
+  const saveHomeScroll = () => {
+    try {
+      sessionStorage.setItem('qz_home_restore', JSON.stringify({
+        y: window.scrollY, filter, loveVisible, feedVisible, ts: Date.now(),
+      }));
+    } catch { /* ignore */ }
+  };
+  const restoreDoneRef = useRef(false);
+  useEffect(() => {
+    if (loading || restoreDoneRef.current) return;
+    restoreDoneRef.current = true;
+    try {
+      const raw = sessionStorage.getItem('qz_home_restore');
+      if (!raw) return;
+      sessionStorage.removeItem('qz_home_restore');
+      const saved = JSON.parse(raw) as { y?: number; filter?: Filter; loveVisible?: number; feedVisible?: number; ts?: number };
+      if (!saved.ts || Date.now() - saved.ts > 10 * 60 * 1000) return;
+      if (saved.filter) setFilter(saved.filter);
+      if (saved.loveVisible) setLoveVisible(saved.loveVisible);
+      if (saved.feedVisible) setFeedVisible(saved.feedVisible);
+      const y = saved.y ?? 0;
+      requestAnimationFrame(() => window.setTimeout(() => window.scrollTo(0, y), 60));
+    } catch { /* ignore */ }
+  }, [loading]);
 
   function loadMore() {
     if (filter === 'love') setLoveVisible(value => value + PAGE_SIZE);
@@ -352,7 +405,7 @@ export default function Home() {
         ) : (
           <div className="vh-wall-list">
             {visibleItems.map(item => item.kind === 'love' ? (
-              <Link className="vh-wall-card" key={`love-${item.id}`} to="/love-wall" aria-label="去表白墙查看">
+              <Link className="vh-wall-card" key={`love-${item.id}`} to={`/love-wall?post=${item.id}`} aria-label="查看这条表白" onClick={saveHomeScroll}>
                 <span className="vh-cat-tag" style={(() => { const c = CAT_COLOR[item.love.category] ?? { bg: '#f4f5f6', fg: '#606b79' }; return { backgroundColor: c.bg, color: c.fg }; })()}>
                   {item.love.category || '表白墙'}
                 </span>
@@ -360,25 +413,37 @@ export default function Home() {
                 <p className="vh-wall-content">{item.love.content}</p>
                 <span className="vh-wall-meta">
                   {item.love.is_anonymous ? '匿名同学' : item.love.author_display_name || '同学'} · {timeAgo(item.created_at)}
+                  {loveComments[item.id] ? ` · 评论 ${loveComments[item.id]}` : ''}
                 </span>
               </Link>
             ) : (
-              <Link className="vh-wall-card" key={`feed-${item.id}`} to="/feed" aria-label="去动态查看">
-                <span className="vh-cat-tag vh-cat-feed">动态</span>
-                {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag" style={{ backgroundColor: '#e8f6ec', color: '#1c7a3d' }}>置顶</span>}
-                {item.feed.is_featured && <span className="vh-cat-tag" style={{ backgroundColor: '#fdf3e7', color: '#a16207' }}>精选</span>}
-                <span className="vh-wall-author">
+              <div className="vh-wall-card" key={`feed-${item.id}`}>
+                <Link className="vh-wall-authorlink" to={`/members/${item.feed.author_id}`} aria-label={`查看${names[item.feed.author_id] || '成员'}的主页`} onClick={saveHomeScroll}>
                   {avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]]
                     ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" />
                     : <span className="vh-wall-avatar vh-wall-avatar-fallback">{(names[item.feed.author_id] || '成').slice(0, 1)}</span>}
                   <span className="vh-wall-to">{names[item.feed.author_id] || '成员'}</span>
-                </span>
-                <p className="vh-wall-content">{item.feed.content || '分享了一条动态'}</p>
-                {item.feed.image_url && feedImageUrls[item.feed.image_url] && (
-                  <PostMedia url={feedImageUrls[item.feed.image_url]} className="vh-wall-media" />
-                )}
-                <span className="vh-wall-meta">{timeAgo(item.created_at)}</span>
-              </Link>
+                  <span className="vh-wall-meta">{timeAgo(item.created_at)}</span>
+                </Link>
+                <Link className="vh-wall-mainlink" to={`/feed?post=${item.feed.id}`} aria-label="查看这条动态" onClick={saveHomeScroll}>
+                  <span className="vh-wall-tags">
+                    <span className="vh-cat-tag vh-cat-feed">动态</span>
+                    {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag" style={{ backgroundColor: '#e8f6ec', color: '#1c7a3d' }}>置顶</span>}
+                    {item.feed.is_featured && <span className="vh-cat-tag" style={{ backgroundColor: '#fdf3e7', color: '#a16207' }}>精选</span>}
+                  </span>
+                  <p className="vh-wall-content">{item.feed.content || '分享了一条动态'}</p>
+                  {item.feed.image_url && feedImageUrls[item.feed.image_url] && (
+                    <PostMedia url={feedImageUrls[item.feed.image_url]} className="vh-wall-media" />
+                  )}
+                  {(feedLikes[item.feed.id] || feedComments[item.feed.id]) ? (
+                    <span className="vh-wall-counts">
+                      {feedLikes[item.feed.id] ? `♡ ${feedLikes[item.feed.id]}` : ''}
+                      {feedLikes[item.feed.id] && feedComments[item.feed.id] ? ' · ' : ''}
+                      {feedComments[item.feed.id] ? `评论 ${feedComments[item.feed.id]}` : ''}
+                    </span>
+                  ) : null}
+                </Link>
+              </div>
             ))}
           </div>
         )}

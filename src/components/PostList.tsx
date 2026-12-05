@@ -644,7 +644,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   useEffect(() => {
     if (!focusPostId || focusedPostRef.current === focusPostId) return;
     const focusIndex = visiblePosts.findIndex(post => post.id === focusPostId);
-    if (focusIndex < 0) return;
+    if (focusIndex < 0) {
+      // 目标帖子不在已加载页里：继续翻页直到找到（首页点开较旧的帖子时走这条）。
+      if (hasMore && !loadingMore && !initialLoading) void loadMore();
+      return;
+    }
 
     focusedPostRef.current = focusPostId;
     setHighlightedPostId(focusPostId);
@@ -672,7 +676,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [focusPostId, visiblePosts, reduce, postVirtualizer]);
+  }, [focusPostId, visiblePosts, reduce, postVirtualizer, hasMore, loadingMore, initialLoading]);
   // 右栏“本页”统计：只由已加载的数据派生，不新增请求。
   const myPostCount = visiblePosts.filter(post => post.author_id === me).length;
   const totalLikes = visiblePosts.reduce((sum, post) => sum + (likes[post.id] || 0), 0);

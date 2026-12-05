@@ -342,7 +342,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'bulkEmail' && <AdminBulkEmail setMsg={setMsg} />}
           {tab === 'communication' && <AdminCommunicationCenter me={me} isSuper={isSuper} setMsg={setMsg} />}
           {tab === 'notifications' && <AdminNotificationCenter setMsg={setMsg} />}
-          {tab === 'board' && <BoardMgr me={me} setMsg={setMsg} />}
+          {tab === 'board' && <BoardMgr me={me} setMsg={setMsg} isSuper={isSuper} />}
           {tab === 'events' && <EventTab me={me} setMsg={setMsg} />}
           {tab === 'logs' && <Logs />}
           {tab === 'mySecurity' && <AdminSecondaryPassword />}

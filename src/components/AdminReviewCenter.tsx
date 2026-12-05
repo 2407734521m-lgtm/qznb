@@ -133,6 +133,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [appealTargets, setAppealTargets] = useState<Record<number, AppealTarget>>({});
   const [recentOps, setRecentOps] = useState<RecentOp[]>([]);
   const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
+  const [todoExtra, setTodoExtra] = useState<Record<string, number> | null>(null);
 
   async function loadOps() {
     const { data, error } = await supabase.rpc('admin_recent_moderation_ops', { p_limit: 20 });
@@ -204,7 +205,12 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     } else setNames({});
     if (!quiet) setLoading(false);
   }
-  useEffect(() => { void load(); }, []);
+  async function loadTodoExtra() {
+    const { data, error } = await supabase.rpc('admin_todo_counts');
+    if (!error && data && typeof data === 'object') setTodoExtra(data as Record<string, number>);
+  }
+
+  useEffect(() => { void load(); void loadTodoExtra(); }, []);
 
   const items = useMemo<Item[]>(() => {
     const all: Item[] = [
@@ -350,7 +356,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       <div style={card}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h3 style={{ ...h3, margin: 0 }}>审核中心</h3>
-          <button className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '加载中…' : '刷新'}</button>
+          <button className="mini ghost" disabled={loading} onClick={() => { void load(); void loadTodoExtra(); }}>{loading ? '加载中…' : '刷新'}</button>
         </div>
         <p style={{ ...mut, margin: '6px 0 0' }}>
           表白、歌声、段位、举报、反馈、申诉的待办都在这里，按提交时间从早到晚排，在一处审完。
@@ -371,6 +377,26 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </p>
         )}
       </div>
+
+      {todoExtra && (todoExtra.approvals + todoExtra.contact_requests + todoExtra.moderation_hits + todoExtra.hidden_posts) > 0 && (
+        <div style={card}>
+          <h3 style={{ ...h3, margin: 0 }}>其他队列</h3>
+          <p style={{ ...mut, margin: '6px 0 0' }}>这几类待办在各自栏目处理，这里汇总计数，点「去处理」直达。</p>
+          <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+            {([
+              ['approvals', '审批（删号 / 改角色）', 'approvals'],
+              ['contact_requests', '开盒申请（查看联系方式）', 'authorizedRequests'],
+              ['moderation_hits', '防护命中（待复核）', 'security'],
+              ['hidden_posts', '被自动藏起的动态', 'moderate'],
+            ] as [string, string, string][]).filter(([key]) => (todoExtra[key] ?? 0) > 0).map(([key, label, tab]) => (
+              <div key={key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 13.5 }}>{label} <strong style={{ color: '#D97831' }}>{todoExtra[key]}</strong> 件</span>
+                <button className="mini" onClick={() => go(tab)}>去处理</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {!loading && items.length === 0 && (
         <div style={card}><p style={mut}>{counts.all === 0 ? '全部处理完了，没有待办。' : '这个分类没有待办。'}</p></div>

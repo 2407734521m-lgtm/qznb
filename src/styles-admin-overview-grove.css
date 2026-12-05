@@ -84,6 +84,58 @@
   color: #2B2113 !important;
 }
 
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-strip {
+  background: var(--grove-glass) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.2) !important;
+  backdrop-filter: blur(14px) saturate(1.2) !important;
+  border: var(--grove-glass-border) !important;
+  border-radius: 30px !important;
+  box-shadow: var(--grove-glass-shadow) !important;
+  padding: 16px 20px !important;
+  margin-bottom: 16px !important;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-head strong {
+  color: #2B2113 !important;
+  font-size: 17px;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-head span {
+  color: #6B5A33 !important;
+  font-size: 13px;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(217, 120, 49, 0.35) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
+  color: #2B2113 !important;
+  border-radius: 999px !important;
+  padding: 7px 13px !important;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-chips button strong {
+  color: #D97831 !important;
+  font-size: 14px;
+}
+
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-status-strip small {
   color: #6B5A33 !important;
 }

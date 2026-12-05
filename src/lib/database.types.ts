@@ -3390,6 +3390,7 @@ export type Database = {
           source: string
           status: string
           title: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -3405,6 +3406,7 @@ export type Database = {
           source?: string
           status?: string
           title: string
+          updated_at?: string
         }
         Update: {
           admin_reply?: string | null
@@ -3419,6 +3421,7 @@ export type Database = {
           source?: string
           status?: string
           title?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -3911,6 +3914,7 @@ export type Database = {
         Args: { p_pin: string }
         Returns: boolean
       }
+      admin_todo_counts: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_undo_moderation: { Args: { p_audit_id: number }; Returns: Json }
       admin_update_feedback: {
         Args: { p_admin_note?: string; p_feedback_id: number; p_status: string }

@@ -650,8 +650,11 @@ function Shell() {
       try {
         const { data: r } = await supabase.from('board_reads').select('last_seen_at').eq('profile_id', session.user.id).maybeSingle();
         const lastSeen = (r as any)?.last_seen_at as string | undefined;
-        let q = supabase.from('board_messages').select('id', { count: 'exact', head: true }).eq('is_admin_msg', true);
-        if (lastSeen) q = q.gt('created_at', lastSeen);
+        const nowIso = new Date().toISOString();
+        let q = supabase.from('board_messages').select('id', { count: 'exact', head: true }).eq('is_admin_msg', true)
+          .or(`publish_at.is.null,publish_at.lte.${nowIso}`);
+        // 定时公告按发布时间算未读：到时发布后才亮红点。
+        if (lastSeen) q = q.or(`and(publish_at.is.null,created_at.gt.${lastSeen}),publish_at.gt.${lastSeen}`);
         const { count } = await q;
         if (alive) setBoardUnread((count ?? 0) > 0);
       } catch { /* 忽略，红点不影响主流程 */ }
@@ -1039,6 +1042,7 @@ function Shell() {
           .in('audience', isInApp() ? ['all', 'app'] : ['all'])
           .is('deleted_at', null)
           .or(`expires_at.is.null,expires_at.gt.${now}`)
+          .or(`publish_at.is.null,publish_at.lte.${now}`)
           .order('created_at', { ascending: false }).limit(10);
         const fresh = (data ?? []).filter(a => (counts[String(a.id)] || 0) < (a.popup_times ?? 1));
         if (alive && fresh.length) setLoginPop(fresh[0]);

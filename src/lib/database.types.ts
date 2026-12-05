@@ -703,6 +703,7 @@ export type Database = {
           is_pinned: boolean
           popup_on_login: boolean
           popup_times: number
+          publish_at: string | null
           title: string | null
         }
         Insert: {
@@ -717,6 +718,7 @@ export type Database = {
           is_pinned?: boolean
           popup_on_login?: boolean
           popup_times?: number
+          publish_at?: string | null
           title?: string | null
         }
         Update: {
@@ -731,6 +733,7 @@ export type Database = {
           is_pinned?: boolean
           popup_on_login?: boolean
           popup_times?: number
+          publish_at?: string | null
           title?: string | null
         }
         Relationships: [
@@ -2189,7 +2192,9 @@ export type Database = {
           hidden_reason: string | null
           id: number
           image_url: string | null
+          is_featured: boolean
           moderation_status: string
+          pinned_at: string | null
           section: string
         }
         Insert: {
@@ -2202,7 +2207,9 @@ export type Database = {
           hidden_reason?: string | null
           id?: never
           image_url?: string | null
+          is_featured?: boolean
           moderation_status?: string
+          pinned_at?: string | null
           section?: string
         }
         Update: {
@@ -2215,7 +2222,9 @@ export type Database = {
           hidden_reason?: string | null
           id?: never
           image_url?: string | null
+          is_featured?: boolean
           moderation_status?: string
+          pinned_at?: string | null
           section?: string
         }
         Relationships: [
@@ -3121,6 +3130,10 @@ export type Database = {
       admin_set_post_hidden: {
         Args: { p_hidden: boolean; p_id: number }
         Returns: undefined
+      }
+      admin_set_post_pin: {
+        Args: { p_featured: boolean; p_id: number; p_pinned: boolean }
+        Returns: Json
       }
       admin_set_secondary_password: {
         Args: { p_pin: string }

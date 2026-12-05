@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import OptionSheet from '../../components/OptionSheet';
+import AdminDateTimePicker, { defaultScheduleISO, formatShanghai } from '../../components/AdminDateTimePicker';
 
 const EXP_OPTIONS = [
   { value: '0', label: '不过期' },
@@ -32,12 +33,16 @@ export default function BoardMgr({ me, setMsg }: { me: string; setMsg: (s: strin
   const [exp, setExp] = useState('0');
   const [popupTimes, setPopupTimes] = useState('1');
   const [audience, setAudience] = useState('all');
+  const [scheduleMode, setScheduleMode] = useState<'now' | 'later'>('now');
+  const [scheduleAt, setScheduleAt] = useState(defaultScheduleISO);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editAt, setEditAt] = useState(defaultScheduleISO);
   const [list, setList] = useState<any[]>([]);
   const POP_CYCLE = ['0', '1', '2', '3', '999'];
   const popLabel = (v: any) => ({ '0': '关', '1': '1次', '2': '2次', '3': '3次', '999': '每次' } as any)[String(v ?? '0')] ?? '关';
   async function load() {
     const { data } = await supabase.from('board_messages')
-      .select('id, title, content, is_pinned, popup_on_login, popup_times, audience, expires_at, created_at').eq('is_admin_msg', true).is('deleted_at', null)
+      .select('id, title, content, is_pinned, popup_on_login, popup_times, audience, expires_at, publish_at, created_at').eq('is_admin_msg', true).is('deleted_at', null)
       .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20);
     setList(data ?? []);
   }
@@ -72,13 +77,28 @@ export default function BoardMgr({ me, setMsg }: { me: string; setMsg: (s: strin
     const c = text.trim(); if (!c) return setMsg('先写点公告内容');
     const days = parseInt(exp, 10);
     const pt = parseInt(popupTimes, 10);
+    const publishAt = scheduleMode === 'later' ? scheduleAt : null;
     const { error } = await supabase.from('board_messages').insert({
       author_id: me, title: title.trim().slice(0, 60) || null, content: c.slice(0, 500), is_admin_msg: true,
       expires_at: days > 0 ? new Date(Date.now() + days * 864e5).toISOString() : null,
+      publish_at: publishAt,
       popup_on_login: pt > 0, popup_times: pt, audience,
     });
-    if (!error) { await alog('notice_post', { len: c.length, popup_times: pt, audience }); setTitle(''); setText(''); setExp('0'); setPopupTimes('1'); setAudience('all'); load(); setMsg('公告已发布'); }
+    if (!error) {
+      await alog('notice_post', { len: c.length, popup_times: pt, audience, publish_at: publishAt });
+      setTitle(''); setText(''); setExp('0'); setPopupTimes('1'); setAudience('all'); setScheduleMode('now'); setScheduleAt(defaultScheduleISO()); load();
+      setMsg(publishAt && new Date(publishAt).getTime() > Date.now() ? `公告已定时，将于 ${formatShanghai(publishAt)} 自动发布` : '公告已发布');
+    }
     else setMsg('发布失败：' + error.message);
+  }
+  async function setSchedule(n: any, iso: string | null) {
+    const { error } = await supabase.from('board_messages').update({ publish_at: iso }).eq('id', n.id);
+    if (!error) {
+      await alog('notice_schedule_set', { id: n.id, publish_at: iso });
+      setEditingId(null); load();
+      setMsg(iso && new Date(iso).getTime() > Date.now() ? `已定时，将于 ${formatShanghai(iso)} 发布（到时前成员看不到）` : '已立即发布');
+    }
+    else setMsg('失败：' + error.message);
   }
   async function togglePin(n: any) {
     const { error } = await supabase.from('board_messages').update({ is_pinned: !n.is_pinned }).eq('id', n.id);
@@ -129,25 +149,52 @@ export default function BoardMgr({ me, setMsg }: { me: string; setMsg: (s: strin
         <span style={mut}>可见：</span>
         <button className="mini" aria-pressed={audience === 'all'} style={audience === 'all' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('all')}>全部</button>
         <button className="mini" aria-pressed={audience === 'app'} style={audience === 'app' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('app')}>仅软件版</button>
+        <span style={mut}>发布时间：</span>
+        <button className="mini" aria-pressed={scheduleMode === 'now'} style={scheduleMode === 'now' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('now')}>立即发布</button>
+        <button className="mini" aria-pressed={scheduleMode === 'later'} style={scheduleMode === 'later' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('later')}>定时发布</button>
       </div>
+      {scheduleMode === 'later' && (
+        <div style={{ marginTop: 8 }}>
+          <AdminDateTimePicker value={scheduleAt} onChange={setScheduleAt} />
+        </div>
+      )}
       <div style={{ marginTop: 12 }}>
-        {list.map(n => (
+        {list.map(n => {
+          const scheduled = n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+          return (
           <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
             <div style={{ fontSize: 13.5 }}>
               {n.title && <b>{n.title} </b>}
               {(n.content || '').slice(0, 80)}
+              {scheduled && <span className="admin-badge is-pending" style={{ marginLeft: 8 }}>定时中 · {formatShanghai(n.publish_at)}</span>}
             </div>
             <div style={mut}>{(n.created_at || '').slice(0, 16).replace('T', ' ')}
               {n.expires_at ? ` · 过期 ${n.expires_at.slice(0, 16).replace('T', ' ')}` : ' · 不过期'}
-              {(n.popup_on_login || (n.popup_times ?? 0) > 0) ? ` · 弹窗${popLabel(n.popup_times)}` : ''}{n.audience === 'app' ? ' · 仅软件版' : ''}</div>
+              {(n.popup_on_login || (n.popup_times ?? 0) > 0) ? ` · 弹窗${popLabel(n.popup_times)}` : ''}{n.audience === 'app' ? ' · 仅软件版' : ''}
+              {scheduled ? ' · 到时前成员看不到' : ''}</div>
             <div style={rowBtn}>
               <button className="mini ghost" onClick={() => togglePin(n)}>{n.is_pinned ? '取消置顶' : '置顶'}</button>
               <button className="mini ghost" onClick={() => cyclePopup(n)}>弹窗：{popLabel(n.popup_times ?? (n.popup_on_login ? 1 : 0))}</button>
               <button className="mini ghost" onClick={() => cycleAudience(n)}>受众：{n.audience === 'app' ? '仅软件版' : '全部'}</button>
+              {scheduled
+                ? <button className="mini ghost" onClick={() => setSchedule(n, null)}>取消定时，立即发布</button>
+                : <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(defaultScheduleISO()); }}>改定时（下线待发）</button>}
+              {scheduled && <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(n.publish_at); }}>改时间</button>}
               <button className="mini danger" onClick={() => del(n.id)}>撤下</button>
             </div>
+            {editingId === n.id && (
+              <div style={{ marginTop: 8 }}>
+                <AdminDateTimePicker value={editAt} onChange={setEditAt} />
+                <div style={rowBtn}>
+                  <button className="mini" onClick={() => setSchedule(n, editAt)}>确认定时</button>
+                  <button className="mini ghost" onClick={() => setEditingId(null)}>取消</button>
+                </div>
+                {!scheduled && <p style={mut}>确认后这条公告会先下线，到所选时间再自动发布。</p>}
+              </div>
+            )}
           </div>
-        ))}
+          );
+        })}
         {list.length === 0 && <p style={mut}>暂无公告</p>}
       </div>
     </div>

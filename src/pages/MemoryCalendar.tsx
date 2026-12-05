@@ -56,6 +56,7 @@ export default function MemoryCalendar() {
           .order('created_at', { ascending: true }).limit(250),
         db.from('board_messages').select('id, title, content, created_at')
           .eq('is_admin_msg', true).is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all'])
+          .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
           .gte('created_at', from).lt('created_at', to)
           .order('created_at', { ascending: true }).limit(100),
       ]);

@@ -5,12 +5,12 @@ type CommentRow = Database['public']['Tables']['comments']['Row'];
 
 export type FeedPost = Pick<
   PostRow,
-  'id' | 'author_id' | 'content' | 'image_url' | 'created_at' | 'moderation_status' | 'hidden_reason'
+  'id' | 'author_id' | 'content' | 'image_url' | 'created_at' | 'moderation_status' | 'hidden_reason' | 'pinned_at' | 'is_featured'
 >;
 
 export type AdminPost = Pick<
   PostRow,
-  'id' | 'author_id' | 'content' | 'image_url' | 'created_at' | 'deleted_at' | 'section' | 'moderation_status' | 'hidden_reason' | 'hidden_at'
+  'id' | 'author_id' | 'content' | 'image_url' | 'created_at' | 'deleted_at' | 'section' | 'moderation_status' | 'hidden_reason' | 'hidden_at' | 'pinned_at' | 'is_featured'
 >;
 
 export type FeedComment = Pick<

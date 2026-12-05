@@ -59,6 +59,7 @@ export default function Board() {
       .is('deleted_at', null)
       .in('audience', isInApp() ? ['all', 'app'] : ['all'])
       .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+      .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
       .order('is_pinned', { ascending: false }).order('is_admin_msg', { ascending: false }).order('created_at', { ascending: false }).limit(100);
     // 查询失败不要显示“还没有留言”空态，那会误导用户以为板上是空的（审计 FIX-3-3）。
     if (error) { setLoadError('公告板暂时无法加载：' + error.message); setLoading(false); return; }

@@ -228,8 +228,9 @@ export default function AdminAccountManagement({
       p_action_type: 'delete_member_account',
       p_target_user_id: account.id,
       // The database RPC requires NULL for delete_member_account; requested_role
-      // is only used by the set_role action.
-      p_requested_role: null,
+      // is only used by the set_role action. The generated Args type cannot
+      // express a nullable text parameter, hence the cast.
+      p_requested_role: null as unknown as string,
       p_reason: reason.trim(),
     });
     setBusy(null);

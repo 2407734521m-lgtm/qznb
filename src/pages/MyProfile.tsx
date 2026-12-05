@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -263,8 +264,8 @@ export default function MyProfile() {
       if (error) throw error;
       setVideoPath(path); setVideoFile(null);
       setMsg('已上传');
-    } catch (err: any) {
-      setMsg('上传失败：' + (err?.message || '未知错误'));
+    } catch (err) {
+      setMsg('上传失败：' + errorMessage(err, '未知错误'));
     }
     setVideoBusy(false);
   }

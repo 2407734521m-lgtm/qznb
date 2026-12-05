@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PrimeAskCard, { CameraIcon, CameraPrimePreview } from '../components/PrimeAskCard';
@@ -855,12 +856,12 @@ export default function ParticleFlower() {
       };
       cameraProcessRef.current = process;
       if (!document.hidden) cameraRafRef.current = requestAnimationFrame(process);
-    } catch (error: any) {
+    } catch (error) {
       stopCamera();
       const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
       setError(inWeChat
         ? '微信内置浏览器可能限制摄像头。请点右上角菜单，选择“在浏览器打开”，再允许摄像头权限。'
-        : (error?.message || '摄像头启动失败。请检查浏览器权限。'));
+        : errorMessage(error, '摄像头启动失败。请检查浏览器权限。'));
       setLoading(false);
       startGuardRef.current = false;
     }
@@ -1314,8 +1315,8 @@ export default function ParticleFlower() {
         saveArtworkToDevice();
         setMediaMessage('当前浏览器不支持文件分享，已改为保存 PNG 图片');
       }
-    } catch (error: any) {
-      if (error?.name !== 'AbortError') setMediaMessage('分享暂不可用，请先保存作品图片');
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name !== 'AbortError') setMediaMessage('分享暂不可用，请先保存作品图片');
     }
   }, [saveArtworkImage]);
 

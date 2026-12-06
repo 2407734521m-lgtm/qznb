@@ -9,9 +9,9 @@
         .im-back,.im-icon{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#f4fbff;border-radius:14px;min-width:42px;height:42px;font-size:22px;display:grid;place-items:center;cursor:pointer}
         .im-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#8eb7ff,#c6a5ff);color:#fff;font-size:19px;font-weight:800;box-shadow:0 5px 16px #9ab8f044}
         .im-title{font-weight:750;font-size:16px;letter-spacing:.1px;color:#fff;text-shadow:0 1px 12px #0005}.im-sub{font-size:11px;color:rgba(240,250,255,.72);margin-top:3px}
-        .im-feed{flex:1;min-height:0;padding:18px 14px 24px;overflow-y:auto;overscroll-behavior:contain;background:transparent}
+        
         .im-day{text-align:center;margin:10px auto 18px;font-size:11px;color:rgba(255,255,255,.9);background:rgba(7,24,34,.34);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(14px);padding:6px 12px;border-radius:999px;width:max-content;max-width:90%}
-        .im-row{display:flex;margin:9px 0;animation:im-arrive .24s ease-out both}.im-row.mine{justify-content:flex-end}.im-bubble{position:relative;max-width:min(78%,480px);padding:11px 14px 7px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;line-height:1.48;touch-action:pan-y;transition:transform .18s cubic-bezier(.2,.8,.2,1)}.im-bubble.im-swipe-active{transition:none}.im-bubble.im-swipe-active:before{content:'↩';position:absolute;top:50%;left:8px;transform:translateY(-50%) scale(calc(.72 + var(--im-swipe-progress,0)*.28));opacity:var(--im-swipe-progress,0);font-size:19px;line-height:1;color:rgba(255,255,255,.88);pointer-events:none}.im-bubble.theirs.im-swipe-active:before{left:auto;right:8px}
+        .im-bubble{position:relative;max-width:min(78%,480px);padding:11px 14px 7px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;line-height:1.48;touch-action:pan-y;transition:transform .18s cubic-bezier(.2,.8,.2,1)}.im-bubble.im-swipe-active{transition:none}.im-bubble.im-swipe-active:before{content:'↩';position:absolute;top:50%;left:8px;transform:translateY(-50%) scale(calc(.72 + var(--im-swipe-progress,0)*.28));opacity:var(--im-swipe-progress,0);font-size:19px;line-height:1;color:rgba(255,255,255,.88);pointer-events:none}.im-bubble.theirs.im-swipe-active:before{left:auto;right:8px}
         .im-bubble.mine{color:white;background:linear-gradient(135deg,rgba(48,151,255,.98),rgba(15,91,231,.96));border:1px solid rgba(197,229,255,.24);border-bottom-right-radius:7px}.im-bubble.theirs{color:#f4fbff;background:rgba(28,54,91,.62);border:1px solid rgba(203,229,255,.18);border-bottom-left-radius:7px}
         .im-time{font-size:10px;opacity:.68;text-align:right;margin-top:4px}.im-empty{text-align:center;margin:10vh auto 0;max-width:260px;color:rgba(241,250,255,.78)}.im-empty-icon{width:76px;height:76px;border-radius:28px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);display:grid;place-items:center;font-size:32px;margin:0 auto 16px;box-shadow:0 10px 30px #001a2a40}
         .im-composer{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:9px;background:rgba(8,25,54,.62);-webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);border-top:1px solid rgba(203,229,255,.18);position:sticky;bottom:0}
@@ -37,16 +37,16 @@
         .im-edit-actions{display:flex;gap:6px;margin-top:6px}
         .im-read-status{font-size:10px;opacity:.78;margin-left:4px}
         @keyframes im-arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
-        .im-row-out{animation:im-send-in .26s cubic-bezier(.34,1.45,.64,1) both}
+        .im-outbox-msg{animation:im-send-in .26s cubic-bezier(.34,1.45,.64,1) both}
         @keyframes im-send-in{0%{opacity:0;transform:translateY(20px) scale(.94)}70%{opacity:1;transform:translateY(-2px) scale(1.005)}100%{opacity:1;transform:translateY(0) scale(1)}}
-        .im-row-static{animation:none}
-        .im-row{transition:opacity .26s ease,transform .26s ease}
-        .im-row-vanishing{opacity:0;transform:scale(.92) translateY(2px);pointer-events:none}.im-ink{position:relative;display:inline-block;max-width:100%;vertical-align:top;touch-action:pan-y;cursor:pointer;outline:none}.im-ink:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:2px;border-radius:6px}.im-ink-char{opacity:0;transition:opacity .18s ease-out}.im-ink-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
+        .im-msg-static{animation:none}
+        
+        .im-msg-vanishing{opacity:0;transform:scale(.92) translateY(2px);pointer-events:none}.im-ink{position:relative;display:inline-block;max-width:100%;vertical-align:top;touch-action:pan-y;cursor:pointer;outline:none}.im-ink:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:2px;border-radius:6px}.im-ink-char{opacity:0;transition:opacity .18s ease-out}.im-ink-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
         .im-format-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px;animation:im-arrive .2s ease-out both}.im-format-chip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(6,24,34,.42);color:#eaf6ff;font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap}.im-format-chip:active{background:rgba(158,215,255,.28)}.im-format-chip:disabled{opacity:.45;cursor:default}.im-format-chip--bold{font-weight:700}.im-format-chip--italic{font-style:italic}.im-format-chip--code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.im-format-chip--strike{text-decoration:line-through}.im-format-chip--underline{text-decoration:underline}.im-format-btn{flex:none;width:32px;height:32px;margin-right:2px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#eaf6ff;font-size:16px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}.im-format-btn--on{background:rgba(158,215,255,.28);color:#bfe6ff}.im-format-btn:disabled{opacity:.45;cursor:default}
         .im-quote{display:block;margin:2px 0;padding:7px 9px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:13px;line-height:1.5}.im-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:rgba(0,15,35,.28);border-radius:6px;padding:1px 5px}.im-mention{display:inline-block;padding:1px 7px;border-radius:999px;border:0;background:rgba(158,215,255,.2);color:#bfe6ff;font-size:14px;cursor:pointer}.im-link{color:#bfe6ff;text-decoration:underline;overflow-wrap:anywhere}
-        .im-vrow{box-sizing:border-box}
-        .im-page .im-vrow .im-row{margin:0 !important;animation:none !important}
-        .im-vrow-fresh{animation:im-vrow-fade .25s ease-out both}
+        
+        
+        .im-msg-fresh{animation:im-vrow-fade .25s ease-out both}
         @keyframes im-vrow-fade{from{opacity:0}to{opacity:1}}
         .im-out-col{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
         .im-bubble-failed{background:linear-gradient(135deg,#fde8e9,#fbd9dc)!important;color:#7c2d38!important;border-color:rgba(214,90,105,.45)!important}
@@ -54,9 +54,9 @@
         .im-send-status.sent{color:#8df0b3}
         .im-retry{display:inline-flex;align-items:center;gap:6px;margin-top:6px;border:0;background:transparent;color:#ff8f9b;font-size:11px;cursor:pointer;padding:2px 0}
         .im-retry-dot{width:18px;height:18px;border-radius:50%;background:#e5484d;color:#fff;display:grid;place-items:center;font-size:12px;line-height:1;flex:none}
-        @media(min-width:700px){.im-page{height:var(--im-viewport-height,100dvh);min-height:0}.im-feed{padding:24px 28px}.im-composer{padding:14px 20px}}
-        @media(max-width:600px){.im-head{gap:10px}.im-avatar{width:40px;height:40px}.im-back,.im-icon{min-width:40px;height:40px}.im-feed{padding:14px 12px 18px}.im-bubble{max-width:84%;font-size:15px}.im-composer{gap:8px}.im-plus{width:40px;height:40px}}
-        @media(prefers-reduced-motion:reduce){.im-row{animation:none}.im-row-out{animation:none}.im-vrow-fresh{animation:none}.im-row-vanishing{transition:none}}
+        @media(min-width:700px){.im-page{height:var(--im-viewport-height,100dvh);min-height:0}.im-composer{padding:14px 20px}}
+        @media(max-width:600px){.im-head{gap:10px}.im-avatar{width:40px;height:40px}.im-back,.im-icon{min-width:40px;height:40px}.im-bubble{max-width:84%;font-size:15px}.im-composer{gap:8px}.im-plus{width:40px;height:40px}}
+        @media(prefers-reduced-motion:reduce){.im-outbox-msg{animation:none}.im-msg-fresh{animation:none}.im-msg-vanishing{transition:none}}
       
 
 /* ============================================================
@@ -163,12 +163,7 @@
   letter-spacing: .015em;
 }
 
-.im-page .im-feed {
-  color: var(--im-ink);
-  background: transparent !important;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(115, 137, 170, .22) transparent;
-}
+
 
 .im-page .im-day {
   padding: 6px 13px;
@@ -180,9 +175,7 @@
   backdrop-filter: blur(16px) saturate(1.2);
 }
 
-.im-page .im-row {
-  animation: im-arrive .24s ease-out both;
-}
+
 
 .im-page .im-bubble {
   position: relative;
@@ -567,10 +560,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .im-page .im-row,
-  .im-page .im-mic.recording {
-    animation: none !important;
-  }
+  
 
   .im-page :where(button):active:not(:disabled),
   .im-page .im-sticker-choice:active {
@@ -619,15 +609,15 @@
 .im-page .im-message-tools { justify-content:flex-start; gap:5px; margin-top:9px; padding-top:8px; border-top:1px solid rgba(115,137,170,.14); }
 .im-page .im-message-tools .im-action-btn { min-height:30px; padding:5px 9px; border-radius:11px; font-size:11px; }
 .im-page .im-bubble.mine .im-message-tools .im-action-btn { color:#fff !important; border-color:rgba(255,255,255,.26) !important; background:rgba(255,255,255,.16) !important; }
-.im-page .im-typing { display:inline-flex; align-items:center; gap:9px; max-width:max-content; margin:10px 0 5px; padding:9px 13px; border:1px solid rgba(255,255,255,.96); border-radius:17px 17px 17px 6px; color:#75839a; background:rgba(250,252,255,.86); box-shadow:0 5px 15px rgba(44,61,91,.05),inset 0 1px 0 #fff; font-size:11px; -webkit-backdrop-filter:none; backdrop-filter:none; }
-.im-page .im-typing-dots { display:inline-flex; align-items:center; gap:3px; }
-.im-page .im-typing-dots i { width:5px; height:5px; border-radius:50%; background:#8c9cb5; animation:im-typing-pulse 1.05s ease-in-out infinite; }
-.im-page .im-typing-dots i:nth-child(2) { animation-delay:.14s; }
-.im-page .im-typing-dots i:nth-child(3) { animation-delay:.28s; }
+
+
+
+
+
 @keyframes im-typing-pulse { 0%,60%,100%{opacity:.42;transform:translateY(0)} 30%{opacity:1;transform:translateY(-3px)} }
 @media (max-width:600px) { .im-page .im-wallpaper-grid{grid-template-columns:repeat(5,minmax(48px,1fr));gap:5px}.im-page .im-wallpaper-preview{height:40px} }
 @media (max-width:370px) { .im-page .im-wallpaper-grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
-@media (prefers-reduced-motion:reduce) { .im-page .im-typing-dots i{animation:none !important;opacity:.7} }
+@media (prefers-reduced-motion:reduce) {  }
 
 
 /* Conversation profile: a dedicated, scrollable iMessage-style info sheet. */
@@ -953,8 +943,8 @@
 }
 .im-page .im-bubble.mine .im-time { color: rgba(255,255,255,.78) !important; }
 .im-page .im-bubble.theirs .im-time { color: #777980 !important; }
-.im-page .im-row-grouped-prev { margin-top: 2px !important; }
-.im-page .im-row-grouped-next { margin-bottom: 2px !important; }
+
+
 .im-page .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 6px !important; }
 .im-page .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 6px !important; }
 .im-page .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 6px !important; }
@@ -990,12 +980,7 @@
   background: rgba(255,255,255,.76) !important;
   border-color: rgba(255,255,255,.92) !important;
 }
-.im-page .im-typing {
-  color: #5e626b !important;
-  background: rgba(235,235,238,.9) !important;
-  border-color: rgba(255,255,255,.88) !important;
-  box-shadow: 0 1px 2px rgba(20,25,35,.05) !important;
-}
+
 @media (max-width: 600px) {
   .im-page .im-context-overlay {
     align-items: center !important;
@@ -1242,11 +1227,7 @@
 
 
 /* Compact inline metadata and a composer-origin send lift. */
-.im-page .im-row {
-  align-items: flex-end;
-  margin-top: 6px;
-  margin-bottom: 6px;
-}
+
 
 .im-page .im-message-column {
   display: flex;
@@ -1331,23 +1312,23 @@
   color: #7f9cbd;
 }
 
-.im-page .im-row.im-row-out {
+.im-page .im-outbox-msg {
   transform-origin: right bottom;
   will-change: transform, opacity;
 }
 
-.im-page .im-row.im-row-out .im-bubble {
+.im-page .im-outbox-msg .im-bubble {
   transform-origin: right bottom;
 }
 
-.im-page .im-row.im-row-static {
+.im-page .im-msg-static {
   animation: none !important;
   will-change: auto;
 }
 
 /* Server-confirmed media sends and incoming messages use one compact arrival transition.
    Optimistic outgoing text is animated by its Framer Motion wrapper instead. */
-.im-page .im-vrow-fresh .im-row:not(.im-row-out):not(.im-row-static) {
+.im-page .im-msg-fresh:not(.im-outbox-msg):not(.im-msg-static) {
   animation: im-message-arrive .28s cubic-bezier(.22,.82,.2,1) both;
 }
 @keyframes im-message-arrive {
@@ -1385,11 +1366,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .im-page .im-row,
-  .im-page .im-row.im-row-out {
-    animation: none !important;
-    will-change: auto;
-  }
+  
 
   .im-page .im-send {
     transition: none !important;
@@ -1776,9 +1753,7 @@
   background: rgba(248,250,253,.88) !important;
   border-color: rgba(255,255,255,.98) !important;
 }
-.im-page .im-feed {
-  scroll-padding-block: 18px;
-}
+
 @media(prefers-reduced-transparency:reduce) {
   .im-page .im-head,
   .im-page .im-details,
@@ -2333,8 +2308,8 @@
   flex-direction: column;
   gap: 2px;
   width: min(220px, calc(100vw - 36px));
-  max-height: min(52vh, 340px);
-  overflow-y: auto;
+  
+  
   padding: 6px;
   border: 1px solid rgba(222, 229, 239, .96);
   border-radius: 15px;
@@ -2359,7 +2334,7 @@
 }
 .im-page .im-format-menu-item:hover,
 .im-page .im-format-menu-item:focus-visible { background: #f0f5fb; outline: none; }
-.im-page .im-format-menu-item:disabled { opacity: .42; }
+.im-page .im-format-menu-item:disabled { opacity: .55; }
 .im-page textarea.im-input {
   display: block;
   flex: 1 1 auto;
@@ -2404,23 +2379,23 @@
 
 /* iMessage-inspired message effects. The persisted marker is data-only; effects animate
    only on fresh arrivals and optimistic sends, never when old history is scrolled into view. */
-.im-page .im-vrow-fresh .im-bubble[data-im-effect="slam"],
-.im-page .im-row-out .im-bubble[data-im-effect="slam"] {
+.im-page .im-msg-fresh .im-bubble[data-im-effect="slam"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="slam"] {
   transform-origin: 92% 100%;
   animation: im-send-effect-slam 640ms cubic-bezier(.2,.88,.22,1) both;
 }
-.im-page .im-vrow-fresh .im-bubble[data-im-effect="loud"],
-.im-page .im-row-out .im-bubble[data-im-effect="loud"] {
+.im-page .im-msg-fresh .im-bubble[data-im-effect="loud"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="loud"] {
   transform-origin: 90% 90%;
   animation: im-send-effect-loud 1230ms cubic-bezier(.2,.8,.25,1) both;
 }
-.im-page .im-vrow-fresh .im-bubble[data-im-effect="gentle"],
-.im-page .im-row-out .im-bubble[data-im-effect="gentle"] {
+.im-page .im-msg-fresh .im-bubble[data-im-effect="gentle"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="gentle"] {
   transform-origin: 92% 100%;
   animation: im-send-effect-gentle 520ms cubic-bezier(.2,.85,.25,1) both;
 }
-.im-page .im-vrow-fresh .im-bubble[data-im-effect="invisible-ink"],
-.im-page .im-row-out .im-bubble[data-im-effect="invisible-ink"] {
+.im-page .im-msg-fresh .im-bubble[data-im-effect="invisible-ink"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="invisible-ink"] {
   animation: im-send-effect-ink 360ms ease-out both;
 }
 @keyframes im-send-effect-slam {
@@ -2502,8 +2477,8 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .im-effects-backdrop,.im-effects-panel,.im-effects-symbol,.im-effects-preview-bubble,
-  .im-page .im-vrow-fresh .im-bubble[data-im-effect],
-  .im-page .im-row-out .im-bubble[data-im-effect] { animation:none !important; }
+  .im-page .im-msg-fresh .im-bubble[data-im-effect],
+  .im-page .im-outbox-msg .im-bubble[data-im-effect] { animation:none !important; }
   .im-effects-option { transition:none !important; }
 }
 
@@ -2564,8 +2539,8 @@
 .im-page .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 6px !important; }
 .im-page .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 6px !important; }
 .im-page .im-bubble.theirs.im-bubble-grouped-next { border-bottom-left-radius: 6px !important; }
-.im-page .im-row-grouped-prev { margin-top: 2px !important; }
-.im-page .im-row-grouped-next { margin-bottom: 2px !important; }
+
+
 @media (max-width: 600px) {
   .im-page .im-message-column .im-bubble {
     padding: 9px 13px;
@@ -3265,14 +3240,7 @@
   backdrop-filter: none !important;
 }
 
-.im-page .im-typing {
-  color: #75839a !important;
-  background: #eef0f3 !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 
 .im-page .im-sticker-tray,
 .im-page .im-reply-banner,
@@ -3431,7 +3399,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .im-page .im-vrow-fresh .im-row:not(.im-row-out):not(.im-row-static),
+  .im-page .im-msg-fresh:not(.im-outbox-msg):not(.im-msg-static),
   .im-page .im-send-status.sent {
     animation: none !important;
   }
@@ -3647,17 +3615,7 @@
 }
 
 /* Header, message list and footer share one continuous wallpaper. */
-.im-page .im-head,
-.im-page .im-feed,
-.im-page .im-composer {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 
 /* iMessage header controls sit directly on the wallpaper, without gray discs. */
 .im-page .im-head .im-back,
@@ -3695,13 +3653,7 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.im-page .im-typing {
-  background: #eef0f3 !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 
 
 /* Screenshot-matched iMessage conversation shell.
@@ -3878,15 +3830,7 @@
   text-shadow: 0 1px 8px rgba(0,0,0,.35);
 }
 
-.im-page .im-feed {
-  position: relative !important;
-  z-index: 1;
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  padding: 2px 16px 18px !important;
-  color: #fff !important;
-  background: transparent !important;
-}
+
 .im-page .im-day {
   padding: 5px 12px !important;
   color: var(--chat-muted) !important;
@@ -4070,7 +4014,7 @@
     height: 86px !important;
   }
   .im-page .im-encryption-meta { margin-top: 21px; }
-  .im-page .im-feed { padding: 2px 13px 14px !important; }
+  
   .im-page .im-composer { margin-left: 12px !important; margin-right: 12px !important; gap: 8px !important; }
   .im-page .im-plus { width: 43px !important; min-width: 43px !important; height: 43px !important; }
   .im-page .im-input-wrap { min-height: 47px !important; }
@@ -4268,9 +4212,7 @@
   backdrop-filter: blur(18px) saturate(1.25) !important;
 }
 /* No separate status chip: connection text sits directly on the wallpaper. */
-.im-page .im-feed {
-  padding-top: 12px !important;
-}
+
 
 /* 2. 日期分隔：保留深色玻璃药丸（参考图是白字无底，但本站有清透白这类浅色
    壁纸，白字无底会看不见；截图里这条药丸本身就是少数没坏的元素）。
@@ -4375,9 +4317,7 @@
 }
 
 /* 8. 收紧间距：行间距 9px → 4px，日期药丸上下边距收小，聊天流不再一截截断开。 */
-.im-page .im-row {
-  margin: 4px 0 !important;
-}
+
 
 /* 会话资料里的“我的头像”区（资料面板是浅色主题，这里用深色字）。 */
 .im-page .im-my-avatar-row {
@@ -4490,9 +4430,7 @@
   color: rgba(255,255,255,.9) !important;
   text-shadow: 0 1px 8px rgba(0,0,0,.4) !important;
 }
-.im-page .im-feed {
-  padding-top: 12px !important;
-}
+
 
 @media (max-height: 620px) and (max-width: 700px) {
   .im-page .im-contact-stack {
@@ -4637,19 +4575,10 @@
    virtual-row padding + bubble margins + receipt margin, while leaving the
    centered day separators visibly distinct. */
 @media (max-width: 600px) {
-  .im-page .im-vrow {
-    padding-top: 1px !important;
-    padding-bottom: 1px !important;
-  }
-  .im-page .im-row {
-    margin: 2px 0 !important;
-  }
-  .im-page .im-row-grouped-prev {
-    margin-top: 0 !important;
-  }
-  .im-page .im-row-grouped-next {
-    margin-bottom: 0 !important;
-  }
+  
+  
+  
+  
   .im-page .im-message-footer {
     min-height: 12px !important;
     margin-top: 3px !important;
@@ -4798,29 +4727,7 @@
 /* 2026-11-21 follow-up: the contact header must have no separate plates.
    Keep the avatar image itself; remove only the surfaces around it and the
    label/status pills so the conversation wallpaper runs continuously behind. */
-.im-page .im-head,
-.im-page .im-head::before,
-.im-page .im-head::after,
-.im-page .im-head .im-back,
-.im-page .im-head .im-icon,
-.im-page .im-head .im-video-call,
-.im-page .im-head .im-contact-stack,
-.im-page .im-head .im-contact-stack::before,
-.im-page .im-head .im-contact-stack::after,
-.im-page .im-head .im-contact-stack .im-avatar,
-.im-page .im-head .im-contact-stack .im-avatar::before,
-.im-page .im-head .im-contact-stack .im-avatar::after,
-.im-page .im-head .im-contact-name-pill,
-.im-page .im-head .im-encryption-meta,
-.im-page .im-head .im-encryption-status {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 
 .im-page .im-head .im-contact-stack .im-avatar {
   outline: 0 !important;
@@ -4880,9 +4787,7 @@
    头像本身：有照片时背景 / 边框 / 阴影全清（:has(img) 只管有图的情况，没图的
    首字母头像仍保留渐变底盘，那是头像本身不是底板）。视频通话未开放，按钮再弱化
    一档，点按仍弹已有的提示。首条气泡与顶栏之间留 16px，不再贴着顶栏。 */
-.im-page .im-feed {
-  padding-top: 16px !important;
-}
+
 .im-page .im-head .im-video-call {
   opacity: .55 !important;
 }
@@ -4981,15 +4886,8 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.im-page .im-message-footer,
-.im-page .im-day,
-.im-page .im-typing {
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  text-shadow: none !important;
-}
-.im-page .im-vrow-fresh .im-row:not(.im-row-out):not(.im-row-static) {
+
+.im-page .im-msg-fresh:not(.im-outbox-msg):not(.im-msg-static) {
   animation: im-vrow-fade .18s ease-out both !important;
 }
 
@@ -5052,10 +4950,7 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  .im-page .im-feed {
-    padding-top: 8px !important;
-    padding-bottom: 20px !important;
-  }
+  
   .im-page .im-composer {
     margin: 0 12px calc(8px + env(safe-area-inset-bottom)) !important;
     padding: 0 !important;
@@ -5199,10 +5094,7 @@
   background: var(--chat-day-bg) !important;
   color: var(--chat-muted) !important;
 }
-.im-page.im-page .im-typing {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 .im-page.im-page .im-message-footer,
 .im-page.im-page .im-inline-meta,
 .im-page.im-page .im-read-status,
@@ -5219,18 +5111,7 @@
 .im-page.im-page {
   color: var(--chat-text) !important;
 }
-.im-page.im-page .im-time,
-.im-page.im-page .im-message-footer,
-.im-page.im-page .im-inline-meta,
-.im-page.im-page .im-read-status,
-.im-page.im-page .im-send-status,
-.im-page.im-page .im-outbox-phase,
-.im-page.im-page .im-typing,
-.im-page.im-page .im-empty,
-.im-page.im-page .im-empty p,
-.im-page.im-page .im-sub {
-  color: var(--chat-muted) !important;
-}
+
 .im-page.im-page .im-bubble.theirs {
   color: var(--chat-text) !important;
 }
@@ -5318,30 +5199,7 @@
 }
 
 /* 点2：历史消息加载提示，滚动容器内 sticky 顶部实色小药丸 */
-.im-page.im-page .im-loading-older {
-  position: sticky;
-  top: 8px;
-  z-index: 12;
-  width: max-content;
-  max-width: calc(100% - 40px);
-  margin: 8px auto -36px;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--chat-bubble-in-line);
-  border-radius: 999px;
-  background: var(--chat-day-bg);
-  color: var(--chat-muted);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 1px 4px rgba(30, 50, 75, .06);
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
+
 
 @media (prefers-reduced-motion: reduce) {
   .im-page.im-page .im-new-msg-btn {
@@ -5351,10 +5209,7 @@
   .im-page.im-page .im-new-msg-btn:active {
     transform: translateX(-50%);
   }
-  .im-page.im-page .im-loading-older {
-    transition: none;
-    animation: none;
-  }
+  
 }
 
 /* ==========================================================
@@ -5695,6 +5550,11 @@
   object-fit: cover;
   border-radius: 50%;
 }
+/* 连组非首条的头像占位 span 是空的，只留列宽不画圆底，
+   否则每条连组消息左侧都挂一个空灰圈。 */
+.im-page.im-page .im-group-avatar:empty {
+  background: transparent !important;
+}
 .im-page.im-page .im-message-column:has(.im-group-avatar):has(.im-message-footer) .im-group-avatar {
   bottom: 17px;
 }
@@ -5720,7 +5580,7 @@
 /* ==========================================================
    点7：引用跳转高亮 + 引用块反馈（GPT 写码、栀审改 2026-12-06）
    ========================================================== */
-.im-page.im-page .im-vrow-highlight .im-bubble {
+.im-page.im-page .im-msg-highlight .im-bubble {
   outline: 2px solid var(--chat-bubble-out);
   outline-offset: 2px;
   animation: im-message-jump-highlight 1.2s ease-out both;
@@ -5746,7 +5606,7 @@
   transform: scale(.985);
 }
 @media (prefers-reduced-motion: reduce) {
-  .im-page.im-page .im-vrow-highlight .im-bubble {
+  .im-page.im-page .im-msg-highlight .im-bubble {
     animation: none;
     outline: 2px solid var(--chat-bubble-out);
     outline-offset: 2px;
@@ -5950,10 +5810,7 @@
   filter: none !important;
   -webkit-filter: none !important;
 }
-.im-page.im-page .im-row {
-  filter: none !important;
-  -webkit-filter: none !important;
-}
+
 .im-page.im-page .im-bubble::before {
   filter: none !important;
   box-shadow: none !important;
@@ -6023,12 +5880,7 @@
 
 @media (min-width: 900px) {
   /* 宽屏：消息流/顶栏/输入区同一条 880px 中线；.im-page 不缩窄，壁纸全屏 */
-  .im-page.im-page .im-head,
-  .im-page.im-page .im-feed,
-  .im-page.im-page .im-composer {
-    padding-inline: max(16px, calc((100% - 880px) / 2));
-    box-sizing: border-box;
-  }
+  
   .im-page.im-page .im-composer .im-input-wrap {
     width: 100%;
     max-width: 880px;
@@ -6069,11 +5921,7 @@
 
 /* Bug 修复第二批残留 + 第三批（2026-12-06 验收后）：宽屏 padding 压存量 !important、群聊文字头像可见、资料卡片真等宽、搜索高亮。 */
 @media (min-width: 900px) {
-  .im-page.im-page .im-head,
-  .im-page.im-page .im-feed,
-  .im-page.im-page .im-composer {
-    padding-inline: max(16px, calc((100% - 880px) / 2)) !important;
-  }
+  
   .im-page.im-page .im-composer .im-input-wrap {
     flex: 1 1 auto;
     min-width: 0;
@@ -6219,19 +6067,8 @@
   box-shadow: none !important;
   padding: 0 !important;
 }
-.im-page.im-glass-on .im-capsule-glass {
-  display: block;
-  width: 100%;
-}
-.im-page.im-glass-on .im-capsule-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 4px 12px 4px 5px;
-  box-sizing: border-box;
-}
+
+
 .im-page.im-glass-on .im-input-wrap {
   background: transparent !important;
   -webkit-backdrop-filter: none !important;
@@ -6272,10 +6109,7 @@
 .im-page.im-glass-on .im-head {
   z-index: 3;
 }
-.im-page.im-glass-on .im-feed {
-  position: relative;
-  z-index: 1;
-}
+
 .im-page.im-glass-on .im-composer {
   z-index: 3;
 }
@@ -6377,10 +6211,7 @@
    顶栏下边缘压气泡；这里用同级 :has(img) 选择器压回去。
    stack 高 44、top safe+8 → 底边 safe+52，距顶栏下边缘（safe+60）留 8px；
    圆钮 40px、top safe+10，与 stack 同心（中心同为 safe+30）。 */
-.im-page.im-page .im-head.im-head--compact {
-  flex: 0 0 calc(60px + var(--im-safe-top)) !important;
-  min-height: calc(60px + var(--im-safe-top)) !important;
-}
+
 .im-page.im-page .im-head.im-head--compact .im-contact-stack {
   top: calc(var(--im-safe-top) + 8px) !important;
   height: 44px !important;
@@ -6405,31 +6236,12 @@
    气泡滚到顶栏下时慢慢淡掉，不再被 feed 上边缘硬切出半截字与蓝色细条。
    一层 backdrop 模糊（与胶囊玻璃是同屏不同区域，不叠在同一元素上）；
    pointer-events:none 不挡点按。 */
-.im-page.im-page .im-head::after {
-  content: '' !important;
-  position: absolute !important;
-  left: 0 !important;
-  right: 0 !important;
-  top: 100% !important;
-  height: 40px !important;
-  pointer-events: none !important;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0)) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(1.3) !important;
-  backdrop-filter: blur(10px) saturate(1.3) !important;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 100%) !important;
-  z-index: 1 !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-  background: linear-gradient(to bottom, rgba(20, 26, 34, .35), rgba(20, 26, 34, 0)) !important;
-}
+
+
 
 /* feed 顶部留白：移动端存量 8px 提回 16px，静止时首条气泡不贴顶栏；
    底部 20px 与虚拟列表 scrollPaddingEnd 对齐。 */
-.im-page.im-page .im-feed {
-  padding-top: 16px !important;
-  padding-bottom: 20px !important;
-}
+
 
 /* --- 3. 输入区上渐隐层 -------------------------------------------------
    与顶栏渐隐同理，方向向上：最后一条气泡滚到输入区上方时淡出，
@@ -6455,19 +6267,13 @@
 
 /* 减少透明度偏好：渐隐层去掉模糊，改纯渐变背景（略加深保证淡出效果）。 */
 @media (prefers-reduced-transparency: reduce) {
-  .im-page.im-page .im-head::after {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background: linear-gradient(to bottom, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)) !important;
-  }
+  
   .im-page.im-page .im-composer::before {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: linear-gradient(to top, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)) !important;
   }
-  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-    background: linear-gradient(to bottom, rgba(20, 26, 34, .6), rgba(20, 26, 34, 0)) !important;
-  }
+  
   .im-page.im-page[data-wallpaper-tone="dark"] .im-composer::before {
     background: linear-gradient(to top, rgba(20, 26, 34, .6), rgba(20, 26, 34, 0)) !important;
   }
@@ -6570,10 +6376,7 @@
   height: 44px !important;
   min-height: 44px !important;
 }
-.im-page.im-page.im-glass-on .im-capsule-inner {
-  min-height: 44px !important;
-  padding: 5px 12px 5px 6px !important;
-}
+
 .im-page.im-page.im-glass-on .im-input-wrap {
   border: 1px solid rgba(120, 140, 170, .22) !important;
   box-shadow: 0 6px 20px rgba(31, 38, 135, .10) !important;
@@ -6593,21 +6396,9 @@
 .im-page.im-page {
   position: relative !important;
 }
-.im-page.im-page .im-head {
-  position: absolute !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  z-index: 6 !important;
-  height: var(--im-head-h) !important;
-  transition: height 240ms cubic-bezier(.22, 1, .36, 1) !important;
-}
-.im-page.im-page .im-head.im-head--compact {
-  height: calc(60px + var(--im-safe-top)) !important;
-}
-.im-page.im-page .im-feed {
-  padding-top: calc(var(--im-head-h) + 16px) !important;
-}
+
+
+
 
 /* ==========================================================
    壁纸级联修复（2026-12-06）：自定义照片传成功却不显示的根因是
@@ -6680,26 +6471,14 @@
 .im-page.im-page.im-glass-on[data-wallpaper-tone="dark"] .im-input-wrap {
   border: 0 !important;
 }
-.im-page.im-page .im-feed {
-  padding-bottom: 30px !important;
-}
+
 /* stack 本身是绝对定位（left:50% 居中），::before 直接以它为包含块；
    只加 isolation 让 z-index:-1 的衬底落在 stack 内容之后、顶栏背景之前。 */
 .im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
   isolation: isolate !important;
 }
-.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack::before {
-  content: '' !important;
-  position: absolute !important;
-  inset: -16px -30px !important;
-  z-index: -1 !important;
-  border-radius: 40px !important;
-  pointer-events: none !important;
-  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 84%) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-contact-stack::before {
-  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(8, 12, 18, .20), rgba(8, 12, 18, 0) 84%) !important;
-}
+
+
 /* 浅色调展开文字加白色光晕投影（深色调已有 #931 的深色投影）：名字与
    副标题压在滚动中的蓝气泡/日期条上时靠光晕保字形。 */
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-title,
@@ -6714,31 +6493,17 @@
    渐隐层改为覆盖顶栏全高 + 下延 56px：顶栏区内模糊+微压暗，越过下沿
    后渐渐放行，mask 长尾避免下沿硬线。胶囊/圆钮在渐隐层之上（顶栏
    子元素 z 序更高），折射画布不受影响。 */
-.im-page.im-page .im-head::after {
-  top: 0 !important;
-  height: calc(100% + 56px) !important;
-  z-index: 0 !important;
-}
+
 .im-page.im-page .im-head .im-back,
 .im-page.im-page .im-head .im-video-call,
 .im-page.im-page .im-head .im-contact-stack {
   z-index: 2 !important;
 }
-.im-page.im-page .im-head::after {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .12) 45%, rgba(255, 255, 255, 0) 100%) !important;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-  background: linear-gradient(to bottom, rgba(20, 26, 34, .32) 0%, rgba(20, 26, 34, .14) 45%, rgba(20, 26, 34, 0) 100%) !important;
-}
+
+
 @media (prefers-reduced-transparency: reduce) {
-  .im-page.im-page .im-head::after {
-    background: linear-gradient(to bottom, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .2) 45%, rgba(255, 255, 255, 0) 100%) !important;
-  }
-  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-    background: linear-gradient(to bottom, rgba(20, 26, 34, .55) 0%, rgba(20, 26, 34, .2) 45%, rgba(20, 26, 34, 0) 100%) !important;
-  }
+  
+  
 }
 
 /* --- 10. 展开副标题对比加强（2026-12-06 #938 复验残留）---------------
@@ -6746,12 +6511,8 @@
    对比约 1.6:1，偏淡；衬底中心仅暗约 7 个亮度单位，光晕偏弱。衬底
    加深一档（浅 .24→.34、深 .20→.30，仍是径向羽化不成框），副标题与
    加密行投影双层加强（深色调深影、浅色调白晕），蓝气泡上保可读。 */
-.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack::before {
-  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 84%) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-contact-stack::before {
-  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(8, 12, 18, .30), rgba(8, 12, 18, 0) 84%) !important;
-}
+
+
 .im-page.im-page .im-head:not(.im-head--compact) .im-encryption-meta,
 .im-page.im-page .im-head:not(.im-head--compact) .im-sub {
   text-shadow: 0 1px 6px rgba(8, 12, 18, .45), 0 0 2px rgba(8, 12, 18, .35) !important;
@@ -6801,21 +6562,11 @@
 .im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-sub {
   color: rgba(255, 255, 255, .9) !important;
 }
-.im-page.im-page .im-head::after {
-  background: linear-gradient(to bottom, rgba(247, 250, 255, .55) 0%, rgba(247, 250, 255, .46) 55%, rgba(247, 250, 255, 0) 100%) !important;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-  background: linear-gradient(to bottom, rgba(8, 16, 26, .52) 0%, rgba(8, 16, 26, .44) 55%, rgba(8, 16, 26, 0) 100%) !important;
-}
+
+
 @media (prefers-reduced-transparency: reduce) {
-  .im-page.im-page .im-head::after {
-    background: linear-gradient(to bottom, rgba(247, 250, 255, .8) 0%, rgba(247, 250, 255, .7) 55%, rgba(247, 250, 255, 0) 100%) !important;
-  }
-  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-    background: linear-gradient(to bottom, rgba(8, 16, 26, .78) 0%, rgba(8, 16, 26, .68) 55%, rgba(8, 16, 26, 0) 100%) !important;
-  }
+  
+  
 }
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-title,
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-status,
@@ -6875,18 +6626,12 @@
 .im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack .im-avatar {
   animation: im-avatar-in-expanded 200ms cubic-bezier(.22, 1, .36, 1) !important;
 }
-.im-page.im-page.im-glass-on .im-head.im-head--compact .im-capsule-inner {
-  animation: im-capsule-in 200ms cubic-bezier(.22, 1, .36, 1) !important;
-}
+
 .im-page.im-page .im-head:not(.im-head--compact) .im-contact-name-pill {
   animation: im-name-in 180ms ease-out !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .im-page.im-page .im-head .im-contact-stack .im-avatar,
-  .im-page.im-page.im-glass-on .im-head.im-head--compact .im-capsule-inner,
-  .im-page.im-page .im-head:not(.im-head--compact) .im-contact-name-pill {
-    animation: none !important;
-  }
+  
 }
 
 /* --- 13. 日期药丸/页脚时间改实底小牌（2026-12-06 #941 复验修正）-----
@@ -6932,17 +6677,8 @@
    mask 全强区 58%→45%，下延 56→44px；上下模糊 10→6px、饱和
    1.3→1.15；底部染色 .38→.22、高 36→32px。气泡滚过顶栏仍
    柔化但保留轮廓，不再整片发雾。 */
-.im-page.im-page .im-head::after {
-  height: calc(100% + 44px) !important;
-  background: linear-gradient(to bottom, rgba(247, 250, 255, .40) 0%, rgba(247, 250, 255, .30) 50%, rgba(247, 250, 255, 0) 100%) !important;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%) !important;
-  -webkit-backdrop-filter: blur(6px) saturate(1.15) !important;
-  backdrop-filter: blur(6px) saturate(1.15) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-  background: linear-gradient(to bottom, rgba(8, 16, 26, .34) 0%, rgba(8, 16, 26, .26) 50%, rgba(8, 16, 26, 0) 100%) !important;
-}
+
+
 .im-page.im-page .im-composer::before {
   height: 32px !important;
   background: linear-gradient(to top, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)) !important;
@@ -6953,12 +6689,8 @@
   background: linear-gradient(to top, rgba(20, 26, 34, .22), rgba(20, 26, 34, 0)) !important;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .im-page.im-page .im-head::after {
-    background: linear-gradient(to bottom, rgba(247, 250, 255, .55) 0%, rgba(247, 250, 255, .4) 50%, rgba(247, 250, 255, 0) 100%) !important;
-  }
-  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
-    background: linear-gradient(to bottom, rgba(8, 16, 26, .5) 0%, rgba(8, 16, 26, .38) 50%, rgba(8, 16, 26, 0) 100%) !important;
-  }
+  
+  
 }
 
 /* --- 15. 审计批次一：性能与减动效（2026-12-06）----------------------
@@ -6970,19 +6702,9 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.im-page.im-page .im-head--compact::after {
-  height: calc(100% + 24px) !important;
-  -webkit-backdrop-filter: blur(4px) saturate(1.1) !important;
-  backdrop-filter: blur(4px) saturate(1.1) !important;
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .im-page.im-page .im-head,
-  .im-page.im-page .im-contact-stack,
-  .im-page.im-page .im-contact-stack .im-avatar,
-  .im-page.im-page .im-capsule-glass,
-  .im-page.im-page .im-capsule-inner {
-    transition: none !important;
-  }
+  
 }
 
 /* --- 16. 顶栏双层交叉淡化 + 悬浮日期牌（2026-12-06 真机反馈）------
@@ -7037,11 +6759,7 @@
   transform: translateX(-50%) translateY(-4px) scale(.96) !important;
   pointer-events: none !important;
 }
-.im-page.im-page .im-stack-capsule .im-capsule-inner {
-  height: 44px !important;
-  min-height: 44px !important;
-  padding: 5px 14px 5px 6px !important;
-}
+
 .im-page.im-page .im-stack-capsule .im-avatar,
 .im-page.im-page .im-stack-capsule .im-avatar:has(img) {
   width: 32px !important;
@@ -7051,97 +6769,33 @@
   border: 1.5px solid rgba(255, 255, 255, .6) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .18) !important;
 }
-.im-page.im-page .im-capsule-css {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  height: 44px !important;
-  padding: 5px 14px 5px 6px !important;
-  box-sizing: border-box !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, .55) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
-  backdrop-filter: blur(20px) saturate(1.6) !important;
-  border: 1px solid rgba(255, 255, 255, .65) !important;
-  box-shadow: 0 8px 24px rgba(31, 45, 61, .12), inset 0 1px 0 rgba(255, 255, 255, .7) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-css {
-  background: rgba(28, 28, 30, .45) !important;
-  border-color: rgba(255, 255, 255, .3) !important;
-}
+
+
 .im-page.im-page .im-back,
 .im-page.im-page .im-video-call {
   transition: top 240ms cubic-bezier(.22, 1, .36, 1) !important;
 }
-.im-page.im-page .im-head::after {
-  height: calc(100% + 64px) !important;
-}
+
 /* 悬浮日期牌：跟随顶部消息日期，贴底隐藏 */
-.im-page.im-page .im-floating-date {
-  position: absolute !important;
-  left: 50% !important;
-  top: calc(var(--im-safe-top) + var(--im-head-h) + 10px) !important;
-  transform: translateX(-50%) translateY(-4px) !important;
-  z-index: 5 !important;
-  padding: 4px 12px !important;
-  border-radius: 999px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  line-height: 1.5 !important;
-  white-space: nowrap !important;
-  pointer-events: none !important;
-  opacity: 0 !important;
-  background: rgba(255, 255, 255, .85) !important;
-  color: #33475e !important;
-  border: 1px solid rgba(20, 40, 60, .12) !important;
-  box-shadow: 0 4px 14px rgba(31, 45, 61, .12) !important;
-  transition: top 240ms cubic-bezier(.22, 1, .36, 1), opacity 200ms ease, transform 200ms ease !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-floating-date {
-  background: rgba(16, 24, 36, .72) !important;
-  color: #eef3f9 !important;
-  border-color: rgba(255, 255, 255, .35) !important;
-}
-.im-page.im-page.im-page--compact .im-floating-date {
-  top: calc(var(--im-safe-top) + 70px) !important;
-}
-.im-page.im-page .im-floating-date--show {
-  opacity: 1 !important;
-  transform: translateX(-50%) translateY(0) !important;
-}
+
+
+
+
 @media (prefers-reduced-transparency: reduce) {
-  .im-page.im-page .im-capsule-css {
-    background: #f2f2f7 !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-css {
-    background: #2c2c2e !important;
-  }
+  
+  
 }
 @media (prefers-reduced-motion: reduce) {
-  .im-page.im-page .im-stack-layer,
-  .im-page.im-page .im-floating-date,
-  .im-page.im-page .im-back,
-  .im-page.im-page .im-video-call {
-    transition: none !important;
-    animation: none !important;
-  }
+  
 }
 .im-page.im-page .im-stack-capsule {
   width: min(250px, 64vw) !important;
 }
-.im-page.im-page .im-stack-capsule .im-capsule-glass {
-  width: 100% !important;
-}
+
 .im-page.im-page .im-stack-capsule {
   height: 44px !important;
 }
-.im-page.im-page .im-stack-capsule .im-capsule-glass {
-  display: block !important;
-  width: 100% !important;
-  height: 100% !important;
-}
+
 /* 双层结构下 stack 只做定位容器：旧收缩规则的 max-content 宽在
    子层绝对定位时会塌成 0，连带胶囊层 max-width 归零，必须压掉；
    胶囊玻璃改由胶囊层自己承载，stack 本体保持全透明。 */
@@ -7199,11 +6853,7 @@
 .im-page.im-page .im-new-msg-btn {
   bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
 }
-.im-page.im-page .im-head--compact::after {
-  height: calc(100% + 28px) !important;
-  -webkit-backdrop-filter: blur(4px) saturate(1.1) !important;
-  backdrop-filter: blur(4px) saturate(1.1) !important;
-}
+
 .im-page.im-page .im-stack-capsule--leaving {
   visibility: hidden !important;
 }
@@ -7214,9 +6864,7 @@
    带整条撤掉；悬浮日期牌已撤（行内日期药丸保留）。返回/通话
    圆钮与输入框保持原样，壁纸保留。胶囊层常驻挂载（#954），
    展开时靠 --leaving 淡出+隐藏。 */
-.im-page.im-page .im-head::after {
-  display: none !important;
-}
+
 .im-page.im-page .im-stack-capsule {
   width: max-content !important;
   max-width: calc(100% - 112px) !important;
@@ -7271,9 +6919,7 @@
   color: #ffffff !important;
   text-shadow: 0 1px 8px rgba(0, 0, 0, .5), 0 0 2px rgba(0, 0, 0, .4) !important;
 }
-.im-page.im-page .im-floating-date {
-  display: none !important;
-}
+
 
 /* --- 18. 审计批次二恢复（#955 去背景合并后补回被覆盖的修复）------
    格式菜单末项裁切（3-C）；附件菜单深色标签（3-D）；Aa 间距（3-E）；
@@ -7322,6 +6968,241 @@
    估高也是 actionCount*44+16=280，卡片被迫内部滚动、末项「取消」
    只露一截。把上限抬到 320px 让内容一次显示全，视口钳制仍由
    实测 rect 负责，矮屏仍可滚动兜底。 */
+
+
+/* --- 19. chatscope 渲染骨架皮肤（2026-12-06 重做）-------------------
+   消息流改 chatscope MessageList/MessageGroup/Message 正常流排版
+   （虚拟列表估高重叠的根因就此消失）。本节把 cs 默认皮肤压回本站
+   冷调口径：透明底承接壁纸、气泡本体仍是本站 .im-bubble、日期
+   药丸粘性吸附、顶栏回流内不再悬浮压消息、长按菜单与格式菜单
+   整卡按内容自适应高度（末项首屏完整可见）。 */
+.im-page.im-page .im-list-wrap {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  position: relative !important;
+  display: flex !important;
+}
+.im-page.im-page .im-feed-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  background: transparent !important;
+}
+.im-page.im-page .cs-message-list__scroll-wrapper {
+  padding: 10px 12px 30px !important;
+}
+.im-page.im-page .ps__rail-x,
+.im-page.im-page .ps__rail-y {
+  display: none !important;
+}
+.im-page.im-page .cs-message-list__loading-more {
+  background: transparent !important;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .cs-message-group {
+  margin: 12px 0 0 !important;
+  /* cs 默认组宽上限 85%，会与气泡 wrapper 的 78% 叠乘成 66%；
+     本站气泡上限只由 wrapper 一层决定，组宽放回整行。 */
+  max-width: 100% !important;
+}
+.im-page.im-page .cs-message-group .cs-message + .cs-message {
+  margin-top: 3px !important;
+}
+.im-page.im-page .cs-message {
+  overflow: visible !important;
+  margin: 0 !important;
+}
+.im-page.im-page .cs-message__content-wrapper {
+  max-width: min(78%, 480px) !important;
+}
+.im-page.im-page .cs-message__content {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  color: inherit !important;
+  font-size: 15px !important;
+  line-height: 1.48 !important;
+}
+.im-page.im-page .cs-message .im-bubble {
+  max-width: 100% !important;
+}
+/* 日期药丸粘性吸附：滚动时当前日期牌停在列表顶，下一块日期牌
+   顶上来替换；顶栏在流内，药丸永不被头像遮（FAIL 4 结构修法）。 */
+.im-page.im-page .cs-message-separator.im-day {
+  position: sticky !important;
+  top: 8px !important;
+  z-index: 4 !important;
+  width: max-content !important;
+  max-width: calc(100% - 24px) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+.im-page.im-page .cs-message-separator::before,
+.im-page.im-page .cs-message-separator::after {
+  display: none !important;
+}
+/* 正在输入：cs TypingIndicator 流内渲染，皮肤对齐旧打字气泡。 */
+.im-page.im-page .cs-typing-indicator.im-typing-indicator {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  width: max-content !important;
+  max-width: calc(100% - 24px) !important;
+  height: auto !important;
+  margin: 12px 0 5px !important;
+  padding: 9px 13px !important;
+  border-radius: 17px 17px 17px 6px !important;
+  color: #75839a !important;
+  background: #eef0f3 !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .cs-typing-indicator.im-typing-indicator {
+  background: rgba(16, 24, 36, .72) !important;
+  color: #c7d3e2 !important;
+}
+.im-page.im-page .cs-typing-indicator__dot {
+  background: #8c9cb5 !important;
+}
+.im-page.im-page .cs-typing-indicator__text {
+  font-size: 11px !important;
+}
+/* 消失动画过渡（旧 .im-row 的 .26s 过渡随行节点迁移到 Message 节点）。 */
+.im-page.im-page .im-msg-vanishing {
+  transition: opacity .26s ease, transform .26s ease !important;
+}
+/* 秒发气泡入场（旧 framer-motion 150ms 入场改 CSS，节点结构须保持
+   MessageList 直系子元素以保贴底判定）。 */
+@keyframes im-outbox-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.im-page.im-page .im-outbox-msg {
+  animation: im-outbox-in 150ms ease-out both !important;
+  transform-origin: 100% 100% !important;
+}
+/* 顶栏回流内：展开/收缩只动自身高度，消息流从顶栏下方开始，
+   展开头像永不被视口顶边裁、日期牌与「私信信息」永不叠蓝块
+   （FAIL 3 结构修法）；高度变化由 MessageList 的 resize 补偿
+   保住距底距离，不再翻转。 */
+.im-page.im-page .im-head {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  z-index: 6 !important;
+  flex: none !important;
+  height: var(--im-head-h) !important;
+  min-height: 0 !important;
+  transition: height 240ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head.im-head--compact {
+  height: calc(60px + var(--im-safe-top)) !important;
+}
+/* 长按菜单整卡自适应高度：动作区 5 列网格两行内排完，卡片不再
+   内部滚动，末项「取消」首屏完整可见（FAIL 1 结构修法）；矮屏
+   仍由实测钳制把整卡挪回视口内。 */
 .im-page.im-page .im-context-sheet {
-  max-height: min(320px, calc(100dvh - 24px)) !important;
+  max-height: calc(100dvh - 24px) !important;
+  overflow: visible !important;
+}
+/* 格式「更多」菜单两列网格：8 项四行排完、整卡露出，末项
+   「纯文本」完整可见（FAIL 2 结构修法）。 */
+.im-page.im-page .im-format-menu {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+  width: min(280px, calc(100vw - 36px)) !important;
+  max-height: none !important;
+  overflow: visible !important;
+  /* 格式栏是 max-content 窄条，右对齐 280px 菜单会溢出左视口；
+     改左对齐格式栏左缘（栏左缘距视口 16px），整卡不出屏。 */
+  left: 0 !important;
+  right: auto !important;
+}
+.im-page.im-page .im-format-menu-item {
+  min-height: 40px !important;
+}
+.im-page.im-page .im-format-menu > div > button {
+  width: 100% !important;
+  height: 100% !important;
+}
+/* 空会话与骨架（旧类名在虚拟列表时代无样式，流内排版后给居中
+   占位，避免新会话首屏空白一片）。 */
+.im-page.im-page .im-feed-empty {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 48px 24px !important;
+  text-align: center !important;
+}
+.im-page.im-page .im-feed-empty-title {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 650 !important;
+  color: var(--chat-text) !important;
+}
+.im-page.im-page .im-feed-empty-hint {
+  margin: 0 !important;
+  font-size: 13px !important;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .im-feed-skeleton-line {
+  width: min(62%, 280px) !important;
+  height: 34px !important;
+  border-radius: 17px !important;
+  background: rgba(140, 156, 181, .22) !important;
+  align-self: flex-start !important;
+}
+.im-page.im-page .im-feed-skeleton-line.short {
+  width: min(40%, 180px) !important;
+  align-self: flex-end !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-head {
+    transition: none !important;
+  }
+  .im-page.im-page .im-outbox-msg {
+    animation: none !important;
+  }
+  .im-page.im-page .im-msg-vanishing {
+    transition: none !important;
+  }
+}
+
+/* --- 19b. 皮肤修正（实测后）--------------------------------------
+   cs 组内容是 flex 行内的收缩项，长气泡会被组宽二次压窄；组头像
+   占位（42px）本站不用（群头像在列内渲染）；消息列的 78% 上限
+   与外层 wrapper 的 78% 叠乘成 61%，列宽放回 100%。粘性日期
+   药丸多块叠吸附时靠实底+等宽+同色光晕遮住下层药丸边缘。 */
+.im-page.im-page .cs-message-group__content {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.im-page.im-page .cs-message__avatar,
+.im-page.im-page .cs-message-group__avatar {
+  display: none !important;
+}
+.im-page.im-page .cs-message .im-message-column {
+  max-width: 100% !important;
+}
+/* 日期药丸改紧凑小牌（修复轮）：旧 176px 最小宽 + 白底 + 8px 光晕
+   在 390px 上是一条约 192px 的横条，粘性时大面积盖住气泡文字。
+   改回 #945 实底小牌口径：深色实底 #101824 + 浅色边 + 近白字
+   （对比约 16:1，任意照片壁纸局部都读得清），宽度随文字自适应；
+   6px 同色光晕只用来盖住粘性叠吸附时下层药丸的边缘。深浅两种
+   壁纸色调共用同一深牌，不再按 tone 分色。 */
+.im-page.im-page .cs-message-separator.im-day {
+  min-width: 92px !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  border: .5px solid rgba(255, 255, 255, .35) !important;
+  background: #101824 !important;
+  color: #f4f8fc !important;
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+  box-shadow: 0 0 0 6px #101824, 0 2px 10px rgba(0, 0, 0, .18) !important;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './fx.css';
+import { ensureFxScrollPause } from './scrollPause';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 
 /**
@@ -36,6 +37,7 @@ export default function ShimmerButton({
   const [isActive, setIsActive] = useState(false);
 
   useEffect(() => {
+    ensureFxScrollPause();
     const element = buttonRef.current;
     if (!element) return;
 

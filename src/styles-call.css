@@ -1,7 +1,9 @@
 /* Full-screen voice call; scoped so it cannot alter other site surfaces.
    Layout follows the Phony (Material 3) incoming-call pattern: status line,
    large name, subline, a Message shortcut pill, and a swipe pill with a
-   center knob. Colors stay on the site's cold dark call palette. */
+   center knob. The backdrop is the peer avatar, blurred full-bleed
+   (FaceTime-style); peers without an avatar fall back to the site's light
+   paper theme with white glass pills. */
 .call-overlay {
   position: fixed;
   inset: 0;
@@ -50,6 +52,134 @@
     radial-gradient(ellipse at 50% 30%, rgba(132, 151, 178, .17), transparent 46%),
     linear-gradient(160deg, #202936 0%, #171f2a 53%, #111821 100%);
   text-align: center;
+}
+/* Blurred peer-avatar backdrop. The image is static once painted; only its
+   entrance fade animates (opacity), so call controls never repaint it. */
+.qz-call-backdrop {
+  position: absolute;
+  inset: -48px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(42px) saturate(1.3) brightness(.78);
+  transform: scale(1.15);
+  animation: qz-call-backdrop-in 450ms ease-out both;
+  pointer-events: none;
+}
+.qz-call-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10,16,26,.22), rgba(10,16,26,.06) 38%, rgba(10,16,26,.46));
+  pointer-events: none;
+}
+@keyframes qz-call-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.qz-call-fullscreen.has-backdrop .qz-call-topbar,
+.qz-call-fullscreen.has-backdrop .qz-call-stage,
+.qz-call-fullscreen.has-backdrop .qz-call-bottom {
+  position: relative;
+  z-index: 1;
+}
+.qz-call-fullscreen.has-backdrop .qz-call-topbar-label,
+.qz-call-fullscreen.has-backdrop .qz-call-kicker,
+.qz-call-fullscreen.has-backdrop .call-name,
+.qz-call-fullscreen.has-backdrop .call-status {
+  text-shadow: 0 1px 14px rgba(6,10,18,.45);
+}
+.qz-call-fullscreen.has-backdrop .qz-call-kicker { color: rgba(255,255,255,.88); }
+.qz-call-fullscreen.has-backdrop .call-status { color: rgba(255,255,255,.78); }
+.qz-call-fullscreen.has-backdrop .call-minimize,
+.qz-call-fullscreen.has-backdrop .qz-call-message-pill,
+.qz-call-fullscreen.has-backdrop .qz-call-swipe,
+.qz-call-fullscreen.has-backdrop .qz-call-cancel-pill,
+.qz-call-fullscreen.has-backdrop .qz-call-pillbar {
+  border-color: rgba(255,255,255,.22);
+  background: rgba(255,255,255,.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.qz-call-fullscreen.has-backdrop .qz-call-avatar-ring {
+  border-color: rgba(255,255,255,.3);
+  background: rgba(255,255,255,.08);
+}
+.qz-call-fullscreen.has-backdrop .qz-call-ripple { border-color: rgba(255,255,255,.5); }
+/* No-avatar fallback: light paper theme, white glass pills, dark text. */
+.qz-call-fullscreen.is-light {
+  color: #1c2733;
+  background:
+    radial-gradient(ellipse at 50% 26%, rgba(140, 170, 220, .28), transparent 55%),
+    linear-gradient(165deg, #fbfcfe, #eef2f8 60%, #e6edf6);
+}
+.qz-call-fullscreen.is-light .qz-call-topbar-label { color: rgba(28,39,51,.6); }
+.qz-call-fullscreen.is-light .call-minimize {
+  border-color: rgba(28,39,51,.08);
+  background: rgba(255,255,255,.65);
+  color: #1c2733;
+  box-shadow: 0 4px 16px rgba(31,45,66,.08), inset 0 1px 0 #fff;
+}
+.qz-call-fullscreen.is-light .qz-call-avatar-ring {
+  border-color: rgba(28,39,51,.08);
+  background: rgba(255,255,255,.4);
+  box-shadow: 0 18px 44px rgba(31,45,66,.12);
+}
+.qz-call-fullscreen.is-light .qz-call-ripple { border-color: rgba(90,130,190,.45); }
+.qz-call-fullscreen.is-light .qz-call-kicker { color: #5b6b7f; }
+.qz-call-fullscreen.is-light .call-name { color: #1c2733; }
+.qz-call-fullscreen.is-light .call-status { color: rgba(28,39,51,.58); }
+.qz-call-fullscreen.is-light .call-timer { color: #1c2733; }
+.qz-call-fullscreen.is-light .qz-call-message-pill,
+.qz-call-fullscreen.is-light .qz-call-swipe,
+.qz-call-fullscreen.is-light .qz-call-cancel-pill,
+.qz-call-fullscreen.is-light .qz-call-pillbar {
+  border-color: rgba(28,39,51,.07);
+  background: rgba(255,255,255,.68);
+  color: #1c2733;
+  box-shadow: 0 12px 32px rgba(31,45,66,.12), inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+}
+.qz-call-fullscreen.is-light .qz-call-swipe-side { color: rgba(28,39,51,.62); }
+.qz-call-fullscreen.is-light .qz-call-swipe-side.is-armed { color: #1c2733; }
+.qz-call-fullscreen.is-light .qz-call-swipe-knob {
+  border: 1px solid rgba(28,39,51,.05);
+  box-shadow: 0 6px 20px rgba(31,45,66,.18);
+}
+.qz-call-fullscreen.is-light .qz-call-pillbar-wait { color: rgba(28,39,51,.66); }
+.qz-call-fullscreen.is-light .qz-call-control { color: rgba(28,39,51,.8); }
+.qz-call-fullscreen.is-light .qz-call-control-icon {
+  border-color: rgba(28,39,51,.07);
+  background: #fff;
+  color: #1c2733;
+  box-shadow: 0 4px 14px rgba(31,45,66,.1);
+}
+.qz-call-fullscreen.is-light .qz-call-control.is-active .qz-call-control-icon {
+  border-color: rgba(28,39,51,.2);
+  background: #1c2733;
+  color: #fff;
+}
+.qz-call-fullscreen.is-light .qz-call-control-hangup .qz-call-control-icon {
+  border-color: rgba(255,91,99,.35);
+  background: #d84c55;
+  color: #fff;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .qz-call-fullscreen.has-backdrop .qz-call-message-pill,
+  .qz-call-fullscreen.has-backdrop .qz-call-swipe,
+  .qz-call-fullscreen.has-backdrop .qz-call-cancel-pill,
+  .qz-call-fullscreen.has-backdrop .qz-call-pillbar {
+    background: rgba(16,24,38,.62);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .qz-call-fullscreen.is-light .qz-call-message-pill,
+  .qz-call-fullscreen.is-light .qz-call-swipe,
+  .qz-call-fullscreen.is-light .qz-call-cancel-pill,
+  .qz-call-fullscreen.is-light .qz-call-pillbar {
+    background: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .qz-call-topbar {
   display: flex;
@@ -513,6 +643,7 @@
   .qz-call-control-icon { width: 40px; height: 40px; flex-basis: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .qz-call-backdrop { animation: none; }
   .qz-call-ripple { animation: none; opacity: 0; }
   .qz-call-avatar-ring.is-voice-active::after { transition: none; }
   .qz-call-control-icon,

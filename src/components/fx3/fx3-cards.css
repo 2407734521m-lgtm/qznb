@@ -1,0 +1,304 @@
+/* fx3 批次3 卡片组：145 AppleCardsCarousel / 184 DraggableCard。
+   审美方向 A 清透冷色：白底 #ffffff、浅灰面 #f7f8f8、墨色 #1f2a3a、
+   灰字 #7a8894、描边 #e5e8ea、莓红点缀 #b44355。
+   只动 transform / opacity / filter；无 backdrop-blur；全动态，
+   prefers-reduced-motion 只减弱幅度与速度（JS 侧同步减弱缩放差与推进间隔）。 */
+
+/* ---------- 145 AppleCardsCarousel 大卡轮播 ---------- */
+.fx3-acc {
+  --fx3-acc-accent: #b44355;
+  --fx3-acc-idle-scale: .92;
+  margin: 16px 0 4px;
+}
+.fx3-acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+.fx3-acc-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1f2a3a;
+  letter-spacing: .02em;
+}
+.fx3-acc-title small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #7a8894;
+}
+.fx3-acc-nav {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.fx3-acc-arrow {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #e5e8ea;
+  background: #ffffff;
+  color: #1f2a3a;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform .16s ease, border-color .16s ease, color .16s ease;
+}
+.fx3-acc-arrow:hover { border-color: var(--fx3-acc-accent); color: var(--fx3-acc-accent); }
+.fx3-acc-arrow:active { transform: scale(.94); }
+.fx3-acc-arrow:focus-visible { outline: 2px solid var(--fx3-acc-accent); outline-offset: 2px; }
+
+/* 横滑轨道：scroll-snap 吸附居中，首尾留白让首尾卡也能居中 */
+.fx3-acc-track {
+  position: relative; /* 让卡片 offsetLeft 以轨道为基准，居中计算才准 */
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  padding: 10px max(16px, calc(50% - 210px)) 16px;
+  margin: 0 -4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.fx3-acc-track::-webkit-scrollbar { display: none; }
+.fx3-acc-track.is-dragging { scroll-snap-type: none; cursor: grabbing; }
+.fx3-acc-track.is-dragging .fx3-acc-card { pointer-events: none; }
+
+.fx3-acc-card {
+  flex: none;
+  width: min(78vw, 420px);
+  scroll-snap-align: center;
+  background: #ffffff;
+  border: 1px solid #e5e8ea;
+  border-radius: 20px;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  transform: scale(var(--fx3-acc-idle-scale));
+  opacity: .72;
+  box-shadow: 0 1px 2px rgba(31, 42, 58, .05);
+  transition: transform .38s cubic-bezier(.22, 1, .36, 1), opacity .3s ease, box-shadow .3s ease;
+}
+.fx3-acc-card.is-active {
+  transform: scale(1);
+  opacity: 1;
+  box-shadow: 0 14px 32px rgba(31, 42, 58, .14);
+}
+.fx3-acc-card:focus-visible { outline: 2px solid var(--fx3-acc-accent); outline-offset: 3px; }
+.fx3-acc-cover {
+  aspect-ratio: 4 / 3;
+  background: #f7f8f8;
+  display: grid;
+  place-items: center;
+  color: #7a8894;
+  overflow: hidden;
+}
+.fx3-acc-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx3-acc-body { padding: 14px 16px 16px; }
+.fx3-acc-cardtitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1f2a3a;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.fx3-acc-meta {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #7a8894;
+}
+/* 展开区：只有当前卡展开（高度由内容决定，过渡只动 opacity/transform） */
+.fx3-acc-expand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .28s ease, transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+.fx3-acc-card.is-active .fx3-acc-expand { opacity: 1; transform: none; }
+.fx3-acc-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fx3-acc-accent);
+  border: 1px solid color-mix(in srgb, var(--fx3-acc-accent) 38%, transparent);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.fx3-acc-open {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--fx3-acc-accent);
+  border-radius: 999px;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+
+.fx3-acc-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.fx3-acc-dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.fx3-acc-dot::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: #d5dae0;
+  transition: transform .25s ease, background .25s ease;
+}
+.fx3-acc-dot.is-active::after {
+  background: var(--fx3-acc-accent);
+  transform: scaleX(2.4);
+}
+.fx3-acc-dot:focus-visible { outline: 2px solid var(--fx3-acc-accent); outline-offset: 1px; border-radius: 99px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱：缩放差由 JS 改小（--fx3-acc-idle-scale），过渡变短，不静止 */
+  .fx3-acc-card { transition-duration: .18s, .15s, .15s; }
+  .fx3-acc-expand { transform: translateY(2px); transition-duration: .15s; }
+  .fx3-acc-arrow { transition-duration: .08s; }
+}
+
+/* ---------- 184 DraggableCard 照片墙 ---------- */
+.fx3-wall {
+  --fx3-wall-accent: #b44355;
+  margin: 22px 0 6px;
+}
+.fx3-wall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+}
+.fx3-wall-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1f2a3a;
+  letter-spacing: .02em;
+}
+.fx3-wall-title small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #7a8894;
+}
+.fx3-wall-reset {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid #e5e8ea;
+  background: #ffffff;
+  color: #1f2a3a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, color .16s ease;
+}
+.fx3-wall-reset:hover { border-color: var(--fx3-wall-accent); color: var(--fx3-wall-accent); }
+.fx3-wall-reset:active { transform: scale(.96); }
+.fx3-wall-reset:focus-visible { outline: 2px solid var(--fx3-wall-accent); outline-offset: 2px; }
+
+/* 墙面：浅灰圆点底纹（静态背景，不参与动画），卡片绝对定位散布其上 */
+.fx3-wall-board {
+  position: relative;
+  height: clamp(320px, 56vw, 430px);
+  border: 1px solid #e5e8ea;
+  border-radius: 20px;
+  background-color: #f7f8f8;
+  background-image: radial-gradient(circle, #dde3e8 1.2px, transparent 1.3px);
+  background-size: 22px 22px;
+  overflow: hidden;
+}
+.fx3-wall-card {
+  position: absolute;
+  width: min(36vw, 158px);
+  background: #ffffff;
+  border: 1px solid #e5e8ea;
+  border-radius: 12px;
+  padding: 7px 7px 9px;
+  box-shadow: 0 6px 16px rgba(31, 42, 58, .12);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+.fx3-wall-card:active { cursor: grabbing; }
+.fx3-wall-card:focus-visible { outline: 2px solid var(--fx3-wall-accent); outline-offset: 3px; }
+.fx3-wall-photo {
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  background: #f7f8f8;
+  display: grid;
+  place-items: center;
+  color: #7a8894;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx3-wall-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx3-wall-caption {
+  margin: 7px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #1f2a3a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.fx3-wall-caption span { color: #7a8894; }
+.fx3-wall-hint {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  color: #7a8894;
+  text-align: center;
+}
+.fx3-wall-hint b { color: var(--fx3-wall-accent); font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 倾角与回弹幅度由 JS 减弱；这里只缩短按钮过渡，不停拖拽动画 */
+  .fx3-wall-reset { transition-duration: .08s; }
+}

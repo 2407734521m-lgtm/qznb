@@ -1,0 +1,210 @@
+/* CardStack 精选卡片堆（第三轮 151）：动态列表上方精选区。
+   审美方向 A 清透冷色：白卡、浅灰边、莓红 #B44355 点缀。
+   舞台固定高度，卡片全部绝对定位，只动 transform / opacity（framer-motion 驱动），
+   不参与虚拟列表行高测量；无 backdrop-blur，中成本一屏一处。 */
+
+.fx3-stack {
+  margin: 14px 0 4px;
+  min-width: 0;
+}
+
+.fx3-stack-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 8px;
+}
+.fx3-stack-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f2a3a;
+  letter-spacing: .02em;
+}
+.fx3-stack-count {
+  font-size: 11.5px;
+  color: #7a8894;
+}
+.fx3-stack-next {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #e5e8ea;
+  border-radius: 999px;
+  background: #fff;
+  color: #34404b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color .16s ease, transform .16s ease, opacity .16s ease;
+}
+.fx3-stack-next:hover { border-color: #c7d0d8; }
+.fx3-stack-next:active { transform: scale(.97); }
+.fx3-stack-next:disabled { opacity: .55; cursor: default; }
+.fx3-stack-next:focus-visible { outline: 2px solid #b44355; outline-offset: 2px; }
+
+/* 舞台：固定高度给堆叠错位留位；横向溢出裁剪，抽走动画不出页面边界。 */
+.fx3-stack-stage {
+  position: relative;
+  height: 218px;
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.fx3-stack-card {
+  position: absolute;
+  inset: 2px 4px auto 4px;
+  height: 188px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border: 1px solid #e5e8ea;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(31, 42, 58, .07);
+  color: #1f2a3a;
+  will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-stack-card.is-depth-1 { background: #f7f8f8; box-shadow: 0 4px 12px rgba(31, 42, 58, .05); }
+.fx3-stack-card.is-depth-2 { background: #eef1f3; box-shadow: 0 3px 9px rgba(31, 42, 58, .04); }
+.fx3-stack-card.is-front { cursor: grab; }
+.fx3-stack-card.is-front:active { cursor: grabbing; }
+.fx3-stack-card.is-front:focus-visible { outline: 2px solid #b44355; outline-offset: 2px; }
+.fx3-stack-card.is-buried { pointer-events: none; }
+
+.fx3-stack-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.fx3-stack-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #eef1f3;
+  color: #7a8894;
+  font-size: 14px;
+  font-weight: 700;
+}
+.fx3-stack-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fx3-stack-who { min-width: 0; }
+.fx3-stack-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-stack-chip {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #eccfd4;
+  background: #fdf3f4;
+  color: #b44355;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.fx3-stack-time { font-size: 11.5px; color: #7a8894; }
+
+.fx3-stack-body {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.fx3-stack-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #34404b;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fx3-stack-thumb {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #e5e8ea;
+  background: #f7f8f8;
+}
+.fx3-stack-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.fx3-stack-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: #7a8894;
+}
+.fx3-stack-likes { color: #b44355; font-weight: 700; }
+.fx3-stack-open {
+  margin-left: auto;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid #eccfd4;
+  border-radius: 999px;
+  background: #fdf3f4;
+  color: #b44355;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .16s ease, background-color .16s ease;
+}
+.fx3-stack-open:hover { background: #fbe9ec; }
+.fx3-stack-open:active { transform: scale(.97); }
+.fx3-stack-open:focus-visible { outline: 2px solid #b44355; outline-offset: 2px; }
+
+.fx3-stack-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.fx3-stack-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #d7dee4;
+  transition: transform .2s ease, opacity .2s ease, background-color .2s ease;
+}
+.fx3-stack-dot.is-on { background: #b44355; transform: scaleX(2.2); }
+
+.fx3-stack-hint {
+  margin: 6px 2px 0;
+  text-align: center;
+  font-size: 11px;
+  color: #9aa7b1;
+}
+
+@media (max-width: 420px) {
+  .fx3-stack-stage { height: 208px; }
+  .fx3-stack-card { height: 180px; padding: 12px 13px 10px; }
+  .fx3-stack-thumb { width: 64px; height: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱幅度与速度（位移/旋转幅度由组件按 reduce 缩放），不整卡静止。 */
+  .fx3-stack-next, .fx3-stack-open, .fx3-stack-dot { transition-duration: .08s; }
+}

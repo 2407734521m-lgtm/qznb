@@ -1,11 +1,15 @@
 import { errorMessage } from '../lib/errorMessage';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl, uploadMedia, uploadMediaWithProgress, downscaleImage, removeOwnedMedia } from '../lib/media';
 import SmoothProgress from '../components/fx/SmoothProgress';
+import BlurFade from '../components/fx3/BlurFade';
+import FxTimeline from '../components/fx3/FxTimeline';
+import { blurFadeDelay } from '../components/fx3/fx3Helpers';
+import { timelineNodeState, timelineReveal } from '../components/fx3/fx3ScrollHelpers';
 import BlurImg from '../components/fx/BlurImg';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
@@ -47,6 +51,10 @@ export default function Timeline() {
   const [editBusy, setEditBusy] = useState(false);
   const editFref = useRef<HTMLInputElement>(null);
   const fref = useRef<HTMLInputElement>(null);
+  // fx3 批次3（154）：当前阅读节点下标，由 FxTimeline 滚动跟踪回传，只影响节点/卡片高亮样式。
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const handleActiveChange = useCallback((index: number) => setActiveIndex(index), []);
+  const reveal = timelineReveal(Boolean(reduce));
 
   async function load() {
     const { data, error } = await supabase.from('timelines').select('*').eq('profile_id', target).is('deleted_at', null)
@@ -138,6 +146,8 @@ export default function Timeline() {
   }
 
   const years = [...new Set(rows.map(r => r.happened_on.slice(0, 4)))];
+  const activeYear = activeIndex >= 0 ? rows[activeIndex]?.happened_on.slice(0, 4) : undefined;
+  let flatIndex = -1;
 
   return (
     <div className="page timeline-longform">
@@ -166,13 +176,18 @@ export default function Timeline() {
         {showSkeleton && <FeedSkeleton count={2} />}
         {!loading && loadError && <p className="mut" style={{ padding: '20px 0' }}>{loadError}</p>}
         {!loading && !loadError && rows.length === 0 && <p className="mut" style={{ padding: '20px 0' }}>还没有记录，去创造第一条吧</p>}
+        {rows.length > 0 && (
+        <FxTimeline onActiveChange={handleActiveChange}>
         {years.map(y => (
           <div key={y}>
-            <div className="tl-year">{y}</div>
-            {rows.filter(r => r.happened_on.startsWith(y)).map((r, i) => (
-              <motion.div key={r.id} className="tl-item"
-                initial={reduce ? {} : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: Math.min(i * 0.06, 0.4) }}>
+            <div className={`tl-year${y === activeYear ? ' is-active' : ''}`}>{y}</div>
+            {rows.filter(r => r.happened_on.startsWith(y)).map(r => {
+              flatIndex += 1;
+              const globalIndex = flatIndex;
+              const nodeState = timelineNodeState(globalIndex, activeIndex);
+              return (
+              <BlurFade key={r.id} delay={blurFadeDelay(globalIndex)} y={reveal.y} blur={reveal.blur} duration={reveal.duration}>
+              <div className={`tl-item fx3-tl-item is-${nodeState}`} data-fx3-timeline-item>
                 {mine && <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
                   <button className="mini ghost" onClick={() => beginEdit(r)}>编辑</button>
                   <button className="tl-del" onClick={() => void del(r)} aria-label="删除时间线">✕</button>
@@ -207,10 +222,14 @@ export default function Timeline() {
                 )}
                 {r.content && <p>{r.content}</p>}
                 {r.media_url && <MediaView path={r.media_url} />}
-              </motion.div>
-            ))}
+              </div>
+              </BlurFade>
+              );
+            })}
           </div>
         ))}
+        </FxTimeline>
+        )}
       </div>
     </div>
   );

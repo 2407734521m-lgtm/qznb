@@ -23,7 +23,10 @@ import PostMedia from './PostMedia';
 import BlurFade from './fx3/BlurFade';
 import FxLoader from './fx3/FxLoader';
 import StatefulButton, { useButtonStateMachine } from './fx3/StatefulButton';
+import CardStack from './fx3/CardStack';
+import type { CardStackItem } from './fx3/CardStack';
 import { blurFadeDelay } from './fx3/fx3Helpers';
+import { isStackImageUrl, pickFeaturedPosts, stackExcerpt } from './fx3/fx3StackHelpers';
 import LikeBurst from './fx/LikeBurst';
 import BorderBeam from './fx/BorderBeam';
 import { useSpotlight, SpotlightLayer } from './fx/Spotlight';
@@ -233,6 +236,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const composerBlockRef = useRef<HTMLDivElement | null>(null);
   const postListRef = useRef<HTMLDivElement | null>(null);
+  // 精选卡堆容器（fx3 151）：高度变化时同步重测虚拟列表 scrollMargin。
+  const stackBlockRef = useRef<HTMLDivElement | null>(null);
   const [postListOffset, setPostListOffset] = useState(0);
 
   async function refreshImpressionPolls(postIds: number[]) {
@@ -642,6 +647,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     const main = list.parentElement;
     if (main) observer?.observe(main);
     if (composerBlockRef.current) observer?.observe(composerBlockRef.current);
+    if (stackBlockRef.current) observer?.observe(stackBlockRef.current);
     window.addEventListener('resize', updateOffset);
     return () => {
       observer?.disconnect();
@@ -692,6 +698,55 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       window.clearTimeout(timer);
     };
   }, [focusPostId, visiblePosts, reduce, postVirtualizer, hasMore, loadingMore, initialLoading]);
+  // 精选卡堆（fx3 151）：只从已加载帖子与点赞数派生，不新增请求；
+  // 搜索中与嵌入模式不展示，避免打扰检索与表白墙内嵌排布。
+  const featuredStackItems = useMemo<CardStackItem[]>(() => {
+    if (embedded || searchQuery.trim()) return [];
+    return pickFeaturedPosts(visiblePosts, likes).map(p => {
+      const a = profiles[p.author_id];
+      const signedImage = p.image_url ? postImageUrls[p.image_url] : undefined;
+      const showImage = !!signedImage && (isStackImageUrl(signedImage) || isStackImageUrl(p.image_url));
+      return {
+        id: p.id,
+        authorName: a ? (a.display_name ?? a.username) : '…',
+        avatarUrl: a?.avatar_path ? avatarUrls[a.avatar_path] : undefined,
+        timeLabel: timeAgo(p.created_at),
+        excerpt: stackExcerpt(p.content),
+        imageUrl: showImage ? signedImage : undefined,
+        likeCount: likes[p.id] || 0,
+        commentCount: (cmts[p.id] ?? []).length,
+        isFeatured: p.is_featured === true,
+        isPinned: !!(p.pinned_at && p.moderation_status !== 'hidden'),
+      };
+    });
+  }, [embedded, searchQuery, visiblePosts, likes, profiles, avatarUrls, postImageUrls, cmts]);
+
+  // 点精选卡进入帖子：复用 focusPostId 既有定位行为（滚动居中 + 高亮 + 展开评论 + 聚焦），
+  // 只在本页内触发，不改路由与数据逻辑。
+  const focusPostFromStack = useCallback((postId: number) => {
+    const focusIndex = visiblePosts.findIndex(post => post.id === postId);
+    if (focusIndex < 0) return;
+    setHighlightedPostId(postId);
+    setOpenCmt(current => ({ ...current, [postId]: true }));
+    postVirtualizer.scrollToIndex(focusIndex, { align: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    let attempts = 0;
+    const focusWhenMounted = () => {
+      const target = document.getElementById(`${section}-post-${postId}`);
+      if (target) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+      if (attempts < 180) {
+        attempts += 1;
+        window.requestAnimationFrame(focusWhenMounted);
+      }
+    };
+    window.requestAnimationFrame(focusWhenMounted);
+    window.setTimeout(() => {
+      setHighlightedPostId(current => current === postId ? null : current);
+    }, 2400);
+  }, [visiblePosts, postVirtualizer, reduce, section]);
+
   // 右栏“本页”统计：只由已加载的数据派生，不新增请求。
   const myPostCount = visiblePosts.filter(post => post.author_id === me).length;
   const totalLikes = visiblePosts.reduce((sum, post) => sum + (likes[post.id] || 0), 0);
@@ -804,6 +859,16 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         )}
         {err && <p className="err">{err}</p>}
       </div>
+
+      {featuredStackItems.length >= 2 && (
+        <div ref={stackBlockRef}>
+          <CardStack
+            items={featuredStackItems}
+            title={isFeed ? '精选动态' : '精选日常'}
+            onOpen={focusPostFromStack}
+          />
+        </div>
+      )}
 
       {visiblePosts.length > 0 && (
         <div

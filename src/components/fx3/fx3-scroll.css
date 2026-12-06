@@ -1,0 +1,256 @@
+/* 第三轮批次3滚动组样式：154 Timeline 时间线进度 / 155 StickyScrollReveal 粘性滚动。
+   审美方向 A 清透冷色：白底、浅灰轨道、莓红 #B44355 点缀。
+   只动 transform / opacity / filter；全动态，prefers-reduced-motion 只减弱幅度与速度。 */
+
+/* ================= 154 Timeline 滚动进度线 ================= */
+.fx3-tl {
+  position: relative;
+}
+/* 进度轨道：压在 .tl::before 冷白细线上，桌面 padding-left 26px、手机 24px，故 left 分别 -18 / -16 对齐轨道中心。 */
+.fx3-tl-rail {
+  position: absolute;
+  left: -18px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: #e5e8ea;
+  pointer-events: none;
+}
+.fx3-tl-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #cf6b7a, #b44355);
+  transform: scaleY(0);
+  transform-origin: top;
+  will-change: transform;
+}
+/* 进度头：沿轨道下滑的小圆点，位置由组件写 transform。 */
+.fx3-tl-head {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #b44355;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(180, 67, 85, .45);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+@media (max-width: 520px) {
+  .fx3-tl-rail { left: -16px; }
+}
+
+/* 节点入场：卡片 BlurFade 入场时节点从小放大落定（节点是卡片 ::before）。 */
+.timeline-longform .fx3-blurfade .fx3-tl-item::before {
+  transform: scale(.35);
+  transition: transform .5s cubic-bezier(.22, 1, .36, 1) .08s;
+}
+.timeline-longform .fx3-blurfade-in .fx3-tl-item::before {
+  transform: scale(1);
+}
+/* 已读节点：实心莓红。 */
+.timeline-longform .fx3-tl-item.is-passed::before {
+  background: #b44355 !important;
+}
+/* 当前节点：实心 + 放大 + 呼吸光圈（::after 只动 transform/opacity）。 */
+.timeline-longform .fx3-blurfade-in .fx3-tl-item.is-current::before {
+  background: #b44355 !important;
+  transform: scale(1.25);
+}
+.timeline-longform .fx3-tl-item.is-current::after {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: 24px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgba(180, 67, 85, .55);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: fx3-tl-pulse 2.2s ease-out infinite;
+}
+@keyframes fx3-tl-pulse {
+  0% { opacity: .7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+/* 当前卡片：莓红描边 + 轻微右移，日期转莓红；年份标题同步点亮。 */
+.timeline-longform .fx3-tl-item {
+  transition: transform .35s cubic-bezier(.22, 1, .36, 1);
+}
+.timeline-longform .fx3-tl-item.is-current {
+  border-color: rgba(180, 67, 85, .45) !important;
+  box-shadow: 0 8px 22px rgba(180, 67, 85, .10) !important;
+  transform: translateX(3px);
+}
+.timeline-longform .fx3-tl-item.is-current .d {
+  color: #b44355 !important;
+}
+.timeline-longform .tl-year.is-active {
+  color: #b44355 !important;
+}
+.timeline-longform .tl-year.is-active::after {
+  background: rgba(180, 67, 85, .35);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱幅度与速度，不停动画 */
+  .timeline-longform .fx3-blurfade .fx3-tl-item::before { transition-duration: .25s; }
+  .timeline-longform .fx3-tl-item { transition-duration: .18s; }
+  .timeline-longform .fx3-tl-item.is-current { transform: translateX(1px); }
+  .timeline-longform .fx3-tl-item.is-current::after { animation-duration: 3.4s; }
+  @keyframes fx3-tl-pulse {
+    0% { opacity: .45; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.5); }
+  }
+}
+
+/* ================= 155 StickyScrollReveal 粘性滚动 ================= */
+.fx3-sticky {
+  position: relative;
+}
+.fx3-sticky-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 28px;
+  align-items: start;
+}
+/* 粘性视觉列：避开 LargeTitleBar 的 44px 吸顶条。 */
+.fx3-sticky-visual {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 54px);
+}
+.fx3-sticky-card {
+  position: relative;
+  height: 340px;
+  border: 1px solid #e5e8ea;
+  border-radius: 20px;
+  background:
+    radial-gradient(320px 200px at 88% -10%, rgba(180, 67, 85, .10), rgba(180, 67, 85, 0) 70%),
+    linear-gradient(160deg, #ffffff, #f4f6f7);
+  overflow: hidden;
+}
+.fx3-sticky-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+.fx3-sticky-art .vh-explore-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 24px;
+  background: rgba(180, 67, 85, .08);
+  color: #b44355;
+}
+.fx3-sticky-art .vh-explore-icon svg {
+  width: 42px;
+  height: 42px;
+}
+.fx3-sticky-layer-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: #1f2a3a;
+}
+.fx3-sticky-layer-kicker {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: #b44355;
+}
+/* 进度分段：每段填充只动 scaleX。 */
+.fx3-sticky-segments {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+.fx3-sticky-segment {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: #e5e8ea;
+  overflow: hidden;
+}
+.fx3-sticky-segment-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #b44355;
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+/* 文案面板：每块占一段滚动行程，透明度/位移由组件按进度写。 */
+.fx3-sticky-panel {
+  min-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px 4px;
+  will-change: transform, opacity;
+}
+.fx3-sticky-panel-index {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .18em;
+  color: #b44355;
+}
+.fx3-sticky-panel h3 {
+  margin: 8px 0 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: #1f2a3a;
+}
+.fx3-sticky-panel p {
+  margin: 0;
+  max-width: 34em;
+  font-size: 15px;
+  line-height: 1.85;
+  color: #44505c;
+}
+.fx3-sticky-panel-action {
+  margin-top: 16px;
+}
+/* 手机：视觉卡粘在上方，文案在下方逐段滚过。 */
+@media (max-width: 760px) {
+  .fx3-sticky-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .fx3-sticky-visual {
+    top: calc(env(safe-area-inset-top, 0px) + 50px);
+    z-index: 5;
+  }
+  .fx3-sticky-card { height: 196px; }
+  .fx3-sticky-layer { gap: 8px; padding: 16px; }
+  .fx3-sticky-art .vh-explore-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+  }
+  .fx3-sticky-art .vh-explore-icon svg { width: 30px; height: 30px; }
+  .fx3-sticky-layer-title { font-size: 19px; }
+  .fx3-sticky-panel {
+    min-height: 52vh;
+    padding: 12px 2px;
+  }
+  .fx3-sticky-panel h3 { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 交叉淡化与粘性照常，幅度减弱在组件的 stickyLayerState 里处理；这里只放慢面板过渡感 */
+  .fx3-sticky-panel { will-change: opacity; }
+}

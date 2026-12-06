@@ -1,45 +1,15 @@
-/* 效果批次1：发现页成员头像跑马灯 */
-.disc-member-marquee {
+/* 效果批次1：发现页成员区（批次3 起为 150 FocusCards 聚焦墙，样式在 fx3-discover.css） */
+.disc-member-wall {
   margin: 10px 0 4px;
+  scroll-margin-top: 76px;
 }
-.disc-member-marquee-label {
+.disc-member-wall-label {
   display: block;
-  margin: 0 2px 6px;
+  margin: 0 2px 8px;
   font-size: 12px;
   font-weight: 600;
   color: #7a8894;
   letter-spacing: .04em;
-}
-.disc-member-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px 5px 5px;
-  border: 1px solid #e7dde1;
-  border-radius: 999px;
-  background: #fff;
-  color: #303744;
-  font-size: 12.5px;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.disc-member-chip:active { transform: scale(.98); }
-.disc-member-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.disc-member-avatar-fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #f8ecef;
-  color: #B44355;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 /* 效果第二轮批次1：发现页滚动速度字分隔带 */

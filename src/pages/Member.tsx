@@ -10,6 +10,7 @@ import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
+import { useTiltCard } from '../components/fx/TiltCard';
 import { parseSocial } from '../data/social';
 import type { Dir } from '../lib/transition';
 import './Member.polish.css';
@@ -26,6 +27,8 @@ type RelationshipState = {
 
 export default function Member() {
   const { id = '' } = useParams(); const nav = useNavigate(); const reduce = useReducedMotion();
+  // 效果批次2：成员卡 3D 倾斜（桌面悬停、触屏按压拖动松手回弹）
+  const tilt = useTiltCard();
   const locState = (useLocation().state as { m?: MemberListItem; img?: string; no?: number } | null);
   const [m, setM] = useState<any>(locState?.m ?? null);
   const [err, setErr] = useState('');
@@ -318,7 +321,14 @@ export default function Member() {
           <button type="button" onClick={() => setPreview(false)}>退出预览</button>
         </div>
       )}
-      <section className="mp-hero">
+      <motion.section className="mp-hero fx-tilt-host"
+        style={tilt.enabled ? tilt.tiltStyle : undefined}
+        onPointerMove={tilt.onPointerMove}
+        onPointerDown={tilt.onPointerDown}
+        onPointerUp={tilt.onPointerUp}
+        onPointerCancel={tilt.onPointerCancel}
+        onPointerLeave={tilt.onPointerLeave}>
+        {tilt.enabled && <motion.span className="tilt-glare" aria-hidden="true" style={{ background: tilt.glare }} />}
         <div className="mp-profile-top">
         <motion.div ref={photoRef} layout="position" className="mp-avatar"
           initial={reduce ? false : { opacity: 0.72, scale: 0.985 }}
@@ -414,7 +424,7 @@ export default function Member() {
           )}
         </div>
         )}
-      </section>
+      </motion.section>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
         <label className="mp-email-option">
           <input type="checkbox" checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} />

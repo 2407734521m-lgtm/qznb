@@ -347,6 +347,126 @@
 .fx-scrolling .fx-marquee-copy,
 .fx-scrolling .fx-border-beam::before,
 .fx-scrolling .fx-shimmer-btn .fx-shimmer-ring,
-.fx-scrolling .fx-meteors .fx-meteor {
+.fx-scrolling .fx-meteors .fx-meteor,
+.fx-scrolling .fx-aurora-blob,
+.fx-scrolling .fx-beams svg {
   animation-play-state: paused !important;
+}
+/* 批次2：滚动时粒子/极光整层透明，合成器跳过其纹理合成，停稳淡回 */
+.fx-particles, .fx-aurora { transition: opacity .25s ease; }
+.fx-scrolling .fx-particles,
+.fx-scrolling .fx-aurora { opacity: 0 !important; }
+
+/* 批次2 新增：极光 / 粒子 / 光束 / 光晕跟随（只动 transform/opacity，无 backdrop-filter） */
+
+/* 极光：radial-gradient 色块慢速漂移；宿主需 position:relative + overflow:hidden */
+.fx-aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx-aurora-login { position: fixed; z-index: 0; }
+.fx-aurora-blob {
+  position: absolute;
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  opacity: .5;
+  animation-play-state: paused;
+}
+.fx-aurora-active .fx-aurora-blob { animation-play-state: running; }
+.fx-aurora-static .fx-aurora-blob { animation: none; }
+.fx-aurora-blob-a {
+  left: -12%;
+  top: -28%;
+  background: radial-gradient(circle, rgba(180, 67, 85, .26), rgba(180, 67, 85, 0) 65%);
+  animation: fx-aurora-drift-a 22s ease-in-out infinite alternate;
+}
+.fx-aurora-blob-b {
+  right: -16%;
+  top: -18%;
+  background: radial-gradient(circle, rgba(89, 116, 141, .24), rgba(89, 116, 141, 0) 65%);
+  animation: fx-aurora-drift-b 26s ease-in-out infinite alternate;
+}
+.fx-aurora-blob-c {
+  left: 26%;
+  bottom: -38%;
+  background: radial-gradient(circle, rgba(222, 143, 62, .18), rgba(222, 143, 62, 0) 65%);
+  animation: fx-aurora-drift-c 19s ease-in-out infinite alternate;
+}
+@keyframes fx-aurora-drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(9%, 12%, 0) scale(1.12); }
+}
+@keyframes fx-aurora-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.08); }
+  to { transform: translate3d(-10%, 9%, 0) scale(.96); }
+}
+@keyframes fx-aurora-drift-c {
+  from { transform: translate3d(0, 0, 0) scale(.95); }
+  to { transform: translate3d(7%, -10%, 0) scale(1.1); }
+}
+
+/* 粒子星尘：canvas 铺满宿主 */
+.fx-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* 表白墙顶部区：粒子层高过 header，覆盖标题+引导语一带 */
+.fx-particles-tall { height: 120px; }
+
+/* 光束：顶部细光，极慢呼吸 */
+.fx-beams {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 210px;
+  pointer-events: none;
+  z-index: 0;
+}
+.fx-beams svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: fx-beams-breathe 9s ease-in-out infinite;
+  animation-play-state: paused;
+}
+.fx-beams-active svg { animation-play-state: running; }
+@keyframes fx-beams-breathe {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+
+/* 光晕跟随：宿主加 .fx-spot-on 时亮起，位置由 --fx-spot-x/y 驱动 */
+.fx-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .35s ease;
+  background: radial-gradient(
+    240px circle at var(--fx-spot-x, 50%) var(--fx-spot-y, 50%),
+    var(--fx-spot-color, rgba(222, 143, 62, .12)),
+    transparent 65%
+  );
+}
+.fx-spotlight-berry { --fx-spot-color: rgba(180, 67, 85, .14); }
+.fx-spotlight-warm { --fx-spot-color: rgba(222, 143, 62, .12); }
+.fx-spot-on .fx-spotlight { opacity: 1; }
+
+/* 倾斜卡宿主：纵向滚动归浏览器，横向拖动倾斜 */
+.fx-tilt-host { touch-action: pan-y; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-aurora-blob { animation: none; }
+  .fx-beams svg { animation: none; opacity: .5; }
+  .fx-spotlight { display: none; }
+  .fx-particles { display: none; }
 }

@@ -188,6 +188,20 @@ SOFTWARE.
   - 共享样式 `src/components/fx/fx2.css`；ShinyText 沿用既有 `src/components/fx/ShinyText.tsx`（React Bits 思路，此前已记录）。
 - License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
 
+## 效果第二轮批次2 — React Bits / Magic UI（效果思路）
+
+- 来源：React Bits（https://github.com/DavidHDev/react-bits，MIT + Commons Clause：可用在产品里、不可转售/再分发组件本身）、Magic UI（https://github.com/magicuidesign/magicui，MIT）。
+- 本地实现（全部自写，上游代码一行没抄，无 Tailwind、无新依赖，动画只动 transform/opacity 并尊重 prefers-reduced-motion；中成本效果一屏一处、触屏降级、离屏/滚动暂停）：
+  - `src/components/fx/BounceCards.tsx`（React Bits BounceCards 思路）— 弹跳卡堆，首页推荐入口。
+  - `src/components/fx/MagicBentoGrid.tsx`（React Bits MagicBento 思路）— 魔力便当格，升级首页「去逛逛」（入口/计数/路由不变，粒子降级砍掉）。
+  - `src/components/fx/StackCards.tsx`（React Bits Stack 思路）— 叠卡抽换，表白墙抽卡浏览。
+  - `src/components/fx/Folder.tsx`（React Bits Folder 思路）— 文件夹展开，相册卡与个人主页资料夹。
+  - `src/components/fx/ElasticSlider.tsx`（React Bits ElasticSlider 思路）— 弹性滑杆，播放进度/粒子/壁纸/头像缩放/设置滑杆（拖动零重渲染、松手提交）。
+  - `src/components/fx/OrbitingCircles.tsx`（Magic UI OrbitingCircles 思路）— 轨道环绕，成员页头像轨道。
+  - `src/components/fx/TiltCard.tsx` 扩展（React Bits ProfileCard 思路）— 立体人物卡全息光泽与倾斜入场分层，成员详情 hero。
+  - 共享样式追加于 `src/components/fx/fx2.css` 批次 2 小节。
+- License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
+
 ## Message UI — iMessage screen effects
 
 - Repository: https://github.com/theswerd/imessage-ui

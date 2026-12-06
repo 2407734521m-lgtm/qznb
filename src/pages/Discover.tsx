@@ -11,6 +11,8 @@ import type { BentoEntry } from '../components/fx3/BentoGridPro';
 import FocusCards from '../components/fx3/FocusCards';
 import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
+import ClassMap from '../components/fx3/ClassMap';
+import type { MapMemberInput } from '../components/fx3/fx3MapHelpers';
 import { MEMBER_DIRECTORY_LIMIT, memberCountLabel } from '../components/fx3/fx3DiscoverHelpers';
 import type { BentoAction } from '../components/fx3/fx3DiscoverHelpers';
 import { supabase } from '../lib/supabase';
@@ -118,6 +120,14 @@ export default function Discover() {
     signature: member.signature,
   }));
 
+  // fx3 批次4 班级地图：复用同一次 member_directory 响应，不新增请求。
+  // 该 RPC 无城市字段，地图走学校点簇模式（成员落在平昌主标记旁，见 fx3MapHelpers）。
+  const mapMembers: MapMemberInput[] = members.map(member => ({
+    id: member.id,
+    name: member.display_name || member.username,
+    avatarUrl: member.avatar_path ? avatarUrls[member.avatar_path] : undefined,
+  }));
+
   // fx3 批次3：170 BentoGridPro 入口便当格（动态/相册切换口径与原 seg 一致，成员计数取真实响应）
   const bentoEntries: BentoEntry[] = [
     {
@@ -166,6 +176,10 @@ export default function Discover() {
       <BlurFade>
         <MemberWall members={focusMembers} />
       </BlurFade>
+      {/* fx3 批次4：158 班级地图（点阵地图 + 平昌主标记 + 成员点簇，成员墙下方） */}
+      {membersLoaded && mapMembers.length > 0 && (
+        <ClassMap members={mapMembers} capped={members.length >= MEMBER_DIRECTORY_LIMIT} />
+      )}
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
       <BentoGridPro entries={bentoEntries} activeTab={tab} onAction={handleBentoAction} />

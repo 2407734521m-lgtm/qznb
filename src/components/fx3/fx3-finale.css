@@ -1,0 +1,233 @@
+/* 第三轮批次4样式：157 Marquee3D 三维成员跑马灯 / 173 InteractiveHoverButton 互动按钮。
+   审美方向 A 清透冷色：白底、浅灰描边、莓红 #B44355 点缀。
+   只动 transform / opacity；全动态，prefers-reduced-motion 由组件写变量减弱幅度与速度。 */
+
+/* ================= 157 Marquee3D 三维成员跑马灯 ================= */
+.fx3-m3d {
+  position: relative;
+  height: 248px;
+  overflow: hidden;
+  border: 1px solid #e7eaee;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #ffffff 0%, #f6f7f8 100%);
+}
+/* 舞台：透视 + 上下边缘渐隐，倾斜平面在其中滚动。 */
+.fx3-m3d-stage {
+  position: absolute;
+  inset: 0;
+  perspective: 900px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+}
+/* 倾斜平面：rotateX 后仰 + rotateZ 斜置，左右各溢出 12% 并放大，盖住旋转露出的边角；
+   倾角由组件按 reduced-motion 写变量。平面高度 = 舞台高度，每列是裁剪窗口。 */
+.fx3-m3d-plane {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  transform:
+    rotateX(var(--fx3-m3d-rx, 14deg))
+    rotateZ(var(--fx3-m3d-rz, -7deg))
+    scale(var(--fx3-m3d-scale, 1.22));
+}
+/* 列窗口：高度 = 舞台高度（248px），小于循环单元高度（4 × 76px = 304px），
+   轨道平移 0 → -50% 的全程窗口都被卡片盖满，循环不断档、不露空。 */
+.fx3-m3d-col {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* 每列轨道：纯 CSS 平移循环（translateY 0 → -50%，两份单元首尾相接），不触发 React 重渲染。 */
+.fx3-m3d-track {
+  display: flex;
+  flex-direction: column;
+  animation: fx3-m3d-rise var(--fx3-m3d-duration, 42s) linear infinite;
+}
+.fx3-m3d-track-reverse {
+  animation-direction: reverse;
+}
+@keyframes fx3-m3d-rise {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -50%, 0); }
+}
+.fx3-m3d-copy {
+  display: flex;
+  flex-direction: column;
+}
+/* 成员卡：白底 + 浅灰描边，头像 + 名字；固定高度保证循环单元高度可算（4 × 76px）。 */
+.fx3-m3d-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  margin-bottom: 12px;
+  padding: 0 14px;
+  border: 1px solid #e7eaee;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(32, 36, 42, .05);
+}
+.fx3-m3d-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.fx3-m3d-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx3-m3d-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #20242a;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 离屏 / 手指按住 / 页面滚动中：暂停循环（scrollPause.ts 给 <html> 加 .fx-scrolling），省合成开销。 */
+.fx3-m3d.is-paused .fx3-m3d-track,
+.fx3-m3d.is-touch-paused .fx3-m3d-track,
+.fx-scrolling .fx3-m3d-track {
+  animation-play-state: paused;
+}
+.fx3-m3d:not(.is-paused) .fx3-m3d-track {
+  will-change: transform;
+}
+@media (max-width: 520px) {
+  .fx3-m3d { height: 236px; }
+  .fx3-m3d-card { padding: 0 11px; gap: 8px; }
+  .fx3-m3d-avatar { width: 36px; height: 36px; font-size: 14px; }
+  .fx3-m3d-name { font-size: 12px; }
+}
+
+/* ================= 173 InteractiveHoverButton 互动按钮 ================= */
+/* 白底药丸 + 莓红圆点：hover / 聚焦 / 按压时圆点展开盖满、文字左移变白、箭头滑入。
+   文字变色用两层标签 opacity 交叉淡化实现，全程只动 transform / opacity。 */
+.fx3-ihb {
+  --fx3-ihb-duration: 340ms;
+  --fx3-ihb-label-shift: -8px;
+  --fx3-ihb-arrow-shift: 10px;
+  --fx3-ihb-active-scale: .97;
+  --fx3-ihb-fill-scale: 42;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 40px;
+  padding: 0 38px;
+  border: 1px solid #e9d3d8;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #20242a;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform calc(var(--fx3-ihb-duration) * .5) cubic-bezier(.22, 1, .36, 1);
+}
+/* 背景圆点：静置时是左侧莓红小点，展开时放大盖满整颗按钮。 */
+.fx3-ihb-dot {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  z-index: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #cf6b7a, #b44355);
+  pointer-events: none;
+  transform: translateY(-50%) scale(1);
+  transition: transform var(--fx3-ihb-duration) cubic-bezier(.22, 1, .36, 1);
+}
+/* 双层标签：深色层在下、白色层叠上，展开时交叉淡化 + 整体左移给箭头让位。 */
+.fx3-ihb-labels {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  transform: translateX(0);
+  transition: transform var(--fx3-ihb-duration) cubic-bezier(.22, 1, .36, 1);
+}
+.fx3-ihb-label {
+  opacity: 1;
+  transition: opacity var(--fx3-ihb-duration) ease;
+}
+.fx3-ihb-label-light {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #ffffff;
+  opacity: 0;
+}
+/* 箭头：静置时右偏隐藏，展开时滑入落位。 */
+.fx3-ihb-arrow {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(var(--fx3-ihb-arrow-shift), -50%);
+  transition:
+    transform var(--fx3-ihb-duration) cubic-bezier(.22, 1, .36, 1),
+    opacity var(--fx3-ihb-duration) ease;
+}
+.fx3-ihb-arrow svg {
+  width: 16px;
+  height: 16px;
+}
+/* 展开态：桌面 hover、键盘聚焦、触屏按压共用同一套展开动作。 */
+@media (hover: hover) {
+  .fx3-ihb:hover .fx3-ihb-dot { transform: translateY(-50%) scale(var(--fx3-ihb-fill-scale)); }
+  .fx3-ihb:hover .fx3-ihb-labels { transform: translateX(var(--fx3-ihb-label-shift)); }
+  .fx3-ihb:hover .fx3-ihb-label { opacity: 0; }
+  .fx3-ihb:hover .fx3-ihb-label-light { opacity: 1; }
+  .fx3-ihb:hover .fx3-ihb-arrow { opacity: 1; transform: translate(0, -50%); }
+}
+.fx3-ihb:focus-visible .fx3-ihb-dot,
+.fx3-ihb:active .fx3-ihb-dot { transform: translateY(-50%) scale(var(--fx3-ihb-fill-scale)); }
+.fx3-ihb:focus-visible .fx3-ihb-labels,
+.fx3-ihb:active .fx3-ihb-labels { transform: translateX(var(--fx3-ihb-label-shift)); }
+.fx3-ihb:focus-visible .fx3-ihb-label,
+.fx3-ihb:active .fx3-ihb-label { opacity: 0; }
+.fx3-ihb:focus-visible .fx3-ihb-label-light,
+.fx3-ihb:active .fx3-ihb-label-light { opacity: 1; }
+.fx3-ihb:focus-visible .fx3-ihb-arrow,
+.fx3-ihb:active .fx3-ihb-arrow { opacity: 1; transform: translate(0, -50%); }
+.fx3-ihb:focus-visible {
+  outline: 2px solid #b44355;
+  outline-offset: 2px;
+}
+/* 触屏按压反馈：展开的同时整颗按钮轻微缩放。 */
+.fx3-ihb:active {
+  transform: scale(var(--fx3-ihb-active-scale));
+}
+.fx3-ihb:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.fx3-ihb:disabled .fx3-ihb-dot { transform: translateY(-50%) scale(1); }
+.fx3-ihb:disabled .fx3-ihb-labels { transform: translateX(0); }
+.fx3-ihb:disabled .fx3-ihb-label { opacity: 1; }
+.fx3-ihb:disabled .fx3-ihb-label-light,
+.fx3-ihb:disabled .fx3-ihb-arrow { opacity: 0; }

@@ -1,4 +1,4 @@
-import { errorMessage } from '../../lib/errorMessage';
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase, supabaseAnonKey, supabaseBaseUrl } from '../../lib/supabase';
 import { classifyNotifyProbe } from '../../lib/healthProbe';
@@ -58,7 +58,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     try {
       const { data, error } = await supabase.functions.invoke('maintenance-notify', { body: {} });
       if (error) {
-        let detail = error.message;
+        let detail = adminErrorMessage(error);
         try {
           const payload = await (error as any).context?.clone().json();
           if (payload?.error) detail = payload.error;
@@ -108,7 +108,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         { onConflict: 'key' }
       );
       if (error) {
-        setMsg('功能开关保存失败：' + error.message);
+        setMsg('功能开关保存失败：' + adminErrorMessage(error));
         return;
       }
 
@@ -121,7 +121,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       }
       setMsg(`「${feature.label}」已${enabled ? '恢复开放' : '暂停'}。数据库写入权限已同步更新。${auditNote}`);
     } catch (error) {
-      setMsg('功能开关保存失败：' + errorMessage(error, '网络异常，请重试。'));
+      setMsg('功能开关保存失败：' + adminErrorMessage(error, '网络异常，请重试。'));
     } finally {
       setFeatureBusy(null);
     }
@@ -132,7 +132,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     try {
       const { error } = await supabase.from('site_settings').upsert({ key, value }, { onConflict: 'key' });
       if (error) {
-        setMsg('设置保存失败：' + error.message);
+        setMsg('设置保存失败：' + adminErrorMessage(error));
         return;
       }
       setVals(current => ({ ...current, [key]: value }));
@@ -142,7 +142,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         : '设置已保存。');
       void load();
     } catch (error) {
-      setMsg('设置保存失败：' + errorMessage(error, '网络异常，请重试。'));
+      setMsg('设置保存失败：' + adminErrorMessage(error, '网络异常，请重试。'));
     } finally {
       setSavingKeys(current => ({ ...current, [key]: false }));
     }
@@ -159,7 +159,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     setScheduleBusy(true);
     const { error } = await supabase.from('site_settings').upsert({ key: 'maintenance_schedule', value }, { onConflict: 'key' });
     setScheduleBusy(false);
-    if (error) return setMsg('定时计划保存失败：' + error.message);
+    if (error) return setMsg('定时计划保存失败：' + adminErrorMessage(error));
     setScheduleEnabled(true);
     setVals(current => ({ ...current, maintenance_schedule: value }));
     await alog('maintenance_schedule_saved', { start_at: start.toISOString(), end_at: end.toISOString() });
@@ -172,7 +172,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     const value = JSON.stringify({ enabled: false, start_at: null, end_at: null });
     const { error } = await supabase.from('site_settings').upsert({ key: 'maintenance_schedule', value }, { onConflict: 'key' });
     setScheduleBusy(false);
-    if (error) return setMsg('取消计划失败：' + error.message);
+    if (error) return setMsg('取消计划失败：' + adminErrorMessage(error));
     setScheduleEnabled(false);
     setScheduleStart('');
     setScheduleEnd('');
@@ -241,7 +241,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         // 返全部行全部列（仅 admin/super_admin 可调）。
         if (table === 'time_capsules') {
           const { data, error } = await supabase.rpc('admin_export_time_capsules');
-          if (error) throw new Error('time_capsules 导出失败：' + error.message);
+          if (error) throw new Error('time_capsules 导出失败：' + adminErrorMessage(error));
           const capsuleRows = (data as any[] | null) ?? [];
           tables[table] = { expected_rows: capsuleRows.length, exported_rows: capsuleRows.length, rows: capsuleRows };
           continue;
@@ -252,7 +252,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           let request = supabase.from(table as any).select('*', { count: 'exact' });
           for (const key of primaryKeys[table]) request = request.order(key, { ascending: true });
           const { data, error, count } = await request.range(offset, offset + pageSize - 1);
-          if (error) throw new Error(table + ' 导出失败：' + error.message);
+          if (error) throw new Error(table + ' 导出失败：' + adminErrorMessage(error));
           if (expected === null) {
             if (count === null) throw new Error(table + ' 无法取得总行数，不能验证完整性。');
             expected = count;
@@ -267,7 +267,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       }
 
       const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
-      if (bucketError) throw new Error('读取存储桶失败：' + bucketError.message);
+      if (bucketError) throw new Error('读取存储桶失败：' + adminErrorMessage(bucketError));
       const storageManifest: Record<string, any[]> = {};
       async function listFolder(bucket: string, folder: string): Promise<any[]> {
         const entries: any[] = [];
@@ -275,7 +275,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           const { data, error } = await supabase.storage.from(bucket).list(folder, {
             limit: 100, offset, sortBy: { column: 'name', order: 'asc' },
           });
-          if (error) throw new Error('读取存储桶 ' + bucket + '/' + folder + ' 失败：' + error.message);
+          if (error) throw new Error('读取存储桶 ' + bucket + '/' + folder + ' 失败：' + adminErrorMessage(error));
           const page = data ?? [];
           for (const item of page) {
             const path = folder ? folder + '/' + item.name : item.name;
@@ -327,11 +327,11 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       });
       await alog('database_export', { tables: tableNames.length, rows: totalRows, storage_objects: storageObjects });
       setMsg(logError
-        ? '数据导出完成，但备份日志写入失败：' + logError.message + '。注意：未包含媒体文件本体。'
+        ? '数据导出完成，但备份日志写入失败：' + adminErrorMessage(logError) + '。注意：未包含媒体文件本体。'
         : '数据库数据导出完成：' + tableNames.length + ' 张表、' + totalRows + ' 行、' + storageObjects + ' 个文件清单项。注意：未包含媒体文件本体，不能视为完整灾备。');
       load();
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = adminErrorMessage(e, String(e));
       setMsg('导出中止，未生成成功备份：' + message);
       try {
         await supabase.from('backup_logs').insert({

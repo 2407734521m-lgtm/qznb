@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -40,7 +41,7 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
   async function addIc() {
     const c = newCode.trim(); if (!c) return setMsg('请填写邀请码');
     const { error } = await supabase.rpc('create_invite_code', { new_code: c, nick: newNick.trim() });
-    if (error) { setMsg('添加失败：' + error.message); return; }
+    if (error) { setMsg('添加失败：' + adminErrorMessage(error)); return; }
     const days = parseInt(newExp, 10);
     if (days > 0) await supabase.from('invite_codes').update({ expires_at: new Date(Date.now() + days * 864e5).toISOString() }).eq('code', c);
     await alog('invite_add', { code: c });
@@ -48,12 +49,12 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
   }
   async function toggleIc(id: number, a: boolean) {
     const { error } = await supabase.rpc('set_invite_code_active', { cid: id, active: !a });
-    if (!error) { await alog('invite_toggle', { id, active: !a }); load(); } else setMsg('操作失败：' + error.message);
+    if (!error) { await alog('invite_toggle', { id, active: !a }); load(); } else setMsg('操作失败：' + adminErrorMessage(error));
   }
   async function delIc(id: number) {
     if (!(await confirmDialog('删除这个邀请码？', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.rpc('delete_invite_code', { cid: id });
-    if (!error) { await alog('invite_delete', { id }); load(); } else setMsg('删除失败：' + error.message);
+    if (!error) { await alog('invite_delete', { id }); load(); } else setMsg('删除失败：' + adminErrorMessage(error));
   }
   return (
     <div style={card}>

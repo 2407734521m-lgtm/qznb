@@ -1,3 +1,4 @@
+import { PERMISSION_ERROR_MESSAGE, adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -165,7 +166,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     };
   }, [isDedicatedAdminHost, session?.user.id]);
   const [tab, setTab] = useState('overview');
-  const [toast, setToast] = useState<{ id: number; text: string; kind: 'success' | 'error' | 'info'; undoAuditId?: number } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; kind: 'success' | 'error' | 'info'; undoAuditId?: number; relogin?: boolean } | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const toastTimer = useRef<number | null>(null);
   const toastSequence = useRef(0);
@@ -179,11 +180,13 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     }
     const id = ++toastSequence.current;
     const kind = isErrorMessage(text) ? 'error' : /正在|处理中|导出中/.test(text) ? 'info' : 'success';
-    setToast({ id, text, kind });
+    // 权限类错误（多为二级验证过期）：附「重新登录」按钮并延长停留时间
+    const relogin = text.includes(PERMISSION_ERROR_MESSAGE);
+    setToast({ id, text, kind, relogin });
     toastTimer.current = window.setTimeout(() => {
       setToast(current => current?.id === id ? null : current);
       toastTimer.current = null;
-    }, kind === 'error' ? 9000 : kind === 'info' ? 12000 : 5200);
+    }, relogin ? 15000 : kind === 'error' ? 9000 : kind === 'info' ? 12000 : 5200);
   }
   // 可撤销的成功提示：带「撤销」按钮，显示约 8 秒；点后按审计 id 回滚上一步
   // 审核/置顶操作，并重挂当前页签刷新数据。普通 setMsg 行为不变。
@@ -201,7 +204,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     toastTimer.current = null;
     setToast(null);
     const { error } = await supabase.rpc('admin_undo_moderation', { p_audit_id: auditId });
-    if (error) { setMsg('撤销失败：' + error.message); return; }
+    if (error) { setMsg('撤销失败：' + adminErrorMessage(error)); return; }
     setRefreshNonce(current => current + 1);
     setMsg('已撤销上一步操作。');
   }
@@ -312,6 +315,11 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
             {toast.undoAuditId != null && (
               <button type="button" className="admin-toast-undo" onClick={() => void undoFromToast(toast.undoAuditId!)}>
                 撤销
+              </button>
+            )}
+            {toast.relogin && (
+              <button type="button" className="admin-toast-undo" onClick={signOut}>
+                重新登录
               </button>
             )}
             <button type="button" className="admin-toast-close" aria-label="关闭提示" onClick={() => {

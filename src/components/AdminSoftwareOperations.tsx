@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut } from '../pages/admin/shared';
@@ -82,7 +83,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
     setReleases((releaseResult.data ?? []) as Release[]);
     setLoading(false);
     const errors = [memberResult.error, announcementResult.error, releaseResult.error].filter(Boolean);
-    if (errors.length) setMsg('软件管理数据读取失败：' + errors.map(error => error?.message).join('；'));
+    if (errors.length) setMsg('软件管理数据读取失败：' + errors.map(error => adminErrorMessage(error)).join('；'));
   }, [setMsg]);
 
   useEffect(() => { void load(); }, [load]);
@@ -116,7 +117,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       p_expires_at: undefined,
     });
     setBusy(false);
-    if (error) return setMsg('发布失败：' + error.message);
+    if (error) return setMsg('发布失败：' + adminErrorMessage(error));
     const result = data && typeof data === 'object' && !Array.isArray(data)
       ? data as Record<string, unknown>
       : {};
@@ -140,7 +141,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       p_is_published: next,
     });
     setBusy(false);
-    if (error) return setMsg('公告状态更新失败：' + error.message);
+    if (error) return setMsg('公告状态更新失败：' + adminErrorMessage(error));
     setMsg(next ? '公告已重新发布。' : '公告已撤下。');
     await load();
   }

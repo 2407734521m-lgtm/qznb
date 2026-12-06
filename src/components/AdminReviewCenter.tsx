@@ -1,4 +1,4 @@
-import { errorMessage } from '../lib/errorMessage';
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { getSignedUrls, useSignedUrl } from '../lib/media';
@@ -255,7 +255,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     setBusyKey('game-' + g.id);
     const { error } = await supabase.rpc('review_game_profile', { pid: g.profile_id, approve });
     setBusyKey(null);
-    if (error) { setMsg('操作失败：' + error.message); return; }
+    if (error) { setMsg('操作失败：' + adminErrorMessage(error)); return; }
     await alog(approve ? 'game_approve' : 'game_reject', { pid: g.profile_id });
     setMsg(approve ? '段位已通过。' : '段位已驳回。');
     await load(true);
@@ -270,7 +270,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       status: ok ? 'done' : 'rejected', handle_note: (answer ?? '') || null, handled_at: new Date().toISOString(),
     }).eq('id', r.id);
     setBusyKey(null);
-    if (error) { setMsg('失败：' + error.message); return; }
+    if (error) { setMsg('失败：' + adminErrorMessage(error)); return; }
     await alog('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note: answer ?? '' });
     setMsg('举报已处理。');
     await load(true);
@@ -285,7 +285,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       p_feedback_id: f.id, p_status: status, p_admin_note: note || undefined,
     });
     setBusyKey(null);
-    if (error) { setMsg('更新反馈失败：' + error.message); return; }
+    if (error) { setMsg('更新反馈失败：' + adminErrorMessage(error)); return; }
     setMsg('反馈状态已更新' + (f.user_id ? '，已向提交人发送进度通知。' : '。'));
     await load(true);
   }
@@ -303,14 +303,14 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       setReplyOpen(null);
       await alog('feedback_reply', { id: f.id });
       setMsg('消息已发送，对方在「好友 - 聊天」里能看到。');
-    } catch (e) { setMsg('发送失败：' + errorMessage(e)); }
+    } catch (e) { setMsg('发送失败：' + adminErrorMessage(e)); }
     finally { setReplyBusy(false); }
   }
 
   async function fbDelete(f: FbRow) {
     if (!(await confirmDialog('删除这条反馈？删除后无法恢复。', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('feedbacks').delete().eq('id', f.id);
-    if (error) { setMsg('删除失败：' + error.message); return; }
+    if (error) { setMsg('删除失败：' + adminErrorMessage(error)); return; }
     await alog('feedback_delete', { id: f.id });
     await load(true);
   }
@@ -332,7 +332,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       p_id: appeal.id, p_approve: approve, p_reply: answer.trim() || undefined,
     });
     setBusyKey(null);
-    if (error) { setMsg('处理申诉失败：' + error.message); return; }
+    if (error) { setMsg('处理申诉失败：' + adminErrorMessage(error)); return; }
     setMsg(approve ? '申诉已通过，内容已恢复。' : '申诉已驳回。');
     await load(true);
   }
@@ -343,7 +343,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     setUndoBusyId(op.audit_id);
     const { error } = await supabase.rpc('admin_undo_moderation', { p_audit_id: op.audit_id });
     setUndoBusyId(null);
-    if (error) { setMsg('撤销失败：' + error.message); return; }
+    if (error) { setMsg('撤销失败：' + adminErrorMessage(error)); return; }
     setMsg('已撤销该操作。');
     await loadOps();
     await load(true);

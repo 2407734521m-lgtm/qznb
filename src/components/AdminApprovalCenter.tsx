@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut, timeAgo } from '../pages/admin/shared';
@@ -43,7 +44,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     setError('');
     const { data, error: rpcError } = await supabase.rpc('admin_sensitive_action_requests');
     if (rpcError) {
-      setError(rpcError.message);
+      setError(adminErrorMessage(rpcError));
       setRows([]);
     } else {
       setRows(Array.isArray(data) ? data as ApprovalRequest[] : []);
@@ -90,7 +91,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       const selfApproval = decisionError.message.toLowerCase().includes('requester cannot approve their own request');
       setMsg(selfApproval
         ? '这是你发起的申请，需要由另一位超级管理员处理；本人不能批准或拒绝自己的申请。'
-        : (approve ? '审批执行失败：' : '拒绝申请失败：') + decisionError.message);
+        : (approve ? '审批执行失败：' : '拒绝申请失败：') + adminErrorMessage(decisionError));
       if (selfApproval) await load();
       return;
     }

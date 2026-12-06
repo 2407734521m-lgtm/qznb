@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -113,7 +114,7 @@ export default function AdminMemberModeration({
     });
     setLoading(false);
     if (error) {
-      setLoadError(error.message);
+      setLoadError(adminErrorMessage(error));
       return;
     }
     const payload = data as unknown as ModerationResponse;
@@ -144,7 +145,7 @@ export default function AdminMemberModeration({
     });
     setBusy(null);
     if (error) {
-      setMsg('成员处理失败：' + error.message);
+      setMsg('成员处理失败：' + adminErrorMessage(error));
       return;
     }
     setReason('');
@@ -170,7 +171,7 @@ export default function AdminMemberModeration({
     });
     setBusy(null);
     if (error) {
-      setMsg('解除限制失败：' + error.message);
+      setMsg('解除限制失败：' + adminErrorMessage(error));
       return;
     }
     setMsg('已解除成员限制。');

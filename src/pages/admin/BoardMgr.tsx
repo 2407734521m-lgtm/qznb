@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { downscaleImage } from '../../lib/media';
@@ -52,9 +53,9 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     setBannerBusy(true); let failure = '';
     for (const item of [{key:'home_banner_text',value:bannerText.trim().slice(0,100) || '把我们的青春，留在这里'},{key:'home_banner_url',value:(urlOverride ?? bannerUrl).trim()}]) {
       const {data: found,error: readError} = await supabase.from('site_settings').select('key').eq('key',item.key).maybeSingle();
-      if(readError) { failure=readError.message; break; }
+      if(readError) { failure=adminErrorMessage(readError); break; }
       const result = found ? await supabase.from('site_settings').update({value:item.value}).eq('key',item.key) : await supabase.from('site_settings').insert(item);
-      if(result.error) { failure=result.error.message; break; }
+      if(result.error) { failure=adminErrorMessage(result.error); break; }
     }
     setBannerBusy(false); setMsg(failure ? '横幅保存失败：'+failure : '首页横幅设置已保存');
   }
@@ -70,7 +71,7 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     const ext = (uploadFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = `banner/${Date.now()}.${ext}`;
     const { error } = await supabase.storage.from('site-assets').upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
-    if (error) { setBannerUploading(false); setMsg('图片上传失败：' + error.message); return; }
+    if (error) { setBannerUploading(false); setMsg('图片上传失败：' + adminErrorMessage(error)); return; }
     const { data } = supabase.storage.from('site-assets').getPublicUrl(path);
     setBannerUploading(false);
     setBannerUrl(data.publicUrl);
@@ -92,7 +93,7 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
       setTitle(''); setText(''); setExp('0'); setPopupTimes('1'); setAudience('all'); setScheduleMode('now'); setScheduleAt(defaultScheduleISO()); load();
       setMsg(publishAt && new Date(publishAt).getTime() > Date.now() ? `公告已定时，将于 ${formatShanghai(publishAt)} 自动发布` : '公告已发布');
     }
-    else setMsg('发布失败：' + error.message);
+    else setMsg('发布失败：' + adminErrorMessage(error));
   }
   async function setSchedule(n: any, iso: string | null) {
     const { error } = await supabase.from('board_messages').update({ publish_at: iso }).eq('id', n.id);
@@ -101,12 +102,12 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
       setEditingId(null); load();
       setMsg(iso && new Date(iso).getTime() > Date.now() ? `已定时，将于 ${formatShanghai(iso)} 发布（到时前成员看不到）` : '已立即发布');
     }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function togglePin(n: any) {
     const { error } = await supabase.from('board_messages').update({ is_pinned: !n.is_pinned }).eq('id', n.id);
     if (!error) { await alog(n.is_pinned ? 'notice_unpin' : 'notice_pin', { id: n.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function cyclePopup(n: any) {
     const cur = String(n.popup_times ?? (n.popup_on_login ? 1 : 0));
@@ -114,20 +115,20 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     const pt = parseInt(next, 10);
     const { error } = await supabase.from('board_messages').update({ popup_on_login: pt > 0, popup_times: pt }).eq('id', n.id);
     if (!error) { await alog('notice_popup_set', { id: n.id, times: pt }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function cycleAudience(n: any) {
     const next = n.audience === 'app' ? 'all' : 'app';
     const { error } = await supabase.from('board_messages').update({ audience: next }).eq('id', n.id);
     if (!error) { await alog('notice_audience_set', { id: n.id, audience: next }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function del(id: number) {
     if (!(await confirmDialog('删除这条公告？', { danger: true, confirmText: '确认删除' }))) return;
     // 软删除进回收站
     const { error } = await supabase.from('board_messages').update({ deleted_at: new Date().toISOString() }).eq('id', id);
     if (!error) { await alog('notice_hide', { id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   return (
     <div className="admin-announcements-page" style={card}>

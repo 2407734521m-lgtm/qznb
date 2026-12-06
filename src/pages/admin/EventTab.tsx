@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, rowBtn, alog } from './shared';
@@ -54,7 +55,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
 
   async function fetchSignups(eventId: number): Promise<SignupData | null> {
     const { data, error } = await supabase.rpc('admin_event_signups', { p_event_id: eventId });
-    if (error) { setMsg('读取报名名单失败：' + error.message); return null; }
+    if (error) { setMsg('读取报名名单失败：' + adminErrorMessage(error)); return null; }
     const parsed = data as unknown as SignupData;
     setSignupData(prev => ({ ...prev, [eventId]: parsed }));
     return parsed;
@@ -77,7 +78,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
       p_event_id: eventId, p_profile_id: row.profile_id, p_checked: !row.checked_in_at,
     });
     setBusyKey('');
-    if (error) return setMsg('签到操作失败：' + error.message);
+    if (error) return setMsg('签到操作失败：' + adminErrorMessage(error));
     await fetchSignups(eventId);
     loadCounts();
     setMsg(row.checked_in_at ? '已取消签到' : '已签到');
@@ -118,13 +119,13 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
       title: title.trim().slice(0, 60), description: desc.trim().slice(0, 500) || null,
       event_at: at ? new Date(at).toISOString() : null, location: loc.trim() || null, created_by: me,
     });
-    if (error) setMsg('发布失败：' + error.message);
+    if (error) setMsg('发布失败：' + adminErrorMessage(error));
     else { await alog('event_add', { title: title.trim() }); setTitle(''); setDesc(''); setAt(''); setLoc(''); load(); setMsg('活动已发布'); }
   }
   async function del(id: number) {
     if (!(await confirmDialog('删除这个活动？报名数据一起删除。', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('events').delete().eq('id', id);
-    if (!error) { await alog('event_delete', { id }); if (openId === id) setOpenId(null); load(); } else setMsg('删除失败：' + error.message);
+    if (!error) { await alog('event_delete', { id }); if (openId === id) setOpenId(null); load(); } else setMsg('删除失败：' + adminErrorMessage(error));
   }
   return (
     <div style={card}>

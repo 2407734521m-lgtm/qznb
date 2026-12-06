@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -39,7 +40,7 @@ export default function MaintenanceAccessManager({ setMsg }: { setMsg: (s: strin
       ? data as Record<string, unknown>
       : {};
     if (error || typeof payload.code !== 'string' || !payload.code) {
-      setMsg('验证码生成失败：' + (error?.message || '请检查数据库迁移是否已执行'));
+      setMsg('验证码生成失败：' + adminErrorMessage(error, '请检查数据库迁移是否已执行'));
       return;
     }
     setCode(payload.code);
@@ -79,7 +80,7 @@ export default function MaintenanceAccessManager({ setMsg }: { setMsg: (s: strin
     setBusy(true);
     const { data, error } = await supabase.rpc('admin_revoke_maintenance_codes');
     setBusy(false);
-    if (error) { setMsg('撤销失败：' + error.message); return; }
+    if (error) { setMsg('撤销失败：' + adminErrorMessage(error)); return; }
     setCode(''); setExpiresAt('');
     const payload = data && typeof data === 'object' && !Array.isArray(data)
       ? data as Record<string, unknown>

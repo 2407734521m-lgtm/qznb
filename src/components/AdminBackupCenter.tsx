@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -86,14 +87,14 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
     setError('');
     const { data: result, error: rpcError } = await supabase.rpc('admin_backup_overview');
     if (rpcError) {
-      setError(rpcError.message);
+      setError(adminErrorMessage(rpcError));
       setData(null);
     } else {
       setData(result as BackupOverview);
     }
     const { data: autoResult, error: autoRpcError } = await supabase.rpc('admin_backup_latest');
     if (autoRpcError) {
-      setAutoError(autoRpcError.message);
+      setAutoError(adminErrorMessage(autoRpcError));
       setAuto(null);
     } else {
       setAutoError('');
@@ -125,7 +126,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
     });
     setBusy(null);
     if (rpcError) {
-      setMsg('备份记录登记失败：' + rpcError.message);
+      setMsg('备份记录登记失败：' + adminErrorMessage(rpcError));
       return;
     }
     setMsg('已登记人工备份核验记录 #' + id + '。这不是系统自动备份。');

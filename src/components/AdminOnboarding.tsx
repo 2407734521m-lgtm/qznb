@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
@@ -100,7 +101,7 @@ export default function AdminOnboarding({
     const { data, error } = await supabase.rpc('admin_onboarding_lists');
     setLoading(false);
     if (error) {
-      setMsg('迎新跟进名单加载失败：' + error.message);
+      setMsg('迎新跟进名单加载失败：' + adminErrorMessage(error));
       return;
     }
     const parsed = (data ?? {}) as Partial<Lists>;
@@ -130,7 +131,7 @@ export default function AdminOnboarding({
       setBusyId(null);
       const msg = /rate|limit|too many|seconds/i.test(error.message)
         ? '发送太频繁，已被邮件服务限流，请稍后再试。'
-        : '重发确认邮件失败：' + error.message;
+        : '重发确认邮件失败：' + adminErrorMessage(error);
       setMsg(msg);
       return;
     }
@@ -138,7 +139,7 @@ export default function AdminOnboarding({
       const { error: nudgeError } = await supabase.rpc('admin_record_nudge', { p_profile_id: row.profile_id, p_kind: 'resend_confirm' });
       if (nudgeError) {
         setBusyId(null);
-        setMsg('确认邮件已发送，但冷却记录写入失败：' + nudgeError.message);
+        setMsg('确认邮件已发送，但冷却记录写入失败：' + adminErrorMessage(nudgeError));
         await load();
         return;
       }
@@ -174,7 +175,7 @@ export default function AdminOnboarding({
       .eq('joined', true)
       .maybeSingle();
     if (memberError || !eligibleMember) {
-      setMsg(memberError ? '无法确认该成员状态：' + memberError.message : '该成员当前未加入班级，不能向其发送弹窗。');
+      setMsg(memberError ? '无法确认该成员状态：' + adminErrorMessage(memberError) : '该成员当前未加入班级，不能向其发送弹窗。');
       return;
     }
     setNudgeBusy(true);
@@ -195,13 +196,13 @@ export default function AdminOnboarding({
     });
     if (error) {
       setNudgeBusy(false);
-      setMsg('催回弹窗发布失败：' + error.message);
+      setMsg('催回弹窗发布失败：' + adminErrorMessage(error));
       return;
     }
     const { error: nudgeError } = await supabase.rpc('admin_record_nudge', { p_profile_id: nudgeTarget.id, p_kind: nudgeTarget.kind });
     setNudgeBusy(false);
     if (nudgeError) {
-      setMsg('催回弹窗已发布，但冷却记录写入失败：' + nudgeError.message);
+      setMsg('催回弹窗已发布，但冷却记录写入失败：' + adminErrorMessage(nudgeError));
       setNudgeTarget(null);
       await load();
       return;

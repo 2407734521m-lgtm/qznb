@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { logAppClick } from '../lib/appClicks';
@@ -72,7 +73,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
       setMsg('已发布青春管理 ' + name + '，管理版下次启动或切回前台时会检查更新。');
       await load();
     } catch (error) {
-      setMsg('管理版发布失败：' + (error instanceof Error ? error.message : '请稍后重试。'));
+      setMsg('管理版发布失败：' + (adminErrorMessage(error, '请稍后重试。')));
     } finally {
       setAdminReleaseBusy(false);
     }
@@ -101,7 +102,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
       p_min_code: minCode,
     });
     setReleaseBusy(false);
-    if (error) { setMsg('版本发布失败：' + error.message); return; }
+    if (error) { setMsg('版本发布失败：' + adminErrorMessage(error)); return; }
     setMsg('已发布 ' + name + '，移动端软件成员下次打开或切回应用时会检查更新。');
     await load();
   }

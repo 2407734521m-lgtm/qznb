@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import PinBoxes from './PinBoxes';
 import PasswordField from './PasswordField';
 import { confirmDialog } from '../lib/dialog';
-import { errorMessage } from '../lib/errorMessage';
+import { adminErrorMessage } from '../lib/errorMessage';
 import { alog, card, h3, mut } from '../pages/admin/shared';
 
 // 账户安全（2026-12-06）：登录账号名、主站登录密码、后台独立密码
@@ -278,7 +278,7 @@ export default function AdminSecondaryPassword() {
       setEnrollPin('');
       setEnrollStep('scan');
     } catch (enrollFailure) {
-      setPwError(`绑定启动失败：${errorMessage(enrollFailure, '请稍后重试。')}`);
+      setPwError(`绑定启动失败：${adminErrorMessage(enrollFailure, '请稍后重试。')}`);
     } finally {
       setEnrollBusy(false);
     }
@@ -386,7 +386,7 @@ export default function AdminSecondaryPassword() {
         + (result.email_sent ? '提醒邮件已发送到你的 QQ 邮箱。' : '提醒邮件没发出去，修改本身已生效。'));
     } catch (changeFailure) {
       setPwTotp('');
-      setPwError(errorMessage(changeFailure, '修改失败，请稍后重试。'));
+      setPwError(adminErrorMessage(changeFailure, '修改失败，请稍后重试。'));
     } finally {
       setPwBusy(false);
     }
@@ -472,7 +472,7 @@ export default function AdminSecondaryPassword() {
     } catch (setFailure) {
       setSepPin('');
       setSepTotp('');
-      setSepError(errorMessage(setFailure, '保存失败，请稍后重试。'));
+      setSepError(adminErrorMessage(setFailure, '保存失败，请稍后重试。'));
     } finally {
       setSepBusy(false);
     }

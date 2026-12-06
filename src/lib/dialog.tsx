@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import SlideToConfirm from '../components/SlideToConfirm';
+import '../components/fx3/fx3-dialog.css';
 
 // 站内弹窗：替代浏览器原生 confirm / alert / prompt（原生弹窗样式不受控、与站点风格不符）。
 // 用法：import { confirmDialog, alertDialog, promptDialog } from '.../lib/dialog';
@@ -120,19 +121,25 @@ const msgStyle: React.CSSProperties = {
   fontSize: 15, lineHeight: 1.65, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
 };
 const rowStyle: React.CSSProperties = { display: 'flex', gap: 10, marginTop: 18 };
-const cancelBtn: React.CSSProperties = {
-  flex: 1, padding: '11px 0', borderRadius: 12, cursor: 'pointer', font: 'inherit', fontSize: 14.5,
-  background: '#ffffff', border: '1px solid var(--qz-line-strong, #d9dee5)', color: 'var(--qz-ink, #202733)',
-};
-const okBtn: React.CSSProperties = {
-  flex: 1, padding: '11px 0', borderRadius: 12, cursor: 'pointer', font: 'inherit', fontSize: 14.5,
-  fontWeight: 650, border: '1px solid var(--qz-accent, #526b8c)', color: '#ffffff',
-  background: 'var(--qz-accent, #526b8c)',
-};
-const dangerBtn: React.CSSProperties = {
-  ...okBtn, color: '#fff',
-  background: 'var(--qz-danger, #bd5d68)', borderColor: 'var(--qz-danger, #bd5d68)',
-};
+
+// 169 呈现升级：按钮视觉走 fx3-dialog.css（主按钮浅暖橙渐变、danger 莓红、取消描边），
+// 这里只保留语义 class（admin-dialog-* 供既有样式层识别）+ fx3 class。
+const CANCEL_CLASS = 'admin-dialog-cancel fx3-dialog-btn fx3-dialog-btn-cancel';
+const PRIMARY_CLASS = 'admin-dialog-primary fx3-dialog-btn fx3-dialog-btn-primary';
+const DANGER_CLASS = 'admin-dialog-danger fx3-dialog-btn fx3-dialog-btn-danger';
+
+/** 危险操作图标区：莓红浅底 + 警告三角，只在 danger 时出现。 */
+function DangerIcon() {
+  return (
+    <div className="fx3-dialog-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+      </svg>
+    </div>
+  );
+}
 
 function PromptBody({ req }: { req: PromptReq }) {
   const [text, setText] = useState('');
@@ -150,8 +157,8 @@ function PromptBody({ req }: { req: PromptReq }) {
         }}
       />
       <div style={rowStyle}>
-        <button type="button" className="admin-dialog-cancel" style={cancelBtn} onClick={() => done(null)}>{req.cancelText}</button>
-        <button type="button" className="admin-dialog-primary" style={okBtn} onClick={() => done(text)}>{req.confirmText}</button>
+        <button type="button" className={CANCEL_CLASS} onClick={() => done(null)}>{req.cancelText}</button>
+        <button type="button" className={PRIMARY_CLASS} onClick={() => done(text)}>{req.confirmText}</button>
       </div>
     </>
   );
@@ -203,17 +210,20 @@ export function DialogHost() {
             onClick={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
-            transition={reduceMotion
-              ? { duration: 0.01 }
-              : { type: 'spring', stiffness: 360, damping: 30, mass: 0.78 }}
+            initial={reduceMotion
+              ? { opacity: 0, y: 4, scale: 0.985, filter: 'blur(2px)' }
+              : { opacity: 0, y: 12, scale: 0.92, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+            exit={reduceMotion
+              ? { opacity: 0, y: 2, scale: 0.99, filter: 'blur(1px)' }
+              : { opacity: 0, y: 6, scale: 0.96, filter: 'blur(4px)' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
           >
             {r.kind === 'prompt' ? (
               <PromptBody key={r.id} req={r} />
             ) : r.kind === 'slide-confirm' ? (
               <>
+                {r.danger && <DangerIcon />}
                 <div style={msgStyle}>{r.message}</div>
                 <div style={{ marginTop: 18 }}>
                   <SlideToConfirm
@@ -223,17 +233,18 @@ export function DialogHost() {
                   />
                 </div>
                 <div style={rowStyle}>
-                  <button type="button" className="admin-dialog-cancel" style={cancelBtn}
+                  <button type="button" className={CANCEL_CLASS}
                     onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
                 </div>
               </>
             ) : r.kind === 'confirm' ? (
               <>
+                {r.danger && <DangerIcon />}
                 <div style={msgStyle}>{r.message}</div>
                 <div style={rowStyle}>
-                  <button type="button" className="admin-dialog-cancel" style={cancelBtn}
+                  <button type="button" className={CANCEL_CLASS}
                     onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
-                  <button type="button" className={r.danger ? 'admin-dialog-danger' : 'admin-dialog-primary'} style={r.danger ? dangerBtn : okBtn}
+                  <button type="button" className={r.danger ? DANGER_CLASS : PRIMARY_CLASS}
                     onClick={() => { r.resolve(true); advance(); }}>{r.confirmText}</button>
                 </div>
               </>
@@ -241,7 +252,7 @@ export function DialogHost() {
               <>
                 <div style={msgStyle}>{r.message}</div>
                 <div style={rowStyle}>
-                  <button type="button" className="admin-dialog-primary" style={okBtn}
+                  <button type="button" className={PRIMARY_CLASS}
                     onClick={() => { r.resolve(); advance(); }}>{r.confirmText}</button>
                 </div>
               </>

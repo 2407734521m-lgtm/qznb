@@ -8,6 +8,9 @@ import { confirmDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import AppealButton from '../components/AppealButton';
+import Stepper from '../components/fx3/Stepper';
+import StatefulButton, { useButtonStateMachine } from '../components/fx3/StatefulButton';
+import { capsuleCreateStep } from '../components/fx3/fx3Helpers';
 
 /** 时光胶囊：写给未来的信，到期才能看。
  *  呈现照参考视频的信封收件箱来做：信封叠成一摞、日期居中、右上角火漆印、
@@ -54,6 +57,8 @@ export default function Capsule() {
   const [openAt, setOpenAt] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [msg, setMsg] = useState('');
+  // 封存按钮状态机（fx3 171）：只做呈现反馈，保存逻辑仍走 save() 原路径。
+  const saveBtn = useButtonStateMachine();
   const [reading, setReading] = useState<any>(null);
   const [shakeId, setShakeId] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -163,13 +168,15 @@ export default function Capsule() {
   }
 
   async function save() {
-    if (!title.trim() || !content.trim() || !openAt) return setMsg('标题、内容、开启日期都要填');
+    if (saveBtn.state === 'loading') return;
+    if (!title.trim() || !content.trim() || !openAt) { saveBtn.reject(); return setMsg('标题、内容、开启日期都要填'); }
+    saveBtn.submit();
     const { error } = await supabase.from('time_capsules').insert({
       author_id: me, title: title.trim().slice(0, 60), content: content.trim().slice(0, 2000),
       open_at: openAt, is_public: isPublic,
     });
-    if (error) setMsg('保存失败：' + error.message);
-    else { setMsg('已封存，到期才能开启'); setTitle(''); setContent(''); setOpenAt(''); setIsPublic(false); load(); }
+    if (error) { saveBtn.reject(); setMsg('保存失败：' + error.message); }
+    else { saveBtn.resolve(); setMsg('已封存，到期才能开启'); setTitle(''); setContent(''); setOpenAt(''); setIsPublic(false); load(); }
   }
   async function restore(id: number) {
     const { data, error } = await supabase.from('time_capsules').update({ deleted_at: null })
@@ -217,6 +224,13 @@ export default function Capsule() {
       <div className="hero"><h1>时光胶囊</h1><p>写 给 未 来 的 信</p></div>
       <div className="card">
         <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>埋下新的胶囊</h3>
+        {/* fx3 162 Stepper：创建表单是单页四段，步骤条按已填字段推进，只做进度呈现 */}
+        <Stepper
+          steps={[{ label: '写标题' }, { label: '写内容' }, { label: '选日期' }, { label: '封存' }]}
+          current={capsuleCreateStep({ title, content, openAt })}
+          ariaLabel="胶囊创建进度"
+          style={{ marginBottom: 14 }}
+        />
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="标题" maxLength={60} style={{ marginBottom: 8 }} />
         <textarea value={content} onChange={e => setContent(e.target.value)} placeholder="想对未来的自己或班级说什么…" rows={4} maxLength={2000} style={{ width: '100%', marginBottom: 8 }} />
         <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 8 }}>
@@ -227,7 +241,21 @@ export default function Capsule() {
           <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} style={{ flex: '0 0 auto', margin: 0 }} />
           <span>到期后公开给全班看</span>
         </label>
-        <button className="pri" onClick={save}>封存</button>
+        <StatefulButton
+          state={saveBtn.state}
+          onClick={save}
+          loadingLabel="封存中…"
+          successLabel="已封存"
+          errorLabel="封存失败"
+          idleIcon={(
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="10" rx="2.5" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+            </svg>
+          )}
+        >
+          封存
+        </StatefulButton>
         {msg && <p className="priv-note" style={{ marginTop: 8 }}>{msg}</p>}
       </div>
 

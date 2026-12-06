@@ -1,0 +1,74 @@
+/* fx3 文字组（第三轮批次1）：CountUp / FallingText / ScrollFloat / TextGenerateEffect /
+   AnimatedShinyText / BoxReveal。只动 transform / opacity / filter（流光沿用 fx ShinyText
+   的 background-position 渐变扫法，与既有实现一致、不触发布局）；
+   prefers-reduced-motion 只减弱幅度/放慢，不整卡静止。 */
+
+/* CountUp：等宽数字，计数时不左右跳 */
+.fx3-countup {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* FallingText：逐字坠落入场，字块独立合成 */
+.fx3-falling {
+  display: inline-block;
+}
+.fx3-falling-char {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* ScrollFloat：随滚动轻微浮动，位移由组件写入 transform */
+.fx3-scrollfloat {
+  will-change: transform, opacity;
+}
+
+/* TextGenerateEffect：逐词模糊显现 */
+.fx3-textgen {
+  display: inline;
+}
+.fx3-textgen-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* AnimatedShinyText：渐变流光无限扫过（区别于 fx ShinyText 的一次性扫光） */
+.fx3-shiny {
+  background: linear-gradient(110deg, var(--fx3-shine-base) 35%, var(--fx3-shine-hi) 50%, var(--fx3-shine-base) 65%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fx3-shine-sweep var(--fx3-shine-duration, 3.6s) linear infinite;
+}
+@keyframes fx3-shine-sweep {
+  0% { background-position: 130% 0; }
+  100% { background-position: -110% 0; }
+}
+/* 离屏/切后台暂停（组件加 .fx3-shiny-paused）；滚动中暂停（scrollPause 的 .fx-scrolling） */
+.fx3-shiny-paused { animation-play-state: paused; }
+.fx-scrolling .fx3-shiny { animation-play-state: paused !important; }
+
+/* BoxReveal：色块扫过揭开标题，色块只动 scaleX */
+.fx3-boxreveal {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.fx3-boxreveal-block {
+  position: absolute;
+  inset: 0;
+  background: var(--fx3-box-color, #22314a);
+  transform-origin: left center;
+  pointer-events: none;
+}
+.fx3-boxreveal-text {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱：流光放慢一倍余，继续扫动不停摆；JS 驱动的几个组件在组件内缩小幅度 */
+  .fx3-shiny { animation-duration: calc(var(--fx3-shine-duration, 3.6s) * 2.2); }
+}

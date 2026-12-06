@@ -6582,3 +6582,29 @@
   border-color: rgba(255, 255, 255, .18) !important;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .32) !important;
 }
+
+/* --- 顶栏悬浮化（修滑到底顶栏卡顿/来回翻） -------------------------------
+   原顶栏是 flex 流内元素，展开 182px ↔ 收缩 60px 的高度过渡会实时
+   改变 feed 高度：贴底展开 → feed 变矮 → 离底距离被顶过收缩阈值 →
+   收缩 → feed 变高 → 又展开，循环翻转就是滑到底时顶栏一卡一卡。
+   改法：顶栏 absolute 悬浮在 feed 上方，高度过渡只动自身；feed 顶部
+   留白恒定为展开顶栏高 + 16，消息从顶栏下方滚过（渐隐层已在）。
+   flex-basis 存量规则对 absolute 元素无效，改用 height 过渡。 */
+.im-page.im-page {
+  position: relative !important;
+}
+.im-page.im-page .im-head {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 6 !important;
+  height: var(--im-head-h) !important;
+  transition: height 240ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head.im-head--compact {
+  height: calc(60px + var(--im-safe-top)) !important;
+}
+.im-page.im-page .im-feed {
+  padding-top: calc(var(--im-head-h) + 16px) !important;
+}

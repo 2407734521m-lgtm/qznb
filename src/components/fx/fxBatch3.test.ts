@@ -32,13 +32,13 @@ describe('液态玻璃 token（效果 16，对齐 #927）', () => {
   });
 });
 
-describe('FloatingDock 浅色胶囊（2026-12-06 用户令撤回深色玻璃改版）', () => {
+describe('FloatingDock 玻璃材质（几何与交互不动）', () => {
 
-  it('胶囊保持原浅色半透明底，不走 .fx-glass 深色配对', () => {
-    expect(dock).toContain("background: 'rgba(255,255,255,.82)'");
-    expect(dock).toContain("backdropFilter: 'blur(24px) saturate(1.4)'");
-    expect(dock).not.toContain('fx-glass');
+  it('胶囊走共享 .fx-glass，不引 liquid-glass-react', () => {
+    expect(dock).toContain('qz-floating-dock fx-glass');
+    expect(dock).toContain("import './fx/glass.css'");
     expect(dock).not.toContain("from 'liquid-glass-react'");
+    expect(dock).not.toContain('backdropFilter');
   });
 
   it('几何常量与改版前一致（防整条偏移）', () => {
@@ -49,10 +49,9 @@ describe('FloatingDock 浅色胶囊（2026-12-06 用户令撤回深色玻璃改�
     expect(dock).not.toContain('translate(-50%');
   });
 
-  it('无深色配对样式，选中底片走原内联浅色', () => {
-    expect(dock).not.toContain('@media (prefers-color-scheme: dark)');
-    expect(dock).not.toContain('.qz-floating-dock-pill-bg');
-    expect(dock).toContain("background: 'rgba(38,59,79,.09)'");
+  it('深色配对文字色在组件样式里', () => {
+    expect(dock).toContain('@media (prefers-color-scheme: dark)');
+    expect(dock).toContain('.qz-floating-dock-pill-bg');
   });
 });
 

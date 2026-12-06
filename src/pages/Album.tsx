@@ -1,7 +1,6 @@
 import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { withRetry } from '../lib/retry';
 import { useAuth } from '../auth';
@@ -11,6 +10,7 @@ import BlurImg from '../components/fx/BlurImg';
 import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
+import { AlbumFolderCard } from '../components/fx/Folder';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type A = { id: number; title: string; category: string; cover_url: string | null; created_at: string; n?: number; first_photo?: string | null };
@@ -23,7 +23,7 @@ function Cover({ url, title }: { url?: string; title: string }) {
 }
 
 export default function Album() {
-  const nav = useNavigate(); const reduce = useReducedMotion();
+  const nav = useNavigate();
   const me = useAuth().session!.user.id;
   const [rows, setRows] = useState<A[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,13 +105,15 @@ export default function Album() {
       </div>
       <div className="af-album-masonry">
         {visibleRows.map((a, i) => (
-          <motion.div key={a.id} className="af-acard"
-            initial={reduce ? {} : { opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: Math.min(i * 0.05, 0.4) }}
-            onClick={() => nav(`/albums/${a.id}`)}>
-            <div className="af-cov"><Cover url={(a.cover_url ?? a.first_photo) ? signedCovers[(a.cover_url ?? a.first_photo) as string] : undefined} title={a.title} /></div>
-            <div className="af-t"><h4>{a.title}</h4><p>{a.category} · {a.n ?? 0} 张</p></div>
-          </motion.div>
+          <AlbumFolderCard
+            key={a.id}
+            title={a.title}
+            category={a.category}
+            meta={`${a.category} · ${a.n ?? 0} 张`}
+            index={i}
+            cover={<Cover url={(a.cover_url ?? a.first_photo) ? signedCovers[(a.cover_url ?? a.first_photo) as string] : undefined} title={a.title} />}
+            onOpen={() => nav(`/albums/${a.id}`)}
+          />
         ))}
       </div>
       {!loading && !loadError && wallItems.length > 0 && (

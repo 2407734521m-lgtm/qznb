@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ActivityOptions } from '../lib/island';
+import { useIsland, type ActivityOptions } from '../lib/island';
 import type { CallPhase } from '../lib/call';
 import './QianzhiCallIslandActivity.css';
 
@@ -147,6 +147,33 @@ function CallExpandedHead({ peer, phase, phaseLabel, startedAt, muted }: {
   );
 }
 
+/**
+ * The call owns the island, but background work must not vanish behind it:
+ * this row counts the non-call activities and opens the task drawer, where
+ * their progress stays visible. Hidden when nothing else is running.
+ */
+export function CallBackgroundTasksEntry() {
+  const island = useIsland();
+  const count = island.activities.filter(
+    activity => activity.id !== 'qz-call-session' && activity.id !== 'qz-group-call-session',
+  ).length;
+  if (count === 0) return null;
+  return (
+    <button
+      type="button"
+      className="qz-call-island-tasks"
+      onPointerDown={event => event.stopPropagation()}
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        window.dispatchEvent(new Event('qz-island-task-drawer-open'));
+      }}
+    >
+      还有 {count} 项后台任务 · 查看任务 ›
+    </button>
+  );
+}
+
 function CallCollapseButton({ onCollapse }: { onCollapse: () => void }) {
   return (
     <button
@@ -202,6 +229,8 @@ export function createCallIslandActivity(input: CallIslandActivityInput): Activi
       leading: <CallExpandedHead peer={peer} phase={phase} phaseLabel={phaseLabel} startedAt={startedAt} muted={muted} />,
       trailing: <CallCollapseButton onCollapse={input.onCollapse} />,
       bottom: (
+        <>
+        <CallBackgroundTasksEntry />
         <div className="qz-call-island-actions">
           {/* Each action keeps a stable key for what it does, not where it sits:
               when the phase changes, React unmounts the old button instead of
@@ -230,6 +259,7 @@ export function createCallIslandActivity(input: CallIslandActivityInput): Activi
             </>
           )}
         </div>
+        </>
       ),
     },
   };

@@ -4,6 +4,12 @@ import type { CallPhase } from '../lib/call';
 import type { CallIslandActivityInput } from './QianzhiCallIslandActivity';
 import { createCallIslandActivity, resolveCallIslandTargetRect } from './QianzhiCallIslandActivity';
 
+/** The expanded bottom leads with the background-tasks entry; the action row follows it. */
+function findActionRow(activity: ReturnType<typeof createCallIslandActivity>) {
+  const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ className?: string; children: ReactElement<{ children: ReactElement<{ label: string }>[] }> }>[] }>;
+  return bottom.props.children.find(child => child.props.className === 'qz-call-island-actions')!;
+}
+
 describe('Qianzhi call island activity', () => {
   it('prioritizes incoming calls and exposes accept/reject actions', () => {
     const activity = createCallIslandActivity({
@@ -30,7 +36,7 @@ describe('Qianzhi call island activity', () => {
     expect(isValidElement(activity.compact?.leading)).toBe(true);
     expect((activity.compact?.leading as ReactElement<{ className: string }>).props.className).toContain('is-ringing');
     expect(isValidElement(activity.expanded?.bottom)).toBe(true);
-    const actionRow = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ children: ReactElement<{ label: string }>[] }> }>;
+    const actionRow = findActionRow(activity);
     const actionGroup = actionRow.props.children;
     expect(actionGroup.props.children.map(action => action.props.label)).toEqual(['拒绝', '接听']);
   });
@@ -58,7 +64,7 @@ describe('Qianzhi call island activity', () => {
     expect(activity.label).toContain('同学 B');
     expect(activity.compact?.trailing).toBeTruthy();
     expect(isValidElement(activity.expanded?.bottom)).toBe(true);
-    const actionRow = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ children: ReactElement<{ label: string }>[] }> }>;
+    const actionRow = findActionRow(activity);
     const actionGroup = actionRow.props.children;
     expect(actionGroup.props.children.map(action => action.props.label)).toEqual(['返回通话', '取消静音', '扬声器', '挂断']);
   });
@@ -113,7 +119,7 @@ describe('Qianzhi call island activity', () => {
       onExpand: () => {},
       onCollapse: () => {},
     });
-    const actionRow = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ children: ReactElement<{ label: string }>[] }> }>;
+    const actionRow = findActionRow(activity);
     const actionFragment = actionRow.props.children;
     expect(isValidElement(actionFragment)).toBe(true);
     const actions = (actionFragment as ReactElement<{ children: ReactElement<{ label: string }>[] }>).props.children;
@@ -213,7 +219,9 @@ describe('call island phase transitions', () => {
     const activity = createCallIslandActivity({ ...makeInput('in-call'), onExpand, onRestore, onHangUp });
 
     expect(activity.onPress).toBe(onExpand);
-    const actionRow = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ children: ReactElement<{ label: string; onAction: () => void }>[] }> }>;
+    const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ className?: string; children: ReactElement<{ children: ReactElement<{ label: string; onAction: () => void }>[] }> }>[] }>;
+    // The bottom row now leads with the background-tasks entry; the action row follows it.
+    const actionRow = bottom.props.children.find(child => child.props.className === 'qz-call-island-actions')!;
     const actions = actionRow.props.children.props.children;
     expect(actions.map(action => action.props.label)).toEqual(['返回通话', '静音', '扬声器', '挂断']);
     expect(actions[0].props.onAction).toBe(onRestore);
@@ -223,7 +231,8 @@ describe('call island phase transitions', () => {
   it('keys actions by what they do, so a double-tap cannot fire the next phase’s button', () => {
     const actionKeys = (phase: CallPhase): (string | null)[] => {
       const activity = createCallIslandActivity(makeInput(phase));
-      const actionRow = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ children?: ReactElement<{ label: string }>[] }> }>;
+      const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ className?: string; children: ReactElement<{ children?: ReactElement<{ label: string }>[] }> }>[] }>;
+      const actionRow = bottom.props.children.find(child => child.props.className === 'qz-call-island-actions')!;
       const child = actionRow.props.children;
       // incoming / connecting / in-call wrap the actions in a fragment;
       // outgoing renders its single button directly.

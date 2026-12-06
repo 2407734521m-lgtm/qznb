@@ -52,6 +52,8 @@ export const createDevtools = (options: {
     expand: (id) => base.expand(id),
     collapse: () => base.collapse(),
     cycle: (direction) => base.cycle(direction),
+    pressCallBanner: () => base.pressCallBanner(),
+    dismissCallBanner: () => base.dismissCallBanner(),
     get activities() {
       return base.activities;
     },

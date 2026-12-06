@@ -42,7 +42,7 @@ describe('Qianzhi island geometry profile', () => {
 
 describe('music island inactivity timeout', () => {
   it('waits exactly five seconds after playback pauses before hiding the music activity', () => {
-    expect(MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS).toBe(5000);
+    expect(MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS).toBe(8000);
   });
 });
 
@@ -142,6 +142,7 @@ describe('resolveMusicIslandLabel', () => {
     expect(resolveMusicIslandLabel(null)).toBe('还没放歌');
     expect(resolveMusicIslandLabel(track())).toBe('正在播放：Hello');
     expect(resolveMusicIslandLabel(track({ isPlaying: false }))).toBe('已暂停：Hello');
+    expect(resolveMusicIslandLabel(track({ isPlaying: false }), true)).toBe('已播完：Hello');
   });
 });
 

@@ -2,7 +2,7 @@ import { haptic } from '../lib/haptics';
 import { smallMusicCoverUrl } from '../lib/musicCover';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Island, useIslandActions, useIslandActivity, useIslandPresentation, useIslandReducedMotion } from '../lib/island';
+import { Island, useIslandActions, useIslandActivity, useIslandCallBanner, useIslandPresentation, useIslandReducedMotion } from '../lib/island';
 import QianzhiIslandTaskDrawer from './QianzhiIslandTaskDrawer';
 
 type MusicCommand = 'toggle' | 'previous' | 'next' | 'seek' | 'volume' | 'mute';
@@ -25,6 +25,10 @@ interface MusicTrack {
 interface MusicIslandState {
   track: MusicTrack | null;
   connected: boolean;
+  /** The queue ran out and the pill is in its grace window, showing the small "已播完" state. */
+  queueEnded: boolean;
+  /** Rewinds and replays the finished song from the "已播完" state. */
+  replayQueue: () => void;
   sendCommand: (command: MusicCommand, value?: number) => void;
   openMusic: () => void;
   /** Opens the fullscreen player overlay (from the expanded island). */
@@ -105,8 +109,18 @@ const AlbumArt = ({ size, expanded = false }: { size: number; expanded?: boolean
 };
 
 export const MusicCompactContent = () => {
-  const { track } = useMusicIslandState();
+  const { track, queueEnded } = useMusicIslandState();
   if (!track) return null;
+  if (queueEnded) {
+    // Grace window after the queue ran out: a smaller, quieter pill that says
+    // the music finished instead of looking like a song paused mid-way.
+    return (
+      <span className="qz-island-compact is-paused is-ended">
+        <AlbumArt size={18} />
+        <span className="qz-island-compact-title qz-island-track-label">已播完</span>
+      </span>
+    );
+  }
   return (
     <span className={'qz-island-compact' + (track.isPlaying ? '' : ' is-paused')}>
       <AlbumArt size={22} />
@@ -130,13 +144,13 @@ export const MusicSpectrumContent = ({ size = 'compact' }: { size?: 'compact' | 
 };
 
 const MusicExpandedMeta = () => {
-  const { track } = useMusicIslandState();
+  const { track, queueEnded } = useMusicIslandState();
   if (!track) return null;
   return (
     <span className="qz-island-expanded-meta">
       <strong className="qz-island-track-label" key={track.title}>{track.title}</strong>
       <span className="qz-island-track-label" key={track.artist}>{track.artist || '未知歌手'}</span>
-      <small>{track.isPlaying ? '正在播放' : '已暂停'}</small>
+      <small>{queueEnded ? '已播完 · 点播放重播' : track.isPlaying ? '正在播放' : '已暂停'}</small>
     </span>
   );
 };
@@ -177,7 +191,7 @@ const MusicExpandedTrailing = () => {
 };
 
 const MusicExpandedControls = () => {
-  const { track, connected, openMusic, sendCommand, seekDraft, setSeekDraft, commitSeekDraft, cancelSeekDraft } = useMusicIslandState();
+  const { track, connected, queueEnded, replayQueue, openMusic, sendCommand, seekDraft, setSeekDraft, commitSeekDraft, cancelSeekDraft } = useMusicIslandState();
   const [smoothTime, setSmoothTime] = useState(track ? track.currentTime : 0);
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const anchorRef = useRef({ time: track ? track.currentTime : 0, at: Date.now() });
@@ -266,7 +280,7 @@ const MusicExpandedControls = () => {
         <button type="button" onClick={() => sendCommand('previous')} disabled={!connected || !track.canPrevious} aria-label="上一首">
           <MusicIcon name="previous" size={18} />
         </button>
-        <button type="button" className="qz-island-play" onClick={() => sendCommand('toggle')} disabled={!connected || !track.canToggle} aria-label={track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
+        <button type="button" className="qz-island-play" onClick={() => (queueEnded ? replayQueue() : sendCommand('toggle'))} disabled={!connected || (!queueEnded && !track.canToggle)} aria-label={queueEnded ? '重播这首歌' : track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
           <MusicIcon name={track.isPlaying ? 'pause' : 'play'} size={26} />
         </button>
         <button type="button" onClick={() => sendCommand('next')} disabled={!connected || !track.canNext} aria-label="下一首">
@@ -413,6 +427,42 @@ function NavigationActivityIndicator({ docked, fullscreenSuppressed }: { docked:
             <path d="m5 12.5 4.4 4.4L19 7.3" />
           </svg>
         </motion.span>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * A reminder that came due during a call rides over the island as this thin
+ * banner for a few seconds instead of expanding over the call. Tapping it
+ * opens the reminder; the call underneath is never interrupted.
+ */
+function CallReminderBanner({ docked, fullscreenSuppressed }: { docked: boolean; fullscreenSuppressed: boolean }) {
+  const banner = useIslandCallBanner();
+  const islandActions = useIslandActions();
+  const reduceMotion = useIslandReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {banner && !docked && !fullscreenSuppressed && (
+        <motion.button
+          key={banner.activityId + ':' + banner.shownAt}
+          type="button"
+          className="qz-island-call-banner"
+          role="status"
+          aria-label={banner.label + '，点按查看'}
+          initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+          transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32, mass: 0.7 }}
+          onClick={() => islandActions.pressCallBanner()}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 16.5v-5a6 6 0 1 1 12 0v5l1.6 2.5H4.4L6 16.5Z" />
+            <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+          </svg>
+          <span>{banner.label}</span>
+          <span className="qz-island-call-banner-open" aria-hidden="true">查看 ›</span>
+        </motion.button>
       )}
     </AnimatePresence>
   );
@@ -665,6 +715,7 @@ export const MusicIslandView = ({
     <MusicIslandContext.Provider value={value}>
       <>
         <NavigationActivityIndicator docked={docked} fullscreenSuppressed={fullscreenSuppressed} />
+        <CallReminderBanner docked={docked} fullscreenSuppressed={fullscreenSuppressed} />
         <QianzhiIslandTaskDrawer docked={docked || fullscreenSuppressed} />
         {showIslandHost && (
           <div

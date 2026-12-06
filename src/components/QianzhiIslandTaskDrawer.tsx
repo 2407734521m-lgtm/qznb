@@ -120,10 +120,26 @@ export default function QianzhiIslandTaskDrawer({ docked }: { docked: boolean })
   }, [island]);
 
   const hasCallActivity = activities.some(activity => activity.id === 'qz-call-session' || activity.id === 'qz-group-call-session');
+  // Opened on purpose from the call card's "查看任务" entry: the auto-close below
+  // must not fight it while the call card stays expanded.
+  const explicitOpenRef = useRef(false);
 
   useEffect(() => {
-    if (docked || (hasCallActivity && expanded)) setOpen(false);
+    if (docked || (hasCallActivity && expanded && !explicitOpenRef.current)) setOpen(false);
   }, [docked, hasCallActivity, expanded]);
+
+  useEffect(() => {
+    if (!open) explicitOpenRef.current = false;
+  }, [open]);
+
+  useEffect(() => {
+    const onOpenRequest = () => {
+      explicitOpenRef.current = true;
+      setOpen(true);
+    };
+    window.addEventListener('qz-island-task-drawer-open', onOpenRequest);
+    return () => window.removeEventListener('qz-island-task-drawer-open', onOpenRequest);
+  }, []);
 
   // The pill is wider than its 104px config width (sensor + content: ~200px
   // with a track, ~400px expanded), so a trigger parked at a fixed offset

@@ -120,6 +120,43 @@
   stroke-linecap: round;
 }
 .qz-call-island-close:active { transform: scale(.94); }
+/* Background-task entry on the call card: a quiet full-width row above the
+   call actions, so uploads and music stay reachable while the call owns
+   the island. */
+.qz-call-island-tasks {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  color: rgba(255,255,255,.78);
+  background: rgba(255,255,255,.07);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 620;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 230ms cubic-bezier(.22,1,.36,1), background-color 230ms cubic-bezier(.22,1,.36,1);
+}
+.qz-call-island-tasks:active { transform: scale(.98); }
+.qz-call-island-tasks:focus-visible {
+  outline: 2px solid rgba(255,255,255,.85);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .qz-call-island-tasks:hover { background-color: rgba(255,255,255,.13); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-call-island-tasks { transition: none; }
+}
 .qz-call-island-actions {
   position: relative;
   z-index: 2;

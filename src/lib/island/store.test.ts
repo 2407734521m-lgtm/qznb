@@ -16,6 +16,8 @@ const makeActivity = (id: string, order: number): Activity => ({
   onPress: null,
   revision: 0,
   group: null,
+  startedAt: 0,
+  lastUpdatedAt: 0,
 });
 
 const makeSnapshot = (activities: readonly Activity[], manualPrimary: string | null = null): IslandSnapshot => ({
@@ -326,5 +328,167 @@ describe("press lifecycle", () => {
     advance(500);
     expect(store.getSnapshot().expanded).toBeNull();
     expect(store.getSnapshot().activities).toHaveLength(0);
+  });
+});
+
+
+describe("heartbeat sweep", () => {
+  it("marks a silent running task timed out, then removes it after the fail hold", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "qz-upload-progress", priority: 22, task: { status: "running", progress: 40 } });
+
+    advance(29_999);
+    expect(store.api.activities[0]?.task?.status).toBe("running");
+
+    advance(1); // 30s of silence: the sweep marks it failed instead of leaving a ghost pill.
+    expect(store.api.activities[0]?.task).toEqual({ status: "error", detail: "已超时，请重试", progress: 40 });
+
+    advance(5000); // Fail hold over (the 35s sweep): it leaves.
+    expect(store.api.activities).toHaveLength(0);
+  });
+
+  it("removes a silent activity without task state outright", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "some-activity", priority: 10 });
+
+    advance(35_000);
+    expect(store.api.activities).toHaveLength(0);
+  });
+
+  it("keeps activities that keep reporting, and revives one marked timed out", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "qz-upload-progress", priority: 22, task: { status: "running", progress: 10 } });
+
+    advance(20_000);
+    store.api.update("qz-upload-progress", { task: { status: "running", progress: 55 } });
+    advance(20_000);
+    expect(store.api.activities[0]?.task?.status).toBe("running");
+
+    advance(10_000); // 30s since the last update: marked timed out.
+    expect(store.api.activities[0]?.task?.status).toBe("error");
+    store.api.update("qz-upload-progress", { task: { status: "running", progress: 80 } });
+    advance(5000);
+    expect(store.api.activities[0]?.task?.status).toBe("running");
+  });
+
+  it("never sweeps calls, music, voice recording, navigation or alerts", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    store.api.start({ id: "qz-voice-recording", priority: 68 });
+    store.api.start({ id: "qz-route-navigation", priority: 14 });
+    store.api.start({ id: "qz-alert-message-1", priority: 55 });
+
+    advance(180_000);
+    expect(store.api.activities.map((a) => a.id).sort()).toEqual([
+      "music-playback",
+      "qz-alert-message-1",
+      "qz-call-session",
+      "qz-route-navigation",
+      "qz-voice-recording",
+    ]);
+  });
+});
+
+describe("primary switch guard", () => {
+  it("holds a fresh primary against a newcomer, then settles to the final order", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    advance(100);
+    store.api.start({ id: "upload-task", priority: 22 });
+    // The newcomer outranks music, but music only just took the slot: no flash switch.
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("music-playback");
+    advance(200);
+    store.api.start({ id: "download-task", priority: 30 });
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("music-playback");
+
+    advance(2700); // Hold expires at 3000ms: one switch, straight to the final order.
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("download-task");
+  });
+
+  it("lets same-instant arrivals settle immediately and never holds back a call", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    store.api.start({ id: "upload-task", priority: 22 });
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("upload-task");
+
+    advance(100);
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("qz-call-session");
+  });
+
+  it("yields to a swipe and to the held activity ending", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    advance(100);
+    store.api.start({ id: "upload-task", priority: 22 });
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("music-playback");
+
+    store.api.cycle("next");
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("upload-task");
+
+    const second = makeTimedStore();
+    second.store.api.start({ id: "music-playback", priority: 0 });
+    second.advance(100);
+    second.store.api.start({ id: "upload-task", priority: 22 });
+    second.store.api.end("music-playback");
+    expect(deriveScene(second.store.getSnapshot()).primary?.id).toBe("upload-task");
+    expect(second.store.getSnapshot().primaryGuard).toBeNull();
+  });
+});
+
+describe("call reminder banner", () => {
+  it("rides a due reminder over the call instead of expanding, then settles back", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    store.api.start({ id: "qz-alert-system-1", priority: 36, label: "上课提醒", alert: true });
+
+    expect(store.getSnapshot().expanded).toBeNull();
+    expect(deriveScene(store.getSnapshot()).primary?.id).toBe("qz-call-session");
+    expect(store.getSnapshot().callBanner).toMatchObject({ activityId: "qz-alert-system-1", label: "上课提醒" });
+
+    advance(4000);
+    expect(store.getSnapshot().callBanner).toBeNull();
+    // The reminder itself stays in the stack for the drawer; only the banner left.
+    expect(store.api.activities.map((a) => a.id)).toContain("qz-alert-system-1");
+  });
+
+  it("opens the reminder on press and clears the banner with the call", () => {
+    const { store } = makeTimedStore();
+    let pressed = 0;
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    store.api.start({
+      id: "qz-alert-message-9",
+      priority: 55,
+      label: "好友发来新私信",
+      alert: true,
+      onPress: () => { pressed += 1; },
+    });
+    expect(store.getSnapshot().callBanner?.activityId).toBe("qz-alert-message-9");
+
+    store.api.pressCallBanner();
+    expect(pressed).toBe(1);
+    expect(store.getSnapshot().callBanner).toBeNull();
+
+    store.api.start({ id: "qz-alert-system-2", priority: 36, label: "系统通知", alert: true });
+    expect(store.getSnapshot().callBanner?.activityId).toBe("qz-alert-system-2");
+    store.api.end("qz-call-session");
+    expect(store.getSnapshot().callBanner).toBeNull();
+  });
+
+  it("does not banner without a call, and a newer reminder replaces the banner", () => {
+    const { store, advance } = makeTimedStore();
+    store.api.start({ id: "qz-alert-system-1", priority: 36, label: "系统通知", alert: true });
+    expect(store.getSnapshot().callBanner).toBeNull();
+
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    store.api.start({ id: "qz-alert-system-2", priority: 36, label: "第二条", alert: true });
+    advance(3000);
+    store.api.start({ id: "qz-alert-system-3", priority: 36, label: "第三条", alert: true });
+    expect(store.getSnapshot().callBanner?.label).toBe("第三条");
+    advance(3000); // The replacement restarted the 4s window.
+    expect(store.getSnapshot().callBanner?.label).toBe("第三条");
+    advance(1000);
+    expect(store.getSnapshot().callBanner).toBeNull();
   });
 });

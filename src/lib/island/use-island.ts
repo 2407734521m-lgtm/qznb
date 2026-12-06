@@ -67,6 +67,24 @@ export const useIslandActivity = (id: string): Activity | undefined => {
   return useSyncExternalStore(context.store.subscribe, getSnapshot, getSnapshot);
 };
 
+/** A reminder riding over an active call as a banner (see the store's `callBanner`). */
+export interface IslandCallBanner {
+  activityId: string;
+  label: string;
+  shownAt: number;
+}
+
+/**
+ * Subscribes only to the call banner: the reminder currently riding over a call, or null.
+ * The snapshot keeps the same banner object until it changes, so it is its own change signal.
+ */
+export const useIslandCallBanner = (): IslandCallBanner | null => {
+  const context = useIslandContext();
+  if (!context) throw new Error("islandcn: useIslandCallBanner() must be called inside <IslandProvider>.");
+  const getSnapshot = useCallback(() => context.store.getSnapshot().callBanner ?? null, [context.store]);
+  return useSyncExternalStore(context.store.subscribe, getSnapshot, getSnapshot);
+};
+
 /** Whether the island runs reduced motion: the provider's `reducedMotion` setting resolved against the system's. */
 export const useIslandReducedMotion = (): boolean => {
   const context = useIslandContext();

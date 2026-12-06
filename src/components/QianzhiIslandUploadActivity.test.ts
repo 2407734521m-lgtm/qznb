@@ -43,6 +43,30 @@ describe('Qianzhi upload island activity', () => {
     expect(failed.task?.status).toBe('error');
   });
 
+  it('shows the item count on the pill and per-item rows in the expanded card', () => {
+    const activity = createUploadIslandActivity({
+      count: 3,
+      progress: 42,
+      status: 'uploading',
+      items: [
+        { label: '照片一', progress: 80 },
+        { label: '照片二', progress: 40 },
+        { label: '照片三', progress: null },
+      ],
+    });
+    const leading = activity.compact?.leading as ReactElement<{ children: ReactElement[] }>;
+    const text = leading.props.children[1] as ReactElement<{ children: string }>;
+    expect(text.props.children).toBe('上传 3 项');
+
+    const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement[] }>;
+    const rows = bottom.props.children[1] as ReactElement<{ items: readonly unknown[] }>;
+    expect(rows.props.items).toHaveLength(3);
+
+    const single = createUploadIslandActivity({ count: 1, progress: 10, status: 'uploading' });
+    const singleBottom = single.expanded?.bottom as ReactElement<{ children: ReactElement[] }>;
+    expect(singleBottom.props.children[1]).toBeNull();
+  });
+
   it('keys the compact label on status so the arrival animation replays when it settles', () => {
     const uploading = createUploadIslandActivity({ count: 1, progress: 30, status: 'uploading' });
     const completed = createUploadIslandActivity({ count: 0, progress: 100, status: 'completed' });

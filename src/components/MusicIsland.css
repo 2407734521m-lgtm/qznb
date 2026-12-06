@@ -116,12 +116,70 @@
 [data-qz-island-settings-open="true"] .qz-island-host,
 [data-qz-island-settings-open="true"] .qz-island-peek,
 [data-qz-island-settings-open="true"] .qz-island-navigation-indicator,
+[data-qz-island-settings-open="true"] .qz-island-call-banner,
 [data-qz-island-settings-open="true"] .qz-island-task-ui,
 [data-qz-island-stage-near-top="true"] .qz-island-host,
 [data-qz-island-stage-near-top="true"] .qz-island-peek,
 [data-qz-island-stage-near-top="true"] .qz-island-navigation-indicator,
+[data-qz-island-stage-near-top="true"] .qz-island-call-banner,
 [data-qz-island-stage-near-top="true"] .qz-island-task-ui {
   display: none;
+}
+
+/* Reminder banner riding over an active call: a thin dark-glass strip across
+   the island's top edge. It overlaps the capsule instead of expanding it, so
+   the call controls underneath stay put; a tap opens the reminder. */
+.qz-island-call-banner {
+  position: fixed;
+  top: calc(max(env(safe-area-inset-top, 0px), 18px) - 8px);
+  left: 0;
+  right: 0;
+  z-index: 4003;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: min(340px, calc(100vw - 32px));
+  min-height: 40px;
+  margin: 0 auto;
+  padding: 7px 12px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(22,26,34,.92);
+  box-shadow: 0 10px 28px rgba(10,16,26,.28), inset 0 1px 0 rgba(255,255,255,.14);
+  color: rgba(255,255,255,.96);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.qz-island-call-banner svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qz-island-call-banner > span:first-of-type {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qz-island-call-banner-open {
+  flex: 0 0 auto;
+  color: rgba(255,255,255,.66);
+  font-size: 11px;
+  font-weight: 600;
+}
+.qz-island-call-banner:focus-visible {
+  outline: 2px solid rgba(10,132,255,.8);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -242,6 +300,14 @@
 /* 暂停时整条小岛微微变暗，一眼就能看出是停了，不用点开确认。 */
 .qz-island-compact.is-paused {
   opacity: .68;
+}
+
+/* 队列播完的宽限小态：比暂停再收一点，封面和字都小一号，一眼看出是「播完了」。 */
+.qz-island-compact.is-ended {
+  opacity: .55;
+}
+.qz-island-compact.is-ended .qz-island-compact-title {
+  font-size: 11px;
 }
 
 .qz-island-compact:active {

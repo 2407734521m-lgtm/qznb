@@ -1,4 +1,4 @@
-import { CallElapsedTime } from './QianzhiCallIslandActivity';
+import { CallBackgroundTasksEntry, CallElapsedTime } from './QianzhiCallIslandActivity';
 import type { ActivityOptions } from '../lib/island';
 
 export interface GroupCallIslandInput {
@@ -66,11 +66,14 @@ export function createGroupCallIslandActivity(input: GroupCallIslandInput): Acti
         </span>
       ),
       bottom: (
-        <div className="qz-group-island-actions">
-          <IslandAction label="返回通话" onClick={input.onRestore} />
-          <IslandAction label={input.muted ? '取消静音' : '静音'} onClick={input.onToggleMute} />
-          <IslandAction label="挂断" onClick={input.onHangUp} danger />
-        </div>
+        <>
+          <CallBackgroundTasksEntry />
+          <div className="qz-group-island-actions">
+            <IslandAction label="返回通话" onClick={input.onRestore} />
+            <IslandAction label={input.muted ? '取消静音' : '静音'} onClick={input.onToggleMute} />
+            <IslandAction label="挂断" onClick={input.onHangUp} danger />
+          </div>
+        </>
       ),
     },
   };

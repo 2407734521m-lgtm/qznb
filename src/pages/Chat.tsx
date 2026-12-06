@@ -992,6 +992,36 @@ export default function Chat() {
     };
   }, []);
 
+  // 通话中录音互斥（灵动岛批次 1）：岛侧检测到通话活动时会派发 blocked 事件，
+  // 这里真正停掉录音（岛侧已给出「通话中无法录音」条幅提示）。
+  useEffect(() => {
+    const onRecordingBlocked = () => {
+      cancelRecordingRef.current = true;
+      recordStartPendingRef.current = false;
+      recordStartedAtMsRef.current = null;
+      recordingStartedAtRef.current = null;
+      recordingConversationIdRef.current = null;
+      if (recordTimerRef.current !== null) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        if (recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch { /* Tracks are stopped below. */ }
+        }
+        recorderRef.current = null;
+      }
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setRecording(false);
+    };
+    window.addEventListener('qz-island-voice-recording-blocked', onRecordingBlocked);
+    return () => window.removeEventListener('qz-island-voice-recording-blocked', onRecordingBlocked);
+  }, []);
+
   // A3/A4 数据层：首屏游标分页（最近 50 条）+ Realtime 定向合并 + 断线增量兜底。
   // 不再全量 select、不再整表重拉、不再 12 秒轮询。
   const PAGE_SIZE = 50;

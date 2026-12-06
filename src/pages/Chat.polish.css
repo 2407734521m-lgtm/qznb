@@ -6760,3 +6760,65 @@
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
   text-shadow: 0 1px 8px rgba(255, 255, 255, .75), 0 0 3px rgba(255, 255, 255, .65) !important;
 }
+
+/* --- 11. 顶栏过渡双向顺滑 + 深色壁纸展开文字改白 + 渐隐强度补足 -----
+   （2026-12-06 用户 10:44 录屏跟进；#938/#939 复验残留）
+   ① 头像尺寸/间距过渡此前只写在收缩态规则上：收缩方向顺滑，展开
+      方向头像 32→56 瞬变、stack 玻璃底色也无过渡，展开布局先撑开、
+      玻璃还没退场，录屏里像一块灰色大框压在气泡上。把过渡写到双态
+      都生效的规则上，玻璃底色/边框/阴影 160ms 先退场。
+   ② 深色壁纸展开态名字/副标题至今没有浅色覆盖，仍是深色字压深色
+      照片（#931 只加了深色投影，#938/#939 的深色径向衬底是压暗，
+      都救不了深色字；复验实测「千」对比 1.34:1）。深色调展开文字
+      改白，与收缩胶囊的白字一致。
+   ③ 加密信息展开时淡入，不再随布局硬切。
+   ④ 渐隐层强度：展开文字压在整块蓝气泡上时模糊对均匀色块无效，
+      #938 的 .30 染色 + #939 径向 .34 只把蓝亮度挪动约 10，复验
+      对比仍 1.09-1.39:1。顶栏区染色提到 .55/.52、mask 全强区扩到
+      58% 盖住副标题行，蓝气泡在顶栏区被提亮/压暗成衬底；配合
+      ②⑤ 的文字颜色对比回到 4:1 以上，下沿仍羽化无硬边。日期
+      药丸停在头像正下方时由衬底柔化（悬浮顶栏固有遮挡，滑一下
+      即可读），不再是实色硬压。
+   ⑤ 浅色调展开副标题 #8792a2 白底仅约 3:1，改 #43536b。 */
+.im-page.im-page .im-head .im-contact-stack {
+  transition: top 220ms cubic-bezier(.22, 1, .36, 1), padding 220ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
+}
+.im-page.im-page .im-head .im-contact-stack .im-avatar {
+  transition: width 220ms cubic-bezier(.22, 1, .36, 1), height 220ms cubic-bezier(.22, 1, .36, 1), margin 220ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+@keyframes im-head-meta-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-encryption-meta {
+  animation: im-head-meta-in 200ms ease-out;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-contact-name-pill .im-title {
+  color: #ffffff !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-encryption-title,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-encryption-status,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-sub {
+  color: rgba(255, 255, 255, .9) !important;
+}
+.im-page.im-page .im-head::after {
+  background: linear-gradient(to bottom, rgba(247, 250, 255, .55) 0%, rgba(247, 250, 255, .46) 55%, rgba(247, 250, 255, 0) 100%) !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%) !important;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+  background: linear-gradient(to bottom, rgba(8, 16, 26, .52) 0%, rgba(8, 16, 26, .44) 55%, rgba(8, 16, 26, 0) 100%) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head::after {
+    background: linear-gradient(to bottom, rgba(247, 250, 255, .8) 0%, rgba(247, 250, 255, .7) 55%, rgba(247, 250, 255, 0) 100%) !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+    background: linear-gradient(to bottom, rgba(8, 16, 26, .78) 0%, rgba(8, 16, 26, .68) 55%, rgba(8, 16, 26, 0) 100%) !important;
+  }
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-title,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-status,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
+  color: #43536b !important;
+}

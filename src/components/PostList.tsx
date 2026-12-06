@@ -21,6 +21,9 @@ import { toast } from 'sonner';
 import BlurImg from './fx/BlurImg';
 import PostMedia from './PostMedia';
 import ShimmerButton from './fx/ShimmerButton';
+import ScrollReveal from './fx/ScrollReveal';
+import LikeBurst from './fx/LikeBurst';
+import BorderBeam from './fx/BorderBeam';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
 import AppealButton from './AppealButton';
@@ -189,6 +192,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const postImageUrls = useSignedUrls('media', posts.map(p => p.image_url));
   const [likes, setLikes] = useState<Record<number, number>>({});
   const [liked, setLiked] = useState<Record<number, boolean>>({});
+  // 点赞爆裂：仅记录最近一次「未赞→已赞」成功的帖子，播完即清（纯视觉，不动点赞数据逻辑）。
+  const [likeBurst, setLikeBurst] = useState<{ id: number; key: number } | null>(null);
   const [cmts, setCmts] = useState<Record<number, Cmt[]>>({});
   const [openCmt, setOpenCmt] = useState<Record<number, boolean>>({});
   const [cmtText, setCmtText] = useState<Record<number, string>>({});
@@ -219,7 +224,6 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const composerBlockRef = useRef<HTMLDivElement | null>(null);
   const postListRef = useRef<HTMLDivElement | null>(null);
   const [postListOffset, setPostListOffset] = useState(0);
-  const hasAnimatedPostsRef = useRef(false);
 
   async function refreshImpressionPolls(postIds: number[]) {
     if (!postIds.length) return;
@@ -429,6 +433,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     } else {
       const { error } = await supabase.from('post_likes').insert({ post_id: p.id, profile_id: me });
       if (error) { toast.error('点赞失败，请稍后重试'); return; }
+      setLikeBurst({ id: p.id, key: Date.now() });
     }
     load();
   }
@@ -607,8 +612,6 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     scrollMargin: postListOffset,
     getItemKey: getPostKey,
   });
-  const animateInitialPosts = !hasAnimatedPostsRef.current;
-
   useLayoutEffect(() => {
     const list = postListRef.current;
     if (!list) return;
@@ -629,10 +632,6 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       window.removeEventListener('resize', updateOffset);
     };
   }, [searchQuery, impressionEnabled, img, busy, upPct, visiblePosts.length]);
-
-  useEffect(() => {
-    if (visiblePosts.length > 0) hasAnimatedPostsRef.current = true;
-  }, [visiblePosts.length]);
 
   // 改变视口宽度会影响长正文换行；清空旧高度缓存，等待可见行重新测量。
   useEffect(() => {
@@ -813,15 +812,17 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   transform: `translateY(${virtualPost.start - postListOffset}px)`,
                 }}
               >
+                <ScrollReveal delay={Math.min(i * 0.04, 0.28)}>
                 <motion.article id={`${section}-post-${p.id}`}
                   className={`post${highlightedPostId === p.id ? ' post--focused' : ''}`}
                   tabIndex={-1}
-                  initial={reduce || !animateInitialPosts ? false : { opacity: 0, y: isFeed ? 8 : 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: animateInitialPosts ? (isFeed ? 0.32 : 0.34) : 0, delay: animateInitialPosts ? Math.min(i * 0.025, isFeed ? 0.15 : 0.18) : 0 }}
+                  initial={false}
                   aria-posinset={i + 1}
                   aria-setsize={visiblePosts.length}
                 >
+                {((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) && (
+                  <BorderBeam duration={9} color="rgba(180, 67, 85, .5)" />
+                )}
             <div className="hd">
               <Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />
               <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}
@@ -893,8 +894,13 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               </div>
             </section>}
             <div className="ft">
-              <button className={liked[p.id] ? 'liked' : ''} onClick={() => toggleLike(p)}>
-                <svg className="like-ico" viewBox="0 0 24 24" aria-hidden="true" fill={liked[p.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>{likes[p.id] || ''}
+              <button className={liked[p.id] ? 'liked' : ''} onClick={() => toggleLike(p)} aria-pressed={!!liked[p.id]} aria-label={liked[p.id] ? '取消点赞' : '点赞'}>
+                <span className="like-wrap">
+                  <svg className="like-ico" viewBox="0 0 24 24" aria-hidden="true" fill={liked[p.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+                  {likeBurst?.id === p.id && (
+                    <LikeBurst burstKey={likeBurst.key} onDone={() => setLikeBurst(current => (current?.id === p.id ? null : current))} />
+                  )}
+                </span>{likes[p.id] || ''}
               </button>
               <button type="button" aria-expanded={open} aria-controls={`${section}-comments-${p.id}`}
                 onClick={() => setOpenCmt(current => ({ ...current, [p.id]: !open }))}>{list.length} 条评论</button>
@@ -936,6 +942,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               </div>
             </div>}
                 </motion.article>
+                </ScrollReveal>
               </div>
             );
           })}

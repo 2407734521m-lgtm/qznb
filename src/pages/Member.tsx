@@ -18,6 +18,7 @@ import { flipBackText } from '../components/fx4/fx4CardHelpers';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
 import OrbitingCircles, { selectOrbitPeople } from '../components/fx/OrbitingCircles';
+import ContainerScroll from '../components/fx/ContainerScroll';
 import { parseSocial } from '../data/social';
 import type { Dir } from '../lib/transition';
 import './Member.polish.css';
@@ -43,7 +44,7 @@ export default function Member() {
   flyingRef.current = flying;
   // 效果批次2 P7：成员卡倾斜 + 全息光泽。倾斜只作用 hero 内层容器
   // （.mp-hero-inner）；飞入完成且入场动画结束前门控关闭，静止恒等。
-  // 批次 3 的 72 ContainerScroll 将来作用外层滚动容器，互不写同一 transform。
+  // 批次 3 的 72 ContainerScroll 作用外层 wrapper（enabled={entered}），互不写同一 transform。
   const tilt = useTiltCard({ ready: profileTiltReady({ flying, entered, reducedMotion: !!reduce }) });
   const [enterDir, setEnterDir] = useState<Dir>('down');
   const [upMsg, setUpMsg] = useState('');
@@ -360,7 +361,8 @@ export default function Member() {
         {/* P5 轨道环绕层：独立于倾斜层（内层容器的兄弟节点，不写倾斜 transform），pointer-events:none 不挡点按 */}
         <OrbitingCircles className="mp-orbit-layer" people={orbitPeople}
           renderAvatar={person => <Photo id={person.id} path={person.avatarPath ?? null} name={person.name || '同学'} />} />
-        {/* P7 分层约定：倾斜只作用此内层容器（.mp-hero-inner）；批次 3 的 72 ContainerScroll 将来作用外层滚动容器，互不写同一 transform */}
+        {/* P7 分层约定：倾斜只作用此内层容器（.mp-hero-inner）；批次 3 的 72 ContainerScroll 作用外层 wrapper，互不写同一 transform；轨道层在 wrapper 外 */}
+        <ContainerScroll enabled={entered}>
         <motion.div className="mp-hero-inner fx-tilt-host"
           style={tilt.enabled ? tilt.tiltStyle : undefined}
           onPointerMove={tilt.onPointerMove}
@@ -478,6 +480,7 @@ export default function Member() {
         </div>
         )}
         </motion.div>
+        </ContainerScroll>
       </section>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
         <label className="mp-email-option">

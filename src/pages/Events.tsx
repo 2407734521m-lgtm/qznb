@@ -15,6 +15,7 @@ import { ticketStatusLabel } from '../components/fx4/fx4CardHelpers';
 import MovingBorder from '../components/fx/MovingBorder';
 import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
 import { useSpotlight } from '../components/fx/Spotlight';
+import AnimatedBeam, { nextUpcomingLabel } from '../components/fx/AnimatedBeam';
 import ProgressRingPro from '../components/fx5/ProgressRingPro';
 import { pickEventCapacity } from '../components/fx5/fx5ProHelpers';
 
@@ -64,6 +65,8 @@ export default function Events() {
       <BackButton fallback="/explore" />
       {/* fx3 批次1：128 BoxReveal 色块揭字作横幅标题（原 HyperText 换此，避免双效果叠加） */}
       <div className="hero"><h1><BoxReveal text="班级活动" /></h1><p>聚 会 · 出 游 · 纪 念 日</p></div>
+      {/* 效果第二轮批次3 P5：光束连接流程条（纯信息不可点，第三节点下显示最近一期未结束活动日期） */}
+      <AnimatedBeam upcomingLabel={nextUpcomingLabel(list, Date.now())} />
       {list.map(e => {
         const joined = e.my_status === 'registered';
         const checkedIn = joined && !!e.my_checked_in_at;

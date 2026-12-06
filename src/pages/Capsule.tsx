@@ -8,6 +8,8 @@ import { confirmDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import AppealButton from '../components/AppealButton';
+import Magnet from '../components/fx/Magnet';
+import PixelReveal from '../components/fx/PixelReveal';
 import Stepper from '../components/fx3/Stepper';
 import StatefulButton, { useButtonStateMachine } from '../components/fx3/StatefulButton';
 import { capsuleCreateStep } from '../components/fx3/fx3Helpers';
@@ -249,6 +251,7 @@ export default function Capsule() {
           <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} style={{ flex: '0 0 auto', margin: 0 }} />
           <span>到期后公开给全班看</span>
         </label>
+        <Magnet className="fx2-magnet-full">
         <StatefulButton
           state={saveBtn.state}
           onClick={save}
@@ -264,6 +267,7 @@ export default function Capsule() {
         >
           封存
         </StatefulButton>
+        </Magnet>
         {msg && <p className="priv-note" style={{ marginTop: 8 }}>{msg}</p>}
       </div>
 
@@ -410,6 +414,7 @@ export default function Capsule() {
                 initial={reduce ? false : { opacity: 0, y: 48, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ duration: DUR.slow, delay: reduce ? 0 : 0.22, ease: EASE }}>
+                <PixelReveal key={reading.id} seed={Number(reading.id) || 1} delayMs={220} />
                 <div className="capsule-letter-head">
                   <div>
                     <div className="capsule-letter-title">{reading.title}</div>

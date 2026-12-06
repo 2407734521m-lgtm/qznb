@@ -8,6 +8,8 @@ import { useAuth } from '../auth';
 import { useSignedUrls } from '../lib/media';
 import { GridSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
+import { AlbumFolderCard } from '../components/fx/Folder';
+import CircularGallery from '../components/fx/CircularGallery';
 import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
@@ -70,6 +72,15 @@ export default function Album() {
 
   const categoryOptions = ['全部', ...Array.from(new Set(rows.map(row => row.category).filter(Boolean)))];
   const visibleRows = categoryFilter === '全部' ? rows : rows.filter(row => row.category === categoryFilter);
+  const galleryItems = visibleRows
+    .filter(a => a.cover_url ?? a.first_photo)
+    .slice(0, 8)
+    .map(a => ({
+      id: a.id,
+      title: a.title,
+      meta: `${a.category} · ${a.n ?? 0} 张`,
+      coverUrl: signedCovers[(a.cover_url ?? a.first_photo) as string],
+    }));
   // fx4 批次3 · 313 分支菜单计数：由已有 rows 统计，不新增请求、不编造分类。
   const categoryCounts = categoryOptions.slice(1).map(category => ({
     category,
@@ -122,6 +133,9 @@ export default function Album() {
       {/* fx4 批次3 · 313 分支菜单：筛选口径与原 chips 一致，只换分支呈现与展开动画 */}
       <BranchedMenu categories={categoryCounts} totalCount={rows.length}
         activeFilter={categoryFilter} onSelect={setCategoryFilter} />
+      {visibleRows.length >= 3 && galleryItems.length >= 3 && (
+        <CircularGallery items={galleryItems} onOpen={id => nav(`/albums/${id}`)} />
+      )}
       <div className="af-album-masonry">
         {visibleRows.map((a, i) => (
           /* fx4 批次1：314 浮动文件夹造型（导航与封面逻辑原样，入场节奏沿用原 0.05s 步进） */

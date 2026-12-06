@@ -5,6 +5,7 @@ import Album from './Album';
 import PullToRefresh from '../components/PullToRefresh';
 import { invalidateFeedFirstPageCache } from '../components/PostList';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
+import IconCloud from '../components/fx/IconCloud';
 import AnimatedShinyText from '../components/fx3/AnimatedShinyText';
 import BentoGridPro from '../components/fx3/BentoGridPro';
 import type { BentoEntry } from '../components/fx3/BentoGridPro';
@@ -209,6 +210,8 @@ export default function Discover() {
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
       <BentoGridPro entries={bentoEntries} activeTab={tab} onAction={handleBentoAction} />
+      {/* 效果第二轮批次3 P6：功能云（12 个功能入口，BentoGridPro 三格为页签/成员，互补不重复） */}
+      <IconCloud />
       {/* fx4 批次4（358）：动态搜索消散输入——提示语轮换、输入/提交逐字消散，
           提交后切到动态页签并按原 PostList 口径检索；相册页签下提交同样切回动态 */}
       <VanishSearchInput query={feedQuery} onSearch={handleFeedSearch} />

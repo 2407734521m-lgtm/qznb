@@ -1,4 +1,5 @@
 import './fx.css';
+import { ensureFxScrollPause } from './scrollPause';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -39,6 +40,7 @@ export default function Marquee({
   // Pause the CSS loop while this marquee is outside the viewport. This avoids
   // spending compositor work on announcements/cards the user cannot currently see.
   useEffect(() => {
+    ensureFxScrollPause();
     const element = rootRef.current;
     if (!element) return;
     if (typeof IntersectionObserver === 'undefined') {

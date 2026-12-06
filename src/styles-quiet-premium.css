@@ -420,8 +420,11 @@ a { color: var(--qz-accent); }
 .me-hub-feature:hover { transform: none !important; border-color: var(--qz-line-strong) !important; box-shadow: none !important; }
 .me-hub :where(button):focus-visible { outline-color: rgba(82, 107, 140, .72) !important; }
 
-/* Chat keeps its deliberate iMessage language, but removes excess glass and glow. */
-.im-page.im-page { background: #fff !important; color: var(--qz-ink) !important; }
+/* Chat keeps its deliberate iMessage language, but removes excess glass and glow.
+   The conversation wallpaper is owned by Chat.polish.css via --im-wallpaper
+   (DESIGN §4.3: wallpaper selection must visibly apply); this global layer
+   must not repaint .im-page with an opaque background. */
+.im-page.im-page { color: var(--qz-ink) !important; }
 .im-page.im-page::before { display: none !important; content: none !important; }
 .im-page .im-head,
 .im-page .im-composer {

@@ -6608,3 +6608,59 @@
 .im-page.im-page .im-feed {
   padding-top: calc(var(--im-head-h) + 16px) !important;
 }
+
+/* ==========================================================
+   壁纸级联修复（2026-12-06）：自定义照片传成功却不显示的根因是
+   全局 styles-quiet-premium.css 的 .im-page{background:#fff!important}
+   与本文件 background:var(--im-wallpaper)!important 同特异性 (0,2,0)，
+   线上顺序下白底获胜，照片被盖住、tone 却按深色算（黑条/深气泡/
+   灰玻璃与白背景打架）。全局白底声明已删除；这里再用 .chat-shell
+   祖先把特异性抬到 (0,3,0)，壁纸规则不依赖样式表顺序稳稳生效
+   （DESIGN §4.3：壁纸选择必须在会话面上真正可见）。折射开启时
+   .im-glass-backdrop 仍单独渲染同一壁纸供采样，两层同图对齐。 */
+.chat-shell .im-page.im-page {
+  background: var(--im-wallpaper, #ffffff) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+/* 资料页是恒定的白色弹层：深色壁纸时 --chat-day-bg/--chat-text
+   翻深会让置顶/免打扰/强制浅色气泡等开关行变成黑条。弹层内把
+   这组 token 固定回浅色值，开关行与白弹层一致；消息区日期药丸
+   与气泡不在弹层内，继续跟随壁纸 tone。 */
+.im-page.im-page .im-profile-sheet {
+  --chat-bg: #F7FAFF;
+  --chat-bubble-in: #EDF2F8;
+  --chat-bubble-in-line: #E1E9F2;
+  --chat-muted: #8A94A6;
+  --chat-text: #282B30;
+  --chat-day-bg: #EAF0F7;
+}
+
+/* 自定义照片当前态预览：缩略图 + 文案，让用户看得出正在用哪张。 */
+.im-page.im-page .im-wallpaper-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 10px 5px 5px;
+  border: 1px solid rgba(89, 145, 218, .36);
+  border-radius: 13px;
+  background: rgba(225, 238, 255, .55);
+}
+.im-page.im-page .im-wallpaper-current-img {
+  width: 58px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  object-fit: cover;
+  border: 1px solid rgba(108, 130, 165, .18);
+  background: #eef3fa;
+}
+.im-page.im-page .im-wallpaper-current-label {
+  color: #2768b6;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}

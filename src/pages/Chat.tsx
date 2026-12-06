@@ -3032,11 +3032,14 @@ export default function Chat() {
       setWallpaperTone((presetLuminance[chatBackground] ?? 0.98) > 0.65 ? 'light' : 'dark');
       return;
     }
-    if (!wallpaperUrl) return;
+    // 签名 URL 未就绪时壁纸回退为白色，先按浅色 tone 渲染，避免旧的深色
+    // tone 残留在白背景上（黑条开关/深气泡/灰玻璃与白背景打架）。
+    if (!wallpaperUrl) { setWallpaperTone('light'); return; }
     let alive = true;
     void (async () => {
       try {
         const response = await fetch(wallpaperUrl);
+        if (!response.ok) throw new Error('wallpaper fetch failed');
         const blob = await response.blob();
         const objectUrl = URL.createObjectURL(blob);
         const img = new Image();
@@ -3537,7 +3540,14 @@ export default function Chat() {
                   onClick={() => backgroundFileRef.current?.click()}>
                   {backgroundSaving ? '正在保存…' : '选择自己的照片'}
                 </button>
-                {chatBackground.startsWith('image:') && <span className="im-background-hint">当前使用自定义照片</span>}
+                {chatBackground.startsWith('image:') && (
+                  <span className="im-wallpaper-current">
+                    {wallpaperUrl
+                      ? <img className="im-wallpaper-current-img" src={wallpaperUrl} alt="" />
+                      : <span className="im-wallpaper-current-img" aria-hidden="true" />}
+                    <span className="im-wallpaper-current-label">当前使用自定义照片</span>
+                  </span>
+                )}
               </div>
               <button type="button" className={'im-force-light-toggle' + (forceLightBubbles ? ' on' : '')}
                 aria-pressed={forceLightBubbles}

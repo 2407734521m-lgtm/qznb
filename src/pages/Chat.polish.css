@@ -6822,3 +6822,46 @@
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
   color: #43536b !important;
 }
+
+/* --- 12. 头像/胶囊切换入场动画（2026-12-06 #940 复验残留）------------
+   复验实测头像 56↔32 瞬变无中间帧：折射开启时收缩态头像在
+   LiquidGlass 胶囊内、展开态在 stack 直下，切换时头像 DOM 节点
+   重挂载，#940 的 width/height 过渡无从触发。改用挂载即播的
+   keyframe：收缩头像由 1.55 倍缩回、胶囊内层淡入微缩，展开头像
+   由 .62 倍放大、名字淡入，与 stack 的 220ms 过渡同拍。transform
+   只动合成层，不触发布局。减少动态偏好时关闭。 */
+@keyframes im-avatar-in-compact {
+  from { transform: scale(1.55); opacity: .5; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes im-avatar-in-expanded {
+  from { transform: scale(.62); opacity: .5; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes im-capsule-in {
+  from { opacity: .35; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes im-name-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.im-page.im-page .im-head.im-head--compact .im-contact-stack .im-avatar {
+  animation: im-avatar-in-compact 200ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack .im-avatar {
+  animation: im-avatar-in-expanded 200ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page.im-glass-on .im-head.im-head--compact .im-capsule-inner {
+  animation: im-capsule-in 200ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-name-pill {
+  animation: im-name-in 180ms ease-out !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-head .im-contact-stack .im-avatar,
+  .im-page.im-page.im-glass-on .im-head.im-head--compact .im-capsule-inner,
+  .im-page.im-page .im-head:not(.im-head--compact) .im-contact-name-pill {
+    animation: none !important;
+  }
+}

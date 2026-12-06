@@ -321,6 +321,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
    covers whatever slides under it, so only ~43px beside the camera is ever
    visible ("01 Ecris"). A wider slot only made the pill itself wider. */
 .qz-island-compact {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -329,6 +330,15 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Track-change micro-slide (batch 3): cover + title swap as one unit, the
+   leaving pair slipping out under the arriving one. */
+.qz-island-compact-swap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .qz-island-art {
@@ -551,12 +561,20 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   border-radius: 50%;
 }
 
-/* The cover wrapper remounts on a track change, so a new song's art fades and scales
-   in instead of hard-cutting; the img's own breathe loop is untouched. */
+/* The cover wrapper remounts on a track change; the micro-slide (framer,
+   batch 3) carries the swap now, so no CSS arrive animation fights its
+   transform. The slot is the popLayout anchor for the leaving cover. */
+.qz-island-expanded-art-slot {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+}
+
 .qz-island-expanded-art-wrap {
   display: block;
   flex: 0 0 auto;
-  animation: qz-island-art-arrive 320ms cubic-bezier(.22,1,.36,1) both;
   will-change: opacity, transform;
 }
 
@@ -648,8 +666,43 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   width: 100%;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   pointer-events: auto;
+}
+
+/* Expanded-card content cascade (batch 3, C版时序）: each group fades and
+   rises in on its own delay while the shape spring runs. Delay/duration
+   arrive inline from musicCardMotion; P3 and reduced motion never get
+   the class, so nothing animates there. */
+.qz-stagger {
+  animation: qz-stagger-in 200ms cubic-bezier(.22,1,.36,1) both;
+}
+
+@keyframes qz-stagger-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* One lyric line under the header: centred, single line, ellipsised. */
+.qz-island-lyric {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255,255,255,.82);
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.qz-island-lyric-line {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 /* Empty expanded card: no track is live. The message sits in the middle of the
@@ -735,32 +788,40 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   cursor: pointer;
   touch-action: pan-y;
 }
+/* Drag feedback (batch 3): the track rests at 3px and thickens to 5px
+   under the finger, so the grab reads at a glance. */
 .qz-island-progress input::-webkit-slider-runnable-track {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: linear-gradient(to right, rgba(255,255,255,.96) 0 var(--qz-music-progress, 0%), rgba(255,255,255,.22) var(--qz-music-progress, 0%) 100%);
+  transition: height 120ms cubic-bezier(.22,1,.36,1);
 }
 .qz-island-progress input::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
-  margin-top: -4px;
+  margin-top: -4.5px;
   border: 2px solid #111216;
   border-radius: 50%;
   appearance: none;
   -webkit-appearance: none;
   background: #fff;
   box-shadow: 0 1px 5px rgba(0,0,0,.32);
+  transition: margin-top 120ms cubic-bezier(.22,1,.36,1), transform 120ms cubic-bezier(.22,1,.36,1);
 }
+.qz-island-progress.is-seeking input::-webkit-slider-runnable-track { height: 5px; }
+.qz-island-progress.is-seeking input::-webkit-slider-thumb { margin-top: -3.5px; transform: scale(1.12); }
 .qz-island-progress input::-moz-range-track {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(255,255,255,.22);
 }
 .qz-island-progress input::-moz-range-progress {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(255,255,255,.96);
 }
+.qz-island-progress.is-seeking input::-moz-range-track,
+.qz-island-progress.is-seeking input::-moz-range-progress { height: 5px; }
 .qz-island-progress input::-moz-range-thumb {
   width: 9px;
   height: 9px;
@@ -803,10 +864,37 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   outline-offset: 3px;
 }
 
+/* Collapsed volume (batch 3, GPT版）: the slider folds to zero width and
+   fades out; tapping the icon unfolds it. The input stays mounted so
+   its state and the bridge wiring never churn. */
+.qz-island-volume-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 0fr);
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-columns 240ms cubic-bezier(.22,1,.36,1), opacity 180ms cubic-bezier(.22,1,.36,1);
+}
+
+.qz-island-volume.is-expanded .qz-island-volume-slider {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.qz-island-volume .qz-island-volume-collapse {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  color: rgba(255,255,255,.65);
+}
+
 .qz-island-volume input {
   display: block;
   min-width: 0;
-  flex: 1;
+  width: 100%;
   height: 22px;
   margin: 0;
   padding: 0;
@@ -859,7 +947,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 .qz-island-volume input:active::-webkit-slider-thumb { transform: scale(1.12); }
 .qz-island-volume input:focus-visible::-webkit-slider-thumb { outline: 2px solid rgba(255,255,255,.8); outline-offset: 3px; }
 
-.qz-island-volume span {
+.qz-island-volume .qz-island-volume-level {
   flex: 0 0 auto;
   min-width: 34px;
   color: rgba(255,255,255,.65);
@@ -891,10 +979,39 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 .qz-island-controls button:not(:disabled):active,
 .qz-island-close:active { transform: scale(.92); }
 .qz-island-controls .qz-island-play {
+  position: relative;
   width: 48px;
   height: 48px;
   color: #111216;
   background: #fff;
+}
+
+/* Ranked keys (batch 3): previous/next step up beside the play key; the
+   ten-second skips shrink and quieten at the edges. */
+.qz-island-controls .qz-ctl-primary {
+  width: 44px;
+  height: 44px;
+}
+
+.qz-island-controls .qz-ctl-secondary {
+  width: 36px;
+  height: 36px;
+  opacity: .72;
+}
+
+.qz-island-controls .qz-ctl-secondary:disabled { opacity: .28; }
+
+/* Play/pause glyph morph anchor: the leaving glyph pops out of flow. */
+.qz-island-play-icon {
+  display: grid;
+  place-items: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qz-stagger { animation: none; }
+  .qz-island-volume-slider { transition: none; }
+  .qz-island-progress input::-webkit-slider-runnable-track,
+  .qz-island-progress input::-webkit-slider-thumb { transition: none; }
 }
 
 .qz-island-close:focus-visible,

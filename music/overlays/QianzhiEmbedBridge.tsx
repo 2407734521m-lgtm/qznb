@@ -6,6 +6,7 @@ import { audioBands, audioLevel } from '../../stores/motionSignals';
 import { handleSetVolume, useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import {
     selectDisplayCoverUrl,
+    selectDisplayLyrics,
     selectDisplayPlayerState,
     usePlaybackStore,
 } from '../../stores/usePlaybackStore';
@@ -30,19 +31,39 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
     const currentSong = usePlaybackStore(state => state.currentSong);
     const displayCoverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const displayPlayerState = usePlaybackStore(selectDisplayPlayerState);
+    const displayLyrics = usePlaybackStore(selectDisplayLyrics);
     const playbackRoute = usePlaybackStore(state => state.playbackRoute);
     const volume = useAudioSettingsStore(state => state.volume);
     const isMuted = useAudioSettingsStore(state => state.isMuted);
 
     const modelRef = useRef(model);
     modelRef.current = model;
-    const playbackRef = useRef({ currentSong, displayCoverUrl, displayPlayerState, playbackRoute, volume, isMuted });
-    playbackRef.current = { currentSong, displayCoverUrl, displayPlayerState, playbackRoute, volume, isMuted };
+    const playbackRef = useRef({ currentSong, displayCoverUrl, displayPlayerState, displayLyrics, playbackRoute, volume, isMuted });
+    playbackRef.current = { currentSong, displayCoverUrl, displayPlayerState, displayLyrics, playbackRoute, volume, isMuted };
 
     useEffect(() => {
         if (window.parent === window) return;
 
         let parentOrigin: string | null = null;
+        // The lyric line sounding right now: the last line that has
+        // started. Before the first line (or with no lyrics at all) the
+        // island's lyric row stays hidden.
+        const computeLyricLine = (): string | null => {
+            const controls = modelRef.current.floatingControls;
+            const currentTime = Number(controls?.currentTime.get() ?? 0);
+            const lyricLines = playbackRef.current.displayLyrics?.lines;
+            if (!Array.isArray(lyricLines) || !Number.isFinite(currentTime)) return null;
+            let lyricLine: string | null = null;
+            for (const line of lyricLines) {
+                if (!line || !Number.isFinite(line.startTime)) continue;
+                if (line.startTime > currentTime) break;
+                if (typeof line.fullText === 'string' && line.fullText.trim()) {
+                    lyricLine = line.fullText.trim().slice(0, 120);
+                }
+            }
+            return lyricLine;
+        };
+        let lastPublishedLyricLine: string | null = null;
         const publish = () => {
             if (!parentOrigin) return;
             const controls = modelRef.current.floatingControls;
@@ -67,6 +88,8 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
 
             const currentTime = Number(controls?.currentTime.get() ?? 0);
             const duration = Number(controls?.duration ?? 0);
+            const lyricLine = computeLyricLine();
+            lastPublishedLyricLine = lyricLine;
             const artist = getSongArtistLabel(song) || song.artists?.map(item => item.name).filter(Boolean).join(' / ') || '';
             window.parent.postMessage({
                 source: 'qznb-music',
@@ -85,6 +108,7 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
                     canToggle: controls?.canTogglePlay === true && !!controls,
                     volume: Number.isFinite(playback.volume) ? Math.max(0, Math.min(1, playback.volume)) : null,
                     isMuted: playback.isMuted === true,
+                    lyricLine,
                 },
             }, parentOrigin);
         };
@@ -185,15 +209,26 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
         const timer = window.setInterval(() => {
             if (!document.hidden) publish();
         }, 700);
-        // The equalizer moves on a 118ms transition, so pushing bands every 50ms only fought
-        // it. 120ms matches the transition, and a paused or backgrounded tab sends nothing.
+        // Lyrics change on their own clock: a line can start up to 700ms
+        // before the next STATE would carry it. Watch at 250ms and
+        // republish the moment the sounding line changes, so the island's
+        // lyric row keeps time with the song.
+        const lyricTimer = window.setInterval(() => {
+            if (document.hidden || !parentOrigin) return;
+            if (computeLyricLine() !== lastPublishedLyricLine) publish();
+        }, 250);
+        // The main site smooths the bands itself (attack/release), so it
+        // wants samples at its P1 write cadence: push every 33ms and let
+        // its perf tiers gate the writes. A paused or backgrounded tab
+        // sends nothing.
         const spectrumTimer = window.setInterval(() => {
             if (!document.hidden) publishSpectrum();
-        }, 120);
+        }, 33);
         return () => {
             window.removeEventListener('message', onMessage);
             immersiveObserver.disconnect();
             window.clearInterval(timer);
+            window.clearInterval(lyricTimer);
             window.clearInterval(spectrumTimer);
         };
     }, []);

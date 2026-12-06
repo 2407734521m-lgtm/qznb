@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useIslandActions, useIslandActivityIds, useIslandPerfTier, useIslandReducedMotion } from '../lib/island';
 import { createMusicIslandActivity, MusicIslandView } from './QianzhiMusicIslandActivity';
 import MusicFullscreenPlayer from './MusicFullscreenPlayer';
+import { smoothEqBands } from './musicCardMotion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { haptic } from '../lib/haptics';
 import { smallMusicCoverUrl } from '../lib/musicCover';
@@ -37,6 +38,8 @@ type MusicTrack = {
   /** Player volume 0–1, or null when the connected music station does not report it. */
   volume: number | null;
   isMuted: boolean;
+  /** The lyric line sounding right now, or null when the station reports none. */
+  lyricLine: string | null;
 };
 
 type MusicStateMessage = {
@@ -79,8 +82,19 @@ export function shouldShowMainIsland(isMusicPage: boolean, activityIds: readonly
 export type MusicEqualizerMode = 'live' | 'fallback' | 'idle';
 
 export const EQUALIZER_BANDS = ['bass', 'lowMid', 'vocal', 'treble'] as const;
-/** Hide the music activity after eight seconds without active playback (the queue-end grace). */
-export const MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS = 8000;
+/**
+ * Queue-end grace: how long the "已播完" pill stays after the queue runs
+ * out (user-settled at 8 s in batch 1, one touch restarts it once).
+ */
+export const MUSIC_ISLAND_QUEUE_END_GRACE_MS = 8000;
+/**
+ * Pause hide: how long a paused song's pill stays before its activity
+ * leaves. Split from the queue-end grace in batch 3 — the two used to
+ * share one constant, so tuning the user-settled grace would have
+ * silently retuned pause behaviour too. Both stay at 8 s today; they
+ * are separate knobs now.
+ */
+export const MUSIC_ISLAND_PAUSE_HIDE_DELAY_MS = 8000;
 /** Bar level the equalizer rests at while nothing is playing. */
 export const EQUALIZER_REST_LEVEL = '.12';
 
@@ -157,7 +171,8 @@ export function isSameMusicTrack(a: MusicTrack | null, b: MusicTrack | null): bo
     && a.canNext === b.canNext
     && a.canToggle === b.canToggle
     && a.volume === b.volume
-    && a.isMuted === b.isMuted;
+    && a.isMuted === b.isMuted
+    && a.lyricLine === b.lyricLine;
 }
 
 /** Identity of the song the island shows: a new key means a different song, not just a newer second. */
@@ -295,11 +310,15 @@ function MusicIsland() {
   const resumeAttemptsRef = useRef(0);
   // Last snapshot written to storage, so STATE pushes (every 700ms) don't rewrite it constantly.
   const lastSavedResumeRef = useRef<MusicResumeSession | null>(initialResumeSession);
-  // Last spectrum bands written to the equalizer bars, and when: the bars ease
-  // over 150ms, so samples arriving faster than that are throttled (see
-  // shouldWriteSpectrumBands) instead of forcing a style recalculation each time.
+  // Last spectrum bands written to the equalizer bars, and when: writes are
+  // throttled per perf tier (see shouldWriteSpectrumBands) instead of
+  // forcing a style recalculation on every push.
   const lastSpectrumBandsRef = useRef<MusicSpectrumBands | null>(null);
   const lastSpectrumWriteAtRef = useRef(0);
+  // Smoothed band levels (batch 3): every live sample steps these toward
+  // the measured bands with asymmetric attack/release time constants, so
+  // peaks land fast and decay musically at any push rate.
+  const smoothedSpectrumRef = useRef<{ bands: MusicSpectrumBands; at: number } | null>(null);
   // The hidden music frame mounts only once the user has opened the music page
   // in this visit (or is on it). A stored resume session never mounts it:
   // mounting it on boot reconnected the bridge and auto-resumed playback, so a
@@ -322,7 +341,7 @@ function MusicIsland() {
   };
   const armGraceTimer = () => {
     if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
-    graceTimerRef.current = window.setTimeout(expireGrace, MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS);
+    graceTimerRef.current = window.setTimeout(expireGrace, MUSIC_ISLAND_QUEUE_END_GRACE_MS);
   };
   const clearGraceTimer = () => {
     if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
@@ -363,7 +382,7 @@ function MusicIsland() {
       pausedActivityHiddenRef.current = true;
       lastTrackRef.current = null;
       setTrack(null);
-    }, MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS);
+    }, MUSIC_ISLAND_PAUSE_HIDE_DELAY_MS);
   }, [track?.isPlaying, track?.title, track?.artist, track?.coverUrl]);
 
   useEffect(() => () => {
@@ -449,6 +468,10 @@ function MusicIsland() {
     if (!shouldMountFrame) return;
     // The island host always rests; <html> only when the fullscreen player is mirroring it.
     const restEqualizer = () => {
+      // Forget the smoothed levels too: the next song starts from its own
+      // first sample, not a glide down from the last song's peaks.
+      smoothedSpectrumRef.current = null;
+      lastSpectrumBandsRef.current = null;
       const host = islandWrapRef.current;
       if (host) {
         host.setAttribute('data-qz-music-eq-mode', 'idle');
@@ -504,17 +527,24 @@ function MusicIsland() {
           const raw = spectrumBands ? spectrumBands[name] : rmsLevel * levelMultipliers[name];
           nextBands[name] = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw ?? 0)) : 0;
         }
-        // Samples arrive many times a second, but the bars ease over 150ms: skip
-        // the ones that would change nothing visible, so the island's morph
-        // doesn't fight a style recalculation on every spectrum push.
+        // Smooth first (attack 45ms / release 180ms, frame-rate
+        // independent), then gate the write: samples that would change
+        // nothing visible are skipped, so the island's morph doesn't
+        // fight a style recalculation on every spectrum push. The write
+        // cadence comes from the perf tier (P1/P2 ≈33ms, P3 120ms).
         const now = Date.now();
-        if (!shouldWriteSpectrumBands(lastSpectrumBandsRef.current, nextBands, now, lastSpectrumWriteAtRef.current, perf.spectrumIntervalMs)) {
+        const smoothedState = smoothedSpectrumRef.current;
+        const smoothed = smoothedState
+          ? smoothEqBands(smoothedState.bands, nextBands, now - smoothedState.at)
+          : nextBands;
+        smoothedSpectrumRef.current = { bands: smoothed, at: now };
+        if (!shouldWriteSpectrumBands(lastSpectrumBandsRef.current, smoothed, now, lastSpectrumWriteAtRef.current, perf.spectrumIntervalMs)) {
           return;
         }
-        lastSpectrumBandsRef.current = nextBands;
+        lastSpectrumBandsRef.current = smoothed;
         lastSpectrumWriteAtRef.current = now;
         for (const name of names) {
-          const measured = String(0.12 + nextBands[name] * 0.88);
+          const measured = String(0.12 + smoothed[name] * 0.88);
           style.setProperty(`--qz-music-eq-${name}`, measured);
           root?.style.setProperty(`--qz-music-eq-${name}`, measured);
         }
@@ -571,6 +601,11 @@ function MusicIsland() {
         // control disabled instead of showing a made-up level.
         volume: Number.isFinite(volumeRaw) ? Math.max(0, Math.min(1, volumeRaw)) : null,
         isMuted: incoming.isMuted === true,
+        // Older music stations do not report lyrics: null simply hides the
+        // island's lyric line instead of showing a made-up one.
+        lyricLine: typeof incoming.lyricLine === 'string' && incoming.lyricLine.trim()
+          ? incoming.lyricLine.trim().slice(0, 120)
+          : null,
       };
       // Ignore bridge heartbeats for a paused song after its grace period.
       if (pausedActivityHiddenRef.current && !nextTrack.isPlaying) return;

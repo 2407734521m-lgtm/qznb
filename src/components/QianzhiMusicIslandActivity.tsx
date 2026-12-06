@@ -19,6 +19,19 @@ import {
   type DragSample,
 } from '../lib/island';
 import QianzhiIslandTaskDrawer from './QianzhiIslandTaskDrawer';
+import {
+  MUSIC_CARD_STAGGER,
+  PLAY_ICON_DOWN_SCALE,
+  PLAY_ICON_ENTER_MS,
+  PLAY_ICON_EXIT_MS,
+  TRACK_SLIDE_ENTER_MS,
+  TRACK_SLIDE_EXIT_MS,
+  TRACK_SLIDE_PILL_ENTER_MS,
+  TRACK_SLIDE_PILL_EXIT_MS,
+  TRACK_SLIDE_PX,
+  musicCardStaggerStyle,
+  type MusicCardStaggerGroup,
+} from './musicCardMotion';
 
 type MusicCommand = 'toggle' | 'previous' | 'next' | 'seek' | 'volume' | 'mute';
 
@@ -35,6 +48,8 @@ interface MusicTrack {
   /** Player volume 0–1, or null when the connected music station does not report it. */
   volume: number | null;
   isMuted: boolean;
+  /** The lyric line sounding right now, or null when the station reports none. */
+  lyricLine: string | null;
 }
 
 interface MusicIslandState {
@@ -70,7 +85,7 @@ const formatTime = (value: number): string => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-const MusicIcon = ({ name, size = 17 }: { name: 'play' | 'pause' | 'previous' | 'next' | 'close' | 'volume' | 'mute' | 'open' | 'back10' | 'forward10'; size?: number }) => {
+const MusicIcon = ({ name, size = 17 }: { name: 'play' | 'pause' | 'previous' | 'next' | 'close' | 'collapse' | 'volume' | 'mute' | 'open' | 'back10' | 'forward10'; size?: number }) => {
   const common = {
     width: size,
     height: size,
@@ -98,6 +113,7 @@ const MusicIcon = ({ name, size = 17 }: { name: 'play' | 'pause' | 'previous' | 
   if (name === 'previous') return <svg {...common}><path d="M6 5v14M19 5l-11 7 11 7z" /></svg>;
   if (name === 'next') return <svg {...common}><path d="M18 5v14M5 5l11 7-11 7z" /></svg>;
   if (name === 'close') return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
+  if (name === 'collapse') return <svg {...common}><path d="m6 9 6 6 6-6" /></svg>;
   if (name === 'volume') return <svg {...common}><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" /><path d="M15.5 9.2c1.4 1.7 1.4 3.9 0 5.6M18 6.8c2.3 2.7 2.3 7.7 0 10.4" /></svg>;
   if (name === 'mute') return <svg {...common}><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>;
   return <svg {...common}><path d="M14 4h6v6M20 4l-9.5 9.5M18.5 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1H10.5" /></svg>;
@@ -123,8 +139,39 @@ const AlbumArt = ({ size, expanded = false }: { size: number; expanded?: boolean
   );
 };
 
+/**
+ * Enter/exit props for one expanded-card stagger group (batch 3, C版时序）.
+ * Enter runs as a CSS cascade alongside the shape spring; exit runs the
+ * same groups back out faster through framer's exit propagation, so the
+ * leaving layer overlaps the incoming one. Reduced motion and P3 skip
+ * the cascade; the layer's own presence still carries the card.
+ */
+const useMusicCardStagger = () => {
+  const { tier } = useIslandPerfTier();
+  const reduceMotion = useIslandReducedMotion();
+  const enter = (group: MusicCardStaggerGroup, subIndex = 0) => {
+    const style = reduceMotion ? undefined : musicCardStaggerStyle(group, tier, subIndex);
+    return { className: style ? ' qz-stagger' : '', style };
+  };
+  const exit = (group: MusicCardStaggerGroup) => {
+    if (reduceMotion || tier === 'p3') return { opacity: 0, transition: { duration: 0 } };
+    const step = MUSIC_CARD_STAGGER[group];
+    return {
+      opacity: 0,
+      y: -4,
+      transition: {
+        delay: step.exitDelayMs / 1000,
+        duration: (step.exitDurationMs + 90) / 1000,
+        ease: [0.22, 1, 0.36, 1] as const,
+      },
+    };
+  };
+  return { enter, exit };
+};
+
 export const MusicCompactContent = () => {
   const { track, queueEnded } = useMusicIslandState();
+  const reduceMotion = useIslandReducedMotion();
   if (!track) return null;
   if (queueEnded) {
     // Grace window after the queue ran out: a smaller, quieter pill that says
@@ -136,10 +183,28 @@ export const MusicCompactContent = () => {
       </span>
     );
   }
+  // Track change micro-slide (C版微时刻）: the old cover/title slip 5px
+  // out, the new ones slip in — the pill never flashes empty between songs.
+  const identity = `${track.title}|${track.artist}|${track.coverUrl ?? ''}`;
   return (
     <span className={'qz-island-compact' + (track.isPlaying ? '' : ' is-paused')}>
-      <AlbumArt size={22} />
-      <span className="qz-island-compact-title qz-island-track-label" key={`${track.title}-${track.artist}`}>{track.title}</span>
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={identity}
+          className="qz-island-compact-swap"
+          initial={reduceMotion ? false : { opacity: 0, x: TRACK_SLIDE_PX }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={reduceMotion
+            ? { opacity: 0, transition: { duration: 0 } }
+            : { opacity: 0, x: -TRACK_SLIDE_PX, transition: { duration: TRACK_SLIDE_PILL_EXIT_MS / 1000, ease: [0.22, 1, 0.36, 1] } }}
+          transition={reduceMotion
+            ? { duration: 0 }
+            : { duration: TRACK_SLIDE_PILL_ENTER_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <AlbumArt size={22} />
+          <span className="qz-island-compact-title">{track.title}</span>
+        </motion.span>
+      </AnimatePresence>
     </span>
   );
 };
@@ -160,24 +225,48 @@ export const MusicSpectrumContent = ({ size = 'compact' }: { size?: 'compact' | 
 
 const MusicExpandedMeta = () => {
   const { track, queueEnded } = useMusicIslandState();
+  const { enter, exit } = useMusicCardStagger();
   if (!track) return null;
+  const titleEnter = enter('title');
   return (
-    <span className="qz-island-expanded-meta">
+    <motion.span className={'qz-island-expanded-meta' + titleEnter.className} style={titleEnter.style} exit={exit('title')}>
       <strong className="qz-island-track-label" key={track.title}>{track.title}</strong>
       <span className="qz-island-track-label" key={track.artist}>{track.artist || '未知歌手'}</span>
       <small>{queueEnded ? '已播完 · 点播放重播' : track.isPlaying ? '正在播放' : '已暂停'}</small>
-    </span>
+    </motion.span>
   );
 };
 
 /** Header row: round cover with the title and artist right after it, like the player card. */
 const MusicExpandedHead = () => {
   const { track } = useMusicIslandState();
+  const { enter, exit } = useMusicCardStagger();
+  const reduceMotion = useIslandReducedMotion();
+  const identity = track ? `${track.title}|${track.coverUrl ?? ''}` : 'none';
+  const coverEnter = enter('cover');
   return (
     <span className="qz-island-expanded-head">
-      <span className="qz-island-expanded-art-wrap" key={track ? `${track.title}|${track.coverUrl ?? ''}` : 'none'}>
-        <AlbumArt size={52} expanded />
-      </span>
+      {/* Cover micro-slide on track change (C版微时刻）: old art slips 5px
+          out over 100ms, new art slips in over 190ms; until the new
+          metadata lands the old cover stays, so the card never flashes. */}
+      <motion.span className={'qz-island-expanded-art-slot' + coverEnter.className} style={coverEnter.style} exit={exit('cover')}>
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.span
+            key={identity}
+            className="qz-island-expanded-art-wrap"
+            initial={reduceMotion ? false : { opacity: 0, x: TRACK_SLIDE_PX }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduceMotion
+              ? { opacity: 0, transition: { duration: 0 } }
+              : { opacity: 0, x: -TRACK_SLIDE_PX, transition: { duration: TRACK_SLIDE_EXIT_MS / 1000, ease: [0.22, 1, 0.36, 1] } }}
+            transition={reduceMotion
+              ? { duration: 0 }
+              : { duration: TRACK_SLIDE_ENTER_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <AlbumArt size={52} expanded />
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
       <MusicExpandedMeta />
     </span>
   );
@@ -208,8 +297,13 @@ const MusicExpandedTrailing = () => {
 const MusicExpandedControls = () => {
   const { track, connected, queueEnded, replayQueue, openMusic, sendCommand, seekDraft, setSeekDraft, commitSeekDraft, cancelSeekDraft } = useMusicIslandState();
   const { params: perfParams } = useIslandPerfTier();
+  const { enter, exit } = useMusicCardStagger();
+  const reduceMotion = useIslandReducedMotion();
   const [smoothTime, setSmoothTime] = useState(track ? track.currentTime : 0);
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
+  // Volume rests collapsed (batch 3, GPT版）: only the icon and the level
+  // show until the icon is tapped; the slider then unfolds in place.
+  const [volumeExpanded, setVolumeExpanded] = useState(false);
   const anchorRef = useRef({ time: track ? track.currentTime : 0, at: Date.now() });
   // 桥每 700ms 才推一次整秒进度；本地适度补帧，让进度条保持连贯，
   // 同时避免过密的 React 更新给移动端灵动岛增加额外负担。拖动时以手指为准，不补。
@@ -268,9 +362,34 @@ const MusicExpandedControls = () => {
   };
   const commitVolumeDraft = () => setVolumeDraft(null);
   const cancelVolumeDraft = () => setVolumeDraft(null);
+  const progressEnter = enter('progress');
+  const lyricEnter = enter('lyric');
+  const volumeEnter = enter('controls', 5);
   return (
     <div className="qz-island-expanded-bottom">
-      <div className="qz-island-progress">
+      {/* One lyric line, the last stagger group: it follows the song and
+          stays out of the way entirely when the station reports none. */}
+      {track.lyricLine ? (
+        <motion.p className={'qz-island-lyric' + lyricEnter.className} style={lyricEnter.style} exit={exit('lyric')}>
+          <AnimatePresence initial={false} mode="wait">
+            <motion.span
+              key={track.lyricLine}
+              className="qz-island-lyric-line"
+              initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -4, transition: { duration: 0.09, ease: [0.22, 1, 0.36, 1] } }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {track.lyricLine}
+            </motion.span>
+          </AnimatePresence>
+        </motion.p>
+      ) : null}
+      <motion.div
+        className={'qz-island-progress' + (seekDraft !== null ? ' is-seeking' : '') + progressEnter.className}
+        style={progressEnter.style}
+        exit={exit('progress')}
+      >
         <span>{formatTime(shownTime)}</span>
         <input
           type="range"
@@ -288,59 +407,97 @@ const MusicExpandedControls = () => {
           disabled={!connected || track.duration <= 0}
         />
         <span>{formatTime(track.duration)}</span>
-      </div>
-      <div className="qz-island-controls">
-        <button type="button" onClick={() => seekBy(-10)} disabled={!connected || track.duration <= 0} aria-label="后退 10 秒">
-          <MusicIcon name="back10" size={34} />
+      </motion.div>
+      {/* Five keys, ranked (batch 3): previous/play/next carry the card;
+          the ten-second skips step back to small secondary keys. */}
+      <motion.div className="qz-island-controls" exit={exit('controls')}>
+        <button type="button" className={'qz-ctl-secondary' + enter('controls', 0).className} style={enter('controls', 0).style} onClick={() => seekBy(-10)} disabled={!connected || track.duration <= 0} aria-label="后退 10 秒">
+          <MusicIcon name="back10" size={24} />
         </button>
-        <button type="button" onClick={() => sendCommand('previous')} disabled={!connected || !track.canPrevious} aria-label="上一首">
-          <MusicIcon name="previous" size={18} />
+        <button type="button" className={'qz-ctl-primary' + enter('controls', 1).className} style={enter('controls', 1).style} onClick={() => sendCommand('previous')} disabled={!connected || !track.canPrevious} aria-label="上一首">
+          <MusicIcon name="previous" size={24} />
         </button>
         {queueEnded ? (
-          <button type="button" className="qz-island-play" onClick={replayQueue} disabled={!connected} aria-label="重播这首歌">
-            <MusicIcon name="play" size={26} />
+          <button type="button" className={'qz-island-play' + enter('controls', 2).className} style={enter('controls', 2).style} onClick={replayQueue} disabled={!connected} aria-label="重播这首歌">
+            <MusicIcon name="play" size={28} />
           </button>
         ) : (
-          <button type="button" className="qz-island-play" onClick={() => sendCommand('toggle')} disabled={!connected || !track.canToggle} aria-label={track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
-            <MusicIcon name={track.isPlaying ? 'pause' : 'play'} size={26} />
+          <button type="button" className={'qz-island-play' + enter('controls', 2).className} style={enter('controls', 2).style} onClick={() => sendCommand('toggle')} disabled={!connected || !track.canToggle} aria-label={track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
+            {/* Play/pause morph (C版微时刻）: the old glyph shrinks out,
+                the new one grows in — about 150ms end to end. */}
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={track.isPlaying ? 'pause' : 'play'}
+                className="qz-island-play-icon"
+                initial={reduceMotion ? false : { opacity: 0, scale: PLAY_ICON_DOWN_SCALE }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: PLAY_ICON_DOWN_SCALE, transition: { duration: PLAY_ICON_EXIT_MS / 1000, ease: [0.22, 1, 0.36, 1] } }}
+                transition={reduceMotion ? { duration: 0 } : { duration: PLAY_ICON_ENTER_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <MusicIcon name={track.isPlaying ? 'pause' : 'play'} size={28} />
+              </motion.span>
+            </AnimatePresence>
           </button>
         )}
-        <button type="button" onClick={() => sendCommand('next')} disabled={!connected || !track.canNext} aria-label="下一首">
-          <MusicIcon name="next" size={18} />
+        <button type="button" className={'qz-ctl-primary' + enter('controls', 3).className} style={enter('controls', 3).style} onClick={() => sendCommand('next')} disabled={!connected || !track.canNext} aria-label="下一首">
+          <MusicIcon name="next" size={24} />
         </button>
-        <button type="button" onClick={() => seekBy(10)} disabled={!connected || track.duration <= 0} aria-label="前进 10 秒">
-          <MusicIcon name="forward10" size={34} />
+        <button type="button" className={'qz-ctl-secondary' + enter('controls', 4).className} style={enter('controls', 4).style} onClick={() => seekBy(10)} disabled={!connected || track.duration <= 0} aria-label="前进 10 秒">
+          <MusicIcon name="forward10" size={24} />
         </button>
-      </div>
-      <div className="qz-island-volume">
+      </motion.div>
+      {/* Volume rests collapsed (GPT版）: icon + level only. Tapping the
+          icon unfolds the slider; while unfolded the icon mutes, and the
+          chevron folds it away again. */}
+      <motion.div className={'qz-island-volume' + (volumeExpanded ? ' is-expanded' : '') + volumeEnter.className} style={volumeEnter.style} exit={exit('controls')}>
         <button
           type="button"
-          onClick={() => sendCommand('mute', track.isMuted ? 0 : 1)}
+          onClick={volumeIconAction(volumeExpanded) === 'mute' ? () => sendCommand('mute', track.isMuted ? 0 : 1) : () => setVolumeExpanded(true)}
           disabled={!connected || track.volume === null}
-          aria-label={track.isMuted ? '取消静音' : '静音'}
+          aria-label={volumeExpanded ? (track.isMuted ? '取消静音' : '静音') : '展开音量调节'}
+          aria-expanded={volumeExpanded}
         >
           <MusicIcon name={track.isMuted || track.volume === 0 ? 'mute' : 'volume'} size={17} />
         </button>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={volumePercent}
-          style={{ '--qz-music-volume': volumePercent + '%' } as CSSProperties}
-          onChange={event => onVolumeChange(Number(event.target.value))}
-          onPointerUp={commitVolumeDraft}
-          onPointerCancel={cancelVolumeDraft}
-          onKeyUp={commitVolumeDraft}
-          onBlur={commitVolumeDraft}
-          aria-label="音量"
-          disabled={!connected || track.volume === null}
-        />
-        <span>{track.volume === null ? '音量 --' : volumePercent + '%'}</span>
-      </div>
+        <span className="qz-island-volume-slider">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={volumePercent}
+            style={{ '--qz-music-volume': volumePercent + '%' } as CSSProperties}
+            onChange={event => onVolumeChange(Number(event.target.value))}
+            onPointerUp={commitVolumeDraft}
+            onPointerCancel={cancelVolumeDraft}
+            onKeyUp={commitVolumeDraft}
+            onBlur={commitVolumeDraft}
+            aria-label="音量"
+            disabled={!connected || track.volume === null}
+            tabIndex={volumeExpanded ? 0 : -1}
+          />
+        </span>
+        <span className="qz-island-volume-level">{track.volume === null ? '音量 --' : volumePercent + '%'}</span>
+        {volumeExpanded ? (
+          <button
+            type="button"
+            className="qz-island-volume-collapse"
+            onClick={() => setVolumeExpanded(false)}
+            aria-label="收起音量调节"
+          >
+            <MusicIcon name="collapse" size={14} />
+          </button>
+        ) : null}
+      </motion.div>
     </div>
   );
 };
+
+/**
+ * What the volume icon does (batch 3, GPT版）: while the slider rests
+ * collapsed the icon unfolds it; once unfolded the same icon mutes.
+ */
+export const volumeIconAction = (expanded: boolean): 'expand' | 'mute' => (expanded ? 'mute' : 'expand');
 
 /** True when a new live activity has appeared since the island was docked. */
 export const hasNewIslandActivity = (

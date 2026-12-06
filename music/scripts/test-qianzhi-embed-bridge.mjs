@@ -76,6 +76,9 @@ assert.ok(bridgeSource.includes('handleSetVolume'), 'The bridge must apply volum
 assert.ok(bridgeSource.includes('handleSetMuted'), 'The bridge must apply mute commands to the Folia audio settings.');
 assert.ok(bridgeSource.includes('volume: Number.isFinite(playback.volume)'), 'The bridge must report the live volume in STATE.');
 assert.ok(bridgeSource.includes('isMuted: playback.isMuted === true'), 'The bridge must report the mute state in STATE.');
+assert.ok(bridgeSource.includes('selectDisplayLyrics'), 'The bridge must read the display lyrics for the island lyric line.');
+assert.ok(bridgeSource.includes('lyricLine,'), 'The bridge must report the current lyric line in STATE.');
+assert.ok(parent.includes('lyricLine'), 'The main-site track must carry the reported lyric line.');
 assert.ok(bridgeSource.includes("case 'volume':"), 'The bridge must handle the volume command.');
 assert.ok(bridgeSource.includes("case 'mute':"), 'The bridge must handle the mute command.');
 
@@ -193,7 +196,7 @@ assert.ok(!bridgeSource.includes('getUserMedia'), 'The fallback must not request
 assert.ok(bridgeSource.includes('const spectrumData = audioBands.spectrum.get()') && bridgeSource.includes('spectrumData.length > 0'), 'Do not call synthetic idle breath an audio spectrum.');
 assert.ok(bridgeSource.includes('if (!playing) return;'), 'Spectrum updates stop while paused.');
 assert.ok(bridgeSource.includes('if (!document.hidden) publishSpectrum();'), 'Spectrum updates stop while the tab is in the background.');
-assert.ok(bridgeSource.includes('}, 120);'), 'Spectrum updates should be throttled to match the equalizer transition.');
+assert.ok(bridgeSource.includes('}, 33);'), 'Spectrum updates should push at the P1 write cadence; the main site smooths and gates writes per perf tier.');
 assert.ok(bridgeSource.includes('if (!document.hidden) publish();'), 'STATE updates stop while the tab is in the background.');
 assert.ok(bridgeSource.includes('MAIN_SITE_ORIGINS.has(event.origin)'));
 assert.ok(!bridgeSource.includes("postMessage(data, '*')"));

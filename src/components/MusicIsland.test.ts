@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EQUALIZER_BANDS, EQUALIZER_REST_LEVEL, MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS, isEndedTrackPush, isMusicTrackFinished, isSameMusicTrack, musicTrackIdentity, resolveMusicEqualizerMode, resolveMusicIslandLabel, shouldCrossfadeMusicTrack, shouldMirrorEqualizerToRoot, shouldShowMainIsland, shouldWriteSpectrumBands } from './MusicIsland';
-import { hasNewIslandActivity, resolveIslandDockGesture, resolveIslandGestureSource, shouldCancelPendingIslandDock, shouldEndTracklessMusicActivity, shouldShowIslandHost, shouldShowMusicEmptyState } from './QianzhiMusicIslandActivity';
+import { EQUALIZER_BANDS, EQUALIZER_REST_LEVEL, MUSIC_ISLAND_PAUSE_HIDE_DELAY_MS, MUSIC_ISLAND_QUEUE_END_GRACE_MS, isEndedTrackPush, isMusicTrackFinished, isSameMusicTrack, musicTrackIdentity, resolveMusicEqualizerMode, resolveMusicIslandLabel, shouldCrossfadeMusicTrack, shouldMirrorEqualizerToRoot, shouldShowMainIsland, shouldWriteSpectrumBands } from './MusicIsland';
+import { hasNewIslandActivity, resolveIslandDockGesture, resolveIslandGestureSource, shouldCancelPendingIslandDock, shouldEndTracklessMusicActivity, shouldShowIslandHost, shouldShowMusicEmptyState, volumeIconAction } from './QianzhiMusicIslandActivity';
 import { resolveMetrics } from '../lib/island/config';
 import { createQianzhiIslandMetrics, qianzhiIslandMetrics } from '../lib/island/qianzhi-metrics';
 
@@ -16,6 +16,7 @@ const track = (overrides = {}) => ({
   canToggle: true,
   volume: 0.8,
   isMuted: false,
+  lyricLine: null,
   ...overrides,
 });
 
@@ -40,9 +41,20 @@ describe('Qianzhi island geometry profile', () => {
 
 });
 
+describe('collapsed volume icon (batch 3)', () => {
+  it('unfolds the slider while collapsed and mutes once unfolded', () => {
+    expect(volumeIconAction(false)).toBe('expand');
+    expect(volumeIconAction(true)).toBe('mute');
+  });
+});
+
 describe('music island inactivity timeout', () => {
-  it('waits exactly five seconds after playback pauses before hiding the music activity', () => {
-    expect(MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS).toBe(8000);
+  it('waits eight seconds after playback pauses before hiding the music activity', () => {
+    expect(MUSIC_ISLAND_PAUSE_HIDE_DELAY_MS).toBe(8000);
+  });
+
+  it('keeps the queue-end grace at its own eight seconds, split from the pause hide', () => {
+    expect(MUSIC_ISLAND_QUEUE_END_GRACE_MS).toBe(8000);
   });
 });
 
@@ -59,6 +71,11 @@ describe('isSameMusicTrack', () => {
     expect(isSameMusicTrack(track(), track({ coverUrl: null }))).toBe(false);
     expect(isSameMusicTrack(track(), null)).toBe(false);
     expect(isSameMusicTrack(null, track())).toBe(false);
+  });
+
+  it('notices a lyric line change so the island lyric row keeps time', () => {
+    expect(isSameMusicTrack(track(), track({ lyricLine: '这一句歌词' }))).toBe(false);
+    expect(isSameMusicTrack(track({ lyricLine: '这一句歌词' }), track({ lyricLine: '这一句歌词' }))).toBe(true);
   });
 
   it('notices a volume or mute change, and treats an unreported volume as unknown', () => {

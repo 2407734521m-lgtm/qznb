@@ -2334,7 +2334,7 @@
 }
 .im-page .im-format-menu-item:hover,
 .im-page .im-format-menu-item:focus-visible { background: #f0f5fb; outline: none; }
-.im-page .im-format-menu-item:disabled { opacity: .42; }
+.im-page .im-format-menu-item:disabled { opacity: .55; }
 .im-page textarea.im-input {
   display: block;
   flex: 1 1 auto;
@@ -5550,6 +5550,11 @@
   object-fit: cover;
   border-radius: 50%;
 }
+/* 连组非首条的头像占位 span 是空的，只留列宽不画圆底，
+   否则每条连组消息左侧都挂一个空灰圈。 */
+.im-page.im-page .im-group-avatar:empty {
+  background: transparent !important;
+}
 .im-page.im-page .im-message-column:has(.im-group-avatar):has(.im-message-footer) .im-group-avatar {
   bottom: 17px;
 }
@@ -7182,16 +7187,22 @@
 .im-page.im-page .cs-message .im-message-column {
   max-width: 100% !important;
 }
+/* 日期药丸改紧凑小牌（修复轮）：旧 176px 最小宽 + 白底 + 8px 光晕
+   在 390px 上是一条约 192px 的横条，粘性时大面积盖住气泡文字。
+   改回 #945 实底小牌口径：深色实底 #101824 + 浅色边 + 近白字
+   （对比约 16:1，任意照片壁纸局部都读得清），宽度随文字自适应；
+   6px 同色光晕只用来盖住粘性叠吸附时下层药丸的边缘。深浅两种
+   壁纸色调共用同一深牌，不再按 tone 分色。 */
 .im-page.im-page .cs-message-separator.im-day {
-  min-width: 176px !important;
+  min-width: 92px !important;
   justify-content: center !important;
   text-align: center !important;
-  background: #ffffff !important;
-  color: #33445c !important;
-  box-shadow: 0 0 0 8px #ffffff, 0 4px 14px rgba(31, 45, 61, .12) !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .cs-message-separator.im-day {
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  border: .5px solid rgba(255, 255, 255, .35) !important;
   background: #101824 !important;
-  color: #eef3f9 !important;
-  box-shadow: 0 0 0 8px #101824, 0 4px 14px rgba(0, 0, 0, .3) !important;
+  color: #f4f8fc !important;
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+  box-shadow: 0 0 0 6px #101824, 0 2px 10px rgba(0, 0, 0, .18) !important;
 }

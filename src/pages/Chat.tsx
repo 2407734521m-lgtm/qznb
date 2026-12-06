@@ -435,6 +435,12 @@ function ChatInner() {
   const [formatPanelPinned, setFormatPanelPinned] = useState(false);
   const [formatMoreOpen, setFormatMoreOpen] = useState(false);
   const showFormatPanel = !!composerSel || formatPanelPinned;
+  // 「纯文本」可点条件：有选区时选区里有标记可拆；没选区时整段草稿
+  // 有标记可拆（点按清整段）。旧口径只看有没有选区，钉住格式栏后
+  // 没选区就灰掉，用户看着像坏了。
+  const plainClearable = composerSel
+    ? unwrapRichText(text.slice(composerSel.start, composerSel.end)) !== text.slice(composerSel.start, composerSel.end)
+    : unwrapRichText(text) !== text;
   // 贴完格式后要恢复的选区（setText 是异步的，靠这个 effect 在渲染完再拨回去）。
   const pendingSelRef = useRef<{ start: number; end: number } | null>(null);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -1124,13 +1130,14 @@ function ChatInner() {
       : 0;
     setGroupReadMemberCount(readMemberCount);
   }
-  // 群聊判定（isGroup）与回执成员表是两条异步线：loadMeta 可能赶在
-  // isGroup 落定前用单聊口径算回执，群已读人数会停在 0。isGroup
-  // 落定后按已缓存的成员表重算一次，不等下一次成员事件。
+  // 群聊判定（isGroup）、回执成员表、消息列表是三条异步线：loadMeta
+  // 可能赶在 isGroup 落定前用单聊口径算回执，也可能赶在消息落定前
+  // 算（msgsRef 还空、群已读人数停在 0）。isGroup 或消息任一落定后
+  // 都按已缓存的成员表重算一次，不等下一次成员事件。
   useEffect(() => {
     if (membersRef.current.length) recomputeReceipts(membersRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGroup]);
+  }, [isGroup, msgs]);
 
   function markReadSoon() {
     if (!cid || document.visibilityState !== 'visible') return;
@@ -2589,9 +2596,15 @@ function ChatInner() {
   }
 
   // 纯文本：把选区里的标记全拆掉、字留下来（剧透的字也留下来，不变 •••）。
+  // 没选中文字时拆整段草稿的标记，与其他格式项「没选区也能按」的口径一致。
   function applyPlain() {
     const sel = readComposerSelection() ?? composerSelRef.current;
-    if (!sel) return;
+    if (!sel) {
+      const plain = unwrapRichText(text);
+      if (plain === text) return;
+      replaceComposerRange(0, text.length, plain, { start: 0, end: plain.length });
+      return;
+    }
     const selected = text.slice(sel.start, sel.end);
     const plain = unwrapRichText(selected);
     if (plain === selected) return;
@@ -4229,7 +4242,7 @@ function ChatInner() {
                 onPointerDown={e => e.preventDefault()}
                 onClick={() => { setFormatMoreOpen(false); applyDate(); }}>日期</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="清除格式，只留纯文本"
-                disabled={!composerSel}
+                disabled={!plainClearable}
                 onPointerDown={e => e.preventDefault()}
                 onClick={() => { setFormatMoreOpen(false); applyPlain(); }}>纯文本</button>
             </div>

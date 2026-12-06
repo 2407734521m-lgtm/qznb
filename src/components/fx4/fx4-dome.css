@@ -1,0 +1,84 @@
+/* fx4 批次5 · 240 DomeGallery 穹顶画廊。
+   清透冷色（白底、浅灰、莓红 #B44355 点缀）；动画只动 transform/opacity/filter；
+   无 backdrop-blur。穹顶旋转与照片定影由 JS 逐帧写 transform/opacity/filter，
+   CSS 只管静态版式与按钮反馈。 */
+
+.fx4-dome { margin: 18px 0 6px; }
+.fx4-dome-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 2px 10px; }
+.fx4-dome-head h3 { margin: 0; font-size: 16px; color: #20242a; }
+.fx4-dome-head span { font-size: 12px; color: #737b86; }
+.fx4-dome-stage {
+  position: relative; height: 380px; border-radius: 20px; overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #ffffff 0%, #f6f7f8 52%, #eef1f4 100%);
+  border: 1px solid #e7eaee;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fx4-dome-stage[data-dragging='true'] { cursor: grabbing; }
+.fx4-dome-scene { position: absolute; inset: 0; perspective: 1200px; }
+/* 穹顶导引环：静态椭圆线暗示球面曲率，让照片「贴」在曲面上而非悬空漂浮。 */
+.fx4-dome-ring {
+  position: absolute; left: 50%; top: 50%; aspect-ratio: 1; border-radius: 50%;
+  border: 1px solid rgba(36, 52, 76, 0.09); pointer-events: none;
+}
+.fx4-dome-ring--outer { width: min(380px, 88%); transform: translate(-50%, -50%) rotateX(74deg); }
+.fx4-dome-ring--mid { width: min(300px, 70%); transform: translate(-50%, -50%) rotateX(74deg); }
+.fx4-dome-ring--tilt { width: min(340px, 80%); transform: translate(-50%, -50%) rotateX(58deg) rotateZ(-14deg); }
+.fx4-dome-sphere {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.fx4-dome-tile {
+  position: absolute; left: 0; top: 0; width: 94px; height: 70px; margin: -35px 0 0 -47px;
+  padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #eef1f4;
+  cursor: pointer; font-family: inherit;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 8px 22px rgba(24, 32, 48, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.fx4-dome-tile:focus-visible { outline: 2px solid #b44355; outline-offset: 2px; }
+.fx4-dome-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.fx4-dome-fallback {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 700; color: #b44355; background: #f6f7f8;
+}
+.fx4-dome-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 7px 5px; text-align: left;
+  color: #fff; font-size: 10px; line-height: 1.3; pointer-events: none;
+  background: linear-gradient(180deg, rgba(16, 22, 32, 0), rgba(16, 22, 32, 0.58));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fx4-dome-floor {
+  position: absolute; left: 50%; bottom: 26px; width: 62%; height: 44px;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(36, 52, 76, 0.16) 0%, rgba(36, 52, 76, 0) 70%);
+  pointer-events: none;
+}
+.fx4-dome-sheen {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(46% 30% at 50% 6%, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 100%);
+}
+.fx4-dome-controls {
+  position: absolute; left: 10px; right: 10px; bottom: 10px;
+  display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+}
+.fx4-dome-count { font-size: 11px; color: #737b86; }
+.fx4-dome-nav { display: flex; gap: 6px; pointer-events: auto; }
+.fx4-dome-nav button {
+  width: 34px; height: 34px; border-radius: 999px; border: 1px solid #e7eaee;
+  background: #fff; color: #20242a; font-size: 18px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-family: inherit;
+  transition: transform 140ms ease, background 140ms ease;
+}
+.fx4-dome-nav button:active { transform: scale(0.92); }
+.fx4-dome-nav button:focus-visible { outline: 2px solid #b44355; outline-offset: 2px; }
+
+@media (max-width: 430px) {
+  .fx4-dome-stage { height: 320px; }
+  .fx4-dome-tile { width: 80px; height: 60px; margin: -30px 0 0 -40px; border-radius: 10px; }
+  .fx4-dome-cap { font-size: 9px; }
+}

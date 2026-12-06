@@ -14,6 +14,7 @@ import { fetchMyFeed, feedItemTarget, type FeedItem, type FeedPostItem } from '.
 import AppealButton from '../components/AppealButton';
 import GameBadge from '../components/GameBadge';
 import BubbleMenu, { type BubbleMenuItem } from '../components/fx4/BubbleMenu';
+import MoltenMetal from '../components/fx4/MoltenMetal';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -220,6 +221,8 @@ export default function MeHub() {
           </button>
         )} />
       <section className="me-hub-hero">
+        {/* fx4 批次5（293）：顶部熔融金属背景带，内容在其上正常排布 */}
+        <MoltenMetal />
         <div className="me-hub-profile">
           <button className="me-hub-avatar" onClick={() => nav('/members/' + me)} aria-label="打开我的个人主页">
             {avUrl ? <img src={avUrl} alt="个人头像" /> : <span>{(name || '我').slice(0, 1)}</span>}

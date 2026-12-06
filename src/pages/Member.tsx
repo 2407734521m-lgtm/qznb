@@ -12,6 +12,7 @@ import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import MorphingDialog from '../components/fx3/MorphingDialog';
 import FlipCard from '../components/fx4/FlipCard';
+import MetallicPaint from '../components/fx4/MetallicPaint';
 import HeroVideoDialog from '../components/fx4/HeroVideoDialog';
 import { flipBackText } from '../components/fx4/fx4CardHelpers';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
@@ -528,6 +529,7 @@ export default function Member() {
             backText={flipBack.text}
             backSource={flipBack.source}
             backName={name || '这位同学'}
+            backDecor={flipped => <MetallicPaint active={flipped} />}
           />
         </motion.section>
       ) : !videoUrl && (

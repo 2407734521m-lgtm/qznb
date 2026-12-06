@@ -1,6 +1,9 @@
 import { motion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './fx/glass.css';
+import FluidGlassLayer from './fx4/FluidGlassLayer';
+import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
 
 // 悬浮 Dock：版式借 Aceternity Floating Dock（GitHub aceternity/ui，
 // 居中悬浮胶囊、玻璃底、弹簧按压），按用户要求去掉图标放大：
@@ -79,10 +82,77 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
   onItemChange: (id: string) => void;
   reducedMotion?: boolean;
 }) {
+  // fx4 批次5（241 流体玻璃）：高光团位置写入 nav 的 CSS 变量供 FluidGlassLayer 读取。
+  // 只写变量、不触发重渲染；rAF 节流封顶帧率。底色与文字色完全不动，
+  // 高光层 pointer-events:none 且在按钮之下，结构/导航/命中区不变。
+  const navRef = useRef<HTMLElement | null>(null);
+  const rafRef = useRef(0);
+  const fadeTimerRef = useRef(0);
+  const pendingRef = useRef<{ x: number; y: number } | null>(null);
+
+  const writeHighlight = (active: boolean, clientX = 0, clientY = 0) => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const rect = nav.getBoundingClientRect();
+    const position = fluidPointerPosition(clientX, clientY, rect);
+    const state = fluidHighlightState(position, active, rect.width, rect.height, reducedMotion);
+    nav.style.setProperty('--fx4-fx', `${state.xPx}px`);
+    nav.style.setProperty('--fx4-fy', `${state.yPx}px`);
+    nav.style.setProperty('--fx4-fopacity', String(state.opacity));
+    nav.style.setProperty('--fx4-fscale', String(state.scale));
+  };
+  const scheduleHighlight = (clientX: number, clientY: number) => {
+    pendingRef.current = { x: clientX, y: clientY };
+    if (rafRef.current) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      if (pending) writeHighlight(true, pending.x, pending.y);
+    });
+  };
+  const clearFade = () => {
+    if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
+    fadeTimerRef.current = 0;
+  };
+  const onDockPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    clearFade();
+    scheduleHighlight(e.clientX, e.clientY);
+  };
+  const onDockPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    clearFade();
+    writeHighlight(true, e.clientX, e.clientY);
+  };
+  const onDockPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
+    // 触摸松手后没有后续 move：高光停留片刻再缓缓回中心；鼠标悬停则继续跟随。
+    if (e.pointerType !== 'touch') return;
+    clearFade();
+    fadeTimerRef.current = window.setTimeout(() => writeHighlight(false), 600);
+  };
+  const onDockPointerLeave = () => {
+    clearFade();
+    writeHighlight(false);
+  };
+
+  useEffect(() => {
+    writeHighlight(false);
+    return () => {
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+      clearFade();
+    };
+    // 挂载时把高光放到正中心；reducedMotion 变化时重写一遍强度口径。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion]);
+
   return (
     <nav
+      ref={navRef}
       className="qz-floating-dock fx-glass"
       aria-label="主导航"
+      onPointerMove={onDockPointerMove}
+      onPointerDown={onDockPointerDown}
+      onPointerUp={onDockPointerUp}
+      onPointerLeave={onDockPointerLeave}
       style={{
         position: 'fixed',
         left: 0,
@@ -101,6 +171,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
       }}
     >
       <style>{TAB_CSS}</style>
+      <FluidGlassLayer reducedMotion={reducedMotion} />
       {items.map((item) => {
         const active = item.id === activeItem;
         return (
@@ -115,6 +186,8 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
             transition={{ duration: 0.15 }}
             style={{
               position: 'relative',
+              // 241：按钮层压在流体高光层之上，高光永不盖住文字与选中底片。
+              zIndex: 1,
               flex: '1 1 0',
               minWidth: 0,
               display: 'flex',

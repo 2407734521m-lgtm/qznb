@@ -1,0 +1,75 @@
+/* fx4 批次5 · 241 FluidGlass 流体玻璃高光层（Dock 材质装饰层）。
+   硬规矩：只加高光/折射装饰，绝不改变 Dock 底色与文字颜色——
+   本文件不声明 Dock 的 background/color，只画一层 pointer-events:none 的
+   高光团 + 边缘光，高光团位于文字层之下（Dock 按钮 z-index 高于本层）。
+   动画只动 transform/opacity；无 backdrop-blur（Dock 既有玻璃模糊不动）。
+   指针位置由 FloatingDock 写入 --fx4-fx/--fx4-fy/--fx4-fopacity/--fx4-fscale。 */
+
+.fx4-fluid-glass {
+  position: absolute; inset: 0; z-index: 0;
+  border-radius: 28px; overflow: hidden; pointer-events: none;
+}
+.fx4-fluid-blob {
+  position: absolute; left: 0; top: 0;
+  width: var(--fx4-fblob, 196px); height: 124px;
+  transform:
+    translate(calc(var(--fx4-fx, 160px) - 50%), calc(var(--fx4-fy, 28px) - 50%))
+    scale(var(--fx4-fscale, 1));
+  opacity: var(--fx4-fopacity, 0.42);
+  transition: transform var(--fx4-ftrans, 150ms) ease-out, opacity 220ms ease;
+  will-change: transform, opacity;
+}
+.fx4-fluid-blob-inner {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.32) 42%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(38% 44% at 64% 38%, rgba(168, 196, 232, 0.5) 0%, rgba(168, 196, 232, 0) 70%),
+    radial-gradient(30% 36% at 34% 66%, rgba(180, 67, 85, 0.14) 0%, rgba(180, 67, 85, 0) 70%);
+  filter: url(#fx4-fluid-refract);
+  animation: fx4-fluid-drift var(--fx4-fidle, 7000ms) ease-in-out infinite alternate;
+}
+@keyframes fx4-fluid-drift {
+  from { transform: translate(calc(var(--fx4-famp, 13px) * -1), calc(var(--fx4-famp, 13px) * 0.45)); }
+  to { transform: translate(var(--fx4-famp, 13px), calc(var(--fx4-famp, 13px) * -0.45)); }
+}
+.fx4-fluid-sheen {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 46%);
+  opacity: 0.55;
+}
+.fx4-fluid-edge {
+  position: absolute; inset: 0; border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(120, 145, 180, 0.1),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35),
+    inset -1px 0 0 rgba(255, 255, 255, 0.35);
+}
+
+/* 系统深色：Dock 切深玻璃（既有口径），高光同步降亮、偏冷，
+   保证浅色文字在高光团上方仍有足够对比；底色与文字色仍由 Dock 既有规则决定。 */
+@media (prefers-color-scheme: dark) {
+  .fx4-fluid-blob-inner {
+    background:
+      radial-gradient(50% 50% at 50% 50%, rgba(210, 226, 248, 0.4) 0%, rgba(210, 226, 248, 0.14) 42%, rgba(210, 226, 248, 0) 72%),
+      radial-gradient(38% 44% at 64% 38%, rgba(140, 175, 225, 0.26) 0%, rgba(140, 175, 225, 0) 70%),
+      radial-gradient(30% 36% at 34% 66%, rgba(180, 67, 85, 0.1) 0%, rgba(180, 67, 85, 0) 70%);
+  }
+  .fx4-fluid-sheen { opacity: 0.3; }
+  .fx4-fluid-edge {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+      inset 1px 0 0 rgba(255, 255, 255, 0.12),
+      inset -1px 0 0 rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* 减少透明度：高光层整体变淡、关折射滤镜，Dock 既有实色回退不受影响。 */
+@media (prefers-reduced-transparency: reduce) {
+  .fx4-fluid-blob { opacity: calc(var(--fx4-fopacity, 0.42) * 0.5); }
+  .fx4-fluid-blob-inner { filter: none; }
+}
+
+/* 页面滚动中（fx/scrollPause 的 .fx-scrolling）：暂停漂移动画省电，指针跟随照常。 */
+.fx-scrolling .fx4-fluid-blob-inner { animation-play-state: paused; }

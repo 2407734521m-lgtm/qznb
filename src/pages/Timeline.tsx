@@ -14,6 +14,7 @@ import BlurImg from '../components/fx/BlurImg';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import LatticeLoader from '../components/fx4/LatticeLoader';
 import GradualSpacing from '../components/fx4/GradualSpacing';
+import BackgroundLines from '../components/fx4/BackgroundLines';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import AppealButton from '../components/AppealButton';
@@ -152,7 +153,9 @@ export default function Timeline() {
   let flatIndex = -1;
 
   return (
-    <div className="page timeline-longform">
+    <div className="page timeline-longform fx4-bg-lines-host">
+      {/* fx4 批次5（350）：背景线条层——SVG 长线虚线缓流，垫在内容之下不挡点击 */}
+      <BackgroundLines />
       <button className="backbtn" onClick={() => nav(-1)}>← 返回</button>
       <div className="hero" style={{ paddingTop: 8 }}>
         {/* fx4 批次2：328 页标题渐进字距入场（文案不变，274/154 内容零改动） */}

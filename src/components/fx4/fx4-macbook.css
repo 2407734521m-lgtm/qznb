@@ -1,0 +1,134 @@
+/* fx4 批次5 · 357 MacbookScroll 笔记本滚动展示。
+   清透冷色（白底、浅灰、莓红 #B44355 点缀）；样机与屏幕界面全部纯 div/CSS，
+   无外部图片、无品牌标志。动画只动 transform/opacity/filter；
+   无 backdrop-blur。展开进度由 JS 逐帧写 transform/opacity，CSS 管静态版式。 */
+
+.fx4-mac { margin: 26px 0 4px; }
+.fx4-mac-sticky {
+  position: sticky; top: 0; height: 100svh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 18px 6px 96px;
+  overflow: hidden;
+}
+.fx4-mac-head { text-align: center; margin: 0 0 14px; will-change: transform, opacity; }
+.fx4-mac-head h2 { margin: 0; font-size: 23px; line-height: 1.25; color: #20242a; }
+.fx4-mac-head p { margin: 6px 0 0; font-size: 13px; color: #737b86; }
+.fx4-mac-scene { position: relative; width: min(600px, 92vw); perspective: 1250px; }
+.fx4-mac-glow {
+  position: absolute; left: 50%; top: 44%; width: 78%; height: 62%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(180, 67, 85, 0.16) 0%, rgba(120, 160, 220, 0.12) 46%, rgba(120, 160, 220, 0) 72%);
+  pointer-events: none; will-change: transform, opacity;
+}
+.fx4-mac-laptop { position: relative; transform-style: preserve-3d; }
+.fx4-mac-lid {
+  position: relative; margin: 0 auto; width: min(560px, 88vw);
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+.fx4-mac-bezel {
+  border-radius: 16px 16px 6px 6px; padding: 10px 10px 14px;
+  background: linear-gradient(180deg, #2b3442 0%, #1d242f 100%);
+  box-shadow: 0 18px 44px rgba(24, 32, 48, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.fx4-mac-screen {
+  position: relative; aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden;
+  background: #ffffff; font-size: clamp(9px, 2.5vw, 13px);
+}
+.fx4-mac-screen-sheen {
+  position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 38%);
+}
+.fx4-mac-ui { position: absolute; inset: 0; display: flex; flex-direction: column; color: #20242a; }
+.fx4-mac-topbar {
+  display: flex; align-items: center; gap: 0.7em; padding: 0.62em 0.9em;
+  border-bottom: 1px solid #e7eaee; background: #f6f7f8;
+}
+.fx4-mac-dots { display: flex; gap: 0.34em; }
+.fx4-mac-dots span { width: 0.62em; height: 0.62em; border-radius: 999px; background: #d5dae0; }
+.fx4-mac-dots span:first-child { background: #b44355; opacity: 0.75; }
+.fx4-mac-brand { font-size: 0.92em; font-weight: 700; letter-spacing: 0.01em; }
+.fx4-mac-search {
+  margin-left: auto; padding: 0.28em 0.8em; border-radius: 999px;
+  background: #eef1f4; color: #737b86; font-size: 0.78em;
+}
+.fx4-mac-body { flex: 1; display: flex; min-height: 0; }
+.fx4-mac-side {
+  width: 23%; padding: 0.9em 0.7em; border-right: 1px solid #e7eaee; background: #fbfcfd;
+  display: flex; flex-direction: column; gap: 0.62em;
+}
+.fx4-mac-side-item {
+  display: flex; align-items: center; gap: 0.5em; font-size: 0.82em; color: #555d68;
+  white-space: nowrap;
+}
+.fx4-mac-side-item i { width: 0.5em; height: 0.5em; border-radius: 999px; background: #d5dae0; flex: none; }
+.fx4-mac-side-item.on { color: #20242a; font-weight: 700; }
+.fx4-mac-side-item.on i { background: #b44355; }
+.fx4-mac-main { flex: 1; padding: 0.75em 0.9em; display: flex; flex-direction: column; gap: 0.48em; min-width: 0; min-height: 0; }
+.fx4-mac-hello { font-size: 1em; font-weight: 700; }
+.fx4-mac-hello small { display: block; margin-top: 0.2em; font-size: 0.74em; font-weight: 400; color: #737b86; }
+.fx4-mac-row {
+  display: flex; align-items: center; gap: 0.6em; padding: 0.42em 0.6em;
+  border: 1px solid #e7eaee; border-radius: 0.7em; background: #fff;
+  will-change: transform, opacity;
+}
+.fx4-mac-avatar {
+  width: 1.8em; height: 1.8em; border-radius: 999px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.8em; font-weight: 700; color: #fff; background: #7d94b8;
+}
+.fx4-mac-avatar.berry { background: #b44355; }
+.fx4-mac-avatar.slate { background: #5f748f; }
+.fx4-mac-row-text { min-width: 0; }
+.fx4-mac-row-text strong { display: block; font-size: 0.84em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx4-mac-row-text span { display: block; margin-top: 0.15em; font-size: 0.72em; color: #737b86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx4-mac-compose {
+  align-self: flex-start; margin-top: auto; padding: 0.42em 1.1em; border-radius: 999px;
+  background: #b44355; color: #fff; font-size: 0.8em; font-weight: 700;
+  will-change: transform, opacity;
+}
+.fx4-mac-base-wrap { position: relative; height: 34px; margin-top: -2px; }
+.fx4-mac-base {
+  position: absolute; left: 50%; top: 0; width: min(592px, 93vw); height: 30px;
+  transform-origin: 50% 0%;
+  transform: translateX(-50%) rotateX(58deg);
+  border-radius: 4px 4px 14px 14px;
+  background: linear-gradient(180deg, #d9dee6 0%, #b9c2cf 58%, #98a4b5 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  will-change: transform, opacity;
+}
+.fx4-mac-keys {
+  position: absolute; left: 9%; right: 9%; top: 4px; height: 13px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, rgba(32, 40, 54, 0.32) 0 7px, rgba(32, 40, 54, 0.08) 7px 10px);
+}
+.fx4-mac-pad {
+  position: absolute; left: 50%; bottom: 3px; width: 22%; height: 8px;
+  transform: translateX(-50%); border-radius: 3px; background: rgba(255, 255, 255, 0.4);
+}
+.fx4-mac-shadow {
+  margin: 8px auto 0; width: 72%; height: 20px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(24, 32, 48, 0.3) 0%, rgba(24, 32, 48, 0) 70%);
+  will-change: transform, opacity;
+}
+.fx4-mac-chips { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+.fx4-mac-chip {
+  padding: 6px 13px; border-radius: 999px; border: 1px solid #e7eaee; background: #fff;
+  font-size: 12px; color: #555d68; will-change: transform, opacity;
+}
+.fx4-mac-chip strong { color: #b44355; font-weight: 700; }
+.fx4-mac-progress {
+  width: min(300px, 62vw); height: 4px; margin-top: 16px; border-radius: 999px;
+  background: #e7eaee; overflow: hidden;
+}
+.fx4-mac-progress-fill {
+  display: block; width: 100%; height: 100%; border-radius: inherit;
+  background: #b44355; transform-origin: 0 50%; will-change: transform;
+}
+.fx4-mac-hint { margin-top: 10px; font-size: 12px; color: #97a3af; will-change: opacity; }
+
+@media (max-width: 430px) {
+  .fx4-mac-sticky { padding-bottom: 92px; }
+  .fx4-mac-head h2 { font-size: 20px; }
+  .fx4-mac-side { display: none; }
+  .fx4-mac-base-wrap { height: 26px; }
+}

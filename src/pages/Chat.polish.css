@@ -6103,3 +6103,20 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+
+/* Bug 修复复验残留（2026-12-06）：宽屏顶栏圆钮进中线、群聊文字头像底色压过主线透明块。 */
+@media (min-width: 900px) {
+  .im-page.im-page .im-head .im-back {
+    left: calc((100% - 880px) / 2) !important;
+  }
+  .im-page.im-page .im-head .im-video-call {
+    right: calc((100% - 880px) / 2) !important;
+  }
+}
+.im-page.im-page .im-head .im-contact-stack .im-avatar:not(:has(img)) {
+  background: #e7edf5 !important;
+  background-color: #e7edf5 !important;
+  color: #33475e !important;
+  font-weight: 700;
+  border: 1px solid rgba(34, 49, 74, .08) !important;
+}

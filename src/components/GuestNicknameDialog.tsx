@@ -16,6 +16,15 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
     setError('');
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   function submit() {
@@ -90,8 +99,11 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
             background: '#fff', color: '#505967', fontSize: 13, fontWeight: 700,
           }}>取消</button>
           <button type="button" onClick={submit} style={{
-            flex: 1, padding: 12, borderRadius: 999, border: 0,
-            background: '#202632', color: '#fff', fontSize: 13, fontWeight: 800,
+            flex: 1, padding: 12, borderRadius: 999,
+            border: '1px solid rgba(217,119,42,.38)',
+            background: 'linear-gradient(135deg,#f9c784,#f09a52)',
+            boxShadow: '0 6px 16px rgba(240,154,82,.30), inset 0 1px 0 rgba(255,255,255,.55)',
+            color: '#5a3413', fontSize: 13, fontWeight: 800,
           }}>进入网站</button>
         </div>
       </section>

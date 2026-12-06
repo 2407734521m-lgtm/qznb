@@ -202,6 +202,21 @@ SOFTWARE.
   - 共享样式追加于 `src/components/fx/fx2.css` 批次 2 小节。
 - License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
 
+## 效果第二轮批次3 — React Bits / Magic UI / Motion Primitives / Aceternity UI（效果思路）
+
+- 来源：React Bits（https://github.com/DavidHDev/react-bits，MIT + Commons Clause：可用在产品里、不可转售/再分发组件本身）、Magic UI（https://github.com/magicuidesign/magicui，MIT）、Motion Primitives（https://github.com/ibelick/motion-primitives，MIT）、Aceternity UI（https://ui.aceternity.com，免费层可用在产品里、不可再分发组件本身）。
+- 本地实现（全部自写，上游代码一行没抄，无 Tailwind、无新依赖；全中成本：一屏一处、触屏等价动态、离屏/滚动暂停；全部真动态，prefers-reduced-motion 减弱幅度保留弱动态）：
+
+  - `src/components/fx/CircularGallery.tsx`（React Bits CircularGallery 思路）— 环形画廊，相册精选区拖拽旋转浏览。
+  - `src/components/fx/PixelReveal.tsx`（React Bits PixelCard 思路）— 像素显影，时光胶囊开封信纸与相册大图一次性显影。
+  - `src/components/fx/GooeyNav.tsx`（React Bits GooeyNav 思路）— 果冻导航，发现页分类切换指示器。
+  - `src/components/fx/Magnet.tsx`（Motion Primitives Magnetic 思路）— 磁吸按钮包裹，首页写表白/胶囊封存/相册选择照片。
+  - `src/components/fx/AnimatedBeam.tsx`（Magic UI AnimatedBeam 思路）— 光束连接，活动页三节点流程条。
+  - `src/components/fx/IconCloud.tsx`（Magic UI IconCloud 思路）— 图标云球，发现页功能云（桌面 canvas 球面、触屏图标阵列轻浮动）。
+  - `src/components/fx/ContainerScroll.tsx`（Aceternity UI ContainerScroll 思路）— 展开滚动，成员详情 hero 随滚动展开（与倾斜内层分层）。
+  - 共享样式追加于 `src/components/fx/fx2.css` 批次 3 小节。
+- License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
+
 ## Message UI — iMessage screen effects
 
 - Repository: https://github.com/theswerd/imessage-ui

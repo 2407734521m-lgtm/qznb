@@ -420,3 +420,538 @@
 @media (prefers-reduced-motion: reduce) {
   .fx2-slider:not(.fx2-slider-active) .fx2-slider-thumb { transition: none !important; }
 }
+
+/* ================= fx2 batch3 ================= */
+/* 画廊连接批：环形画廊/像素显影/果冻导航/磁吸按钮/光束连接/图标云球/展开滚动。
+   全中成本：一屏一处、触屏等价动态、离屏/滚动暂停；全部真动态（不要 Lite），
+   reduced-motion 减弱幅度保留弱动态。只动 transform/opacity（P5 光束渐变段、
+   P2 canvas 显影为例外且限一次性/门控）；无新增 backdrop-filter。 */
+
+/* ---- P4 Magnet 磁吸按钮：内层 transform 由 JS 直写，闲置零成本 ---- */
+.fx2-magnet { display: inline-flex; }
+.fx2-magnet-inner {
+  display: inline-flex;
+  will-change: transform;
+  transition: transform .38s cubic-bezier(.34, 1.56, .64, 1);
+}
+.fx2-magnet-live .fx2-magnet-inner { transition: transform .12s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .fx2-magnet-inner { transition-duration: .18s; }
+}
+
+/* ---- A组：P1 环形画廊 / P2 像素显影 / P4 磁吸宿主层级 ---- */
+/* 效果库第二轮批次 3 · A 组样式（P1 环形画廊 / P2 像素显影 / P4 宿主层级）。
+   只动 transform/opacity；P2 为一次性 canvas 显影。无 backdrop-filter。 */
+
+/* ---- P1 CircularGallery 环形画廊 ---- */
+.fx2-gallery {
+  margin: 18px 0 6px;
+}
+
+.fx2-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 2px 10px;
+}
+
+.fx2-gallery-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: #1f2a3a;
+}
+
+.fx2-gallery-status {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7a8894;
+}
+
+.fx2-gallery-controls {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.fx2-gallery-nav {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e5e8ea;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2a3a;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.fx2-gallery-nav:active {
+  transform: scale(0.96);
+}
+
+.fx2-gallery-nav:focus-visible,
+.fx2-gallery-card:focus-visible {
+  outline: 3px solid rgba(176, 64, 79, 0.38);
+  outline-offset: 3px;
+}
+
+.fx2-gallery-stage {
+  position: relative;
+  height: 296px;
+  overflow: hidden;
+  border: 1px solid #e5e8ea;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fbfcfc 0%, #f3f6f8 100%);
+  perspective: 1100px;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fx2-gallery-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.fx2-gallery-ring {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* 页面滚动时释放环形层的常驻合成提示，降低滚动重绘成本（自转本身已由 JS 门控暂停） */
+html.fx-scrolling .fx2-gallery-ring {
+  will-change: auto;
+}
+
+.fx2-gallery-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160px;
+  height: 214px;
+  margin: -107px 0 0 -80px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e5e8ea;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #1f2a3a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 10px 24px rgba(31, 42, 58, 0.1);
+  transition: opacity 0.24s ease;
+}
+
+.fx2-gallery-card.is-active {
+  box-shadow: 0 14px 30px rgba(31, 42, 58, 0.14);
+}
+
+.fx2-gallery-cover {
+  display: block;
+  height: 142px;
+  overflow: hidden;
+  background: #f7f8f8;
+}
+
+.fx2-gallery-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.fx2-gallery-fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  background: linear-gradient(145deg, #f7ead9 0%, #eef3f7 100%);
+  color: #8a5a3b;
+  font-size: 46px;
+  font-weight: 700;
+}
+
+.fx2-gallery-text {
+  display: block;
+  padding: 11px 12px 12px;
+}
+
+.fx2-gallery-name {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx2-gallery-meta {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #7a8894;
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx2-gallery-hint {
+  margin: 8px 2px 0;
+  color: #7a8894;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+  .fx2-gallery-stage {
+    height: 286px;
+    border-radius: 18px;
+  }
+
+  .fx2-gallery-head {
+    align-items: flex-start;
+  }
+}
+
+/* ---- P2 PixelReveal 像素显影 ---- */
+.fx2-pixel-reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.fx2-pixel-reveal canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fx2-pixel-reveal-fade {
+  background: #f3eee5;
+  animation: fx2-pixel-fade 240ms ease-out forwards;
+}
+
+.fx2-pixel-reveal-skipping {
+  background: transparent;
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes fx2-pixel-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Capsule：信纸是覆盖层的定位父级；关闭钮与分页钮始终在覆盖层之上。 */
+.capsule-reading .capsule-letter {
+  position: relative;
+}
+
+.capsule-letter .capsule-letter-head,
+.capsule-letter .capsule-page-nav {
+  position: relative;
+  z-index: 2;
+}
+
+/* AlbumDetail：图片外包层只负责给显影层定位，不改变图片的尺寸口径。 */
+.fx2-viewer-imgwrap {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 8px;
+  line-height: 0;
+}
+
+.fx2-viewer-imgwrap .af-viewer-img {
+  display: block;
+}
+
+.af-viewer .af-viewer-x,
+.af-viewer .af-viewer-count,
+.af-viewer .af-viewer-nav,
+.af-viewer .af-viewer-cap {
+  z-index: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx2-gallery-nav,
+  .fx2-gallery-card {
+    transition-duration: 0.12s;
+  }
+}
+
+/* P4：全宽主按钮包 Magnet 后仍保持原全宽口径。 */
+.fx2-magnet-full {
+  display: flex;
+  width: 100%;
+}
+
+.fx2-magnet-full .fx2-magnet-inner {
+  display: flex;
+  width: 100%;
+}
+
+.fx2-magnet-full button {
+  width: 100%;
+}
+
+/* ---- B组：P3 果冻导航 / P6 图标云球 ---- */
+/* ================= fx2 batch3 B组：GooeyNav 果冻导航 / IconCloud 图标云球 ================= */
+/* 只动 transform/opacity（canvas 绘制为例外且门控）；无新增 backdrop-filter。
+   协调员集成时并入 fx2.css，本文件为 B 组独立样式源。 */
+
+/* ---- P3 GooeyNav：.seg 视觉沿用 styles.css，指示器为新增层 ---- */
+.fx2b3-gooey {
+  position: relative;
+}
+.fx2b3-gooey-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.fx2b3-gooey-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.fx2b3-gooey-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 12px;
+  /* 与 styles.css .seg button.on 的选中渐变一致，背景改由指示器承载 */
+  background: linear-gradient(135deg, #c9f0e9, #e3f4f7);
+  box-shadow: inset 0 0 0 1px #b9e2df;
+  will-change: transform;
+}
+.fx2b3-gooey-ready .fx2b3-gooey-pill {
+  transition: transform .35s cubic-bezier(.34, 1.4, .64, 1);
+}
+/* 拖尾丸：细指针切换时与主丸经 goo 滤镜粘连；触屏无滤镜时与主丸重合不可见 */
+.fx2b3-gooey-ready .fx2b3-gooey-pill-tail {
+  transition: transform .42s cubic-bezier(.34, 1.4, .64, 1) .07s;
+}
+.fx2b3-gooey button {
+  position: relative;
+  z-index: 1;
+}
+/* 选中背景移交指示器层，按钮只保留 .on 的文字色与字重 */
+.fx2b3-gooey.seg button.on {
+  background: transparent;
+  border-color: transparent;
+}
+/* reduced-motion：时长减半、无 overshoot，保留位移动态 */
+.fx2b3-gooey-reduced.fx2b3-gooey-ready .fx2b3-gooey-pill,
+.fx2b3-gooey-reduced.fx2b3-gooey-ready .fx2b3-gooey-pill-tail {
+  transition: transform .175s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx2b3-gooey-ready .fx2b3-gooey-pill,
+  .fx2b3-gooey-ready .fx2b3-gooey-pill-tail {
+    transition: transform .175s ease-out;
+  }
+}
+
+/* ---- P6 IconCloud：桌面 canvas 球面 / 触屏 Link 芯片阵列 ---- */
+.fx2b3-cloud {
+  margin: 10px 0 6px;
+  --fx2b3-float: -4px;
+  --fx2b3-float-duration: 2.8s;
+}
+.fx2b3-cloud-label {
+  display: block;
+  margin: 0 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7a8894;
+  letter-spacing: .04em;
+}
+.fx2b3-cloud-canvas {
+  display: block;
+  width: 100%;
+  height: 300px;
+  /* 横拖旋转、纵滑放行页面滚动 */
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fx2b3-cloud-canvas:active {
+  cursor: grabbing;
+}
+.fx2b3-cloud-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.fx2b3-cloud-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 2px 8px;
+  border: 1px solid #e7dde1;
+  border-radius: 14px;
+  background: #fff;
+  color: #303744;
+  font-size: 11px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  animation: fx2b3-cloud-float var(--fx2b3-float-duration) ease-in-out infinite alternate;
+}
+.fx2b3-cloud-chip:active {
+  background: #e3f4f7;
+  scale: .96;
+}
+.fx2b3-cloud-chip-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #eef3f8;
+  border: 1px solid #cfdde6;
+  color: #315564;
+  font-size: 14px;
+  font-weight: 700;
+}
+@keyframes fx2b3-cloud-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--fx2b3-float)); }
+}
+/* 滚动时暂停浮动（.fx-scrolling 由 scrollPause.ts 维护） */
+.fx-scrolling .fx2b3-cloud-chip {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx2b3-cloud {
+    --fx2b3-float: -1.5px;
+    --fx2b3-float-duration: 4.5s;
+  }
+}
+
+/* ---- C组：P5 光束连接 / P7 展开滚动 / P4 磁吸布局保全 ---- */
+/* 效果第二轮批次3 C组：P5 光束连接（AnimatedBeam）/ P7 展开滚动（ContainerScroll）。
+   只动 transform/opacity；无 backdrop-filter；持续动画 IO 门控 + .fx-scrolling 暂停；
+   reduced-motion 减弱幅度保留弱动态（不静止）。协调员集成时并入 fx2.css。 */
+
+/* ---- P5 AnimatedBeam：三节点流程条，节点间轨道 + 渐变光束段 translateX 循环 ---- */
+.fx2-beam {
+  margin: 4px 2px 14px;
+  padding: 14px 6px 10px;
+}
+.fx2-beam-steps {
+  display: flex;
+  align-items: flex-start;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fx2-beam-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  text-align: center;
+}
+.fx2-beam-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid #B44355;
+  box-sizing: border-box;
+  flex: none;
+}
+.fx2-beam-step-mid .fx2-beam-dot { border-color: #DE8F3E; }
+.fx2-beam-step-last .fx2-beam-dot {
+  border-color: #DE8F3E;
+  background: linear-gradient(135deg, #de8f3e, #bf671f);
+}
+.fx2-beam-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: inherit;
+  white-space: nowrap;
+}
+.fx2-beam-date {
+  font-size: 11px;
+  color: var(--mut, #8a93a1);
+  white-space: nowrap;
+}
+.fx2-beam-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 3px;
+  margin: 4px 8px 0;
+  border-radius: 999px;
+  background: rgba(120, 140, 160, .18);
+  overflow: hidden;
+}
+.fx2-beam-seg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, #DE8F3E 45%, #B44355 75%, transparent);
+  transform: translateX(-110%);
+  animation: fx2-beam-flow 2.4s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
+}
+.fx2-beam-track-b .fx2-beam-seg { animation-delay: 1.2s; }
+.fx2-beam-active .fx2-beam-seg { animation-play-state: running; }
+/* keyframes 与纯函数 beamSegmentX 同映射：progress 0→1 对应光束段自轨道左侧外滑至右侧外 */
+@keyframes fx2-beam-flow {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(290%); }
+}
+/* 滚动中暂停光束，停稳后由 scrollPause 移除 .fx-scrolling 自动恢复 */
+.fx-scrolling .fx2-beam-seg { animation-play-state: paused !important; }
+/* 触屏：光束段变短、周期变慢（等价动态，降一档成本） */
+@media (pointer: coarse) {
+  .fx2-beam-seg { width: 24%; animation-duration: 4.2s; }
+  .fx2-beam-track-b .fx2-beam-seg { animation-delay: 2.1s; }
+}
+/* reduced-motion：低透明慢速流动（弱动态，不静止） */
+@media (prefers-reduced-motion: reduce) {
+  .fx2-beam-seg { animation-duration: 7s; opacity: .45; }
+  .fx2-beam-track-b .fx2-beam-seg { animation-delay: 3.5s; }
+}
+
+/* ---- P4 Home 接线布局保全：原 .vh-compose-row > button {flex:1}，包裹后由 Magnet 层承接拉伸 ---- */
+.vh-compose-row > .fx2-magnet { flex: 1; }
+.vh-compose-row .fx2-magnet-inner { width: 100%; }
+.vh-compose-row .fx2-magnet-inner > .vh-wall-compose { flex: 1; }
+
+/* ---- P7 ContainerScroll：外层 perspective + 内层 wrapper 滚动驱动 rotateX/scale ---- */
+.fx2-cscroll-perspective { perspective: 1200px; }
+.fx2-cscroll {
+  transform-origin: top center;
+  will-change: transform;
+}

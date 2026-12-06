@@ -32,6 +32,7 @@ import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
 import MagicBentoGrid from '../components/fx/MagicBentoGrid';
+import Magnet from '../components/fx/Magnet';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
@@ -511,14 +512,17 @@ export default function Home() {
 
       <div className="vh-compose-row">
         {/* fx4 批次1（281）：173 互动按钮保留作主按钮本体，旁侧家族展开钮承载发动态/写表白/去相册三动作，导航逻辑不变 */}
-        <FamilyButton
-          main={<InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>}
-          actions={[
-            { id: 'feed', label: '发动态', onSelect: () => nav('/feed?compose=1') },
-            { id: 'love', label: '写表白', onSelect: () => nav('/love-wall?compose=1') },
-            { id: 'album', label: '去相册', onSelect: () => nav('/albums') },
-          ]}
-        />
+        <Magnet style={{ flex: 1 }}>
+          <FamilyButton
+            main={<InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>}
+            actions={[
+              { id: 'feed', label: '发动态', onSelect: () => nav('/feed?compose=1') },
+              { id: 'love', label: '写表白', onSelect: () => nav('/love-wall?compose=1') },
+              { id: 'album', label: '去相册', onSelect: () => nav('/albums') },
+            ]}
+          />
+        </Magnet>
+
       </div>
 
       {/* fx4 批次1（343）：首页邀请/分享区——复制本站链接邀请同学（链接由当前地址拼装，不硬编码域名） */}

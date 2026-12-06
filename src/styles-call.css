@@ -1,4 +1,7 @@
-/* Full-screen voice call; scoped so it cannot alter other site surfaces. */
+/* Full-screen voice call; scoped so it cannot alter other site surfaces.
+   Layout follows the Phony (Material 3) incoming-call pattern: status line,
+   large name, subline, a Message shortcut pill, and a swipe pill with a
+   center knob. Colors stay on the site's cold dark call palette. */
 .call-overlay {
   position: fixed;
   inset: 0;
@@ -9,8 +12,6 @@
   background: #111821;
 }
 .call-overlay.is-minimizing {
-  /* Minimizing unmounts the card and portals the flight to body, so the
-     overlay is an empty box: it must never eat taps even if it ever lingers. */
   pointer-events: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -46,7 +47,7 @@
   overflow: hidden;
   color: #f7f8fa;
   background:
-    radial-gradient(ellipse at 50% 34%, rgba(132, 151, 178, .16), transparent 43%),
+    radial-gradient(ellipse at 50% 30%, rgba(132, 151, 178, .17), transparent 46%),
     linear-gradient(160deg, #202936 0%, #171f2a 53%, #111821 100%);
   text-align: center;
 }
@@ -59,7 +60,7 @@
   flex: 0 0 auto;
 }
 .qz-call-topbar-label {
-  color: rgba(247,248,250,.68);
+  color: rgba(247,248,250,.72);
   font-size: 13px;
   font-weight: 620;
   letter-spacing: .04em;
@@ -93,7 +94,10 @@
 .qz-call-fullscreen .call-minimize:active { transform: scale(.93); background: rgba(255,255,255,.18); }
 .qz-call-fullscreen .call-minimize:focus-visible,
 .qz-call-control:focus-visible,
-.qz-call-action:focus-visible {
+.qz-call-message-pill:focus-visible,
+.qz-call-cancel-pill:focus-visible,
+.qz-call-swipe-side:focus-visible,
+.qz-call-swipe-knob:focus-visible {
   outline: 2px solid rgba(255,255,255,.92);
   outline-offset: 4px;
 }
@@ -115,13 +119,12 @@
   height: 132px;
   flex: 0 0 auto;
   place-items: center;
-  margin-bottom: 28px;
+  margin-bottom: 26px;
   border: 1px solid rgba(255,255,255,.14);
   border-radius: 50%;
   background: rgba(255,255,255,.035);
-  box-shadow: 0 0 0 9px rgba(255,255,255,.025), 0 18px 48px rgba(0,0,0,.18);
+  box-shadow: 0 18px 48px rgba(0,0,0,.18);
 }
-.qz-call-avatar-ring.is-ringing { animation: qz-call-avatar-breathe 2s ease-in-out infinite; }
 .qz-call-avatar-ring::after {
   content: "";
   position: absolute;
@@ -138,12 +141,29 @@
   transform: scale(var(--qz-call-voice-scale, 1.04));
   will-change: opacity, transform;
 }
+.qz-call-ripple {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(214, 226, 242, .5);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: qz-call-ripple-wave 1.8s cubic-bezier(.22, 1, .36, 1) infinite;
+  will-change: transform, opacity;
+}
+.qz-call-ripple.is-late { animation-delay: .9s; }
+@keyframes qz-call-ripple-wave {
+  0% { opacity: .55; transform: scale(1); }
+  70% { opacity: .12; }
+  100% { opacity: 0; transform: scale(1.42); }
+}
 .qz-call-fullscreen .call-avatar {
   display: grid;
   width: 108px;
   height: 108px;
   place-items: center;
   margin: 0;
+  overflow: hidden;
   border: 1px solid rgba(255,255,255,.18);
   border-radius: 50%;
   background: linear-gradient(145deg, #76869d, #46566c);
@@ -152,67 +172,206 @@
   font-weight: 650;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
 }
+.qz-call-fullscreen .call-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.qz-call-kicker {
+  color: #aeb9c9;
+  font-size: 15px;
+  font-weight: 560;
+  letter-spacing: .02em;
+}
 .qz-call-fullscreen .call-name {
   max-width: min(88vw, 440px);
-  margin-top: 2px;
+  margin-top: 6px;
   color: #fff;
-  font-size: clamp(25px, 6vw, 31px);
+  font-size: clamp(30px, 7.5vw, 38px);
   font-weight: 680;
   letter-spacing: -.035em;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.qz-call-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  color: rgba(245,247,250,.78);
-  font-size: 14px;
-  font-weight: 560;
-}
-.qz-call-state-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: #9ca8b8;
-}
-.qz-call-state-in-call { background: #54c98a; }
-.qz-call-state-incoming,
-.qz-call-state-outgoing { background: #d9b56b; }
 .qz-call-fullscreen .call-status {
   min-height: 22px;
-  margin-top: 8px;
-  color: rgba(226,232,240,.56);
-  font-size: 13px;
+  margin-top: 10px;
+  color: rgba(226,232,240,.74);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 .qz-call-fullscreen .call-timer {
   display: inline-block;
   margin: 0;
-  color: rgba(255,255,255,.9);
-  font-size: 17px;
+  color: rgba(255,255,255,.92);
+  font-size: 19px;
   font-weight: 580;
   font-variant-numeric: tabular-nums;
   letter-spacing: .06em;
 }
-.qz-call-controls {
-  display: grid;
+.qz-call-bottom {
+  display: flex;
   width: min(100%, 430px);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 14px;
   flex: 0 0 auto;
-  margin: auto 0 4px;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: auto 0 6px;
+}
+.qz-call-message-pill {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 22px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  background: rgba(255,255,255,.09);
+  color: rgba(247,248,250,.92);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 560;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.qz-call-message-pill svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qz-call-message-pill:active { transform: scale(.96); background: rgba(255,255,255,.16); }
+.qz-call-swipe {
+  position: relative;
+  width: 100%;
+  height: 84px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: rgba(255,255,255,.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+}
+.qz-call-swipe-side {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 42%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(247,248,250,.78);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 580;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 140ms ease;
+}
+.qz-call-swipe-side.is-reject { left: 0; text-align: center; }
+.qz-call-swipe-side.is-accept { right: 0; text-align: center; }
+.qz-call-swipe-side.is-armed { color: #fff; }
+.qz-call-swipe-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  width: 66px;
+  height: 66px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f6f8;
+  color: #2d9a68;
+  box-shadow: 0 6px 20px rgba(0,0,0,.28);
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease;
+  will-change: transform;
+}
+.qz-call-swipe-knob:not(.is-dragging) {
+  transition: transform 280ms cubic-bezier(.22, 1, .36, 1), background-color 140ms ease, color 140ms ease;
+}
+.qz-call-swipe-knob:active { cursor: grabbing; }
+.qz-call-swipe-knob svg {
+  width: 27px;
+  height: 27px;
+  fill: currentColor;
+  stroke: none;
+  pointer-events: none;
+}
+.qz-call-swipe-knob.is-reject { background: #d84c55; color: #fff; }
+.qz-call-swipe-knob.is-reject svg { transform: rotate(135deg); }
+.qz-call-swipe-knob.is-accept { background: #2d9a68; color: #fff; }
+.qz-call-cancel-pill {
+  display: flex;
+  width: 100%;
+  height: 84px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 20px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: rgba(255,255,255,.07);
+  color: rgba(247,248,250,.92);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 580;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.qz-call-cancel-pill:active { transform: scale(.98); background: rgba(255,255,255,.12); }
+.qz-call-cancel-knob {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d84c55;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(216,76,85,.25);
+}
+.qz-call-cancel-knob svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  transform: rotate(135deg);
+}
+.qz-call-pillbar {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(18px, 7vw, 40px);
+  padding: 16px 20px 12px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: rgba(255,255,255,.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+}
+.qz-call-pillbar-wait {
+  align-self: center;
+  color: rgba(226,232,240,.8);
+  font-size: 14px;
+  font-weight: 560;
 }
 .qz-call-control {
   display: flex;
   min-width: 0;
-  min-height: 94px;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 7px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -226,9 +385,9 @@
 }
 .qz-call-control-icon {
   display: grid;
-  width: 62px;
-  height: 62px;
-  flex: 0 0 62px;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
   place-items: center;
   border: 1px solid rgba(255,255,255,.12);
   border-radius: 50%;
@@ -237,8 +396,8 @@
   transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 .qz-call-control-icon svg {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -251,71 +410,18 @@
   background: #f4f6f8;
   color: #273140;
 }
-.qz-call-control.is-unavailable { color: rgba(247,248,250,.52); }
-.qz-call-control.is-unavailable .qz-call-control-icon { opacity: .58; }
 .qz-call-control-hangup .qz-call-control-icon {
-  width: 66px;
-  height: 66px;
-  flex-basis: 66px;
   border-color: rgba(255,91,99,.35);
   background: #d84c55;
   color: #fff;
   box-shadow: 0 8px 24px rgba(216,76,85,.2);
 }
-.qz-call-main-actions {
-  display: flex;
-  width: min(100%, 340px);
-  align-items: center;
-  justify-content: center;
-  gap: clamp(34px, 12vw, 66px);
-  flex: 0 0 auto;
-  margin: auto 0 10px;
+.qz-call-control-hangup .qz-call-control-icon svg {
+  fill: currentColor;
+  stroke: none;
+  transform: rotate(135deg);
 }
-.qz-call-action {
-  display: flex;
-  min-width: 76px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: rgba(247,248,250,.88);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 560;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-.qz-call-action-icon {
-  display: grid;
-  width: 66px;
-  height: 66px;
-  place-items: center;
-  border-radius: 50%;
-  background: #d84c55;
-  color: #fff;
-  box-shadow: 0 8px 24px rgba(216,76,85,.18);
-  transition: transform 160ms ease;
-}
-.qz-call-action-icon.is-accept {
-  background: #2d9a68;
-  box-shadow: 0 8px 24px rgba(45,154,104,.18);
-}
-.qz-call-action-icon svg {
-  width: 28px;
-  height: 28px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.qz-call-action:active .qz-call-action-icon { transform: scale(.94); }
 .qz-call-card-flight-content { pointer-events: none; }
-
 .call-note {
   position: fixed;
   z-index: 301;
@@ -355,19 +461,14 @@
   from { opacity: 0; transform: translate(-50%, 8px) scale(.97); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-@keyframes qz-call-avatar-breathe {
-  0%, 100% { box-shadow: 0 0 0 8px rgba(255,255,255,.025), 0 18px 48px rgba(0,0,0,.18); }
-  50% { box-shadow: 0 0 0 14px rgba(255,255,255,.045), 0 18px 48px rgba(0,0,0,.18); }
-}
 @media (max-height: 680px) {
   .qz-call-stage { padding: 8px 0 14px; }
-  .qz-call-avatar-ring { width: 104px; height: 104px; margin-bottom: 18px; }
+  .qz-call-avatar-ring { width: 104px; height: 104px; margin-bottom: 16px; }
   .qz-call-fullscreen .call-avatar { width: 84px; height: 84px; font-size: 32px; }
-  .qz-call-controls { gap: 8px; }
-  .qz-call-control { min-height: 82px; gap: 7px; }
-  .qz-call-control-icon { width: 54px; height: 54px; flex-basis: 54px; }
-  .qz-call-control-hangup .qz-call-control-icon { width: 58px; height: 58px; flex-basis: 58px; }
-  .qz-call-action-icon { width: 58px; height: 58px; }
+  .qz-call-swipe, .qz-call-cancel-pill { height: 72px; }
+  .qz-call-swipe-knob { width: 56px; height: 56px; }
+  .qz-call-pillbar { padding: 12px 16px 9px; }
+  .qz-call-control-icon { width: 50px; height: 50px; flex-basis: 50px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .qz-call-fullscreen {
@@ -394,33 +495,31 @@
     margin: 0;
   }
   .qz-call-fullscreen .call-avatar { width: 54px; height: 54px; font-size: 22px; }
+  .qz-call-kicker { grid-column: 2; grid-row: 1; align-self: end; font-size: 12px; }
   .qz-call-fullscreen .call-name {
     grid-column: 2;
-    grid-row: 1;
-    align-self: end;
-    margin: 0;
-    font-size: 20px;
+    grid-row: 2;
+    margin-top: 2px;
+    font-size: 21px;
   }
-  .qz-call-state { grid-column: 2; grid-row: 2; margin-top: 3px; font-size: 12px; }
   .qz-call-fullscreen .call-status { grid-column: 2; grid-row: 3; min-height: 18px; margin-top: 2px; font-size: 11px; }
-  .qz-call-controls {
-    width: min(100%, 340px);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
-    margin: 0 auto;
-  }
-  .qz-call-control { min-height: 48px; gap: 3px; font-size: 10px; }
-  .qz-call-control-icon { width: 42px; height: 42px; flex-basis: 42px; }
-  .qz-call-control-hangup .qz-call-control-icon { width: 44px; height: 44px; flex-basis: 44px; }
-  .qz-call-main-actions { margin: 0 auto; }
-  .qz-call-action { gap: 4px; font-size: 11px; }
-  .qz-call-action-icon { width: 44px; height: 44px; }
+  .qz-call-bottom { gap: 8px; margin: 0 auto; }
+  .qz-call-message-pill { min-height: 38px; font-size: 13px; }
+  .qz-call-swipe, .qz-call-cancel-pill { height: 58px; }
+  .qz-call-swipe-knob { width: 46px; height: 46px; }
+  .qz-call-cancel-knob { width: 42px; height: 42px; flex-basis: 42px; }
+  .qz-call-pillbar { padding: 8px 16px 6px; }
+  .qz-call-control { gap: 3px; font-size: 10px; }
+  .qz-call-control-icon { width: 40px; height: 40px; flex-basis: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .qz-call-avatar-ring.is-ringing { animation: none; }
+  .qz-call-ripple { animation: none; opacity: 0; }
   .qz-call-avatar-ring.is-voice-active::after { transition: none; }
   .qz-call-control-icon,
-  .qz-call-action-icon,
+  .qz-call-message-pill,
+  .qz-call-cancel-pill,
+  .qz-call-swipe-knob,
+  .qz-call-swipe-knob:not(.is-dragging),
   .qz-call-fullscreen .call-minimize { transition: none; }
   .call-note { animation: none; }
 }

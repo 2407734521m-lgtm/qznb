@@ -1,16 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
-import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { useSignedUrl } from './media';
 import { useIslandActions, useIslandReducedMotion } from './island';
 import { createCallActionThrottle } from './callActionThrottle';
 import { CallElapsedTime, createCallIslandActivity, resolveCallIslandTargetRect } from '../components/QianzhiCallIslandActivity';
 import { useAuth } from '../auth';
 import '../styles-call.css';
 
-export type CallPeerInfo = { id: string; name: string };
+export type CallPeerInfo = { id: string; name: string; avatarUrl?: string | null };
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'in-call';
 
 type CallIslandFlight = {
@@ -40,6 +42,80 @@ function formatDuration(totalSeconds: number) {
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 
+// Outgoing wait copy follows the 45s auto-cancel window in stages, so a long
+// ring never sits on one frozen line.
+function outgoingStageCopy(waitSeconds: number) {
+  if (waitSeconds < 15) return '正在呼叫';
+  if (waitSeconds < 30) return '等待对方接听';
+  if (waitSeconds < 40) return '暂时还没有回应';
+  return '即将结束呼叫';
+}
+
+const PHONE_PATH = 'M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z';
+
+// Phony-style incoming answer pill: drag the center knob toward 接听/拒绝,
+// or tap either side. Pointer capture keeps the drag on the knob; releasing
+// short of the threshold springs it back to center.
+function CallSwipePill({ onAccept, onReject }: { onAccept: () => void; onReject: () => void }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; max: number } | null>(null);
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [lean, setLean] = useState<'accept' | 'reject' | null>(null);
+
+  const settle = useCallback((finalDx: number, max: number) => {
+    const threshold = Math.max(48, max * 0.55);
+    if (finalDx >= threshold) { onAccept(); return; }
+    if (finalDx <= -threshold) { onReject(); return; }
+    setDx(0);
+    setLean(null);
+  }, [onAccept, onReject]);
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const max = Math.max(56, track.clientWidth / 2 - 44);
+    dragRef.current = { startX: event.clientX - dx, max };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const next = Math.max(-drag.max, Math.min(drag.max, event.clientX - drag.startX));
+    setDx(next);
+    const threshold = Math.max(48, drag.max * 0.55);
+    setLean(next >= threshold ? 'accept' : next <= -threshold ? 'reject' : null);
+  };
+  const endDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    setDragging(false);
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* 捕获已释放 */ }
+    settle(dx, drag.max);
+  };
+
+  return (
+    <div ref={trackRef} className="qz-call-swipe" role="group" aria-label="来电接听：滑动或点按接听与拒绝">
+      <button type="button" className={'qz-call-swipe-side is-reject' + (lean === 'reject' ? ' is-armed' : '')} onClick={onReject}>拒绝</button>
+      <button type="button" className={'qz-call-swipe-side is-accept' + (lean === 'accept' ? ' is-armed' : '')} onClick={onAccept}>接听</button>
+      <button
+        type="button"
+        className={'qz-call-swipe-knob' + (lean ? ' is-' + lean : '') + (dragging ? ' is-dragging' : '')}
+        style={{ transform: 'translate(-50%, -50%) translateX(' + dx + 'px)' }}
+        aria-label="滑动接听或拒绝"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PHONE_PATH} /></svg>
+      </button>
+    </div>
+  );
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   // The fullscreen call UI follows the same resolved motion setting as the
@@ -47,6 +123,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const reduceMotion = useIslandReducedMotion();
   const myId = session?.user?.id ?? null;
   const islandApi = useIslandActions();
+  const navigate = useNavigate();
 
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [minimized, setMinimized] = useState(false);
@@ -56,6 +133,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
   const [speakerEnabled, setSpeakerEnabled] = useState(false);
+  const [peerAvatarUrl, setPeerAvatarUrl] = useState<string | null>(null);
+  const [peerAvatarPath, setPeerAvatarPath] = useState<string | null>(null);
+  const [outgoingStartedAt, setOutgoingStartedAt] = useState<number | null>(null);
+  const [waitElapsed, setWaitElapsed] = useState(0);
+  const [micReady, setMicReady] = useState(false);
+  const signedPeerAvatarUrl = useSignedUrl('avatars', peerAvatarPath);
+  const displayAvatarUrl = peerAvatarUrl ?? signedPeerAvatarUrl;
   const [remoteAudioRevision, setRemoteAudioRevision] = useState(0);
   const [note, setNote] = useState('');
 
@@ -123,6 +207,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setCallStartedAt(null);
     setMuted(false);
     setSpeakerEnabled(false);
+    setPeerAvatarUrl(null);
+    setPeerAvatarPath(null);
+    setOutgoingStartedAt(null);
+    setWaitElapsed(0);
+    setMicReady(false);
     speakerEnabledRef.current = false;
     try {
       const audioSession = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
@@ -224,6 +313,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       return null;
     }
     localStreamRef.current = stream;
+    setMicReady(true);
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pcRef.current = pc;
     stream.getAudioTracks().forEach(t => pc.addTrack(t, stream));
@@ -361,6 +451,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
       isCallerRef.current = false;
       callEpochRef.current += 1;
       setPeerName(String(payload?.fromName ?? '同学'));
+      setPeerAvatarUrl(null);
+      setPeerAvatarPath(null);
+      const fromId = String(payload?.fromId ?? '');
+      if (fromId) {
+        void supabase.from('profiles').select('avatar_path').eq('id', fromId).maybeSingle()
+          .then(({ data }) => {
+            if (peerIdRef.current === fromId && phaseRef.current === 'incoming') {
+              setPeerAvatarPath(data?.avatar_path ?? null);
+            }
+          });
+      }
       setPhaseBoth('incoming');
       startRing(true);
       void joinSession(callId);
@@ -378,6 +479,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
     isCallerRef.current = true;
     callEpochRef.current += 1;
     setPeerName(peer.name);
+    setPeerAvatarUrl(peer.avatarUrl ?? null);
+    setPeerAvatarPath(null);
+    setOutgoingStartedAt(Date.now());
+    setWaitElapsed(0);
     setPhaseBoth('outgoing');
     startRing(false);
     void (async () => {
@@ -455,7 +560,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ? remoteSource as MediaStream
       : null;
     if (
-      phase !== 'in-call' || muted || minimized || minimizing || reduceMotion ||
+      phase !== 'in-call' || minimized || minimizing || reduceMotion ||
       !ring || !stream || typeof window === 'undefined'
     ) {
       ring?.classList.remove('is-voice-active');
@@ -528,7 +633,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ring.style.removeProperty('--qz-call-voice-opacity');
       ring.style.removeProperty('--qz-call-voice-level');
     };
-  }, [phase, muted, minimized, minimizing, reduceMotion, remoteAudioRevision]);
+  }, [phase, minimized, minimizing, reduceMotion, remoteAudioRevision]);
 
   const restoreCall = useCallback(() => {
     setMinimizing(false);
@@ -659,16 +764,38 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!myId && phaseRef.current !== 'idle') cleanup();
   }, [myId, cleanup]);
 
+  // Outgoing wait clock drives the staged copy and the 已等待 timer.
+  useEffect(() => {
+    if (phase !== 'outgoing' || outgoingStartedAt === null) return;
+    const tick = () => setWaitElapsed(Math.max(0, Math.floor((Date.now() - outgoingStartedAt) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [phase, outgoingStartedAt]);
+
   const initial = (peerName.trim().charAt(0) || '友').toUpperCase();
   const speakerRoutingSupported = typeof navigator !== 'undefined' &&
     Boolean((navigator as Navigator & { audioSession?: { type: string } }).audioSession);
   const callStatus = phase === 'incoming'
     ? '邀请你语音通话'
     : phase === 'outgoing'
-      ? '正在等待对方接听'
+      ? outgoingStageCopy(waitElapsed)
       : phase === 'connecting'
-        ? '正在连接…'
+        ? '正在连接'
         : '通话中';
+
+  // Phony's Message shortcut: outgoing keeps ringing from the island while
+  // the user types; incoming declines first, then opens the conversation.
+  const messageInstead = useCallback(() => {
+    const cid = convIdRef.current;
+    minimizeCall();
+    if (cid) navigate('/chat/' + cid);
+  }, [minimizeCall, navigate]);
+  const rejectAndMessage = useCallback(() => {
+    const cid = convIdRef.current;
+    rejectCall();
+    if (cid) navigate('/chat/' + cid);
+  }, [navigate, rejectCall]);
 
   const callCardContent = (
     <div className="qz-call-fullscreen">
@@ -687,46 +814,52 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
       <main className="qz-call-stage">
         <div ref={callAvatarRingRef} className={'qz-call-avatar-ring' + (phase === 'incoming' || phase === 'outgoing' ? ' is-ringing' : '')}>
-          <div className="call-avatar" aria-hidden="true">{initial}</div>
+          {(phase === 'incoming' || phase === 'outgoing') && !reduceMotion && (
+            <>
+              <span className="qz-call-ripple" aria-hidden="true" />
+              <span className="qz-call-ripple is-late" aria-hidden="true" />
+            </>
+          )}
+          <div className="call-avatar" aria-hidden="true">
+            {displayAvatarUrl
+              ? <img className="call-avatar-img" src={displayAvatarUrl} alt="" />
+              : initial}
+          </div>
         </div>
+        <div className="qz-call-kicker" aria-live="polite">{callStatus}</div>
         <div className="call-name">{peerName || '同学'}</div>
-        <div className="qz-call-state">
-          <span className={'qz-call-state-dot qz-call-state-' + phase} aria-hidden="true" />
-          <span>{callStatus}</span>
-        </div>
         <div className="call-status" aria-live="polite">
           {phase === 'in-call'
             ? <span className="call-timer"><CallElapsedTime startedAt={callStartedAt} /></span>
             : phase === 'incoming'
-              ? '接听后即可开始语音交流'
+              ? '语音通话 · 私信'
               : phase === 'outgoing'
-                ? '等待对方回应…'
-                : '正在建立语音连接'}
+                ? '已等待 ' + formatDuration(waitElapsed) + (waitElapsed >= 30 ? ' · 对方可能不方便' : '')
+                : micReady
+                  ? '正在建立语音连接'
+                  : '正在连接麦克风…'}
         </div>
       </main>
 
       {phase === 'incoming' && (
-        <div className="qz-call-main-actions qz-call-incoming-actions">
-          <button type="button" className="qz-call-action" onClick={rejectCall}>
-            <span className="qz-call-action-icon is-danger" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4.5 14.2c4.8-4.1 10.2-4.1 15 0l-2.1 3.2a1.2 1.2 0 0 1-1.5.4l-2.1-1a1.2 1.2 0 0 1-.7-1.1v-1.1a9.8 9.8 0 0 0-2.2 0v1.1a1.2 1.2 0 0 1-.7 1.1l-2.1 1a1.2 1.2 0 0 1-1.5-.4L4.5 14.2Z" /></svg>
-            </span>
-            <span>拒绝</span>
+        <div className="qz-call-bottom">
+          <button type="button" className="qz-call-message-pill" onClick={rejectAndMessage}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" /></svg>
+            <span>回消息</span>
           </button>
-          <button type="button" className="qz-call-action" onClick={acceptCall}>
-            <span className="qz-call-action-icon is-accept" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4.5 14.2c4.8-4.1 10.2-4.1 15 0l-2.1 3.2a1.2 1.2 0 0 1-1.5.4l-2.1-1a1.2 1.2 0 0 1-.7-1.1v-1.1a9.8 9.8 0 0 0-2.2 0v1.1a1.2 1.2 0 0 1-.7 1.1l-2.1 1a1.2 1.2 0 0 1-1.5-.4L4.5 14.2Z" /></svg>
-            </span>
-            <span>接听</span>
-          </button>
+          <CallSwipePill onAccept={acceptCall} onReject={rejectCall} />
         </div>
       )}
 
       {phase === 'outgoing' && (
-        <div className="qz-call-main-actions qz-call-outgoing-actions">
-          <button type="button" className="qz-call-action" onClick={cancelCall}>
-            <span className="qz-call-action-icon is-danger" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4.5 14.2c4.8-4.1 10.2-4.1 15 0l-2.1 3.2a1.2 1.2 0 0 1-1.5.4l-2.1-1a1.2 1.2 0 0 1-.7-1.1v-1.1a9.8 9.8 0 0 0-2.2 0v1.1a1.2 1.2 0 0 1-.7 1.1l-2.1 1a1.2 1.2 0 0 1-1.5-.4L4.5 14.2Z" /></svg>
+        <div className="qz-call-bottom">
+          <button type="button" className="qz-call-message-pill" onClick={messageInstead}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" /></svg>
+            <span>改用消息联系</span>
+          </button>
+          <button type="button" className="qz-call-cancel-pill" onClick={cancelCall} aria-label="取消呼叫">
+            <span className="qz-call-cancel-knob" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d={PHONE_PATH} /></svg>
             </span>
             <span>取消呼叫</span>
           </button>
@@ -734,40 +867,50 @@ export function CallProvider({ children }: { children: ReactNode }) {
       )}
 
       {(phase === 'connecting' || phase === 'in-call') && (
-        <div className="qz-call-controls">
-          <button
-            type="button"
-            className={'qz-call-control' + (speakerEnabled ? ' is-active' : '') + (!speakerRoutingSupported ? ' is-unavailable' : '')}
-            onClick={toggleSpeaker}
-            aria-label={speakerRoutingSupported ? '切换扬声器' : '扬声器切换暂不可用'}
-            aria-pressed={speakerEnabled}
-            title={speakerRoutingSupported ? '扬声器' : '当前浏览器不支持网页扬声器切换'}
-          >
-            <span className="qz-call-control-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>
-            </span>
-            <span>扬声器</span>
-          </button>
-          <button
-            type="button"
-            className={'qz-call-control' + (muted ? ' is-active' : '')}
-            onClick={toggleMute}
-            aria-label={muted ? '取消静音' : '静音'}
-            aria-pressed={muted}
-          >
-            <span className="qz-call-control-icon" aria-hidden="true">
-              {muted
-                ? <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 5.1 2.1M15 9v2a3 3 0 0 1-.3 1.3M6 11v1a6 6 0 0 0 10.2 4.2M12 19v3M8 22h8M3 3l18 18" /></svg>
-                : <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" /></svg>}
-            </span>
-            <span>{muted ? '取消静音' : '静音'}</span>
-          </button>
-          <button type="button" className="qz-call-control qz-call-control-hangup" onClick={hangUp} aria-label="挂断">
-            <span className="qz-call-control-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4.5 14.2c4.8-4.1 10.2-4.1 15 0l-2.1 3.2a1.2 1.2 0 0 1-1.5.4l-2.1-1a1.2 1.2 0 0 1-.7-1.1v-1.1a9.8 9.8 0 0 0-2.2 0v1.1a1.2 1.2 0 0 1-.7 1.1l-2.1 1a1.2 1.2 0 0 1-1.5-.4L4.5 14.2Z" /></svg>
-            </span>
-            <span>挂断</span>
-          </button>
+        <div className="qz-call-bottom">
+          <div className="qz-call-pillbar">
+            {phase === 'connecting' && !micReady ? (
+              <span className="qz-call-pillbar-wait">正在连接麦克风…</span>
+            ) : (
+              <>
+                {speakerRoutingSupported && (
+                  <button
+                    type="button"
+                    className={'qz-call-control' + (speakerEnabled ? ' is-active' : '')}
+                    onClick={toggleSpeaker}
+                    aria-label="切换扬声器"
+                    aria-pressed={speakerEnabled}
+                    title="扬声器"
+                  >
+                    <span className="qz-call-control-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+                    </span>
+                    <span>扬声器</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={'qz-call-control' + (muted ? ' is-active' : '')}
+                  onClick={toggleMute}
+                  aria-label={muted ? '取消静音' : '静音'}
+                  aria-pressed={muted}
+                >
+                  <span className="qz-call-control-icon" aria-hidden="true">
+                    {muted
+                      ? <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 5.1 2.1M15 9v2a3 3 0 0 1-.3 1.3M6 11v1a6 6 0 0 0 10.2 4.2M12 19v3M8 22h8M3 3l18 18" /></svg>
+                      : <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" /></svg>}
+                  </span>
+                  <span>{muted ? '取消静音' : '静音'}</span>
+                </button>
+              </>
+            )}
+            <button type="button" className="qz-call-control qz-call-control-hangup" onClick={hangUp} aria-label="挂断">
+              <span className="qz-call-control-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d={PHONE_PATH} /></svg>
+              </span>
+              <span>挂断</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -103,3 +103,66 @@
   .qz-download-island-compact,
   .qz-download-island-minimal { animation: none; }
 }
+
+/* Per-file rows under the aggregate bar when several downloads run at once. */
+.qz-download-island-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: 8px;
+  /* Bottom padding grows the measured card height so the last row clears
+     the silhouette's bottom corners instead of sitting on the curve. */
+  padding: 0 10px 16px;
+  box-sizing: border-box;
+}
+.qz-download-island-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.qz-download-island-item-label {
+  flex: 0 1 34%;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255,255,255,.72);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.qz-download-island-item-track {
+  display: block;
+  flex: 1 1 auto;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.12);
+}
+.qz-download-island-item-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgba(255,255,255,.78);
+  transition: width 220ms cubic-bezier(.22,1,.36,1);
+}
+.qz-download-island-item-track > span.is-indeterminate {
+  width: 36%;
+  animation: qz-download-island-sweep 1.2s ease-in-out infinite alternate;
+}
+.qz-download-island-item-percent {
+  flex: 0 0 auto;
+  min-width: 2.6em;
+  color: rgba(255,255,255,.6);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.qz-download-island-item-more {
+  color: rgba(255,255,255,.5);
+  font-size: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-download-island-item-track > span { transition: none; }
+  .qz-download-island-item-track > span.is-indeterminate { animation: none; width: 55%; }
+}

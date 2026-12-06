@@ -915,6 +915,22 @@ function Shell() {
       }
       const startedAt = Number(detail.startedAt);
       if (detail.phase !== 'start' || !Number.isFinite(startedAt) || startedAt <= 0) return;
+      // Recording and a call fight over the microphone: during a call the island
+      // says so plainly (as a banner over the call) instead of showing a
+      // recording pill that silently loses the mic.
+      const callActive = islandApi.activities.some(activity => activity.id === 'qz-call-session' || activity.id === 'qz-group-call-session');
+      if (callActive) {
+        showIslandAlert(islandApi, {
+          id: 'voice-recording-blocked-' + conversationId,
+          kind: 'system',
+          title: '通话中无法录音',
+          body: '结束通话后再录制语音',
+          priority: 60,
+          durationMs: 4000,
+        });
+        window.dispatchEvent(new CustomEvent('qz-island-voice-recording-blocked', { detail: { conversationId } }));
+        return;
+      }
       activeConversationId = conversationId;
       islandApi.start(createVoiceRecordingIslandActivity({
         startedAt,
@@ -942,7 +958,13 @@ function Shell() {
         ? Math.round(measured.reduce((total, value) => total + value, 0) / measured.length)
         : null;
       const label = values.length > 1 ? '正在上传 ' + values.length + ' 项' : values[0].label;
-      islandApi.start(createUploadIslandActivity({ count: values.length, progress, status: 'uploading', label }));
+      islandApi.start(createUploadIslandActivity({
+        count: values.length,
+        progress,
+        status: 'uploading',
+        label,
+        items: values.map(item => ({ label: item.label, progress: item.progress })),
+      }));
     };
 
     const terminalTimer = createPausableDismissTimer(() => {
@@ -1012,7 +1034,13 @@ function Shell() {
         ? Math.round(measured.reduce((total, value) => total + value, 0) / values.length)
         : null;
       const label = values.length > 1 ? '正在下载 ' + values.length + ' 项' : values[0].label;
-      islandApi.start(createDownloadIslandActivity({ count: values.length, progress, status: 'downloading', label }));
+      islandApi.start(createDownloadIslandActivity({
+        count: values.length,
+        progress,
+        status: 'downloading',
+        label,
+        items: values.map(item => ({ label: item.label, progress: item.progress })),
+      }));
     };
 
     const terminalTimer = createPausableDismissTimer(() => {

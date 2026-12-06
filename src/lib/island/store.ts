@@ -38,6 +38,16 @@ export interface IslandSnapshot {
   manualPrimary: string | null;
   /** A group handing over to a hidden activity: none of its activities shows until the expansion. */
   handoff: string | null;
+  /**
+   * A reminder that came due during a call: instead of expanding over the call, it rides as a
+   * thin banner over the island for a few seconds. Tapping it opens the activity.
+   */
+  callBanner?: { activityId: string; label: string; shownAt: number } | null;
+  /**
+   * Anti-flicker hold: while set, this activity keeps the primary slot even though priority
+   * order would hand it to a newcomer. Cleared by its timer, a swipe, an expansion or a call.
+   */
+  primaryGuard?: { id: string; until: number } | null;
 }
 
 /** The pill (primary activity) or the detached bubble (second activity). */
@@ -77,6 +87,32 @@ export const isShown = (snapshot: Pick<IslandSnapshot, "activities" | "front" | 
 const CALL_PRIMARY_IDS: ReadonlySet<string> = new Set(["qz-call-session", "qz-group-call-session"]);
 const LOCKED_PRIMARY_IDS: ReadonlySet<string> = new Set(["qz-route-navigation", ...CALL_PRIMARY_IDS]);
 
+/** How often the heartbeat sweep looks for activities that stopped reporting. */
+export const ISLAND_HEARTBEAT_SWEEP_MS = 5000;
+/** Silence after which a reporting activity is treated as a ghost and cleaned up. */
+export const ISLAND_HEARTBEAT_TIMEOUT_MS = 30_000;
+/** How long a timed-out activity shows its failed state before it leaves. */
+export const ISLAND_HEARTBEAT_FAIL_HOLD_MS = 4000;
+/** A primary that just took the slot keeps it this long against same-batch newcomers. */
+export const ISLAND_PRIMARY_GUARD_MS = 3000;
+/** How long a reminder banner rides over a call before it settles back. */
+export const ISLAND_CALL_BANNER_MS = 4000;
+
+/**
+ * Activities the heartbeat sweep never touches: calls run on their own signalling, music has
+ * its grace window, voice recording ticks locally without store updates, route navigation is
+ * ended by its scheduler, and alerts own a guaranteed dismiss timer (sweeping one would kill
+ * a quick reply being typed).
+ */
+const HEARTBEAT_EXEMPT_IDS: ReadonlySet<string> = new Set([
+  ...CALL_PRIMARY_IDS,
+  "music-playback",
+  "qz-voice-recording",
+  "qz-route-navigation",
+]);
+const heartbeatExempt = (activity: Activity) =>
+  HEARTBEAT_EXEMPT_IDS.has(activity.id) || activity.id.startsWith("qz-alert-");
+
 /**
  * Shown activities in display order: the swipe-chosen one first when it still shows, the rest in
  * priority order. With no swipe choice this is exactly the priority order the island always used.
@@ -84,10 +120,19 @@ const LOCKED_PRIMARY_IDS: ReadonlySet<string> = new Set(["qz-route-navigation", 
 const orderedVisible = (snapshot: IslandSnapshot): readonly Activity[] => {
   const visible = snapshot.activities.filter((a) => isShown(snapshot, a));
   const manual = snapshot.manualPrimary;
-  if (manual === null) return visible;
-  const index = visible.findIndex((a) => a.id === manual);
-  if (index <= 0) return visible;
-  return [visible[index], ...visible.slice(0, index), ...visible.slice(index + 1)];
+  if (manual !== null) {
+    const index = visible.findIndex((a) => a.id === manual);
+    if (index > 0) return [visible[index], ...visible.slice(0, index), ...visible.slice(index + 1)];
+    return visible;
+  }
+  // The anti-flicker hold: a primary that only just took the slot keeps it until the hold
+  // expires, so a batch of arrivals settles into one switch instead of flashing through each.
+  const guard = snapshot.primaryGuard;
+  if (guard) {
+    const index = visible.findIndex((a) => a.id === guard.id);
+    if (index > 0) return [visible[index], ...visible.slice(0, index), ...visible.slice(index + 1)];
+  }
+  return visible;
 };
 
 export const deriveScene = (snapshot: IslandSnapshot): IslandScene => {
@@ -171,6 +216,8 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
     front: {},
     manualPrimary: null,
     handoff: null,
+    callBanner: null,
+    primaryGuard: null,
   };
   /** Timers of the press in progress (decide, expand, spring back). */
   let pressTimers: (() => void)[] = [];
@@ -193,11 +240,81 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
   /** Timers of the alert under way: its return, and a group's handoff before it expands. */
   let alertTimers: (() => void)[] = [];
   const listeners = new Set<() => void>();
+  /** The activity holding the primary slot (guard included) and when it took it. */
+  let primaryId: string | null = null;
+  let primarySince = 0;
+  /** Cancels the pending guard-expiry commit, when a hold is active. */
+  let guardTimer: (() => void) | null = null;
+  /** Cancels the pending call-banner expiry, when a banner is up. */
+  let bannerTimer: (() => void) | null = null;
+  /** Activities the sweep has marked timed-out, and when: they leave after the fail hold. */
+  const heartbeatFailedAt = new Map<string, number>();
+
+  const clearGuardTimer = () => {
+    guardTimer?.();
+    guardTimer = null;
+  };
+
+  const clearBannerTimer = () => {
+    bannerTimer?.();
+    bannerTimer = null;
+  };
+
+  /**
+   * Anti-flicker hold bookkeeping, run on every commit. When a start/update would hand the
+   * primary slot to a newcomer moments after the current primary took it, the current primary
+   * keeps the slot until the hold expires; arrivals in the same batch then settle into a single
+   * switch. Ends, swipes, expansions and calls are never held back (`guardable` false), and a
+   * call taking the slot is always immediate.
+   */
+  const applyPrimaryGuard = (draft: IslandSnapshot, at: number, guardable: boolean): IslandSnapshot => {
+    const rawPrimary = draft.activities.filter((a) => isShown(draft, a))[0] ?? null;
+    const rawId = rawPrimary?.id ?? null;
+    // Commits that touch neither the stack, the expansion nor the swipe choice (a press
+    // swelling, a bubble joining) leave the hold exactly as it was.
+    if (
+      draft.activities === snapshot.activities
+      && draft.expanded === snapshot.expanded
+      && draft.manualPrimary === snapshot.manualPrimary
+    ) return draft;
+    if (!guardable || draft.manualPrimary !== null || draft.expanded !== null) {
+      clearGuardTimer();
+      primaryId = rawId;
+      primarySince = at;
+      return draft.primaryGuard ? { ...draft, primaryGuard: null } : draft;
+    }
+    if (rawId === primaryId) return draft;
+    const held = primaryId !== null
+      ? draft.activities.find((a) => a.id === primaryId && isShown(draft, a))
+      : undefined;
+    const newcomerIsCall = rawPrimary !== null && CALL_PRIMARY_IDS.has(rawPrimary.id);
+    // Arrivals at the very instant the primary took the slot are the same batch settling,
+    // not a flicker: they land in final priority order at once.
+    if (held && !newcomerIsCall && at - primarySince > 0 && at - primarySince < ISLAND_PRIMARY_GUARD_MS) {
+      const until = primarySince + ISLAND_PRIMARY_GUARD_MS;
+      if (!draft.primaryGuard || draft.primaryGuard.id !== held.id || draft.primaryGuard.until !== until) {
+        clearGuardTimer();
+        guardTimer = clock.at(until, (due) => {
+          guardTimer = null;
+          if (snapshot.primaryGuard?.id !== held.id) return;
+          primaryId = null;
+          commit({ ...snapshot, primaryGuard: null }, due, false);
+        });
+      }
+      return { ...draft, primaryGuard: { id: held.id, until } };
+    }
+    clearGuardTimer();
+    primaryId = rawId;
+    primarySince = at;
+    return draft.primaryGuard ? { ...draft, primaryGuard: null } : draft;
+  };
 
   // `at` lets timers stamp the exact time they were due, so stepped captures stay exact.
-  const commit = (next: Omit<IslandSnapshot, "changeId" | "changedAt" | "instant">, at = clock.now()) => {
+  // `guardable` marks commits from start/update: only those can be held by the anti-flicker guard.
+  const commit = (next: Omit<IslandSnapshot, "changeId" | "changedAt" | "instant">, at = clock.now(), guardable = false) => {
     const before = deriveScene(snapshot);
-    const draft: IslandSnapshot = { ...next, changeId: snapshot.changeId, changedAt: snapshot.changedAt, instant: snapshot.instant };
+    const base: IslandSnapshot = { ...next, changeId: snapshot.changeId, changedAt: snapshot.changedAt, instant: snapshot.instant };
+    const draft = applyPrimaryGuard(base, at, guardable);
     const after = deriveScene(draft);
     const shown = before.contentKey !== after.contentKey;
     snapshot = shown || instant ? { ...draft, changeId: snapshot.changeId + 1, changedAt: at, instant } : draft;
@@ -222,6 +339,22 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
   };
 
   /**
+   * Rides a reminder over an active call as a thin banner instead of expanding: the call keeps
+   * the island, the reminder stays visible for a few seconds, and a tap opens it. A newer
+   * reminder replaces the banner and restarts its window.
+   */
+  const showCallBanner = (activity: Activity) => {
+    const now = clock.now();
+    clearBannerTimer();
+    commit({ ...snapshot, callBanner: { activityId: activity.id, label: activity.label, shownAt: now } });
+    bannerTimer = clock.at(now + ISLAND_CALL_BANNER_MS, (due) => {
+      bannerTimer = null;
+      if (snapshot.callBanner?.activityId !== activity.id) return;
+      commit({ ...snapshot, callBanner: null }, due);
+    });
+  };
+
+  /**
    * Expands `id` as an alert and schedules its return. Returns the clock time (ms) the expansion
    * starts: now, or after the handoff when `id` waits hidden behind another activity of its group.
    */
@@ -231,12 +364,16 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
     if (!activity) return now;
     // A call owns the island while it is active. Lower-priority notifications and tasks may
     // remain in the activity stack, but they cannot expand over either one-to-one or group calls.
+    // A reminder that comes due mid-call still gets seen: it rides over the call as a banner.
     const activeCall = snapshot.activities.filter((a) => CALL_PRIMARY_IDS.has(a.id)).sort(byPriority)[0];
     if (
       activeCall
       && activeCall.id !== id
       && (!CALL_PRIMARY_IDS.has(activity.id) || activity.priority < activeCall.priority)
-    ) return now;
+    ) {
+      if (!CALL_PRIMARY_IDS.has(activity.id)) showCallBanner(activity);
+      return now;
+    }
     clearAlert();
     const m = options.motion();
     const group = activity.group;
@@ -285,6 +422,8 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
         revision: 0,
         group: start.group ?? null,
         task: start.task,
+        startedAt: clock.now(),
+        lastUpdatedAt: clock.now(),
       };
       const idle = snapshot.activities.length === 0;
       const activeCalls = snapshot.activities.filter((a) => CALL_PRIMARY_IDS.has(a.id));
@@ -309,7 +448,7 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
         manualPrimary,
         expanded,
         handoff: becomesTopCall ? null : snapshot.handoff,
-      });
+      }, clock.now(), true);
       if (start.alert) alert(start.id, idle);
       return handle(start.id);
     },
@@ -325,9 +464,12 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
         onPress: "onPress" in update ? (update.onPress ?? null) : found.onPress,
         content: mergeContent(found.content, update),
         revision: update.transition === "crossfade" ? found.revision + 1 : found.revision,
+        lastUpdatedAt: clock.now(),
       };
+      // A live update revives an activity the sweep had marked timed-out.
+      heartbeatFailedAt.delete(id);
       const replace = (activity: Activity) =>
-        commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? activity : a)).sort(byPriority) });
+        commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? activity : a)).sort(byPriority) }, clock.now(), true);
       const changesContent = update.compact !== undefined || update.expanded !== undefined || "minimal" in update;
       const delay = options.motion().alertContentDelay;
       // Only an activity on show has content to keep: one waiting hidden in its group expands with
@@ -342,13 +484,13 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
           const current = snapshot.activities.find((a) => a.id === id);
           if (!current) return;
           const content = mergeContent(current.content, update);
-          commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? { ...current, content, revision: next.revision } : a)) }, due);
+          commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? { ...current, content, revision: next.revision, lastUpdatedAt: clock.now() } : a)) }, due);
         });
         pendingContent.set(id, () => {
           cancel();
           pendingContent.delete(id);
           const current = snapshot.activities.find((a) => a.id === id);
-          if (current) commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? { ...current, content: mergeContent(current.content, update), revision: next.revision } : a)) });
+          if (current) commit({ ...snapshot, activities: snapshot.activities.map((a) => (a.id === id ? { ...current, content: mergeContent(current.content, update), revision: next.revision, lastUpdatedAt: clock.now() } : a)) });
         });
         return;
       }
@@ -389,7 +531,20 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
         if (candidate && !newerHigherPriority) manualPrimary = candidate.id;
       }
 
-      commit({ ...snapshot, activities: remainingActivities, expanded, front, manualPrimary, handoff: handingTo ? null : snapshot.handoff });
+      heartbeatFailedAt.delete(id);
+      // The banner leaves with its activity, and with the last call it was riding over.
+      const bannerGone = snapshot.callBanner?.activityId === id
+        || (CALL_PRIMARY_IDS.has(id) && !remainingActivities.some((a) => CALL_PRIMARY_IDS.has(a.id)));
+      if (bannerGone) clearBannerTimer();
+      commit({
+        ...snapshot,
+        activities: remainingActivities,
+        expanded,
+        front,
+        manualPrimary,
+        handoff: handingTo ? null : snapshot.handoff,
+        callBanner: bannerGone ? null : snapshot.callBanner,
+      });
     },
     expand(id) {
       // Default: the primary activity among those on show.
@@ -423,6 +578,19 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
       if (!target || target.id === current?.id) return;
       commit({ ...snapshot, manualPrimary: target.id });
     },
+    pressCallBanner() {
+      const banner = snapshot.callBanner;
+      if (!banner) return;
+      clearBannerTimer();
+      const activity = snapshot.activities.find((a) => a.id === banner.activityId);
+      commit({ ...snapshot, callBanner: null });
+      activity?.onPress?.();
+    },
+    dismissCallBanner() {
+      if (!snapshot.callBanner) return;
+      clearBannerTimer();
+      commit({ ...snapshot, callBanner: null });
+    },
     get activities() {
       return snapshot.activities;
     },
@@ -430,6 +598,46 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
       return deriveScene(snapshot).presentation.kind;
     },
   };
+
+  /**
+   * Heartbeat sweep: an activity that stops reporting (its owner died mid-upload, the network
+   * dropped) would otherwise hold its pill forever. A stale running task first shows a failed
+   * state for a few seconds — so the user sees what happened — then leaves; anything else stale
+   * simply leaves. The sweep pauses while the page is hidden, and a long gap between sweeps
+   * (sleep, a hidden tab) counts as a fresh start rather than mass-staleness.
+   */
+  let lastSweepAt = clock.now();
+  const sweepHeartbeat = (due: number) => {
+    clock.at(due + ISLAND_HEARTBEAT_SWEEP_MS, sweepHeartbeat);
+    const now = due;
+    const gap = now - lastSweepAt;
+    lastSweepAt = now;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (gap > ISLAND_HEARTBEAT_SWEEP_MS * 3) return;
+    for (const activity of [...snapshot.activities]) {
+      if (heartbeatExempt(activity)) continue;
+      const failedAt = heartbeatFailedAt.get(activity.id);
+      if (failedAt !== undefined) {
+        if (now - failedAt >= ISLAND_HEARTBEAT_FAIL_HOLD_MS) api.end(activity.id);
+        continue;
+      }
+      if (now - activity.lastUpdatedAt < ISLAND_HEARTBEAT_TIMEOUT_MS) continue;
+      if (activity.task?.status === "running") {
+        heartbeatFailedAt.set(activity.id, now);
+        // Mark in place without touching lastUpdatedAt: the fail hold, not fresh silence,
+        // decides when it leaves. A live update before then revives it (see `update`).
+        commit({
+          ...snapshot,
+          activities: snapshot.activities.map((a) => (a.id === activity.id
+            ? { ...a, task: { status: "error" as const, detail: "已超时，请重试", progress: a.task?.progress ?? null } }
+            : a)),
+        }, now);
+      } else {
+        api.end(activity.id);
+      }
+    }
+  };
+  clock.at(clock.now() + ISLAND_HEARTBEAT_SWEEP_MS, sweepHeartbeat);
 
   return {
     getSnapshot: () => snapshot,
@@ -532,6 +740,8 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
     },
     reset() {
       clearAlert();
+      clearGuardTimer();
+      clearBannerTimer();
       instant = true;
       try {
         cancelHold();
@@ -539,8 +749,11 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
         for (const apply of [...pendingContent.values()]) apply();
         pendingContent.clear();
         primaryBeforeCall = null;
+        primaryId = null;
+        primarySince = 0;
+        heartbeatFailedAt.clear();
         nextOrder = 0;
-        commit({ activities: [], expanded: null, pressed: null, joining: null, front: {}, manualPrimary: null, handoff: null });
+        commit({ activities: [], expanded: null, pressed: null, joining: null, front: {}, manualPrimary: null, handoff: null, callBanner: null, primaryGuard: null });
       } finally {
         instant = false;
       }

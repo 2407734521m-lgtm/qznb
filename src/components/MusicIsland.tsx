@@ -79,8 +79,8 @@ export function shouldShowMainIsland(isMusicPage: boolean, activityIds: readonly
 export type MusicEqualizerMode = 'live' | 'fallback' | 'idle';
 
 export const EQUALIZER_BANDS = ['bass', 'lowMid', 'vocal', 'treble'] as const;
-/** Hide the music activity after five seconds without active playback. */
-export const MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS = 5000;
+/** Hide the music activity after eight seconds without active playback (the queue-end grace). */
+export const MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS = 8000;
 /** Bar level the equalizer rests at while nothing is playing. */
 export const EQUALIZER_REST_LEVEL = '.12';
 
@@ -221,8 +221,9 @@ export function isEndedTrackPush(
 }
 
 /** The pill's accessible name: a neutral one while no song is live. */
-export function resolveMusicIslandLabel(track: MusicTrack | null): string {
+export function resolveMusicIslandLabel(track: MusicTrack | null, queueEnded = false): string {
   if (!track) return '还没放歌';
+  if (queueEnded) return '已播完：' + track.title;
   return (track.isPlaying ? '正在播放：' : '已暂停：') + track.title;
 }
 
@@ -267,6 +268,11 @@ function MusicIsland() {
   // go away.
   const graceTimerRef = useRef<number | null>(null);
   const graceActiveRef = useRef(false);
+  // The queue ran out and the pill is in its grace window: it shows a small
+  // "已播完" state instead of looking like a song paused mid-way.
+  const [queueEnded, setQueueEnded] = useState(false);
+  // One touch on the pill during grace restarts the window; further touches don't.
+  const graceTouchResetUsedRef = useRef(false);
   const pauseHideTimerRef = useRef<number | null>(null);
   // Once the pause grace period expires, ignore repeated paused STATE pushes until playback resumes.
   const pausedActivityHiddenRef = useRef(false);
@@ -293,6 +299,45 @@ function MusicIsland() {
   // mounting it on boot reconnected the bridge and auto-resumed playback, so a
   // fresh entry showed — and played — music the user never started.
   const shouldMountFrame = openedOnce || isMusicPage;
+
+  // The queue-end grace expiry: the session is over, so the pill leaves and the
+  // finished song's identity is remembered to swallow the bridge's re-pushes.
+  const expireGrace = () => {
+    graceTimerRef.current = null;
+    graceActiveRef.current = false;
+    setQueueEnded(false);
+    endedTrackIdentityRef.current = musicTrackIdentity(lastTrackRef.current);
+    lastTrackRef.current = null;
+    setTrack(null);
+    // The queue ran out: nothing is left to resume later.
+    clearMusicResumeSession();
+    lastSavedResumeRef.current = null;
+    pausedActivityHiddenRef.current = true;
+  };
+  const armGraceTimer = () => {
+    if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
+    graceTimerRef.current = window.setTimeout(expireGrace, MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS);
+  };
+  const clearGraceTimer = () => {
+    if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
+    graceTimerRef.current = null;
+    graceActiveRef.current = false;
+    setQueueEnded(false);
+  };
+
+  // One touch on the pill during the grace window restarts it, so a user who
+  // reaches for the island just as the queue ends isn't cut off mid-tap.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (!graceActiveRef.current || graceTouchResetUsedRef.current) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('.qz-island-host')) return;
+      graceTouchResetUsedRef.current = true;
+      armGraceTimer();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
 
   // A paused song remains available briefly, then its activity disappears. This also covers
   // a paused resume-session restored before the music iframe has sent its first STATE.
@@ -467,11 +512,6 @@ function MusicIsland() {
       setMusicImmersive(message.immersive === true);
       setConnected(true);
       setShowFallback(false);
-      const clearGraceTimer = () => {
-        if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
-        graceTimerRef.current = null;
-        graceActiveRef.current = false;
-      };
       // The equalizer only moves while a song is playing; once playback stops the
       // bars fall back to their idle level instead of freezing on the last frame.
       // Hold a finished track as paused (its play control disabled) instead of
@@ -482,20 +522,12 @@ function MusicIsland() {
       const startGrace = (held: MusicTrack) => {
         if (graceActiveRef.current) return;
         graceActiveRef.current = true;
+        graceTouchResetUsedRef.current = false;
+        setQueueEnded(true);
         const graceTrack: MusicTrack = { ...held, isPlaying: false, canToggle: false, currentTime: held.duration };
         lastTrackRef.current = graceTrack;
         setTrack(graceTrack);
-        graceTimerRef.current = window.setTimeout(() => {
-          graceTimerRef.current = null;
-          graceActiveRef.current = false;
-          endedTrackIdentityRef.current = musicTrackIdentity(lastTrackRef.current);
-          lastTrackRef.current = null;
-          setTrack(null);
-          // The queue ran out: nothing is left to resume later.
-          clearMusicResumeSession();
-          lastSavedResumeRef.current = null;
-          pausedActivityHiddenRef.current = true;
-        }, MUSIC_ISLAND_INACTIVE_HIDE_DELAY_MS);
+        armGraceTimer();
       };
       if (!message.track || typeof message.track.title !== 'string') {
         restEqualizer();
@@ -524,7 +556,7 @@ function MusicIsland() {
         volume: Number.isFinite(volumeRaw) ? Math.max(0, Math.min(1, volumeRaw)) : null,
         isMuted: incoming.isMuted === true,
       };
-      // Ignore bridge heartbeats for a paused song after its five-second grace period.
+      // Ignore bridge heartbeats for a paused song after its grace period.
       if (pausedActivityHiddenRef.current && !nextTrack.isPlaying) return;
       if (nextTrack.isPlaying) {
         if (pauseHideTimerRef.current !== null) window.clearTimeout(pauseHideTimerRef.current);
@@ -595,6 +627,7 @@ function MusicIsland() {
       if (graceTimerRef.current !== null) window.clearTimeout(graceTimerRef.current);
       graceTimerRef.current = null;
       graceActiveRef.current = false;
+      setQueueEnded(false);
       if (pauseHideTimerRef.current !== null) window.clearTimeout(pauseHideTimerRef.current);
       pauseHideTimerRef.current = null;
       endedTrackIdentityRef.current = null;
@@ -667,6 +700,17 @@ function MusicIsland() {
     postMusicCommand(command, value);
   };
 
+  // Replay from the grace window's "已播完" state: rewind the finished song and
+  // play it again. Clearing the grace first lets the station's playing STATE
+  // revive the pill through the normal path.
+  const replayQueue = () => {
+    clearGraceTimer();
+    endedTrackIdentityRef.current = null;
+    pausedActivityHiddenRef.current = false;
+    sendCommand('seek', 0);
+    sendCommand('toggle');
+  };
+
   const commitSeekDraft = () => {
     const value = seekDraftRef.current;
     if (value === null) return;
@@ -729,10 +773,10 @@ function MusicIsland() {
     );
     previousTrackIdentityRef.current = nextIdentity;
     islandApi.update('music-playback', {
-      label: resolveMusicIslandLabel(track),
+      label: resolveMusicIslandLabel(track, queueEnded),
       ...(crossfade ? { transition: 'crossfade' as const } : {}),
     });
-  }, [hasTrack, isMusicPage, track?.title, track?.artist, track?.coverUrl, track?.isPlaying, islandApi, activityIds]);
+  }, [hasTrack, isMusicPage, track?.title, track?.artist, track?.coverUrl, track?.isPlaying, queueEnded, islandApi, activityIds]);
 
   useEffect(() => {
     if (!track || isMusicPage || activityIds.some(id => id !== 'music-playback')) {
@@ -840,6 +884,8 @@ function MusicIsland() {
           value={{
             track,
             connected,
+            queueEnded,
+            replayQueue,
             sendCommand,
             openMusic: () => navigate('/music'),
             openFullscreenPlayer,

@@ -130,6 +130,13 @@ export interface Activity {
   onPress: (() => void) | null;
   /** Bumped by crossfade updates: a new revision replaces the content layer instead of updating it. */
   revision: number;
+  /** Clock time (ms) the activity started. */
+  startedAt: number;
+  /**
+   * Clock time (ms) of the last start/update. The store's heartbeat sweep removes activities
+   * that stop reporting (a failed upload, a dropped connection) instead of leaving a ghost pill.
+   */
+  lastUpdatedAt: number;
   /** The group it shows in turn with (`ActivityOptions.group`), or null. */
   group: string | null;
   /** Optional structured state for background work shown in the activity list. */
@@ -156,6 +163,13 @@ export interface IslandApi {
    * while a call or route-loading activity holds the full capsule.
    */
   cycle(direction: IslandCycleDirection): void;
+  /**
+   * Opens the reminder banner shown over a call (runs that activity's tap handler) and dismisses
+   * the banner. No-ops when no banner is up.
+   */
+  pressCallBanner(): void;
+  /** Dismisses the reminder banner over a call without opening it. */
+  dismissCallBanner(): void;
   /** Running activities, primary first, including grouped ones waiting hidden. */
   readonly activities: readonly Activity[];
   /** What the island shows right now. */

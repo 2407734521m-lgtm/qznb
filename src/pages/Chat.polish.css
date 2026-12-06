@@ -6822,3 +6822,26 @@
 .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
   color: #43536b !important;
 }
+
+/* --- 12. 日期药丸与消息时间在壁纸上的可见度（2026-12-06 用户反馈）
+   用户指「时间显示那里也是深色的」：深色壁纸下日期药丸底 #232E3B
+   与照片同为深色，药丸边界融进背景、只剩一团暗影；浅色调药丸字
+   #8A94A6 压 #EAF0F7 也只有约 3:1。改法：深色调药丸改浅色磨砂
+   （白 .16 底 + 白 .28 边 + 近白字），在深照片上是一颗看得清的
+   浅胶囊；浅色调药丸字加深到 #5B6B80 并补一圈淡边。消息页脚时间
+   直接贴壁纸，按深浅加反色光晕，压在照片细节上也读得出。 */
+.im-page.im-page[data-wallpaper-tone="dark"] .im-day {
+  background: rgba(255, 255, 255, .16) !important;
+  border: .5px solid rgba(255, 255, 255, .28) !important;
+  color: #EDF3FA !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-day {
+  border: .5px solid rgba(34, 49, 74, .14) !important;
+  color: #5B6B80 !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-message-footer {
+  text-shadow: 0 1px 6px rgba(255, 255, 255, .5), 0 0 2px rgba(255, 255, 255, .4) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-message-footer {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45), 0 0 2px rgba(0, 0, 0, .35) !important;
+}

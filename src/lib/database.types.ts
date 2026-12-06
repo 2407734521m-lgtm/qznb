@@ -4595,6 +4595,7 @@ export type Database = {
           title: string
         }[]
       }
+      public_app_downloads: { Args: Record<PropertyKey, never>; Returns: Json }
       public_app_update: { Args: Record<PropertyKey, never>; Returns: Json }
       public_guest_landing: { Args: Record<PropertyKey, never>; Returns: Json }
       public_musicdl_app_update: {

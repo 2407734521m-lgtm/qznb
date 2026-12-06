@@ -18,6 +18,7 @@ import {
   evaluateUpdate,
   fetchMusicDlVersion,
   mergeRpcUpdate,
+  parseAppDownloadsRpc,
   type AppDownloadId,
   type AppEntry,
 } from '../lib/appDownloads';
@@ -198,30 +199,45 @@ export default function MeSettings() {
     else if (row.path) nav(row.path);
   }
 
-  // 面板第一次展开时拉版本数据：主站/管理版直读 site_settings 的 app_* 键
-  // （已登录成员可读），音乐下载拉版本文件；任一路失败都回退固定下载地址，
-  // 不让下载入口跟着挂掉。
+  // 面板第一次展开时拉版本数据：主站/管理版走 public_app_downloads()
+  // （site_settings 的 SELECT 策略只放行管理员会话与标题键，普通成员
+  // 直读不到 app_* 键），RPC 无数据时回退直读 + my_role；音乐下载拉
+  // 版本文件。任一路失败都回退固定下载地址，不让下载入口跟着挂掉。
   useEffect(() => {
     if (expanded !== 'apps' || appLoadStartedRef.current) return;
     appLoadStartedRef.current = true;
     let live = true;
     void (async () => {
-      const [settingsResult, roleResult, musicdl] = await Promise.all([
-        supabase.from('site_settings').select('key, value').in('key', APP_SETTINGS_KEYS),
-        supabase.rpc('my_role'),
+      const [rpcResult, musicdl] = await Promise.all([
+        supabase.rpc('public_app_downloads'),
         fetchMusicDlVersion().catch(() => null),
       ]);
       if (!live) return;
-      const settings: Record<string, string> = {};
-      (settingsResult.data ?? []).forEach((row: { key: string; value: string }) => { settings[row.key] = row.value ?? ''; });
+      const fromRpc = rpcResult.error ? null : parseAppDownloadsRpc(rpcResult.data);
+      let settings: Record<string, string> = {};
+      let role = '';
+      let loadFailed = false;
+      if (fromRpc) {
+        settings = fromRpc.settings;
+        role = fromRpc.isAdmin ? 'super_admin' : 'member';
+      } else {
+        const [settingsResult, roleResult] = await Promise.all([
+          supabase.from('site_settings').select('key, value').in('key', APP_SETTINGS_KEYS),
+          supabase.rpc('my_role'),
+        ]);
+        if (!live) return;
+        (settingsResult.data ?? []).forEach((row: { key: string; value: string }) => { settings[row.key] = row.value ?? ''; });
+        role = typeof roleResult.data === 'string' ? roleResult.data : '';
+        loadFailed = Boolean(settingsResult.error) || !Object.keys(settings).length;
+      }
       setAppEntries(buildAppEntries({
         settings,
         musicdl,
         current: currentApp,
-        role: typeof roleResult.data === 'string' ? roleResult.data : '',
+        role,
         base: window.location.href,
       }));
-      if (settingsResult.error && !musicdl) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
+      if (loadFailed && !musicdl) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
     })();
     return () => { live = false; };
   }, [expanded, currentApp]);

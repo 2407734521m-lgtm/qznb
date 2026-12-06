@@ -6664,3 +6664,79 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* --- 8. 线上实查小修（2026-12-06 #934 上线后设备浏览器实查）-----------
+   ① 折射版输入胶囊右端双层边框：外框 1px 边框与 LiquidGlass 画布自带
+      边缘高光错开成两道轮廓。折射开启时外框去掉边框，只留单层阴影
+      定轮廓（聚焦环仍是外圈 box-shadow，单层）。
+   ② feed 底部留白 20→30，与 scrollPaddingEnd 30 对齐，「已送达」页脚
+      不再被输入区渐隐遮半截。
+   ③ 展开态顶栏文字压照片对比低：给 stack 加一层柔和径向衬底（无边框、
+      无模糊，不成灰框；与 #931 的文字投影互补，衬底降背景亮度、投影
+      保字形边缘）。深色调压暗、浅色调提亮，收缩胶囊不加（有玻璃底）。 */
+.im-page.im-page.im-glass-on .im-input-wrap {
+  border: 0 !important;
+}
+.im-page.im-page.im-glass-on[data-wallpaper-tone="dark"] .im-input-wrap {
+  border: 0 !important;
+}
+.im-page.im-page .im-feed {
+  padding-bottom: 30px !important;
+}
+/* stack 本身是绝对定位（left:50% 居中），::before 直接以它为包含块；
+   只加 isolation 让 z-index:-1 的衬底落在 stack 内容之后、顶栏背景之前。 */
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  isolation: isolate !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: -16px -30px !important;
+  z-index: -1 !important;
+  border-radius: 40px !important;
+  pointer-events: none !important;
+  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 84%) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-contact-stack::before {
+  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(8, 12, 18, .20), rgba(8, 12, 18, 0) 84%) !important;
+}
+/* 浅色调展开文字加白色光晕投影（深色调已有 #931 的深色投影）：名字与
+   副标题压在滚动中的蓝气泡/日期条上时靠光晕保字形。 */
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-title,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-meta,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
+  text-shadow: 0 1px 8px rgba(255, 255, 255, .6), 0 0 2px rgba(255, 255, 255, .55) !important;
+}
+
+/* --- 9. 顶栏渐隐层扩到整个顶栏区（2026-12-06 云端复核）---------------
+   #936 顶栏悬浮化后 feed 从顶栏下方穿过，原渐隐层只在顶栏下沿 40px，
+   气泡在顶栏透明区内以全饱和蓝直达顶边硬切（云端像素采样实证）。
+   渐隐层改为覆盖顶栏全高 + 下延 56px：顶栏区内模糊+微压暗，越过下沿
+   后渐渐放行，mask 长尾避免下沿硬线。胶囊/圆钮在渐隐层之上（顶栏
+   子元素 z 序更高），折射画布不受影响。 */
+.im-page.im-page .im-head::after {
+  top: 0 !important;
+  height: calc(100% + 56px) !important;
+  z-index: 0 !important;
+}
+.im-page.im-page .im-head .im-back,
+.im-page.im-page .im-head .im-video-call,
+.im-page.im-page .im-head .im-contact-stack {
+  z-index: 2 !important;
+}
+.im-page.im-page .im-head::after {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .12) 45%, rgba(255, 255, 255, 0) 100%) !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%) !important;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, transparent 100%) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+  background: linear-gradient(to bottom, rgba(20, 26, 34, .32) 0%, rgba(20, 26, 34, .14) 45%, rgba(20, 26, 34, 0) 100%) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head::after {
+    background: linear-gradient(to bottom, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .2) 45%, rgba(255, 255, 255, 0) 100%) !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+    background: linear-gradient(to bottom, rgba(20, 26, 34, .55) 0%, rgba(20, 26, 34, .2) 45%, rgba(20, 26, 34, 0) 100%) !important;
+  }
+}

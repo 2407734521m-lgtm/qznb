@@ -720,7 +720,9 @@ export default function Chat() {
     // 直接贴上输入胶囊；给虚拟列表留滚动内边距，滚到底时最后一行与输入区
     // 之间保留 20px、第一行与顶栏之间保留 16px。
     scrollPaddingStart: 198,
-    scrollPaddingEnd: 20,
+    // 30 而非 20：最后一行含「已送达」页脚，20 时页脚落在输入区 36px
+    // 渐隐层内被遮半截（2026-12-06 线上实查）；30 让页脚基本退出渐隐区。
+    scrollPaddingEnd: 30,
     // 行必须按消息 id 取 key，不能用默认的下标：消失动画直接写在行节点上
     // （height:0 / overflow:hidden），下标 key 会让下一条消息复用这条
     // 已收起的节点、被裁成看不见；id key 让消失行直接卸载、样式跟着走。

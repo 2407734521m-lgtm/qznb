@@ -192,6 +192,24 @@ const QianzhiFullscreen: React.FC = () => {
     }, [enterFullscreen, exitFullscreen]);
 
     useEffect(() => {
+        // Fullscreen belongs to the player view: the immersive class hides
+        // the home/lattice layers, so navigating away while it is on (the
+        // back button, history back) would land on a hidden home layer and
+        // strand the user on a bare visualizer. Leaving the player view
+        // ends fullscreen; coming back does not re-enter on its own —
+        // auto-enter still needs a fresh play action.
+        const unsubscribe = useAppViewStore.subscribe((state) => {
+            if (state.view !== 'player' && modeRef.current !== 'off') {
+                if (document.fullscreenElement) {
+                    void document.exitFullscreen().catch(() => undefined);
+                }
+                setMode('off');
+            }
+        });
+        return unsubscribe;
+    }, [setMode]);
+
+    useEffect(() => {
         const syncFromBrowser = () => {
             enteringRef.current = false;
             if (document.fullscreenElement) {
@@ -434,6 +452,15 @@ const QianzhiFullscreen: React.FC = () => {
     }, [toggleFullscreen]);
 
     const isActive = mode !== 'off';
+    // Embedded in the main site, the parent's "返回 Class Memory" pill sits in
+    // the same top-right corner and covers this button while fullscreen is
+    // off (the pill hides itself once the bridge reports immersive). Step
+    // down below the pill in that state; in fullscreen the pill is gone and
+    // the button returns to the corner. z-[195] keeps the button tappable
+    // over Folia's ponder tutorial hotspot (z-[190], same corner) while the
+    // ponder stage itself (z-[220]) still covers it during a tutorial.
+    const isEmbedded = typeof window !== 'undefined' && window.parent !== window;
+    const steppedDownForPill = isEmbedded && !isActive;
     return (
         <button
             type="button"
@@ -442,9 +469,11 @@ const QianzhiFullscreen: React.FC = () => {
             title={t(isActive ? 'ui.exitFullscreen' : 'ui.enterFullscreen')}
             aria-pressed={isActive}
             onClick={toggleFullscreen}
-            className="fixed z-[90] flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/85 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:bg-black/65 hover:text-white"
+            className="fixed z-[195] flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/85 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:bg-black/65 hover:text-white"
             style={{
-                top: 'max(12px, env(safe-area-inset-top))',
+                top: steppedDownForPill
+                    ? 'calc(max(12px, env(safe-area-inset-top)) + 56px)'
+                    : 'max(12px, env(safe-area-inset-top))',
                 right: 'max(12px, env(safe-area-inset-right))',
             }}
         >

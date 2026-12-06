@@ -64,6 +64,26 @@ if (app !== originalApp) {
     await fs.writeFile(appPath, app, 'utf8');
 }
 
+// Upstream's player back button is hover-only: it reveals when the pointer
+// moves into the top-left hotspot, and touch has no hover, so on phones the
+// button stays at opacity 0 with pointer-events none and the player page
+// has no visible way back to the library. Keep it always visible on
+// coarse-pointer (touch) devices; desktop hover behavior is unchanged.
+const chromePath = path.join(foliaDir, 'src/components/visualizer/usePlayerChrome.tsx');
+let chrome = await fs.readFile(chromePath, 'utf8');
+const originalChrome = chrome;
+const backVisibilityAnchor = '    const isBackButtonVisible = props?.alwaysShowBackButton || showBackButton;';
+const backVisibilityReplacement = [
+    "    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;",
+    '    const isBackButtonVisible = props?.alwaysShowBackButton || showBackButton || isCoarsePointer;',
+].join('\n');
+if (!chrome.includes('isCoarsePointer')) {
+    chrome = replaceOnce(chrome, backVisibilityAnchor, backVisibilityReplacement, 'player back button touch visibility');
+}
+if (chrome !== originalChrome) {
+    await fs.writeFile(chromePath, chrome, 'utf8');
+}
+
 // The immersive class only hides chrome; the player, capsule, lyrics, queue and
 // volume all stay mounted and keep working in and out of fullscreen.
 const cssPath = path.join(foliaDir, 'src/index.css');

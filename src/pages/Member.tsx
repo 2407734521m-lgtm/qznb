@@ -11,6 +11,9 @@ import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import MorphingDialog from '../components/fx3/MorphingDialog';
+import FlipCard from '../components/fx4/FlipCard';
+import { flipBackText } from '../components/fx4/fx4CardHelpers';
+import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
 import OrbitingCircles, { selectOrbitPeople } from '../components/fx/OrbitingCircles';
 import { parseSocial } from '../data/social';
@@ -319,6 +322,8 @@ export default function Member() {
   // 个性签名放到 hero 名字下方当状态行（参考图版式），资料卡里不再重复。
   const sig = m?.signature ? String(m.signature) : '';
   const infoRows = rows.filter(([k]) => k !== '个性签名');
+  // fx4 批次1：270 翻卡背面大字取材（签名优先、其次简介），只用已加载资料
+  const flipBack = flipBackText(sig, m?.bio ? String(m.bio) : '', name);
   // P5 轨道环绕：目录中除本页成员外的前 8 位同学（目录为空时不渲染轨道层）。
   const orbitPeople = selectOrbitPeople(
     Object.entries(dirMap).map(([pid, v]) => ({ id: pid, name: v.name, avatarPath: v.avatar })),
@@ -474,7 +479,7 @@ export default function Member() {
       </section>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
         <label className="mp-email-option">
-          <input type="checkbox" checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} />
+          <CheckboxBounce checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} ariaLabel="同时发送邮件提醒" />
           <span>同时发送邮件提醒（仅对这次申请生效）</span>
         </label>
       )}
@@ -513,10 +518,16 @@ export default function Member() {
         </motion.section>
       )}
       {infoRows.length > 0 ? (
-        <motion.section className="mp-card" {...itemProps(2)}>
-          {infoRows.map(([k, v]) => (
-            <div className="mp-row" key={k}><div className="mp-k">{k}</div><div className="mp-v">{v}</div></div>
-          ))}
+        /* fx4 批次1：270 翻卡——正面资料行、背面签名大字（入场仍走原 itemProps） */
+        <motion.section {...itemProps(2)}>
+          <FlipCard
+            front={infoRows.map(([k, v]) => (
+              <div className="mp-row" key={k}><div className="mp-k">{k}</div><div className="mp-v">{v}</div></div>
+            ))}
+            backText={flipBack.text}
+            backSource={flipBack.source}
+            backName={name || '这位同学'}
+          />
         </motion.section>
       ) : !videoUrl && (
         <motion.p className="mp-empty" {...itemProps(2)}>这位同学暂未公开更多个人资料。</motion.p>

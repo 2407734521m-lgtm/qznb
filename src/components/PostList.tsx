@@ -2,7 +2,7 @@ import { errorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import './PostList.layout.css';
 import './PostList.longform.css';
@@ -28,10 +28,9 @@ import type { CardStackItem } from './fx3/CardStack';
 import { blurFadeDelay } from './fx3/fx3Helpers';
 import { isStackImageUrl, pickFeaturedPosts, stackExcerpt } from './fx3/fx3StackHelpers';
 import LikeBurst from './fx/LikeBurst';
-import BorderBeam from './fx/BorderBeam';
-import { useSpotlight, SpotlightLayer } from './fx/Spotlight';
+import { useSpotlight } from './fx/Spotlight';
 import ShinyText from './fx/ShinyText';
-import { GlowingBorderLayer } from './fx/GlowingEffect';
+import { TweetCard, TweetCommentButton, TweetHeader, TweetLikeButton } from './fx4/TweetCard';
 import AnimatedCircularProgress from './fx/AnimatedCircularProgress';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
@@ -899,30 +898,25 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                 }}
               >
                 <BlurFade delay={blurFadeDelay(i)}>
-                <motion.article id={`${section}-post-${p.id}`}
-                  className={`post${highlightedPostId === p.id ? ' post--focused' : ''}`}
-                  tabIndex={-1}
-                  initial={false}
-                  aria-posinset={i + 1}
-                  aria-setsize={visiblePosts.length}
-                  onPointerMove={spotlight.onPointerMove}
-                  onPointerDown={spotlight.onPointerDown}
-                  onPointerUp={spotlight.onPointerUp}
-                  onPointerCancel={spotlight.onPointerCancel}
-                  onPointerLeave={spotlight.onPointerLeave}
+                {/* fx4 259 TweetCard：推文风卡外壳（光晕/边框光/光束与原内联写法一致），虚拟行测量不动 */}
+                <TweetCard
+                  id={`${section}-post-${p.id}`}
+                  focused={highlightedPostId === p.id}
+                  posInSet={i + 1}
+                  setSize={visiblePosts.length}
+                  featured={!!((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured)}
+                  spotlight={spotlight}
                 >
-                <SpotlightLayer tone={((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) ? 'berry' : 'warm'} />
-                <GlowingBorderLayer tone={((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) ? 'berry' : 'warm'} />
-                {((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) && (
-                  <BorderBeam duration={9} color="rgba(180, 67, 85, .5)" />
-                )}
-            <div className="hd">
-              <Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />
-              <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}
-                {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ marginLeft: 8, fontSize: 11 }}><ShinyText text="置顶" color="#47845A" shine="#cdeeda" /></span>}
-                {p.is_featured && <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}><ShinyText text="精选" color="#9B773D" shine="#f6e7bd" /></span>}</div>
-                <div className="tm">{timeAgo(p.created_at)}</div></div>
-            </div>
+            <TweetHeader
+              avatar={<Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />}
+              name={a ? (a.display_name ?? a.username) : '…'}
+              username={a?.username}
+              timeLabel={timeAgo(p.created_at)}
+              badges={<>
+                {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ fontSize: 11 }}><ShinyText text="置顶" color="#47845A" shine="#cdeeda" /></span>}
+                {p.is_featured && <span className="chip" style={{ fontSize: 11 }}><ShinyText text="精选" color="#9B773D" shine="#f6e7bd" /></span>}
+              </>}
+            />
             {p.moderation_status === 'hidden' && (
               <div role="note" style={{ margin: '8px 0 2px', padding: '8px 10px', borderRadius: 10, background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12', fontSize: 12.5, lineHeight: 1.55 }}>
                 <strong>已被隐藏</strong>{p.author_id === me ? '，其他同学看不到这条内容。' : '（仅作者与管理员可见）'}{p.hidden_reason ? ` 原因：${p.hidden_reason}` : ''}
@@ -945,7 +939,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   <button className="ghost" disabled={editPostBusy} onClick={() => { setEditPostId(null); setEditPostText(''); setEditPostImage(null); setRemovePostImage(false); }}>取消</button>
                 </div>
               </div>
-            ) : <><p className="bd">{p.content}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}</>}
+            ) : <><p className="bd fx4-tweet__body">{p.content}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}</>}
             {isFeed && poll && <section className="impression-poll" aria-label="印象匿名投票" aria-busy={votingPostId === p.id}>
               <div className="impression-poll__top">
                 <strong>✦ 印象投票</strong>
@@ -986,17 +980,22 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                       : '已匿名投票 · 再次选择可修改'}</span>
               </div>
             </section>}
-            <div className="ft">
-              <button className={liked[p.id] ? 'liked' : ''} onClick={() => toggleLike(p)} aria-pressed={!!liked[p.id]} aria-label={liked[p.id] ? '取消点赞' : '点赞'}>
-                <span className="like-wrap">
-                  <svg className="like-ico" viewBox="0 0 24 24" aria-hidden="true" fill={liked[p.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
-                  {likeBurst?.id === p.id && (
-                    <LikeBurst burstKey={likeBurst.key} onDone={() => setLikeBurst(current => (current?.id === p.id ? null : current))} />
-                  )}
-                </span>{likes[p.id] || ''}
-              </button>
-              <button type="button" aria-expanded={open} aria-controls={`${section}-comments-${p.id}`}
-                onClick={() => setOpenCmt(current => ({ ...current, [p.id]: !open }))}>{list.length} 条评论</button>
+            <div className="ft fx4-tweet__actions">
+              <TweetLikeButton
+                liked={!!liked[p.id]}
+                count={likes[p.id] || 0}
+                onToggle={() => toggleLike(p)}
+                burst={likeBurst?.id === p.id ? (
+                  <LikeBurst burstKey={likeBurst.key} onDone={() => setLikeBurst(current => (current?.id === p.id ? null : current))} />
+                ) : undefined}
+              />
+              <TweetCommentButton
+                count={list.length}
+                open={open}
+                controlsId={`${section}-comments-${p.id}`}
+                onToggle={() => setOpenCmt(current => ({ ...current, [p.id]: !open }))}
+              />
+              <span className="fx4-tweet__spacer" aria-hidden="true" />
               {p.author_id === me && <button className="mini ghost" onClick={() => beginEditPost(p)}>编辑</button>}
               {p.author_id !== me && <button className="mini ghost" onClick={() => reportPost(p)}>举报</button>}
               {(p.author_id === me || isAdmin) && <button className="del" onClick={() => delPost(p)}>删除</button>}
@@ -1034,7 +1033,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   onClick={() => void addCmt(p)}>{sendingComment[p.id] ? '发送中…' : '发送'}</button>
               </div>
             </div>}
-                </motion.article>
+                </TweetCard>
                 </BlurFade>
               </div>
             );

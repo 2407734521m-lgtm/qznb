@@ -10,7 +10,7 @@ import BlurImg from '../components/fx/BlurImg';
 import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
-import { AlbumFolderCard } from '../components/fx/Folder';
+import FolderFloat from '../components/fx4/FolderFloat';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type A = { id: number; title: string; category: string; cover_url: string | null; created_at: string; n?: number; first_photo?: string | null };
@@ -105,15 +105,11 @@ export default function Album() {
       </div>
       <div className="af-album-masonry">
         {visibleRows.map((a, i) => (
-          <AlbumFolderCard
-            key={a.id}
-            title={a.title}
-            category={a.category}
-            meta={`${a.category} · ${a.n ?? 0} 张`}
-            index={i}
-            cover={<Cover url={(a.cover_url ?? a.first_photo) ? signedCovers[(a.cover_url ?? a.first_photo) as string] : undefined} title={a.title} />}
-            onOpen={() => nav(`/albums/${a.id}`)}
-          />
+          /* fx4 批次1：314 浮动文件夹造型（导航与封面逻辑原样，入场节奏沿用原 0.05s 步进） */
+          <FolderFloat key={a.id} index={i} onClick={() => nav(`/albums/${a.id}`)}>
+            <div className="af-cov"><Cover url={(a.cover_url ?? a.first_photo) ? signedCovers[(a.cover_url ?? a.first_photo) as string] : undefined} title={a.title} /></div>
+            <div className="af-t"><h4>{a.title}</h4><p>{a.category} · {a.n ?? 0} 张</p></div>
+          </FolderFloat>
         ))}
       </div>
       {!loading && !loadError && wallItems.length > 0 && (

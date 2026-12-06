@@ -1,0 +1,340 @@
+/* 第四轮批次1表单底座组样式：CodeSlots（268）/ CheckboxBounce（381）/
+   InputGlow（382）/ BellToggle（266）。方向 A 清透冷色：白底、浅灰、莓红 #B44355 点缀。
+   动画只动 transform / opacity / filter；InputGlow 的 box-shadow 过渡与代码槽聚焦光晕
+   是效果本体、只在聚焦时出现；对勾描画用 stroke-dashoffset（381 效果本体）。
+   全动态：prefers-reduced-motion 只减弱幅度与时长，不整卡静止。 */
+
+.fx4-slots,
+.fx4-check,
+.fx4-bell {
+  --fx4-berry: #b44355;
+  --fx4-cool: #6f8cae;
+  --fx4-cool-soft: rgba(111, 140, 174, .18);
+  --fx4-ink: #20242c;
+  --fx4-line: #d7dde6;
+}
+
+/* ---------- 268 CodeSlots 代码槽 ---------- */
+/* 容器沿用 .code-input 的尺寸规格（styles-form-ux），这里只加槽位层与光效。 */
+.fx4-slots {
+  position: relative;
+}
+.fx4-slot {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+}
+.fx4-slot > input.fx4-slot-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+/* 聚焦光环：独立一层只动 opacity/transform，不改输入框布局 */
+.fx4-slot-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 15px;
+  border: 1.5px solid var(--fx4-cool);
+  box-shadow: 0 0 14px var(--fx4-cool-soft);
+  opacity: 0;
+  transform: scale(.97);
+  pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.fx4-slot.is-active .fx4-slot-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+/* 填入微弹：数字落格时底光条弹一下（装饰层重挂触发，输入框不重挂、不丢焦点） */
+.fx4-slot-pop {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 7px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fx4-cool);
+  opacity: 0;
+  transform: scaleX(.3);
+  pointer-events: none;
+}
+.fx4-slot-pop.is-pop {
+  animation: fx4-slot-pop .34s cubic-bezier(.22, 1.4, .36, 1);
+}
+@keyframes fx4-slot-pop {
+  0% { opacity: 0; transform: scaleX(.3) translateY(2px); }
+  45% { opacity: .85; transform: scaleX(1.12) translateY(0); }
+  100% { opacity: .5; transform: scaleX(1) translateY(0); }
+}
+.fx4-slot.is-filled .fx4-slot-pop { opacity: .5; transform: scaleX(1); }
+/* 填满微光：一条冷光扫过整排槽位，只扫一次 */
+.fx4-slots-sweep {
+  position: absolute;
+  inset: -4px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx4-slots-sweep::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  background: linear-gradient(100deg, transparent, rgba(150, 180, 215, .34), transparent);
+  transform: translateX(-120%) skewX(-12deg);
+  animation: fx4-slots-sweep .62s ease-out;
+}
+@keyframes fx4-slots-sweep {
+  to { transform: translateX(340%) skewX(-12deg); }
+}
+.fx4-slots.is-complete .fx4-slot-ring {
+  border-color: rgba(111, 140, 174, .55);
+  opacity: .55;
+  transform: scale(1);
+}
+/* 登录卡内聚焦：冷光边框（压过旧暖色聚焦），错误态红边优先 */
+.login-card .code-input.fx4-slots .fx4-slot > input.fx4-slot-input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus {
+  border-color: var(--fx4-cool) !important;
+  box-shadow: 0 0 0 3px var(--fx4-cool-soft), 0 0 16px rgba(111, 140, 174, .16) !important;
+  transition: box-shadow .24s ease, border-color .24s ease;
+}
+.login-card .code-input.fx4-slots.is-error .fx4-slot > input.fx4-slot-input:not([type="checkbox"]):not([type="range"]):not([type="file"]) {
+  border-color: #d9534f !important;
+}
+.login-card .code-input.fx4-slots.is-error .fx4-slot > input.fx4-slot-input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus {
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 3px rgba(217, 83, 79, .16), 0 0 14px rgba(217, 83, 79, .14) !important;
+}
+.fx4-slots.is-error .fx4-slot-ring {
+  border-color: #d9534f;
+  box-shadow: 0 0 12px rgba(217, 83, 79, .16);
+}
+.fx4-slots.is-error .fx4-slot-pop { background: #d9534f; }
+.fx4-slots.is-disabled { opacity: .55; }
+
+/* ---------- 381 CheckboxBounce 弹跳复选 ---------- */
+.fx4-check {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  vertical-align: middle;
+}
+/* 协议行：视觉框对齐第一行文字中心（触控区仍是整 44px） */
+.fx4-check-start {
+  align-self: flex-start;
+  margin-top: -10px;
+}
+.fx4-check > input.fx4-check-input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  -webkit-tap-highlight-color: transparent;
+}
+.login-wrap .login-card .fx4-check > input.fx4-check-input[type="checkbox"] {
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.fx4-check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid #c3cedd;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.fx4-check-box.is-on {
+  background: var(--fx4-berry);
+  border-color: var(--fx4-berry);
+}
+.fx4-check-box.is-bouncing {
+  animation: fx4-check-bounce .36s cubic-bezier(.22, 1.2, .36, 1);
+}
+@keyframes fx4-check-bounce {
+  0% { transform: scale(.82); }
+  42% { transform: scale(var(--fx4-check-peak, 1.18)); }
+  68% { transform: scale(.94); }
+  86% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+.fx4-check-mark {
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+.fx4-check-mark path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  transition: stroke-dashoffset var(--fx4-check-draw, .28s) ease-out;
+}
+.fx4-check-box.is-on .fx4-check-mark path { stroke-dashoffset: 0; }
+.fx4-check > input.fx4-check-input:focus-visible + .fx4-check-box {
+  border-color: var(--fx4-berry);
+  box-shadow: 0 0 0 3px rgba(180, 67, 85, .22);
+}
+.fx4-check.is-disabled { opacity: .5; }
+.fx4-check.is-disabled > input.fx4-check-input { cursor: default; }
+
+/* ---------- 382 InputGlow 发光输入 ---------- */
+/* 只动 box-shadow / 边框色过渡（效果本体），聚焦才亮；错误态红光优先于冷光。 */
+.login-card .float-field .fx4-glow input:not([type="checkbox"]):not([type="range"]):not([type="file"]) {
+  transition: box-shadow var(--fx4-glow-ms, .24s) ease, border-color var(--fx4-glow-ms, .24s) ease, background-color .16s ease;
+}
+.login-card .float-field .fx4-glow input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus {
+  border-color: #7d95b5 !important;
+  box-shadow: 0 0 0 3px rgba(111, 140, 174, .16), 0 0 18px rgba(111, 140, 174, .18) !important;
+}
+.login-card .float-field.has-error .fx4-glow input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus,
+.login-card .float-field .fx4-glow.is-error input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus {
+  border-color: #d9534f !important;
+  box-shadow: 0 0 0 3px rgba(217, 83, 79, .16), 0 0 16px rgba(217, 83, 79, .15) !important;
+}
+.login-card .float-field .fx4-glow.is-error input:not([type="checkbox"]):not([type="range"]):not([type="file"]) {
+  border-color: #d9534f !important;
+}
+
+/* ---------- 266 BellToggle 铃铛开关 ---------- */
+.fx4-bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 44px;
+  flex: 0 0 64px;
+  vertical-align: middle;
+}
+.fx4-bell > input.fx4-bell-input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 3;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx4-bell-track {
+  position: relative;
+  width: 54px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--fx4-line);
+  background: #eef1f5;
+  pointer-events: none;
+  transition: background-color .22s ease, border-color .22s ease;
+}
+.fx4-bell.is-on .fx4-bell-track {
+  background: #f6e2e6;
+  border-color: rgba(180, 67, 85, .45);
+}
+.fx4-bell-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(32, 36, 44, .18);
+  display: grid;
+  place-items: center;
+  color: #98a3b3;
+  transform: translateX(0);
+  transition: transform .26s cubic-bezier(.22, 1.2, .36, 1), color .2s ease;
+}
+.fx4-bell.is-on .fx4-bell-knob {
+  transform: translateX(24px);
+  color: var(--fx4-berry);
+}
+.fx4-bell-glyph {
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 16%;
+}
+.fx4-bell-glyph.is-swinging {
+  animation: fx4-bell-swing .52s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes fx4-bell-swing {
+  0% { transform: rotate(0deg); }
+  22% { transform: rotate(var(--fx4-bell-deg, 16deg)); }
+  48% { transform: rotate(calc(var(--fx4-bell-deg, 16deg) * -.68)); }
+  72% { transform: rotate(calc(var(--fx4-bell-deg, 16deg) * .38)); }
+  100% { transform: rotate(0deg); }
+}
+/* 声波：开时两圈弧从铃铛向外扩散一次 */
+.fx4-bell-wave {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(180, 67, 85, .55);
+  opacity: 0;
+  transform: scale(.55);
+  pointer-events: none;
+  animation: fx4-bell-wave .58s ease-out forwards;
+}
+@keyframes fx4-bell-wave {
+  0% { opacity: .75; transform: scale(.55); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+/* 静音斜线：关时画出、开时收回 */
+.fx4-bell-slash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: #98a3b3;
+  transform: translate(-50%, -50%) rotate(-42deg) scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--fx4-bell-slash-ms, .26s) ease-out;
+  pointer-events: none;
+}
+.fx4-bell:not(.is-on) .fx4-bell-slash {
+  transform: translate(-50%, -50%) rotate(-42deg) scaleX(1);
+}
+.fx4-bell > input.fx4-bell-input:focus-visible + .fx4-bell-track {
+  box-shadow: 0 0 0 3px rgba(180, 67, 85, .22);
+  border-color: var(--fx4-berry);
+}
+.fx4-bell.is-disabled { opacity: .5; }
+.fx4-bell.is-disabled > input.fx4-bell-input { cursor: default; }
+
+/* 减动效：幅度与时长减弱，动画保留（JS 侧同时压低峰值变量） */
+@media (prefers-reduced-motion: reduce) {
+  .fx4-slot-ring { transition-duration: .09s; }
+  .fx4-slot-pop.is-pop { animation-duration: .16s; }
+  .fx4-slots-sweep::before { animation-duration: .3s; }
+  .fx4-check-box.is-bouncing { animation-duration: .18s; }
+  .fx4-bell-glyph.is-swinging { animation-duration: .26s; }
+  .fx4-bell-wave { animation-duration: .3s; }
+  .fx4-bell-knob { transition-duration: .12s; }
+}

@@ -1,0 +1,280 @@
+/* fx4 批次1 轻效果样式：280 订阅按钮 / 312 撕票 / 314 浮动文件夹 / 270 翻卡。
+   清透冷色（白底、浅灰、莓红 #B44355 点缀）；动画只动 transform / opacity / filter；
+   无 backdrop-filter；prefers-reduced-motion 只减弱幅度与速度，不整卡静止。
+   持续型动画离屏暂停：组件以 data-live / 类名控制 animation-play-state，
+   滚动中由 fx 的 .fx-scrolling 一并暂停。 */
+
+/* ---------- 280 AnimatedSubscribeButton ---------- */
+.fx4-sub {
+  --fx4-sub-press: .96;
+  --fx4-sub-swing: 18deg;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 20px;
+  margin-top: 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+.fx4-sub:active:not(:disabled) { transform: scale(var(--fx4-sub-press)); }
+.fx4-sub:disabled { cursor: default; opacity: .85; }
+.fx4-sub:focus-visible { outline: 2px solid #B44355; outline-offset: 2px; }
+/* 两层色面交叉淡入淡出做 morph，不动 background 本身 */
+.fx4-sub-tint {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .38s ease;
+  pointer-events: none;
+}
+.fx4-sub-tint-idle { background: linear-gradient(135deg, #C2516A, #B44355); opacity: 1; }
+.fx4-sub-tint-joined { background: #FDF3F5; }
+.fx4-sub.is-joined { color: #B44355; border-color: #EBC3CB; }
+.fx4-sub.is-joined .fx4-sub-tint-idle { opacity: 0; }
+.fx4-sub.is-joined .fx4-sub-tint-joined { opacity: 1; }
+.fx4-sub.is-busy .fx4-sub-tint-idle { opacity: .55; }
+.fx4-sub-content {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  animation: fx4-sub-pop .34s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes fx4-sub-pop {
+  from { opacity: 0; transform: scale(.88) translateY(2px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.fx4-sub-icon { display: inline-flex; flex: none; }
+.fx4-sub-icon svg { width: 17px; height: 17px; display: block; }
+.fx4-sub-hint { font-size: 12px; font-weight: 600; opacity: .72; }
+/* 未报名：铃铛在视口内轻轻微摆（离屏暂停） */
+.fx4-sub-bell-live { transform-origin: 50% 12%; animation: fx4-sub-bell-idle 2.6s ease-in-out infinite; }
+@keyframes fx4-sub-bell-idle {
+  0%, 100% { transform: rotate(0deg); }
+  8% { transform: rotate(calc(var(--fx4-sub-swing) * .45)); }
+  16% { transform: rotate(calc(var(--fx4-sub-swing) * -.35)); }
+  24% { transform: rotate(calc(var(--fx4-sub-swing) * .18)); }
+  32% { transform: rotate(0deg); }
+}
+/* 已报名：铃铛一次性阻尼摆动 + 对勾弹入 */
+.fx4-sub-bell-swing { transform-origin: 50% 12%; animation: fx4-sub-bell-swing .9s ease-out; }
+@keyframes fx4-sub-bell-swing {
+  0% { transform: rotate(0deg); }
+  18% { transform: rotate(var(--fx4-sub-swing)); }
+  38% { transform: rotate(calc(var(--fx4-sub-swing) * -.66)); }
+  58% { transform: rotate(calc(var(--fx4-sub-swing) * .42)); }
+  76% { transform: rotate(calc(var(--fx4-sub-swing) * -.2)); }
+  100% { transform: rotate(0deg); }
+}
+.fx4-sub-check { animation: fx4-sub-check-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes fx4-sub-check-pop {
+  from { opacity: 0; transform: scale(.4) rotate(-14deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.fx-scrolling .fx4-sub-bell-live { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .fx4-sub { --fx4-sub-press: .985; --fx4-sub-swing: 6deg; transition-duration: .1s; }
+  .fx4-sub-content { animation-duration: .2s; }
+  .fx4-sub-bell-live { animation-duration: 3.6s; }
+  .fx4-sub-bell-swing { animation-duration: .55s; }
+  .fx4-sub-check { animation-duration: .24s; }
+}
+
+/* ---------- 312 TearTicket ---------- */
+.fx4-ticket {
+  position: relative;
+  margin-top: 10px;
+  border: 1px solid #E6EBF1;
+  border-radius: 16px;
+  background: #FFFDFE;
+  box-shadow: 0 4px 14px rgba(31, 42, 58, .05);
+  overflow: hidden;
+  animation: fx4-ticket-in .42s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes fx4-ticket-in {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fx4-ticket-front { padding: 12px 92px 12px 14px; min-height: 92px; }
+.fx4-ticket-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .14em; color: #B44355; }
+.fx4-ticket-title { margin-top: 3px; font-size: 15.5px; font-weight: 700; color: #1F2A3A; line-height: 1.4; overflow-wrap: anywhere; }
+.fx4-ticket-holder { margin-top: 3px; font-size: 12.5px; color: #7A8894; }
+.fx4-ticket-hint { margin-top: 7px; font-size: 12px; color: #8A97A8; }
+.fx4-ticket-detail {
+  position: absolute;
+  inset: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.fx4-ticket.is-torn .fx4-ticket-detail { pointer-events: auto; }
+.fx4-ticket-row { display: flex; gap: 10px; font-size: 13px; line-height: 1.5; }
+.fx4-ticket-k { flex: none; width: 52px; color: #8A94A3; font-weight: 600; }
+.fx4-ticket-v { color: #1C2733; overflow-wrap: anywhere; }
+.fx4-ticket-status { color: #B44355; font-weight: 700; }
+.fx4-ticket-restore {
+  align-self: flex-end;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border: 1px solid #E6EBF1;
+  border-radius: 999px;
+  background: #fff;
+  color: #43536A;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .16s ease, opacity .2s ease;
+}
+.fx4-ticket-restore:active { transform: scale(.96); }
+/* 票根：右侧虚线撕口，拖动/点按撕开，只动 transform/opacity */
+.fx4-ticket-stub {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: none;
+  border-left: 2px dashed #D8C3C9;
+  background: #FDF3F5;
+  color: #B44355;
+  cursor: grab;
+  touch-action: pan-y;
+  transition: transform .34s cubic-bezier(.22, 1, .36, 1), opacity .34s ease;
+  will-change: transform, opacity;
+}
+.fx4-ticket-stub.is-dragging { transition: none; cursor: grabbing; }
+.fx4-ticket-stub:focus-visible { outline: 2px solid #B44355; outline-offset: -2px; }
+.fx4-ticket-stub svg { width: 18px; height: 18px; display: block; }
+.fx4-ticket-stub-status { font-size: 12.5px; font-weight: 800; }
+.fx4-ticket-stub-hint { font-size: 11px; font-weight: 600; opacity: .75; }
+@media (prefers-reduced-motion: reduce) {
+  .fx4-ticket { animation-duration: .24s; }
+  .fx4-ticket-stub { transition-duration: .2s; }
+}
+
+/* ---------- 314 FolderFloat ---------- */
+/* 文件夹造型：顶部标签页 + 背后错层纸面；浮动只动内层 transform */
+.fx4-folder { overflow: visible; }
+.fx4-folder-tab {
+  position: absolute;
+  top: -7px;
+  left: 16px;
+  width: 42%;
+  max-width: 92px;
+  height: 12px;
+  border: 1px solid #E5E8EA;
+  border-bottom: none;
+  border-radius: 8px 10px 0 0;
+  background: #EEF2F6;
+  z-index: 0;
+  pointer-events: none;
+}
+.fx4-folder-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: #E9EEF4;
+  transform: translateY(5px) scale(.975);
+  z-index: 0;
+  pointer-events: none;
+}
+.fx4-folder-body {
+  position: relative;
+  z-index: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  animation: fx4-folder-float var(--fx4-folder-duration, 3.6s) ease-in-out var(--fx4-folder-delay, 0s) infinite alternate;
+  animation-play-state: paused;
+  will-change: transform;
+}
+.fx4-folder-body[data-live="true"] { animation-play-state: running; }
+@keyframes fx4-folder-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(var(--fx4-folder-amp, 4px) * -1)); }
+}
+.fx-scrolling .fx4-folder-body { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .fx4-folder-back { transform: translateY(3px) scale(.988); }
+}
+
+/* ---------- 270 FlipCard ---------- */
+.fx4-flip {
+  margin-top: 14px;
+  perspective: 1200px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx4-flip:focus-visible { outline: 2px solid #B44355; outline-offset: 3px; border-radius: 20px; }
+.fx4-flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform .56s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.fx4-flip-face {
+  border: 1px solid #E6EBF1;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 22px rgba(23, 43, 66, .05);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.fx4-flip-front { position: relative; padding: 4px 18px 10px; min-height: 118px; }
+.fx4-flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 22px 12px;
+  text-align: center;
+  background: linear-gradient(160deg, #FFFDFE, #FDF3F5);
+  overflow: hidden;
+}
+.fx4-flip-back-mark { font-size: 15px; color: #B44355; line-height: 1; }
+.fx4-flip-back-text {
+  max-height: 62%;
+  overflow-y: auto;
+  font-size: clamp(19px, 5.6vw, 26px);
+  font-weight: 800;
+  line-height: 1.45;
+  color: #1F2A3A;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.fx4-flip-back-name { font-size: 12.5px; font-weight: 700; color: #B44355; }
+.fx4-flip-hint {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #8A97A8;
+  text-align: center;
+}
+.fx4-flip-back .fx4-flip-hint { margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .fx4-flip-inner { transition-duration: .32s; }
+}

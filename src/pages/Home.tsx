@@ -23,6 +23,9 @@ import TextGenerateEffect from '../components/fx3/TextGenerateEffect';
 import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/StickyScrollReveal';
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
+import FamilyButton from '../components/fx4/FamilyButton';
+import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
+import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
@@ -501,9 +504,21 @@ export default function Home() {
       )}
 
       <div className="vh-compose-row">
-        {/* fx3 批次4（173）：首页主 CTA 换互动按钮（展开+箭头滑入），导航逻辑不变；欢迎卡与空状态保留 ShimmerButton */}
-        <InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>
-        <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
+        {/* fx4 批次1（281）：173 互动按钮保留作主按钮本体，旁侧家族展开钮承载发动态/写表白/去相册三动作，导航逻辑不变 */}
+        <FamilyButton
+          main={<InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>}
+          actions={[
+            { id: 'feed', label: '发动态', onSelect: () => nav('/feed?compose=1') },
+            { id: 'love', label: '写表白', onSelect: () => nav('/love-wall?compose=1') },
+            { id: 'album', label: '去相册', onSelect: () => nav('/albums') },
+          ]}
+        />
+      </div>
+
+      {/* fx4 批次1（343）：首页邀请/分享区——复制本站链接邀请同学（链接由当前地址拼装，不硬编码域名） */}
+      <div className="fx4-share-row">
+        <p>邀请同学一起来 <strong>Class Memory</strong>，把链接发到班群吧</p>
+        <ScriptCopyBtn getText={() => buildSiteLink(window.location.origin, window.location.pathname)} />
       </div>
 
       {/* fx3 批次4（157）：3D 成员跑马灯——hero 下方首屏唯一一处，复用本页 member_directory 数据，成员不足 6 位自动隐藏 */}

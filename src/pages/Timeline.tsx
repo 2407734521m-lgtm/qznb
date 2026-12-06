@@ -11,7 +11,8 @@ import FxTimeline from '../components/fx3/FxTimeline';
 import { blurFadeDelay } from '../components/fx3/fx3Helpers';
 import { timelineNodeState, timelineReveal } from '../components/fx3/fx3ScrollHelpers';
 import BlurImg from '../components/fx/BlurImg';
-import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import { useDelayedLoading } from '../components/fx/Skeleton';
+import LatticeLoader from '../components/fx4/LatticeLoader';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import AppealButton from '../components/AppealButton';
@@ -173,7 +174,8 @@ export default function Timeline() {
         </div>}
       </>}
       <div className="tl">
-        {showSkeleton && <FeedSkeleton count={2} />}
+        {/* fx4 批次1（274）：点阵波纹加载替换骨架屏，延迟门控不变；154 时间线内容零改动 */}
+        {showSkeleton && <LatticeLoader label="正在翻开时间线…" />}
         {!loading && loadError && <p className="mut" style={{ padding: '20px 0' }}>{loadError}</p>}
         {!loading && !loadError && rows.length === 0 && <p className="mut" style={{ padding: '20px 0' }}>还没有记录，去创造第一条吧</p>}
         {rows.length > 0 && (

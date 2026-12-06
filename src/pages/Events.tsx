@@ -7,7 +7,9 @@ import FxLoader from '../components/fx3/FxLoader';
 import BoxReveal from '../components/fx3/BoxReveal';
 import ScrollFloat from '../components/fx3/ScrollFloat';
 import CountUp from '../components/fx3/CountUp';
-import PulsatingButton from '../components/fx/PulsatingButton';
+import AnimatedSubscribeButton from '../components/fx4/AnimatedSubscribeButton';
+import TearTicket from '../components/fx4/TearTicket';
+import { ticketStatusLabel } from '../components/fx4/fx4CardHelpers';
 import MovingBorder from '../components/fx/MovingBorder';
 import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
 import { useSpotlight } from '../components/fx/Spotlight';
@@ -91,21 +93,19 @@ export default function Events() {
               <button className="ghost" disabled style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#f3f5f8', color: '#8a97a8' }}>
                 已结束
               </button>
-            ) : joined ? (
-              <button
-                className="ghost"
-                disabled={busy}
-                style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#fff', color: '#43536a', display: 'inline-flex', alignItems: 'center', gap: 7 }}
-                onClick={() => toggle(e)}>
-                {busy ? <><FxLoader variant="ring" size="sm" decorative />处理中…</> : '取消报名'}
-              </button>
             ) : (
-              <PulsatingButton
-                disabled={busy}
-                style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8 }}
-                onClick={() => toggle(e)}>
-                {busy ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><FxLoader variant="ring" size="sm" decorative />处理中…</span> : '报名参加'}
-              </PulsatingButton>
+              /* fx4 批次1：280 订阅按钮 morph（报名/取消仍走原 toggle，RPC 零改动） */
+              <AnimatedSubscribeButton joined={joined} busy={busy} checkedIn={checkedIn} onClick={() => toggle(e)} />
+            )}
+            {/* fx4 批次1：312 撕票——已报名才展示票券，只用活动已有数据 */}
+            {joined && (
+              <TearTicket
+                title={e.title}
+                timeLabel={e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}
+                locationLabel={e.location}
+                holderLabel="我"
+                statusLabel={ticketStatusLabel(checkedIn, ended)}
+              />
             )}
           </div>
         );

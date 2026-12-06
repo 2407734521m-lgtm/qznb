@@ -1,0 +1,104 @@
+/* ScriptCopyBtn 脚本复制钮（343）：只动 transform/opacity；清透冷色 A。 */
+
+.fx4-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #E7DDE1;
+  border-radius: 999px;
+  background: #fff;
+  color: #303744;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.fx4-copy-btn:active {
+  transform: scale(.95);
+}
+
+.fx4-copy-btn.is-copied {
+  border-color: rgba(180, 67, 85, .35);
+  color: #8A3342;
+}
+
+.fx4-copy-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  color: #B44355;
+}
+
+.fx4-copy-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.fx4-copy-icon-copy,
+.fx4-copy-icon-check {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 180ms ease, transform var(--fx4-copy-pop-ms, 320ms) cubic-bezier(.34, 1.56, .64, 1);
+}
+
+.fx4-copy-icon-check {
+  opacity: 0;
+  transform: scale(.4) rotate(-30deg);
+}
+
+.fx4-copy-btn.is-copied .fx4-copy-icon-copy {
+  opacity: 0;
+  transform: scale(.4) rotate(30deg);
+}
+
+.fx4-copy-btn.is-copied .fx4-copy-icon-check {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+.fx4-copy-label {
+  animation: fx4-copy-label-pop var(--fx4-copy-pop-ms, 320ms) cubic-bezier(.34, 1.56, .64, 1);
+}
+
+@keyframes fx4-copy-label-pop {
+  0% { transform: scale(.86); opacity: .4; }
+  55% { transform: scale(var(--fx4-copy-pop-scale, 1.14)); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* 首页邀请/分享行：邀请文案 + 复制钮 */
+.fx4-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid rgba(180, 67, 85, .14);
+  border-radius: 16px;
+  background: linear-gradient(150deg, #FFF7F8 0%, #F8FAFC 100%);
+}
+
+.fx4-share-row p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #5B6675;
+}
+
+.fx4-share-row p strong {
+  color: #8A3342;
+  font-weight: 700;
+}

@@ -6,6 +6,7 @@ import PullToRefresh from '../components/PullToRefresh';
 import { invalidateFeedFirstPageCache } from '../components/PostList';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import IconCloud from '../components/fx/IconCloud';
+import RippleGrid from '../components/fx/RippleGrid';
 import AnimatedShinyText from '../components/fx3/AnimatedShinyText';
 import BentoGridPro from '../components/fx3/BentoGridPro';
 import type { BentoEntry } from '../components/fx3/BentoGridPro';
@@ -196,6 +197,8 @@ export default function Discover() {
       {/* fx4 批次5（352）：成员列表页眉背景层——碰撞光束垫在成员墙之下，不遮挡操作 */}
       <div className="fx4-beams-host">
         <BackgroundBeamsWithCollision />
+        {/* 效果第二轮批次4 P3：涟漪网格层（点按/移动时短暂活跃，与碰撞光束错峰不双跑） */}
+        <RippleGrid />
         <div className="fx4-beams-content">
           {/* fx3 127 BlurFade：成员墙入场（动态卡片在 PostList 内逐条入场，相册入场由下方 369 过渡面板承担） */}
           <BlurFade>

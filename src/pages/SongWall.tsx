@@ -7,6 +7,7 @@ import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib
 import { moderationBlockMessage } from '../lib/moderation';
 import { confirmDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import Waves from '../components/fx/Waves';
 import AppealButton from '../components/AppealButton';
 
 function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | PublicSongWallPost; mine: boolean; estText?: string; onDelete?: (song: Song) => void; deleting?: boolean }) {
@@ -125,10 +126,14 @@ export default function SongWall() {
 
   const visible = mine ? mySongs : songs;
   return <main style={{ maxWidth: 720, margin: '0 auto', padding: '12px 0 30px', color: '#202124' }}>
-    <header style={{ padding: '10px 2px 16px' }}>
-      <div style={{ fontSize: 10, letterSpacing: 2, color: '#737b89' }}>PINGCHANG · VOICE STAGE</div>
-      <h1 style={{ fontSize: 21, margin: '7px 0 5px' }}>歌声墙</h1>
-      <p style={{ color: '#606673', fontSize: 12, lineHeight: 1.7, margin: 0 }}>把自己的歌声留在校园里。投稿默认匿名公开；请只上传自己录制或拥有发布授权的音频。</p>
+    {/* 效果第二轮批次4 P2：波浪线场垫页眉带（canvas 在文字之下，不挡表单） */}
+    <header className="fx2-waves-host" style={{ padding: '10px 2px 16px' }}>
+      <Waves />
+      <div className="fx2-waves-content">
+        <div style={{ fontSize: 10, letterSpacing: 2, color: '#737b89' }}>PINGCHANG · VOICE STAGE</div>
+        <h1 style={{ fontSize: 21, margin: '7px 0 5px' }}>歌声墙</h1>
+        <p style={{ color: '#606673', fontSize: 12, lineHeight: 1.7, margin: 0 }}>把自己的歌声留在校园里。投稿默认匿名公开；请只上传自己录制或拥有发布授权的音频。</p>
+      </div>
     </header>
     <section style={{ border: '1px solid #e9ebf0', background: '#fff', borderRadius: 16, padding: 14, marginBottom: 18 }}>
       <h2 style={{ fontSize: 15, margin: '0 0 10px' }}>发布一段歌声</h2>

@@ -217,6 +217,21 @@ SOFTWARE.
   - 共享样式追加于 `src/components/fx/fx2.css` 批次 3 小节。
 - License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
 
+## 效果第二轮批次4 — React Bits / Magic UI / Aceternity UI（效果思路）
+
+- 来源：React Bits（https://github.com/DavidHDev/react-bits，MIT + Commons Clause：可用在产品里、不可转售/再分发组件本身）、Magic UI（https://github.com/magicuidesign/magicui，MIT）、Aceternity UI（https://ui.aceternity.com，免费层可用在产品里、不可再分发组件本身）。
+- 本地实现（全部自写，上游代码一行没抄，无 Tailwind、无新依赖；中成本一屏一处、重效果只许首屏一处；全部真动态，prefers-reduced-motion 减弱幅度保留弱动态；canvas 均带 DPR/帧率上限与离屏/滚动暂停）：
+
+  - `src/components/fx/Iridescence.tsx`（React Bits Iridescence 思路）— 虹彩薄膜，首页首屏横幅背景（替换原极光静态色晕，二选一）。
+  - `src/components/fx/Waves.tsx`（React Bits Waves 思路）— 波浪线场，歌声墙页眉背景（指针弯曲/点按隆起）。
+  - `src/components/fx/RippleGrid.tsx`（React Bits RippleGrid 思路）— 涟漪网格，发现页成员墙区点阵层（涟漪短暂活跃，与碰撞光束错峰）。
+  - `src/components/fx/WarpBackground.tsx`（Magic UI WarpBackground 思路）— 时空隧道，时光胶囊页眉星点背景。
+  - `src/components/fx/ParallaxScroll.tsx`（Aceternity UI ParallaxScroll 思路）— 视差长廊，相册封面三列滚动速度差。
+  - `src/components/fx/Vortex.tsx`（Aceternity UI Vortex 思路）— 漩涡星云，登录首屏唯一重效果（替换原极光+光束双背景，二选一）。
+  - 71 TracingBeam 与已上线 fx3 FxTimeline（154）功能重复，按重复选一保留已上线者，本批不新增实现。
+  - 共享样式追加于 `src/components/fx/fx2.css` 批次 4 小节。
+- License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
+
 ## Message UI — iMessage screen effects
 
 - Repository: https://github.com/theswerd/imessage-ui

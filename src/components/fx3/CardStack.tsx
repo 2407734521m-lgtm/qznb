@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import type { PanInfo } from 'framer-motion';
 import BlurImg from '../fx/BlurImg';
+import { useFx4InView } from '../fx4/useFx4InView';
+import { CardTiltProSheen, useCard3DTiltPro } from '../fx5/Card3DTiltPro';
 import {
   STACK_VISIBLE_DEPTH,
   reconcileStackOrder,
@@ -20,6 +22,8 @@ import {
  * 舞台固定高度、卡片绝对定位，与虚拟列表行高测量互不干扰；
  * 横向拖动保留纵向页面滚动（framer drag="x" 的 touch-action: pan-y）。
  * 全动态：prefers-reduced-motion 只减弱错位/旋转/飞出幅度与时长，不整卡静止。
+ * fx5 403 Card3DTiltPro 在最前卡上叠 3D 倾斜层（±10°、镜面高光、弹簧回正）：
+ * 横滑位移超阈值时倾斜冻结回正让位，切换与数据逻辑不变。
  */
 
 export interface CardStackItem {
@@ -64,6 +68,12 @@ export default function CardStack({ items, title, onOpen }: {
   });
   const nextY = useTransform(dragX, value => nextRest.y * (1 - Math.min(1, Math.abs(value) / 180)));
   const nextRotate = useTransform(dragX, value => nextRest.rotate * (1 - Math.min(1, Math.abs(value) / 180)));
+
+  // fx5 403 Card3DTiltPro：最前卡 3D 倾斜层（±10° + 镜面高光 + 弹簧回正）。
+  // 横滑让位：指针横移或 dragX 超阈值时倾斜冻结回正；飞出中冻结、离屏暂停。
+  // 只叠倾斜 transform 与高光层，下方横滑切换与数据逻辑零改动。
+  const { ref: tiltViewRef, inView: tiltInView } = useFx4InView<HTMLDivElement>();
+  const tilt = useCard3DTiltPro({ dragX, frozen: exiting != null, enabled: tiltInView });
 
   const itemsSignature = items.map(item => item.id).join(',');
   useEffect(() => {
@@ -138,7 +148,13 @@ export default function CardStack({ items, title, onOpen }: {
           换一张
         </button>
       </div>
-      <div className="fx3-stack-stage" ref={stageRef}>
+      <div
+        className="fx3-stack-stage"
+        ref={el => {
+          stageRef.current = el;
+          tiltViewRef.current = el;
+        }}
+      >
         {order.map((id, depth) => {
           const item = byId.get(id);
           if (!item) return null;
@@ -153,7 +169,14 @@ export default function CardStack({ items, title, onOpen }: {
               style={{
                 zIndex: isExitingThis ? 40 : depthStyle.zIndex,
                 ...(isFront
-                  ? { x: dragX, rotate: frontRotate }
+                  ? {
+                      x: dragX,
+                      rotate: frontRotate,
+                      // fx5 403：倾斜层与横滑 x/rotate 同元素叠加（framer 合成 transform）
+                      rotateX: tilt.rotateX,
+                      rotateY: tilt.rotateY,
+                      transformPerspective: tilt.perspective,
+                    }
                   : depth === 1
                     ? { scale: nextScale, y: nextY, rotate: nextRotate }
                     : undefined),
@@ -179,6 +202,11 @@ export default function CardStack({ items, title, onOpen }: {
               dragMomentum={false}
               onDragEnd={isFront ? handleDragEnd : undefined}
               onAnimationComplete={isFront ? finishDismiss : undefined}
+              onPointerDown={isFront ? tilt.onPointerDown : undefined}
+              onPointerMove={isFront ? tilt.onPointerMove : undefined}
+              onPointerUp={isFront ? tilt.onPointerUp : undefined}
+              onPointerCancel={isFront ? tilt.onPointerCancel : undefined}
+              onPointerLeave={isFront ? tilt.onPointerLeave : undefined}
               onClick={isFront ? () => openFront(id) : undefined}
               onKeyDown={isFront ? event => {
                 if (event.key === 'ArrowRight') { event.preventDefault(); dismiss(1); }
@@ -223,6 +251,8 @@ export default function CardStack({ items, title, onOpen }: {
                   </button>
                 )}
               </div>
+              {/* fx5 403：镜面高光层（pointer-events: none，不挡点击与横滑） */}
+              {isFront && <CardTiltProSheen tilt={tilt} />}
             </motion.article>
           );
         })}

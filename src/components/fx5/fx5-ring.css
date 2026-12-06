@@ -1,0 +1,138 @@
+/* ProgressRingPro 高级进度环（fx5 456）：活动卡报名进度。
+   审美：清透冷色电影感——浅灰轨道、冷蓝→莓红 #B44355 渐变描边、满员转暖金。
+   动画只动 transform / opacity（描边进度走 stroke-dashoffset，环本体）；
+   无 backdrop-blur；离屏时组件停 rAF，光点呼吸经 .is-settled 之外常驻但幅度小。
+   减弱动效只收小呼吸幅度与放慢节奏，不整卡静止。 */
+
+.fx5-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fx5-ring-visual {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.fx5-ring-visual svg {
+  display: block;
+  overflow: visible;
+}
+
+.fx5-ring-track {
+  fill: none;
+  stroke: #e7ebef;
+}
+
+.fx5-ring-bar {
+  fill: none;
+  stroke-linecap: round;
+  will-change: stroke-dashoffset;
+}
+
+.fx5-ring.is-settled .fx5-ring-bar {
+  will-change: auto;
+}
+
+.fx5-ring-dot {
+  fill: #ffffff;
+  stroke: #b44355;
+  stroke-width: 1.6;
+  transition: opacity .18s ease;
+}
+
+.fx5-ring-full .fx5-ring-dot {
+  stroke: #9e2b3f;
+}
+
+.fx5-ring-dot-halo {
+  fill: rgba(180, 67, 85, .22);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fx5-ring-halo 2.2s ease-in-out infinite;
+}
+
+.fx5-ring-dot-halo.is-hidden {
+  animation: none;
+  opacity: 0;
+}
+
+.fx5-ring-full .fx5-ring-dot-halo {
+  fill: rgba(232, 163, 61, .26);
+}
+
+@keyframes fx5-ring-halo {
+  0%, 100% { transform: scale(1); opacity: .55; }
+  50% { transform: scale(1.45); opacity: 1; }
+}
+
+.fx5-ring.is-reduced .fx5-ring-dot-halo {
+  animation-duration: 3.4s;
+}
+
+@keyframes fx5-ring-halo-reduced {
+  0%, 100% { transform: scale(1); opacity: .6; }
+  50% { transform: scale(1.18); opacity: .9; }
+}
+
+.fx5-ring.is-reduced .fx5-ring-dot-halo {
+  animation-name: fx5-ring-halo-reduced;
+}
+
+.fx5-ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 750;
+  color: #1f2a3a;
+  letter-spacing: .01em;
+  pointer-events: none;
+}
+
+.fx5-ring-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.fx5-ring-count {
+  font-size: 12.5px;
+  color: #5d6b7a;
+  white-space: nowrap;
+}
+
+.fx5-ring-count strong {
+  color: #1f2a3a;
+  font-weight: 750;
+}
+
+.fx5-ring-status {
+  font-size: 11.5px;
+  color: #7a8894;
+  white-space: nowrap;
+}
+
+.fx5-ring-nearly .fx5-ring-status {
+  color: #b44355;
+  font-weight: 650;
+}
+
+.fx5-ring-full .fx5-ring-status {
+  color: #9e2b3f;
+  font-weight: 750;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx5-ring-dot-halo {
+    animation-name: fx5-ring-halo-reduced;
+    animation-duration: 3.4s;
+  }
+}

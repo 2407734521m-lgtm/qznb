@@ -15,6 +15,7 @@ import { useDelayedLoading } from '../components/fx/Skeleton';
 import LatticeLoader from '../components/fx4/LatticeLoader';
 import GradualSpacing from '../components/fx4/GradualSpacing';
 import BackgroundLines from '../components/fx4/BackgroundLines';
+import { StickyStackProItem } from '../components/fx5/StickyStackPro';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import AppealButton from '../components/AppealButton';
@@ -187,13 +188,15 @@ export default function Timeline() {
         <FxTimeline onActiveChange={handleActiveChange}>
         {years.map(y => (
           <div key={y}>
-            <div className={`tl-year${y === activeYear ? ' is-active' : ''}`}>{y}</div>
-            {rows.filter(r => r.happened_on.startsWith(y)).map(r => {
+            {/* fx5 批次1（452）：年份标题组内粘性吸顶，事件卡在其下逐张叠放 */}
+            <div className={`tl-year fx5-tl-year-sticky${y === activeYear ? ' is-active' : ''}`}>{y}</div>
+            {rows.filter(r => r.happened_on.startsWith(y)).map((r, yearIndex) => {
               flatIndex += 1;
               const globalIndex = flatIndex;
               const nodeState = timelineNodeState(globalIndex, activeIndex);
               return (
-              <BlurFade key={r.id} delay={blurFadeDelay(globalIndex)} y={reveal.y} blur={reveal.blur} duration={reveal.duration}>
+              <StickyStackProItem key={r.id} depth={yearIndex} expanded={editId === r.id}>
+              <BlurFade delay={blurFadeDelay(globalIndex)} y={reveal.y} blur={reveal.blur} duration={reveal.duration}>
               <div className={`tl-item fx3-tl-item is-${nodeState}`} data-fx3-timeline-item>
                 {mine && <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
                   <button className="mini ghost" onClick={() => beginEdit(r)}>编辑</button>
@@ -231,6 +234,7 @@ export default function Timeline() {
                 {r.media_url && <MediaView path={r.media_url} />}
               </div>
               </BlurFade>
+              </StickyStackProItem>
               );
             })}
           </div>

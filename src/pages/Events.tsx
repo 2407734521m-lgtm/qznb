@@ -15,6 +15,8 @@ import { ticketStatusLabel } from '../components/fx4/fx4CardHelpers';
 import MovingBorder from '../components/fx/MovingBorder';
 import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
 import { useSpotlight } from '../components/fx/Spotlight';
+import ProgressRingPro from '../components/fx5/ProgressRingPro';
+import { pickEventCapacity } from '../components/fx5/fx5ProHelpers';
 
 /** 班级活动：查看 + 报名（数据走 list_events_with_signups，只回人数与本人状态） */
 export default function Events() {
@@ -67,6 +69,8 @@ export default function Events() {
         const checkedIn = joined && !!e.my_checked_in_at;
         const ended = !!e.event_at && new Date(e.event_at).getTime() < Date.now();
         const busy = busyId === e.id;
+        // fx5 456：名额来自活动已有 capacity 字段（零新增请求）；为空/0 时回退原数字展示。
+        const capacity = pickEventCapacity(e);
         return (
           <div key={e.id} className="card" style={{ position: 'relative' }}
             onPointerMove={spotlight.onPointerMove}
@@ -88,8 +92,13 @@ export default function Events() {
               {ended ? ' · 已结束' : ''}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: 4, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {/* fx3 批次1：110 CountUp 报名人数入视计数（本页此前未用 NumberTicker） */}
-              <span>已报名 <CountUp value={e.signup_count ?? 0} suffix=" 人" /></span>
+              {/* fx5 456 ProgressRingPro：有名额时高级进度环（渐变+光点+滚动数字+满员变色，
+                  原数字信息保留在环侧文案）；无名额回退 fx3 110 CountUp 原展示 */}
+              {capacity != null ? (
+                <ProgressRingPro value={e.signup_count ?? 0} capacity={capacity} />
+              ) : (
+                <span>已报名 <CountUp value={e.signup_count ?? 0} suffix=" 人" /></span>
+              )}
               {checkedIn && <span style={{ color: '#1c7c4d', fontWeight: 700 }}>已签到</span>}
               {joined && !checkedIn && <span style={{ color: '#2f6fed', fontWeight: 700 }}>已报名</span>}
               {e.my_status === 'cancelled' && <span>已取消报名</span>}

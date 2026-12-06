@@ -17,6 +17,37 @@
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Completion pop (batch 4, C-mix): 220ms scale 1 → 1.035 → 1 with the
+   check drawing in over 160ms; App holds the completed state 900ms.
+   P3 and reduced motion keep the plain arrival. */
+.qz-download-island-compact.is-completed {
+  animation: qz-download-island-pop 220ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes qz-download-island-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+.qz-download-island-compact.is-completed .qz-download-island-check {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: qz-download-island-check-draw 160ms ease-out 40ms both;
+}
+@keyframes qz-download-island-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.qz-island-host[data-qz-island-perf="p3"] .qz-download-island-compact.is-completed,
+.qz-island-host[data-qz-island-reduced="true"] .qz-download-island-compact.is-completed {
+  animation: none;
+}
+.qz-island-host[data-qz-island-perf="p3"] .qz-download-island-compact.is-completed .qz-download-island-check,
+.qz-island-host[data-qz-island-reduced="true"] .qz-download-island-compact.is-completed .qz-download-island-check {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-download-island-compact.is-completed .qz-download-island-check { animation: none; stroke-dashoffset: 0; }
+}
 
 .qz-download-island-icon,
 .qz-download-island-minimal {

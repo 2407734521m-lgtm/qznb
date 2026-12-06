@@ -25,6 +25,7 @@ describe('Qianzhi call island activity', () => {
       onToggleMute: () => {},
       onToggleSpeaker: () => {},
       onRestore: () => {},
+      onMessageInstead: () => {},
       onExpand: () => {},
       onCollapse: () => {},
     });
@@ -38,7 +39,7 @@ describe('Qianzhi call island activity', () => {
     expect(isValidElement(activity.expanded?.bottom)).toBe(true);
     const actionRow = findActionRow(activity);
     const actionGroup = actionRow.props.children;
-    expect(actionGroup.props.children.map(action => action.props.label)).toEqual(['拒绝', '接听']);
+    expect(actionGroup.props.children.map(action => action.props.label)).toEqual(['拒绝', '回消息', '接听']);
   });
 
   it('shows elapsed time and mute state for an active call', () => {
@@ -55,6 +56,7 @@ describe('Qianzhi call island activity', () => {
       onToggleMute: () => {},
       onToggleSpeaker: () => {},
       onRestore: () => {},
+      onMessageInstead: () => {},
       onExpand: () => {},
       onCollapse: () => {},
     });
@@ -83,6 +85,7 @@ describe('Qianzhi call island activity', () => {
       onToggleMute: () => {},
       onToggleSpeaker: () => {},
       onRestore: () => {},
+      onMessageInstead: () => {},
       onExpand: () => {},
       onCollapse,
     });
@@ -116,6 +119,7 @@ describe('Qianzhi call island activity', () => {
       onToggleMute: () => {},
       onToggleSpeaker: () => {},
       onRestore: () => {},
+      onMessageInstead: () => {},
       onExpand: () => {},
       onCollapse: () => {},
     });
@@ -186,6 +190,7 @@ describe('call island phase transitions', () => {
     onToggleMute: noop,
     onToggleSpeaker: noop,
     onRestore: noop,
+    onMessageInstead: noop,
     onExpand: noop,
     onCollapse: noop,
   });
@@ -234,8 +239,7 @@ describe('call island phase transitions', () => {
       const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ className?: string; children: ReactElement<{ children?: ReactElement<{ label: string }>[] }> }>[] }>;
       const actionRow = bottom.props.children.find(child => child.props.className === 'qz-call-island-actions')!;
       const child = actionRow.props.children;
-      // incoming / connecting / in-call wrap the actions in a fragment;
-      // outgoing renders its single button directly.
+      // Every phase wraps its actions in a fragment.
       const group = child.props.children ?? child;
       const actions = Array.isArray(group) ? group : [group];
       return actions.map(action => action.key);
@@ -244,11 +248,28 @@ describe('call island phase transitions', () => {
     // "接听" and "取消连接" sit in the same slot across the incoming ->
     // connecting change: with different keys React unmounts the old button
     // instead of reusing its node for the new action.
-    expect(actionKeys('incoming')).toEqual(['reject', 'accept']);
+    expect(actionKeys('incoming')).toEqual(['reject', 'message-instead', 'accept']);
     expect(actionKeys('connecting')).toEqual(['restore', 'cancel-connection']);
-    expect(actionKeys('outgoing')).toEqual(['cancel']);
+    expect(actionKeys('outgoing')).toEqual(['message-instead', 'cancel']);
     expect(actionKeys('in-call')).toEqual(['restore', 'mute', 'speaker', 'hangup']);
     // The same action keeps its key across phases, so it is not remounted.
     expect(actionKeys('connecting')[0]).toBe(actionKeys('in-call')[0]);
+  });
+
+  it('wires the quick-reply action to onMessageInstead in ringing phases only', () => {
+    const onMessageInstead = () => {};
+    const labelsFor = (phase: CallPhase) => {
+      const activity = createCallIslandActivity({ ...makeInput(phase), onMessageInstead });
+      const bottom = activity.expanded?.bottom as ReactElement<{ children: ReactElement<{ className?: string; children: ReactElement<{ children: ReactElement<{ label: string; onAction: () => void }>[] }> }>[] }>;
+      const actionRow = bottom.props.children.find(child => child.props.className === 'qz-call-island-actions')!;
+      return actionRow.props.children.props.children;
+    };
+    const incoming = labelsFor('incoming');
+    expect(incoming[1].props.label).toBe('回消息');
+    expect(incoming[1].props.onAction).toBe(onMessageInstead);
+    const outgoing = labelsFor('outgoing');
+    expect(outgoing[0].props.label).toBe('改用消息联系');
+    expect(outgoing[0].props.onAction).toBe(onMessageInstead);
+    expect(labelsFor('in-call').map(action => action.props.label)).not.toContain('回消息');
   });
 });

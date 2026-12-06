@@ -85,4 +85,40 @@ describe('createIslandAlertScheduler', () => {
     vi.advanceTimersByTime(1000);
     expect(shown).toHaveLength(1);
   });
+
+  it('merges mentions inside the 800ms window into one banner', () => {
+    const { shown, scheduler } = setup();
+    const mention = (id: string): IslandAlertInput => ({
+      id, kind: 'message', title: '有人 @ 了你', priority: 58, alert: true, mention: true,
+    });
+    scheduler.enqueueMention(mention('m1'));
+    vi.advanceTimersByTime(400);
+    scheduler.enqueueMention(mention('m2'));
+    vi.advanceTimersByTime(399);
+    expect(shown).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ mention: true, title: '有人 @ 了你 ×2', count: 2, durationMs: 3000 });
+  });
+
+  it('lets a mention banner replace a lower heads-up and replays it after', () => {
+    const { shown, scheduler } = setup();
+    scheduler.enqueue(alert('like', 28));
+    vi.advanceTimersByTime(420);
+    expect(shown.map(item => item.id)).toEqual(['like']);
+    scheduler.enqueueMention({ id: 'm1', kind: 'message', title: '有人 @ 了你', priority: 58, alert: true, mention: true });
+    vi.advanceTimersByTime(800);
+    expect(shown[1]).toMatchObject({ mention: true, title: '有人 @ 了你' });
+    shown[1].onEnd?.();
+    vi.advanceTimersByTime(450);
+    expect(shown[2].id).toBe('like');
+  });
+
+  it('drops pending mentions on dismiss', () => {
+    const { shown, scheduler } = setup();
+    scheduler.enqueueMention({ id: 'm1', kind: 'message', title: '有人 @ 了你', priority: 58, alert: true, mention: true });
+    scheduler.dismiss();
+    vi.advanceTimersByTime(2000);
+    expect(shown).toHaveLength(0);
+  });
 });

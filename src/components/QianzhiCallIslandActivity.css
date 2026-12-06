@@ -46,6 +46,7 @@
   gap: 12px;
 }
 .qz-call-island-avatar {
+  position: relative;
   display: grid;
   flex: 0 0 62px;
   width: 62px;
@@ -58,6 +59,39 @@
   font-size: 24px;
   font-weight: 700;
   line-height: 1;
+}
+.qz-call-island-avatar-initial { position: relative; z-index: 1; }
+/* Breathing halo (batch 4): an incoming call glows on a slow 1800ms
+   cycle — scale 1.0–1.018, opacity .90–1.0 — while the card, avatar and
+   pill stay perfectly still. P2 breathes opacity only; P3 and reduced
+   motion keep a static ring. */
+.qz-call-island-halo {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,115,125,.38) 0%, rgba(255,115,125,.14) 55%, rgba(255,115,125,0) 72%);
+  animation: qz-call-island-breathe 1800ms ease-in-out infinite;
+  pointer-events: none;
+}
+.qz-call-island-halo.is-compact { inset: -6px; }
+@keyframes qz-call-island-breathe {
+  0%, 100% { opacity: .9; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.018); }
+}
+@keyframes qz-call-island-breathe-opacity {
+  0%, 100% { opacity: .9; }
+  50% { opacity: 1; }
+}
+.qz-island-host[data-qz-island-perf="p2"] .qz-call-island-halo {
+  animation-name: qz-call-island-breathe-opacity;
+}
+.qz-island-host[data-qz-island-perf="p3"] .qz-call-island-halo,
+.qz-island-host[data-qz-island-reduced="true"] .qz-call-island-halo {
+  animation: none;
+  opacity: .95;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-call-island-halo { animation: none; opacity: .95; }
 }
 .qz-call-island-avatar.is-ringing {
   border-color: rgba(255,115,125,.55);
@@ -233,6 +267,7 @@
   text-overflow: ellipsis;
 }
 .qz-call-island-compact .qz-call-island-icon {
+  position: relative;
   transition: color 180ms ease;
 }
 .qz-call-island-compact.is-ringing .qz-call-island-icon {

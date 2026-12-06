@@ -25,7 +25,7 @@ function DoneIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.2 12.4 2.6 2.6 5-5.4" />
+      <path className="qz-download-island-check" d="m8.2 12.4 2.6 2.6 5-5.4" />
     </svg>
   );
 }
@@ -85,7 +85,7 @@ export function createDownloadIslandActivity(input: DownloadIslandActivityInput)
       leading: (
         // Keyed on status so the arrival animation replays when the transfer
         // settles: downloading → completed is a visible change, not a silent swap.
-        <span key={input.status} className="qz-download-island-compact">
+        <span key={input.status} className={'qz-download-island-compact' + (input.status === 'completed' ? ' is-completed' : '')}>
           <span className="qz-download-island-icon">{input.status === 'completed' ? <DoneIcon /> : input.status === 'failed' ? <FailedIcon /> : <DownloadIcon />}</span>
           <span>{input.status === 'downloading' ? (input.count > 1 ? '下载 ' + input.count + ' 项' : '下载中') : input.status === 'completed' ? '已完成' : '失败'}</span>
         </span>

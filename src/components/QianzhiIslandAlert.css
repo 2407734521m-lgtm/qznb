@@ -123,6 +123,27 @@
   line-height: 1.3;
 }
 
+/* @我 banner (batch 4): the content rises in over the C-mix 260ms entry
+   (y -8 → 0, scale .97 → 1) while the island shape springs open; the exit
+   rides the island's alertCollapse spring. The compact pill keeps an
+   accent-tinted @我 so the settled state still reads as a mention. */
+.qz-island-alert-expanded.is-mention {
+  animation: qz-island-mention-enter 260ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes qz-island-mention-enter {
+  from { opacity: 0; transform: translateY(-8px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.qz-island-alert-compact.is-mention { color: #ffd9a0; }
+.qz-island-alert-expanded.is-mention .qz-island-alert-expanded-icon {
+  color: #ffd9a0;
+  background: rgba(255,193,99,.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-island-alert-expanded.is-mention { animation: none; }
+}
+.qz-island-host[data-qz-island-reduced="true"] .qz-island-alert-expanded.is-mention { animation: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .qz-island-alert-expanded,
   .qz-island-alert-compact { transition: none; }

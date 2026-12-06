@@ -1,0 +1,65 @@
+/* 359 ResizableNavbar 可缩导航：吸顶条滚动收缩。
+   布局占位恒 44px（.ltb-sticky 的 height / margin-bottom 不动），收缩只发生在视觉层：
+   毛玻璃背景内缩成悬浮药丸（高度过渡只在这一处、时长由 --ltb-nav-ms 控制）、
+   容器内边距同步内缩让标题与按钮跟药丸对齐、标题缩放由组件 framer animate 驱动。
+   155 粘性卡 top（桌面 54 / 手机 50）按 44px 占位计算，两态间隙不变，不跳不盖。
+   审美方向 A 清透冷色：沿用吸顶条既有毛玻璃（rgba(252,253,255,.86) + blur(14px)），
+   不新增 backdrop-filter 层，不嵌套模糊。 */
+
+.ltb-sticky {
+  transition: padding var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ltb-sticky-bg {
+  transition:
+    top var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    bottom var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    left var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    right var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    border-bottom-color var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--ltb-nav-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 收缩态：背景内缩成悬浮药丸（视觉高度 44→36，减动效 44→40，由 --ltb-pill-y 决定）。 */
+.ltb-sticky.is-compact {
+  padding: 0 calc(6px + var(--ltb-pill-x, 10px));
+}
+
+.ltb-sticky.is-compact .ltb-sticky-bg {
+  top: var(--ltb-pill-y, 4px);
+  bottom: var(--ltb-pill-y, 4px);
+  left: var(--ltb-pill-x, 10px);
+  right: var(--ltb-pill-x, 10px);
+  border-radius: 999px;
+  border-bottom-color: transparent;
+  box-shadow:
+    0 6px 20px rgba(24, 32, 48, 0.08),
+    inset 0 0 0 1px rgba(24, 32, 48, 0.07);
+}
+
+/* 标题缩放锚点：靠左中缩放，字号视觉缩小不挤按钮。 */
+.ltb-sticky-title {
+  transform-origin: left center;
+}
+
+/* 顶栏按钮点按区不小于 44px：现有按钮视觉 40px，用透明伪元素把命中区扩到 44px，
+   视觉与功能零改动；收缩态药丸变矮也不缩小命中区（伪元素随按钮走）。 */
+.ltb-sticky-action,
+.ltb-action {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.ltb-sticky-action > button,
+.ltb-action > button {
+  position: relative;
+}
+
+.ltb-sticky-action > button::after,
+.ltb-action > button::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}

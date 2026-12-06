@@ -10,7 +10,8 @@ export default function Daily({ searchQuery = '', embedded = false, focusPostId 
     setRefreshKey(value => value + 1);
     await new Promise(resolve => setTimeout(resolve, 700));
   };
-  const list = <PostList key={`daily-${refreshKey}`} section="daily" searchQuery={searchQuery} embedded={embedded} focusPostId={focusPostId} />;
+  // fx4 249 ScrollStack：独立日常页卡片区走滚动叠卡；内嵌在表白墙帖子 tab 时保持原虚拟列表排布。
+  const list = <PostList key={`daily-${refreshKey}`} section="daily" searchQuery={searchQuery} embedded={embedded} focusPostId={focusPostId} scrollStack={!embedded} />;
   if (embedded) return list;
   return <PullToRefresh onRefresh={handleRefresh}>{list}</PullToRefresh>;
 }

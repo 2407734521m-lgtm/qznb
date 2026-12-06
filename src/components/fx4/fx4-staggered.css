@@ -1,0 +1,164 @@
+/* 第四轮批次3：250 StaggeredMenu 错落菜单（探索页入口菜单）。
+   审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 点缀分类与箭头。
+   只动 transform / opacity；无 backdrop-blur；展开时播一轮错落入场即停。 */
+
+.fx4-staggered-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #ededed;
+  border-radius: 11px;
+  color: #555;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+
+.fx4-staggered-toggle.is-open {
+  border-color: #e3c3ca;
+  color: #B44355;
+  background: #fbf3f5;
+}
+
+.fx4-staggered-chevron {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+}
+
+.fx4-staggered-toggle.is-open .fx4-staggered-chevron {
+  transform: rotate(180deg);
+}
+
+.fx4-staggered-panel {
+  margin: 0 2px 17px;
+  padding: 14px 14px 8px;
+  border: 1px solid #eceef1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(31, 42, 58, .08), 0 2px 8px rgba(31, 42, 58, .05);
+}
+
+.fx4-staggered-group {
+  margin: 0 0 6px;
+}
+
+.fx4-staggered-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 2px 8px;
+  color: #B44355;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+
+.fx4-staggered-group-head::after {
+  flex: 1;
+  height: 1px;
+  background: #f0e3e6;
+  content: "";
+}
+
+.fx4-staggered-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fx4-staggered-item {
+  min-width: 0;
+}
+
+.fx4-staggered-link {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  padding: 9px 11px;
+  border: 1px solid #eef0f3;
+  border-radius: 13px;
+  color: #202733;
+  background: #fbfcfd;
+  text-decoration: none;
+  transition: border-color .18s ease, background .18s ease;
+}
+
+.fx4-staggered-link:hover {
+  border-color: #e3c3ca;
+  background: #fdf7f8;
+}
+
+.fx4-staggered-link:active {
+  background: #f7e8eb;
+}
+
+.fx4-staggered-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #B44355;
+}
+
+.fx4-staggered-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.fx4-staggered-title {
+  display: block;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-staggered-desc {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: #737d8b;
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-staggered-arrow {
+  flex: 0 0 auto;
+  color: #c58a96;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.fx4-staggered-empty {
+  margin: 6px 2px 12px;
+  color: #737d8b;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .fx4-staggered-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fx4-staggered-link {
+    min-height: 48px;
+  }
+}

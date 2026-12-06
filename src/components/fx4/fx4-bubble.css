@@ -1,0 +1,105 @@
+/* 第四轮批次3：235 BubbleMenu 气泡菜单（我的页快捷气泡层）。
+   审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 主气泡与点缀。
+   只动 transform / opacity；无 backdrop-blur；展开时子气泡逐个弹开一轮即停。
+   原快捷入口网格保留，气泡是快捷层（不替代、不删入口）。 */
+
+.fx4-bubble {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.fx4-bubble-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px 0 6px;
+  border: 1px solid #e3c3ca;
+  border-radius: 999px;
+  color: #B44355;
+  background: #fbf3f5;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+
+.fx4-bubble-main-ball {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(145deg, #c65a6e, #B44355);
+  box-shadow: 0 4px 10px rgba(180, 67, 85, .32);
+}
+
+.fx4-bubble-main:active {
+  background: #f7e8eb;
+}
+
+/* 展开层悬浮在快捷网格上方（不挤压布局），子气泡在白面板上沿浅弧弹开。 */
+.fx4-bubble-row {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 8px;
+  width: min(78vw, 320px);
+  margin: 0;
+  padding: 18px 10px 12px;
+  border: 1px solid #eceef1;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 18px 40px rgba(31, 42, 58, .14), 0 3px 10px rgba(31, 42, 58, .07);
+  list-style: none;
+}
+
+.fx4-bubble-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 64px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fx4-bubble-ball {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid #e7eaee;
+  border-radius: 50%;
+  color: #526b8c;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(31, 42, 58, .10), 0 2px 6px rgba(31, 42, 58, .06);
+  transition: border-color .18s ease, color .18s ease;
+}
+
+.fx4-bubble-item:hover .fx4-bubble-ball,
+.fx4-bubble-item:active .fx4-bubble-ball {
+  border-color: #e3c3ca;
+  color: #B44355;
+}
+
+.fx4-bubble-label {
+  max-width: 100%;
+  overflow: hidden;
+  color: #202733;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

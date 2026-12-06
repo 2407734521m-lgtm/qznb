@@ -19,6 +19,7 @@ import Daily from './Daily';
 import { loveCategoryColor } from '../lib/loveCategories';
 import Particles from '../components/fx/Particles';
 import PulsatingButton from '../components/fx/PulsatingButton';
+import TextRevealCard from '../components/fx4/TextRevealCard';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -513,7 +514,12 @@ export default function LoveWall() {
             <span style={{ fontSize: 11, color: '#8a93a1' }}>{statusText}</span>
           </div>
           {p.recipient_name && <div style={{ marginTop: 10, fontSize: 12.5, color: '#333946' }}>TO · <b>{p.recipient_name}</b></div>}
-          <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, margin: '10px 0 12px', overflowWrap: 'anywhere', fontSize: 14.5 }}>{p.content}</p>
+          {/* fx4 批次3：263 TextRevealCard——正文默认模糊遮罩，点按逐字显现（全文 aria 可达；深链聚焦自动显字） */}
+          <TextRevealCard
+            text={p.content}
+            initialRevealed={focusedPostId === p.id}
+            style={{ lineHeight: 1.8, margin: '10px 0 12px', fontSize: 14.5 }}
+          />
           {(mediaByPost[p.id] || []).length > 0 && <LoveMediaGrid items={mediaByPost[p.id]} />}
           <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'pending' ? '审核通过后公开展示' : p.status === 'published' ? '已公开展示' : p.status === 'hidden' ? '已被隐藏，其他同学看不到' : '未公开展示'}</div>
           {est && <div style={{ fontSize: 11, color: '#606673', marginTop: 4 }}>{estimateText(est, estimates?.adminActive ?? false)}</div>}

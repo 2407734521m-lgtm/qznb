@@ -1,0 +1,30 @@
+/* fx4 批次3 · 264 GlareCard 眩光层：斜向光带扫过卡面。
+   只动 transform / opacity；光带是线性渐变带（非径向光晕），与 12 光晕卡、53 人物卡光泽区分开。
+   白卡上用「亮芯 + 淡冷灰边」让扫过可见，又不盖文字。 */
+
+.fx4-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 眩光带：居中定位，横向偏移与倾角由组件经 transform 注入 */
+.fx4-glare-band {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: 50%;
+  width: 58%;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 150, 190, 0) 0%,
+    rgba(120, 150, 190, .10) 30%,
+    rgba(255, 255, 255, .95) 50%,
+    rgba(180, 67, 85, .07) 70%,
+    rgba(180, 67, 85, 0) 100%
+  );
+  will-change: transform, opacity;
+}

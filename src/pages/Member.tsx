@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
 import { useAuth } from '../auth';
@@ -10,6 +10,7 @@ import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
+import MorphingDialog from '../components/fx3/MorphingDialog';
 import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
 import OrbitingCircles, { selectOrbitPeople } from '../components/fx/OrbitingCircles';
 import { parseSocial } from '../data/social';
@@ -49,11 +50,22 @@ export default function Member() {
   const [allBadges, setAllBadges] = useState<Array<{ profile_id: string; game_name: string; game_uid: string | null; rank: string | null }>>([]);
   const [myGame, setMyGame] = useState<{ game_name: string; game_uid: string | null; rank: string | null; status: string } | null>(null);
   const [preview, setPreview] = useState(false);
+  // 130 MorphingDialog：点头像卡变形展开成员详情浮层（只换呈现，数据仍是本页已加载的公开资料）
+  const [morphOpen, setMorphOpen] = useState(false);
+  const morphBtnRef = useRef<HTMLButtonElement | null>(null);
+  const morphWasOpen = useRef(false);
+  useEffect(() => {
+    if (morphOpen) { morphWasOpen.current = true; return; }
+    if (morphWasOpen.current) {
+      morphWasOpen.current = false;
+      morphBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [morphOpen]);
   const [dirMap, setDirMap] = useState<Record<string, { name: string; avatar: string | null }>>({});
   const [gx, setGx] = useState<'game' | 'social' | null>(null);
   const uid = useAuth().session?.user.id;
   const isMe = !!uid && uid === id;
-  const photoRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLElement | null>(null);
   const imgUrl = useSignedUrl('avatars', m?.avatar_path);
   const [videoPath, setVideoPath] = useState<string | null>(null);
   const videoUrl = useSignedUrl('videos', videoPath);
@@ -329,6 +341,7 @@ export default function Member() {
 
   return (
     <div className="page member-profile-page">
+      <LayoutGroup id="fx3-member-morph">
       <button className="backbtn member-backbtn" onClick={goBack}>← 返回</button>
       {preview && (
         <div className="mp-preview-bar" role="status">
@@ -351,14 +364,25 @@ export default function Member() {
         {tilt.enabled && <motion.span className="tilt-glare" aria-hidden="true" style={{ background: tilt.glare }} />}
         {tilt.enabled && <motion.span className="fx2-profile-holo" aria-hidden="true" style={{ backgroundPosition: tilt.holoPosition }} />}
         <div className="mp-profile-top">
-        <motion.div ref={photoRef} layout="position" className="mp-avatar"
-          initial={reduce ? false : { opacity: 0.72, scale: 0.985 }}
-          animate={{ opacity: flying ? 0 : 1, scale: 1 }}
-          transition={{ duration: reduce ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] }}
-          onAnimationComplete={() => { if (!flyingRef.current) setEntered(true); }}
-          style={{ visibility: flying ? 'hidden' : 'visible', transformOrigin: 'center' }}>
-          <Photo id={id} path={m?.avatar_path} name={name || '?'} />
-        </motion.div>
+        {morphOpen ? (
+          <div className="mp-avatar fx3-morph-placeholder" aria-hidden="true" />
+        ) : (
+          <motion.button
+            ref={el => { photoRef.current = el; morphBtnRef.current = el; }}
+            type="button"
+            layoutId="fx3-member-morph"
+            className="mp-avatar fx3-morph-trigger"
+            onClick={() => setMorphOpen(true)}
+            aria-label={`查看${name || '成员'}的详情`}
+            aria-haspopup="dialog"
+            initial={reduce || morphWasOpen.current ? false : { opacity: 0.72, scale: 0.985 }}
+            animate={{ opacity: flying ? 0 : 1, scale: 1 }}
+            transition={{ duration: reduce ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] }}
+            onAnimationComplete={() => { if (!flyingRef.current) setEntered(true); }}
+            style={{ visibility: flying ? 'hidden' : 'visible', transformOrigin: 'center', borderRadius: 19 }}>
+            <Photo id={id} path={m?.avatar_path} name={name || '?'} />
+          </motion.button>
+        )}
           <div className="mp-profile-identity">
         <h1 className="mp-name">{name || '…'}</h1>
         {sig && <p className="mp-sig">{sig}</p>}
@@ -514,7 +538,35 @@ export default function Member() {
           <button type="button" className="mp-text-btn danger" disabled={fbusy} onClick={() => void reportMember()}>举报此成员</button>
         </div>
       )}
+      <MorphingDialog
+        open={morphOpen}
+        onClose={() => setMorphOpen(false)}
+        layoutId="fx3-member-morph"
+        label={`${name || '成员'}的详情`}
+      >
+        <div className="fx3-morph-member">
+          <div className="fx3-morph-member-photo">
+            <Photo id={id} path={m?.avatar_path} name={name || '?'} />
+          </div>
+          <h2 className="fx3-morph-member-name">{name || '…'}</h2>
+          {sig && <p className="fx3-morph-member-sig">{sig}</p>}
+          {m?.profile_title && <div className="fx3-morph-member-title"><span aria-hidden="true">✦</span><span>{m.profile_title}</span></div>}
+          {infoRows.length > 0 ? (
+            <div className="fx3-morph-member-rows">
+              {infoRows.map(([k, v]) => (
+                <div className="fx3-morph-member-row" key={k}>
+                  <div className="fx3-morph-member-k">{k}</div>
+                  <div className="fx3-morph-member-v">{v}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="fx3-morph-member-empty">这位同学暂未公开更多个人资料。</p>
+          )}
+        </div>
+      </MorphingDialog>
       {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={uploadCropped} />}
+      </LayoutGroup>
     </div>
   );
 }

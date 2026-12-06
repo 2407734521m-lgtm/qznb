@@ -11,7 +11,7 @@ import { AuthProvider, useAuth } from './auth';
 import QianzhiIslandProvider from './components/QianzhiIslandProvider';
 import { supabase } from './lib/supabase';
 import { DialogHost } from './lib/dialog';
-import { Toaster } from 'sonner';
+import FxToaster from './components/fx3/FxToaster';
 import ErrorBoundary from './components/ErrorBoundary';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import TestSwitchFab from './components/TestSwitchFab';
@@ -55,20 +55,11 @@ const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw
 
 // 主站不承载后台界面，也不再跳转：后台只在 admin.qianzhi.pw 上打开（用户 2026-11-07 定）。
 
-// Sonner Toast（纸面冷白：白底、墨色字、描边 #e5e8ea，错误态印泥红 #b0404f）。
+// Sonner Toast（139 ToastStack 呈现升级在 FxToaster：最多 3 条堆叠、方向 A 白卡+色点、
+// 手机底部避让 Dock；纸面冷白底色沿用 styles-toast.css）。
 // 主站根部与 AdminShell 根部各挂一个；两棵树同一时间只挂载一棵，不会重复弹。
 function PaperToaster() {
-  return (
-    <Toaster
-      theme="light"
-      position="top-center"
-      duration={3000}
-      gap={8}
-      toastOptions={{
-        style: { background: '#ffffff', color: '#1f2a3a', border: '1px solid #e5e8ea' },
-      }}
-    />
-  );
+  return <FxToaster />;
 }
 
 function AdminShell() {

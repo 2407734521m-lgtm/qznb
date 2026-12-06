@@ -5,10 +5,17 @@ import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScro
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl, useSignedUrls, uploadMediaWithProgress, downscaleImage } from '../lib/media';
-import SmoothProgress from '../components/fx/SmoothProgress';
-import AnimatedCircularProgress from '../components/fx/AnimatedCircularProgress';
 import { withRetry } from '../lib/retry';
-import { confirmDialog, alertDialog } from '../lib/dialog';
+import { confirmDialog, slideConfirmDialog, alertDialog } from '../lib/dialog';
+import FileUpload from '../components/fx3/FileUpload';
+import MultiStepLoader from '../components/fx3/MultiStepLoader';
+import HoverBorderGradient from '../components/fx3/HoverBorderGradient';
+import {
+  ALBUM_UPLOAD_STEPS,
+  albumUploadOverallProgress,
+  albumUploadStepIndex,
+  type AlbumUploadPhase,
+} from '../components/fx3/fx3ControlsHelpers';
 import { toast } from 'sonner';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
@@ -113,7 +120,6 @@ export default function AlbumDetail() {
   const [editAlbumCategory, setEditAlbumCategory] = useState('');
   const [manageBusy, setManageBusy] = useState(false);
   const [manageNotice, setManageNotice] = useState('');
-  const fref = useRef<HTMLInputElement>(null);
   const viewUrl = useSignedUrl('media', view?.photo_url);
   // 查看器左右切换：当前张在 photos 里的下标，首尾循环；键盘 ←/→/Esc 同步支持。
   const viewIndex = view ? photos.findIndex(photo => photo.id === view.id) : -1;
@@ -156,27 +162,37 @@ export default function AlbumDetail() {
 
   const [upProg, setUpProg] = useState('');
   const [upPct, setUpPct] = useState<number | null>(null);
-  async function upload(files: FileList | null) {
+  // 多步加载阶段（160）：只在原有 await 边界上打阶段标记，不改上传顺序与校验。
+  const [upPhase, setUpPhase] = useState<AlbumUploadPhase>('idle');
+  const [upIndex, setUpIndex] = useState(0);
+  const [upTotal, setUpTotal] = useState(0);
+  async function upload(files: FileList | File[] | null) {
     const list = Array.from(files ?? []).filter(f => f.type.startsWith('image/'));
     if (!list.length) { if (files?.length) toast.error('只能上传图片'); return; }
     setBusy(true); setErr(''); setUpProg(''); setUpPct(0);
+    setUpPhase('prepare'); setUpIndex(0); setUpTotal(list.length);
     try {
       let firstPath: string | null = null;
       for (let i = 0; i < list.length; i++) {
         setUpProg(`上传中 ${i + 1}/${list.length}`);
         setUpPct(0);
+        setUpIndex(i);
+        setUpPhase('compress');
         const small = await downscaleImage(list[i]);
+        setUpPhase('upload');
         const path = await uploadMediaWithProgress('media', small, undefined, pct => setUpPct(pct));
         if (!firstPath) firstPath = path;
+        setUpPhase('save');
         const { error } = await withRetry(() => supabase.from('album_photos')
           .insert({ album_id: Number(id), photo_url: path, caption: i === 0 ? (cap.trim() || null) : null, uploaded_by: me }));
         if (error) throw error;
       }
       if (!album?.cover_url && firstPath) await withRetry(() => supabase.from('albums').update({ cover_url: firstPath }).eq('id', Number(id)));
+      setUpPhase('done');
       setCap(''); setUpProg(''); load();
       toast.success(`已上传 ${list.length} 张照片`);
     } catch (e) { toast.error('上传失败：' + errorMessage(e, '网络错误')); }
-    finally { setBusy(false); setUpProg(''); setUpPct(null); }
+    finally { setBusy(false); setUpProg(''); setUpPct(null); setUpPhase('idle'); }
   }
 
   async function saveAlbum() {
@@ -222,7 +238,9 @@ export default function AlbumDetail() {
       alertDialog('这张照片是相册封面，请先联系相册创建者更换封面，再删除这张照片。');
       return;
     }
-    if (!(await confirmDialog('删除这张照片？文件也会从相册存储中移除。', { danger: true, confirmText: '确认删除' }))) return;
+    // 177 复用已有 SlideToConfirm（经 slideConfirmDialog）：删照片会连存储文件一起移除，
+    // 滑到底才执行，防误触；文案、取消路径、resolve 语义与 confirmDialog 完全一致。
+    if (!(await slideConfirmDialog('删除这张照片？文件也会从相册存储中移除。', { danger: true, confirmText: '确认删除' }))) return;
     try {
       if (album.cover_url === p.photo_url) {
         const nextCover = photos.find(photo => photo.id !== p.id)?.photo_url ?? null;
@@ -266,7 +284,7 @@ export default function AlbumDetail() {
         </>
       )}
       {(album.created_by === me || isAdmin) && <div className="row" style={{ gap: 8, margin: '0 0 12px' }}>
-        <button className="ghost" onClick={() => { setEditAlbumTitle(album.title); setEditAlbumCategory(album.category); setEditAlbumOpen(value => !value); }}>{editAlbumOpen ? '收起编辑' : '编辑相册'}</button>
+        <HoverBorderGradient onClick={() => { setEditAlbumTitle(album.title); setEditAlbumCategory(album.category); setEditAlbumOpen(value => !value); }}>{editAlbumOpen ? '收起编辑' : '编辑相册'}</HoverBorderGradient>
         <button className="mini danger" disabled={manageBusy} onClick={() => void removeAlbum()}>删除相册</button>
       </div>}
       {editAlbumOpen && (album.created_by === me || isAdmin) && <div className="card" style={{ marginBottom: 12 }}>
@@ -281,18 +299,24 @@ export default function AlbumDetail() {
         <label>添加照片</label>
         <input value={cap} onChange={e => setCap(e.target.value)} placeholder="给照片写句话（可选）" maxLength={200} />
         <p className="mut" style={{ fontSize: 12, margin: '4px 0 0' }}>一次选多张照片时，说明只会写到第一张照片上。</p>
-        <div className="row">
-          <button className="ghost" disabled={busy} onClick={() => fref.current?.click()}>{busy ? (upProg || '上传中…') : '选择照片（可多选）'}</button>
-          {busy && upPct !== null && (
-            <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <AnimatedCircularProgress value={upPct} max={100} size={44} label="照片上传进度" centerText={`${upPct}%`} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <SmoothProgress value={upPct} label={upProg ? `${upProg} · ${upPct}%` : undefined} />
-              </div>
-            </div>
-          )}
-          <input ref={fref} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/avif" multiple hidden onChange={e => { upload(e.target.files); e.target.value = ''; }} />
-        </div>
+        <FileUpload
+          accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/avif"
+          multiple
+          disabled={busy}
+          busyTitle={upProg || '上传中…'}
+          onFiles={files => { void upload(files); }}
+        />
+        {busy && (
+          <div style={{ marginTop: 12 }}>
+            <MultiStepLoader
+              steps={ALBUM_UPLOAD_STEPS}
+              currentStep={albumUploadStepIndex(upPhase)}
+              progress={albumUploadOverallProgress({ phase: upPhase, fileIndex: upIndex, fileTotal: upTotal, filePct: upPct ?? 0 })}
+              detail={upProg ? `${upProg}${upPhase === 'upload' && upPct !== null ? ` · ${upPct}%` : ''}` : undefined}
+              label="照片上传进度"
+            />
+          </div>
+        )}
         {err && <p className="err">{err}</p>}
       </div>
       <div className="af-masonry">

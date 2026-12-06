@@ -10,6 +10,8 @@ import ElasticSlider from '../components/fx/ElasticSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
+import Disclosure from '../components/fx3/Disclosure';
+import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
 import { supabase } from '../lib/supabase';
 import {
   APP_SETTINGS_KEYS,
@@ -195,7 +197,7 @@ export default function MeSettings() {
     if (row.action === 'feedback') { setFeedbackOpen(true); return; }
     if (row.action === 'sponsor') { setSponsorOpen(true); return; }
     if (row.action === 'profile') { nav('/members/' + uid); return; }
-    if (row.panel) setExpanded(old => old === row.panel ? null : row.panel!);
+    if (row.panel) setExpanded(old => toggleDisclosureKey(old, row.panel!));
     else if (row.path) nav(row.path);
   }
 
@@ -383,9 +385,11 @@ export default function MeSettings() {
                 <button type="button" onClick={() => openRow(row)} className="qz-setting-row" aria-expanded={row.panel ? expanded === row.panel : undefined}>
                   <span className="qz-setting-icon"><SettingIcon name={row.icon} /></span>
                   <span className="qz-setting-label">{row.label}</span>
-                  <span className="qz-setting-chevron" aria-hidden="true">›</span>
+                  <span className={row.panel ? 'qz-setting-chevron fx3-disclosure-chevron' : 'qz-setting-chevron'} aria-hidden="true"
+                    style={row.panel ? { transform: `rotate(${disclosureChevronDeg(expanded === row.panel)}deg)` } : undefined}>›</span>
                 </button>
-                {row.panel && expanded === row.panel && (
+                {row.panel && (
+                  <Disclosure open={expanded === row.panel}>
                   <div className="qz-settings-panel">
                     {row.panel === 'island' && <>
                       <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，药丸的位置和大小跟真机上看到的一样；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
@@ -539,6 +543,7 @@ export default function MeSettings() {
                       <p className="qz-settings-row-note">安装包是安卓版：下载后点开安装包，按手机提示允许安装即可；更新会覆盖旧版，账号和数据不会丢。iPhone / iPad 装不了安卓包，可以把本站添加到主屏幕使用。</p>
                     </>}
                   </div>
+                  </Disclosure>
                 )}
               </div>
             ))}

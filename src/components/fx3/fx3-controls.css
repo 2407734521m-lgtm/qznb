@@ -1,0 +1,340 @@
+/* 第三轮批次2控件组样式：Disclosure / MultiStepLoader / HoverBorderGradient / FileUpload。
+   除 Disclosure 的高度展开（效果本身即高度动画，framer-motion 量高驱动）外，
+   其余动画只动 transform / opacity / filter；全动态，prefers-reduced-motion 只减弱幅度与速度。 */
+
+/* ---------- Disclosure 展开折叠（132） ---------- */
+.fx3-disclosure {
+  overflow: hidden;
+}
+.fx3-disclosure-chevron {
+  display: inline-block;
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-disclosure-chevron { transition-duration: .08s; }
+}
+
+/* ---------- MultiStepLoader 多步加载（160） ---------- */
+.fx3-msloader {
+  --fx3-ms-accent: var(--qz-accent, #526b8c);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.fx3-msloader-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fx3-msloader-current {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--qz-ink, #202733);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: fx3-ms-step-in .32s cubic-bezier(.22, 1, .36, 1);
+}
+.fx3-msloader-pct {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--qz-muted, #737d8b);
+  font-variant-numeric: tabular-nums;
+}
+.fx3-msloader-detail {
+  font-size: 12px;
+  color: var(--qz-muted, #737d8b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes fx3-ms-step-in {
+  from { opacity: 0; transform: translateY(6px); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.fx3-msloader-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--qz-surface-raised, #f0f2f5);
+  overflow: hidden;
+}
+.fx3-msloader-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f6b26b, #f28ba8);
+  transform-origin: left center;
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.fx3-msloader-steps {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fx3-msloader-step {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--qz-faint, #9aa2ad);
+  text-align: center;
+}
+.fx3-msloader-step-label {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-msloader-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--qz-surface-raised, #f0f2f5);
+  color: var(--qz-faint, #9aa2ad);
+  transition: opacity .25s ease, transform .25s cubic-bezier(.22, 1, .36, 1);
+}
+.fx3-msloader-dot svg {
+  width: 11px;
+  height: 11px;
+}
+.fx3-msloader-step.is-done {
+  color: var(--qz-muted, #737d8b);
+}
+.fx3-msloader-step.is-done .fx3-msloader-dot {
+  background: var(--fx3-ms-accent);
+  color: #fff;
+}
+.fx3-msloader-step.is-current {
+  color: var(--qz-ink, #202733);
+  font-weight: 600;
+}
+.fx3-msloader-step.is-current .fx3-msloader-dot {
+  background: #f6b26b;
+  color: #fff;
+  animation: fx3-ms-dot-pulse 1.2s ease-in-out infinite;
+}
+@keyframes fx3-ms-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.18); opacity: .82; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-msloader-current { animation-duration: .08s; }
+  .fx3-msloader-fill { transition-duration: .08s; }
+  .fx3-msloader-step.is-current .fx3-msloader-dot { animation: none; }
+}
+
+/* ---------- HoverBorderGradient 渐变边框按钮（172） ---------- */
+.fx3-hbg {
+  --fx3-hbg-glow: .35;
+  position: relative;
+  display: inline-flex;
+  border: 0;
+  padding: 1.5px;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-hbg:active:not(:disabled) {
+  transform: scale(.97);
+}
+.fx3-hbg:focus-visible {
+  outline: 2px solid var(--qz-accent, #526b8c);
+  outline-offset: 2px;
+}
+.fx3-hbg:disabled {
+  cursor: default;
+  opacity: .55;
+}
+/* 旋转的 conic 渐变层：只动 transform（rotate），常驻微光靠 opacity 强度变量控制 */
+.fx3-hbg-spin {
+  position: absolute;
+  inset: -160%;
+  z-index: -1;
+  background: conic-gradient(from 0deg,
+    rgba(246, 178, 107, 0) 0deg,
+    #f6b26b 60deg,
+    #f28ba8 140deg,
+    #8fb8f8 220deg,
+    rgba(143, 184, 248, 0) 300deg,
+    rgba(246, 178, 107, 0) 360deg);
+  opacity: var(--fx3-hbg-glow);
+  animation: fx3-hbg-rotate 5s linear infinite;
+  transition: opacity .25s ease;
+  will-change: transform, opacity;
+}
+@keyframes fx3-hbg-rotate {
+  to { transform: rotate(360deg); }
+}
+.fx3-hbg-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--qz-surface, #ffffff);
+  color: var(--qz-ink, #202733);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-hbg-spin { animation-duration: 14s; }
+  .fx3-hbg { transition-duration: .06s; }
+  .fx3-hbg:active:not(:disabled) { transform: scale(.99); }
+}
+
+/* ---------- FileUpload 拖拽上传（183） ---------- */
+.fx3-fileupload {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.fx3-fileupload-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 20px 14px;
+  border: 1.5px dashed var(--qz-line-strong, #d9dee5);
+  border-radius: 16px;
+  background: var(--qz-surface-soft, #f6f7f9);
+  color: var(--qz-muted, #737d8b);
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), opacity .16s ease, filter .16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-fileupload-zone:active:not(:disabled) {
+  transform: scale(.985);
+}
+.fx3-fileupload-zone:focus-visible {
+  outline: 2px solid var(--qz-accent, #526b8c);
+  outline-offset: 2px;
+}
+.fx3-fileupload-zone:disabled {
+  cursor: default;
+  opacity: .6;
+}
+.fx3-fileupload-zone.is-drag {
+  border-color: #f28ba8;
+  filter: brightness(1.03);
+  transform: scale(1.012);
+}
+.fx3-fileupload-icon {
+  width: 30px;
+  height: 30px;
+  color: var(--qz-accent, #526b8c);
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.fx3-fileupload-zone.is-drag .fx3-fileupload-icon {
+  transform: translateY(-3px) scale(1.1);
+}
+.fx3-fileupload-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--qz-ink, #202733);
+}
+.fx3-fileupload-hint {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.fx3-fileupload-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fx3-fileupload-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--qz-line, #e7eaee);
+  border-radius: 12px;
+  background: var(--qz-surface, #ffffff);
+  animation: fx3-fileupload-item-in .3s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes fx3-fileupload-item-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fx3-fileupload-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--qz-surface-raised, #f0f2f5);
+}
+.fx3-fileupload-chip {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--qz-surface-raised, #f0f2f5);
+  color: var(--qz-muted, #737d8b);
+  font-size: 13px;
+  font-weight: 700;
+}
+.fx3-fileupload-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.fx3-fileupload-name {
+  font-size: 13px;
+  color: var(--qz-ink, #202733);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-fileupload-size {
+  font-size: 11px;
+  color: var(--qz-faint, #9aa2ad);
+  font-variant-numeric: tabular-nums;
+}
+.fx3-fileupload-item.is-rejected {
+  opacity: .65;
+}
+.fx3-fileupload-rejected-note {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--qz-danger, #bd5d68);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-fileupload-zone,
+  .fx3-fileupload-icon { transition-duration: .06s; }
+  .fx3-fileupload-item { animation-duration: .08s; }
+}

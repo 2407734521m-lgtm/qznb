@@ -505,7 +505,13 @@ export default function Friends() {
         pinned_at: group.pinned_at ?? null, muted: group.muted ?? false,
         is_group: true, group_name: group.group_name, group_avatar_path: group.group_avatar_path, member_count: Number(group.member_count) || 0,
       }));
-      setConversations(sortConversations([...directConversations, ...groupConversations]));
+      // 群聊结果优先：direct 列表中与群聊 conversation_id 相同的记录丢弃，避免重复 key。
+      const groupConversationIds = new Set(groupConversations.map(item => item.conversation_id));
+      const uniqueConversations = [
+        ...groupConversations,
+        ...directConversations.filter(item => !groupConversationIds.has(item.conversation_id)),
+      ];
+      setConversations(sortConversations(uniqueConversations));
       setBlockedMembers((blockedResult.data ?? []) as Friend[]);
       setSentRequestIds((sentRequestResult.data ?? []).map(row => row.addressee as string));
       if (sentRequestResult.error) {
@@ -1587,7 +1593,11 @@ export default function Friends() {
                   type="button"
                   className="friends-action-item"
                   disabled={pendingPrefIds.has(actionTarget.conversation_id)}
-                  onClick={() => void updateConversationPreference(actionTarget, 'pinned_at', !actionTarget.pinned_at)}
+                  onClick={() => {
+                    const target = actionTarget;
+                    setActionTarget(null);
+                    void updateConversationPreference(target, 'pinned_at', !target.pinned_at);
+                  }}
                 >
                   {actionTarget.pinned_at ? '取消置顶' : '置顶'}
                 </button>
@@ -1595,7 +1605,11 @@ export default function Friends() {
                   type="button"
                   className="friends-action-item"
                   disabled={pendingPrefIds.has(actionTarget.conversation_id)}
-                  onClick={() => void updateConversationPreference(actionTarget, 'muted', !actionTarget.muted)}
+                  onClick={() => {
+                    const target = actionTarget;
+                    setActionTarget(null);
+                    void updateConversationPreference(target, 'muted', !target.muted);
+                  }}
                 >
                   {actionTarget.muted ? '取消免打扰' : '消息免打扰'}
                 </button>

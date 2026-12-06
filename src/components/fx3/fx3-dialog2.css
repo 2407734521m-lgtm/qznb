@@ -1,0 +1,205 @@
+/* fx3 弹窗通知组样式（第三轮批次2）：130 MorphingDialog / 138 SpringModal / 139 ToastStack。
+   动画只动 transform / opacity / filter；reduced-motion 只减弱幅度，不停用。
+   主按钮浅暖橙渐变（与批次1 fx3-dialog.css 同一套色值）。 */
+
+/* ---------- 130 MorphingDialog 变形对话框 ---------- */
+
+/* 触发端（成员头像卡）：按钮化但不改变既有 .mp-avatar 尺寸与版式 */
+.fx3-morph-trigger {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-morph-trigger:focus-visible {
+  outline: 2px solid rgba(222, 143, 62, .65);
+  outline-offset: 3px;
+  border-radius: 19px;
+}
+/* 变形展开期间的占位：保住版式高度，视觉上让卡片「离开」原位 */
+.fx3-morph-placeholder { visibility: hidden; }
+
+.fx3-morph-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  background: rgba(4, 6, 12, .55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.fx3-morph-card {
+  max-height: min(86dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  background: var(--qz-surface, #ffffff);
+  border: 1px solid var(--qz-line, #e7eaee);
+  box-shadow: 0 24px 60px rgba(28, 39, 55, .22), 0 4px 14px rgba(28, 39, 55, .10);
+  color: var(--qz-ink, #202733);
+  outline: none;
+  will-change: transform, opacity;
+}
+
+.fx3-morph-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0;
+  border-radius: 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #5a3413;
+  background: linear-gradient(135deg, #f9c784, #f09a52);
+  border: 1px solid rgba(217, 119, 42, .38);
+  box-shadow: 0 6px 16px rgba(240, 154, 82, .30), inset 0 1px 0 rgba(255, 255, 255, .55);
+  transition: transform .15s ease, filter .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-morph-close:active { transform: scale(.98); filter: brightness(.97); }
+.fx3-morph-close:focus-visible {
+  outline: 2px solid rgba(222, 143, 62, .6);
+  outline-offset: 2px;
+}
+
+/* 成员详情浮层内容（Member 落点） */
+.fx3-morph-member { padding: 22px 20px 0; text-align: center; }
+.fx3-morph-member-photo {
+  width: 128px;
+  height: 128px;
+  margin: 0 auto;
+}
+.fx3-morph-member-photo .photo {
+  width: 128px;
+  height: 128px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 3px solid rgba(255, 255, 255, .9);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(113, 193, 201, .35), rgba(66, 104, 146, .35));
+  box-shadow: 0 14px 30px rgba(28, 39, 55, .18);
+}
+.fx3-morph-member-photo .photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fx3-morph-member-photo .photo-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: #33506e;
+  font-size: 48px;
+  font-weight: 700;
+}
+.fx3-morph-member-name {
+  margin: 14px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.fx3-morph-member-sig {
+  max-width: 420px;
+  margin: 6px auto 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--qz-muted, #7a8894);
+  overflow-wrap: anywhere;
+}
+.fx3-morph-member-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 9px;
+  padding: 6px 11px;
+  border: 1px solid rgba(222, 143, 62, .35);
+  border-radius: 999px;
+  background: rgba(222, 143, 62, .10);
+  color: #9a5b1e;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fx3-morph-member-rows {
+  margin-top: 16px;
+  text-align: left;
+}
+.fx3-morph-member-row {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--qz-line, #e7eaee);
+}
+.fx3-morph-member-row:first-child { border-top: none; }
+.fx3-morph-member-k {
+  flex: 0 0 76px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--qz-muted, #7a8894);
+  line-height: 1.6;
+}
+.fx3-morph-member-v {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.fx3-morph-member-empty {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  color: var(--qz-muted, #7a8894);
+}
+.fx3-morph-member-foot { margin-top: 18px; }
+
+/* ---------- 139 ToastStack 通知堆叠（方向 A：白卡细边框 + 状态色点） ----------
+   堆叠/展开动画复用 sonner 内置（visibleToasts=3 + hover 展开），
+   这里只升级卡面、色点与底部安全区；特异性压过 styles-toast.css 的纸面覆盖。 */
+
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: 14px !important;
+  border: 1px solid #e5e8ea !important;
+  background: #ffffff !important;
+  color: #1f2a3a !important;
+  box-shadow: 0 12px 32px rgba(31, 42, 58, .14), 0 2px 8px rgba(31, 42, 58, .08) !important;
+}
+/* 方向 A 用色点表达状态，不再用左侧粗红线 */
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] {
+  border-left: 1px solid #e5e8ea !important;
+}
+/* 堆叠时后层卡片的投影收浅，展开时恢复（sonner 用 data-expanded 标记展开态） */
+[data-sonner-toaster] [data-sonner-toast][data-expanded='false'][data-front='false'] {
+  box-shadow: 0 6px 18px rgba(31, 42, 58, .10) !important;
+}
+
+.fx3-toast-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.fx3-toast-dot-success { background: #23845b; box-shadow: 0 0 0 3px rgba(35, 132, 91, .14); }
+.fx3-toast-dot-error { background: #b0404f; box-shadow: 0 0 0 3px rgba(176, 64, 79, .14); }
+.fx3-toast-dot-info { background: #4776b8; box-shadow: 0 0 0 3px rgba(71, 118, 184, .14); }
+.fx3-toast-dot-warning { background: #a96f19; box-shadow: 0 0 0 3px rgba(169, 111, 25, .14); }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱按压幅度，不停用反馈；堆叠动画由 sonner 自行尊重减动效 */
+  .fx3-morph-close:active { transform: scale(.995); }
+}

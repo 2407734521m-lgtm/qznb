@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
-import { SPRING_SNAPPY } from '../../lib/motion';
+import { MODAL_SPRING } from './fx3Dialog2';
 
 /**
  * 气泡卡（Popover，动效图鉴 167）：点按触发的小浮层预览。
@@ -206,7 +206,7 @@ export default function Popover({
               initial={{ opacity: 0, scale: enterScale, y: side === 'bottom' ? -enterY : enterY }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: reduceMotion ? 0.99 : 0.94, y: side === 'bottom' ? -3 : 3 }}
-              transition={SPRING_SNAPPY}
+              transition={MODAL_SPRING}
             >
               {children}
             </motion.div>

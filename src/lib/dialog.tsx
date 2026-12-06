@@ -1,7 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import SlideToConfirm from '../components/SlideToConfirm';
+import {
+  MODAL_SPRING, MODAL_SPRING_REDUCED, springOffset, springOrigin,
+  type TriggerPoint,
+} from '../components/fx3/fx3Dialog2';
 import '../components/fx3/fx3-dialog.css';
+import '../components/fx3/fx3-dialog2.css';
 
 // 站内弹窗：替代浏览器原生 confirm / alert / prompt（原生弹窗样式不受控、与站点风格不符）。
 // 用法：import { confirmDialog, alertDialog, promptDialog } from '.../lib/dialog';
@@ -11,6 +16,7 @@ import '../components/fx3/fx3-dialog.css';
 type ConfirmReq = {
   kind: 'confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
+  origin: TriggerPoint | null;
   resolve: (v: boolean) => void;
 };
 /**
@@ -20,15 +26,18 @@ type ConfirmReq = {
 type SlideConfirmReq = {
   kind: 'slide-confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
+  origin: TriggerPoint | null;
   resolve: (v: boolean) => void;
 };
 type AlertReq = {
   kind: 'alert'; id: number; message: string; confirmText: string;
+  origin: TriggerPoint | null;
   resolve: () => void;
 };
 type PromptReq = {
   kind: 'prompt'; id: number; title: string; placeholder: string;
   confirmText: string; cancelText: string;
+  origin: TriggerPoint | null;
   resolve: (v: string | null) => void;
 };
 type Req = ConfirmReq | SlideConfirmReq | AlertReq | PromptReq;
@@ -37,6 +46,28 @@ let seq = 0;
 let current: Req | null = null;
 const queue: Req[] = [];
 const listeners = new Set<() => void>();
+
+// 138 SpringModal：最近一次按下位置（DialogHost 常驻监听写入），
+// 弹窗入队时据此算「从触发点缩放」的原点；只动呈现，不碰确认/队列逻辑。
+let lastPointer: { x: number; y: number; t: number } | null = null;
+
+/**
+ * 捕获触发点：优先取当前聚焦的交互元素中心（点击/回车触发时焦点通常在触发按钮上），
+ * 其次取 1.5 秒内最近一次按下位置；都没有则返回 null（居中弹簧）。
+ */
+function captureTriggerPoint(): TriggerPoint | null {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el !== document.body) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+  }
+  if (lastPointer && Date.now() - lastPointer.t < 1500) {
+    return { x: lastPointer.x, y: lastPointer.y };
+  }
+  return null;
+}
 
 function emit() { listeners.forEach(l => l()); }
 function enqueue(req: Req) {
@@ -59,7 +90,7 @@ export function confirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'confirm', id: ++seq, message,
+      kind: 'confirm', id: ++seq, message, origin: captureTriggerPoint(),
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -74,7 +105,7 @@ export function slideConfirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'slide-confirm', id: ++seq, message,
+      kind: 'slide-confirm', id: ++seq, message, origin: captureTriggerPoint(),
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -86,7 +117,7 @@ export function slideConfirmDialog(message: string, opts?: {
 export function alertDialog(message: string, opts?: { confirmText?: string }): Promise<void> {
   return new Promise<void>(resolve => {
     enqueue({
-      kind: 'alert', id: ++seq, message,
+      kind: 'alert', id: ++seq, message, origin: captureTriggerPoint(),
       confirmText: opts?.confirmText ?? '好的',
       resolve,
     });
@@ -98,7 +129,7 @@ export function promptDialog(title: string, opts?: {
 }): Promise<string | null> {
   return new Promise<string | null>(resolve => {
     enqueue({
-      kind: 'prompt', id: ++seq, title,
+      kind: 'prompt', id: ++seq, title, origin: captureTriggerPoint(),
       placeholder: opts?.placeholder ?? '',
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
@@ -166,6 +197,22 @@ function PromptBody({ req }: { req: PromptReq }) {
 
 export function DialogHost() {
   const req = useSyncExternalStore(subscribe, getSnapshot);
+  const reduceMotion = Boolean(useReducedMotion());
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
+  // 138：常驻记录最近一次按下位置，供 captureTriggerPoint 取触发点（只读坐标，不拦截事件）。
+  useEffect(() => {
+    function onPointerDown(e: PointerEvent) {
+      lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
+    }
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+  // 138：量卡片未缩放尺寸（offsetWidth 不受 transform 影响），算缩放原点用。
+  useLayoutEffect(() => {
+    if (!req || !cardRef.current) { setCardSize(null); return; }
+    setCardSize({ width: cardRef.current.offsetWidth, height: cardRef.current.offsetHeight });
+  }, [req?.id]);
   useEffect(() => {
     if (!req) return;
     const r = req;
@@ -180,7 +227,14 @@ export function DialogHost() {
     return () => window.removeEventListener('keydown', onKey);
   }, [req]);
   const r = req;
-  const reduceMotion = Boolean(useReducedMotion());
+  // 138：从触发点缩放——原点/位移由纯函数算，量不到卡片时先用估算尺寸（首帧前 layout effect 会校正）。
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const origin = springOrigin(
+    r?.origin,
+    cardSize ?? { width: Math.min(400, Math.max(200, viewport.width - 40)), height: 220 },
+    viewport,
+  );
+  const offset = springOffset(r?.origin, viewport);
 
   function backdrop() {
     if (!r || r.kind === 'prompt') return; // 输入型弹窗：点蒙层不丢已输入内容，只能点取消/确认
@@ -205,19 +259,20 @@ export function DialogHost() {
           transition={{ duration: reduceMotion ? 0.01 : 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
           <motion.div
+            ref={cardRef}
             className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card' : 'qz-ios26-dialog-card'}
-            style={cardStyle}
+            style={{ ...cardStyle, transformOrigin: origin.css }}
             onClick={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             initial={reduceMotion
-              ? { opacity: 0, y: 4, scale: 0.985, filter: 'blur(2px)' }
-              : { opacity: 0, y: 12, scale: 0.92, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              ? { opacity: 0, x: Math.round(offset.x * 0.3), y: Math.round(offset.y * 0.3) + 2, scale: 0.985, filter: 'blur(2px)' }
+              : { opacity: 0, x: offset.x, y: offset.y + 8, scale: 0.9, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={reduceMotion
-              ? { opacity: 0, y: 2, scale: 0.99, filter: 'blur(1px)' }
-              : { opacity: 0, y: 6, scale: 0.96, filter: 'blur(4px)' }}
-            transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
+              ? { opacity: 0, x: Math.round(offset.x * 0.2), y: Math.round(offset.y * 0.2) + 1, scale: 0.99, filter: 'blur(1px)' }
+              : { opacity: 0, x: Math.round(offset.x * 0.6), y: Math.round(offset.y * 0.6) + 4, scale: 0.95, filter: 'blur(4px)' }}
+            transition={reduceMotion ? MODAL_SPRING_REDUCED : MODAL_SPRING}
           >
             {r.kind === 'prompt' ? (
               <PromptBody key={r.id} req={r} />

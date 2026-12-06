@@ -6289,3 +6289,10 @@
 .im-page.im-page[data-wallpaper-tone="dark"] .im-mic:not(.recording) {
   color: #ffffff !important;
 }
+
+/* 深色壁纸下展开态顶栏文字加投影保可读（线上实查：副标题压在照片亮条上对比不足）。 */
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-title,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-encryption-meta,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-sub {
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .55), 0 0 2px rgba(0, 0, 0, .4);
+}

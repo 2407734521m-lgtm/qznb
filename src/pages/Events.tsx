@@ -9,6 +9,8 @@ import ScrollFloat from '../components/fx3/ScrollFloat';
 import CountUp from '../components/fx3/CountUp';
 import AnimatedSubscribeButton from '../components/fx4/AnimatedSubscribeButton';
 import TearTicket from '../components/fx4/TearTicket';
+import ScrollExpand from '../components/fx4/ScrollExpand';
+import { pickEventCoverUrl } from '../components/fx4/fx4FlowHelpers';
 import { ticketStatusLabel } from '../components/fx4/fx4CardHelpers';
 import MovingBorder from '../components/fx/MovingBorder';
 import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
@@ -74,6 +76,9 @@ export default function Events() {
             onPointerLeave={spotlight.onPointerLeave}>
             {!ended && <MovingBorder duration={7} />}
             <GlowingBorderLayer tone="berry" />
+            {/* fx4 批次4：221 ScrollExpand 卡图滚动展开（当前 RPC 无图字段走渐变占位，
+                未来回 cover_url 等字段自动用图；128/110/280/312 与报名逻辑零改动） */}
+            <ScrollExpand coverUrl={pickEventCoverUrl(e)} title={e.title} eventAt={e.event_at} seed={e.id} ended={ended} />
             {/* fx3 批次1：114 ScrollFloat 活动标题随滚动轻微浮动 */}
             <ScrollFloat style={{ fontSize: 16, fontWeight: 700 }}>{e.title}</ScrollFloat>
             {e.description && <p style={{ fontSize: 13.5, color: 'var(--mut)', margin: '6px 0' }}>{e.description}</p>}

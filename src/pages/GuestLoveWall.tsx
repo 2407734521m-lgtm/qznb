@@ -5,6 +5,7 @@ import { timeAgo } from '../lib/time';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { loveCategoryColor } from '../lib/loveCategories';
 import Particles from '../components/fx/Particles';
+import MaskReveal from '../components/fx4/MaskReveal';
 import './Guest.cruip.css';
 
 type GuestPost = {
@@ -117,12 +118,15 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
       )}
 
       <div style={{ display: 'grid', gap: 12 }}>
-        {posts.map(post => {
+        {posts.map((post, postIndex) => {
           const categoryColor = loveCategoryColor(post.category);
           const colors = { background: categoryColor.bg, color: categoryColor.fg };
           const attachments = media[post.id] || [];
           return (
-            <article key={post.id} style={{
+            /* fx4 批次4（361）：卡片遮罩显影入场——渐变遮罩扫过显影、入视口触发一次；
+               卡片内容与导航零改动，扫完撤罩恢复阴影 */
+            <MaskReveal key={post.id} index={postIndex}>
+            <article style={{
               padding: 17, borderRadius: 18, border: '1px solid #e9ebf0',
               background: '#fff', boxShadow: '0 8px 28px #202a3d0a',
             }}>
@@ -149,6 +153,7 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
                 <button type="button" onClick={onLoginRequired} style={{ border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, padding: 0 }}>评论（{Number(post.comment_count) || 0}）</button>
               </div>
             </article>
+            </MaskReveal>
           );
         })}
       </div>

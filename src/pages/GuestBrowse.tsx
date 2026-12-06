@@ -4,6 +4,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './Login';
 import GuestLoveWall from './GuestLoveWall';
 import VisitCounter from '../components/VisitCounter';
+import DitherVeil from '../components/fx4/DitherVeil';
 import GuestPosts from './GuestPosts';
 import './GuestBrowse.css';
 import './Guest.cruip.css';
@@ -191,7 +192,10 @@ export default function GuestBrowse({
   const siteSubtitle = resolveBrandSubtitle(siteConfig?.site_subtitle);
 
   return (
-    <div className="guest-shell">
+    <div className="guest-shell fx4-dither-host">
+      {/* fx4 批次4（303）：背景抖动渐变幕——点阵抖动色晕缓缓流动，pointer-events none；
+          游客页内容与导航零改动 */}
+      <DitherVeil />
       <header className="guest-header">
         <NavLink to="/home" className="guest-brand">
           <BrandMark className="guest-brand-mark" size={42} />

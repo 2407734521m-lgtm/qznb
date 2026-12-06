@@ -10,6 +10,7 @@ import DiscoverSwipeCard, {
   type DiscoverSwipeDecision,
 } from '../components/DiscoverSwipeCard';
 import StaggeredMenu, { StaggeredMenuToggle, type StaggeredMenuItem } from '../components/fx4/StaggeredMenu';
+import LaserFlow from '../components/fx4/LaserFlow';
 import './Explore.css';
 import bloomPhoto from '../assets/discover/card-bloom.jpg';
 import fatePhoto from '../assets/discover/card-fate.jpg';
@@ -358,17 +359,21 @@ export default function Explore() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <motion.main
-        className="discover-page"
+        className="discover-page fx4-laser-hero"
         initial={reduceMotion ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
       >
+        {/* fx4 批次4 · 208 LaserFlow hero 背景激光流（一屏一处，离屏暂停）；
+            324 标题斜切显字经 diaTitle 接入，时序在背景之后；250 菜单与入口逻辑零改动 */}
+        <LaserFlow />
         <LargeTitleBar
           title="发现"
           subtitle="左右滑动，选择想体验的功能。"
           eyebrow="EXPLORE"
           eyebrowClassName="discover-eyebrow"
           headerClassName="discover-heading"
+          diaTitle
         />
 
         <div className="discover-controls">

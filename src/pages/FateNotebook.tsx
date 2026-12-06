@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import SunMoonToggle from '../components/fx4/SunMoonToggle';
+import ThemeRevealOverlay, { useThemeReveal } from '../components/fx4/ThemeReveal';
+import { themeRevealRadiusPx } from '../components/fx4/fx4DialHelpers';
 import type { FateAmbience } from '../components/fx4/fx4HomeHelpers';
 import './FateNotebook.css';
 
@@ -35,6 +37,25 @@ export default function FateNotebook() {
   const [sequence, setSequence] = useState(0);
   // fx4 批次1（284）：本页自身氛围（夜晚深色书体为默认现状），只切本页、不动全站主题
   const [ambience, setAmbience] = useState<FateAmbience>('night');
+  // fx4 批次4（334）：切换过渡层编排——284 开关本体与氛围状态零改动，
+  // onChange 改走扩散过渡：新氛围圆形遮罩从开关位置扩散、盖满后翻转。
+  const pageRef = useRef<HTMLElement | null>(null);
+  const toggleWrapRef = useRef<HTMLSpanElement | null>(null);
+  const { reveal, start: startReveal, displayValue } = useThemeReveal(ambience, setAmbience, Boolean(reduce));
+
+  function handleAmbienceChange(next: FateAmbience) {
+    const page = pageRef.current;
+    const wrap = toggleWrapRef.current;
+    if (!page || !wrap) {
+      setAmbience(next);
+      return;
+    }
+    const pageRect = page.getBoundingClientRect();
+    const wrapRect = wrap.getBoundingClientRect();
+    const x = wrapRect.left + wrapRect.width / 2 - pageRect.left;
+    const y = wrapRect.top + wrapRect.height / 2 - pageRect.top;
+    startReveal(next, { x, y, r: themeRevealRadiusPx(x, y, pageRect.width, pageRect.height) });
+  }
 
   function drawFortune(): DrawResult | null {
     const value = name.trim().replace(/\s+/g, ' ').slice(0, 24);
@@ -62,6 +83,7 @@ export default function FateNotebook() {
 
   return (
     <motion.main
+      ref={pageRef}
       className="fate-page"
       data-fate-ambience={ambience}
       initial={reduce ? false : { opacity: 0, y: 14 }}
@@ -73,10 +95,14 @@ export default function FateNotebook() {
           <span aria-hidden="true">←</span> 返回发现
         </Link>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <SunMoonToggle value={ambience} onChange={setAmbience} />
+          <span ref={toggleWrapRef} style={{ display: 'inline-flex' }}>
+            <SunMoonToggle value={displayValue} onChange={handleAmbienceChange} />
+          </span>
           <span className="fate-heading-mark" aria-hidden="true">✳</span>
         </span>
       </header>
+      {/* fx4 334：新氛围圆形扩散过渡层（只动 clip-path/opacity，不动全站主题与 Dock） */}
+      <ThemeRevealOverlay reveal={reveal} reduceMotion={Boolean(reduce)} />
 
       <section className="fate-book" aria-labelledby="fate-title">
         <div className="fate-book-spine" aria-hidden="true" />

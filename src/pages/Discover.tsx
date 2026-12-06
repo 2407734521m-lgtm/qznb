@@ -12,6 +12,7 @@ import FocusCards from '../components/fx3/FocusCards';
 import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
 import TransitionPanel from '../components/fx4/TransitionPanel';
+import VanishSearchInput from '../components/fx4/VanishSearchInput';
 import ClassMap from '../components/fx3/ClassMap';
 import type { MapMemberInput } from '../components/fx3/fx3MapHelpers';
 import { MEMBER_DIRECTORY_LIMIT, memberCountLabel } from '../components/fx3/fx3DiscoverHelpers';
@@ -76,14 +77,17 @@ export default function Discover() {
   const location = useLocation();
   const routeState = location.state as { openTab?: string; searchQuery?: string; focusPostId?: number } | null;
   const [searchParams] = useSearchParams();
-  const searchQuery = typeof routeState?.searchQuery === 'string' ? routeState.searchQuery : '';
+  const routeQuery = typeof routeState?.searchQuery === 'string' ? routeState.searchQuery : '';
+  // fx4 358：动态搜索面在本层——路由带入的搜索词（全局搜索/话题跳转）与
+  // 本页消散搜索框提交的词统一落到 feedQuery，再交给 Feed/PostList 原逻辑。
+  const [feedQuery, setFeedQuery] = useState(routeQuery);
   const postParam = Number(searchParams.get('post'));
   const focusPostId = Number.isInteger(postParam) && postParam > 0
     ? postParam
     : typeof routeState?.focusPostId === 'number' && Number.isInteger(routeState.focusPostId)
       ? routeState.focusPostId : null;
   const openComposer = searchParams.get('compose') === '1';
-  const [tab, setTab] = useState<'feed' | 'albums'>(() => routeState?.openTab === 'albums' && !searchQuery ? 'albums' : 'feed');
+  const [tab, setTab] = useState<'feed' | 'albums'>(() => routeState?.openTab === 'albums' && !routeQuery ? 'albums' : 'feed');
   // 下拉刷新：PostList / Album 的拉取只在挂载时跑，文件范围不改它们，
   // 这里用 key 换掉当前子页强制重挂载重拉。PostList 内部没有共享的
   // loading 状态可等，指示条至少停留 700ms 再回弹。
@@ -108,9 +112,18 @@ export default function Discover() {
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    if (searchQuery) setTab('feed');
+    // 路由搜索词变化（含列表横幅「清除搜索」的 replace 跳转）同步到本层搜索面。
+    setFeedQuery(routeQuery);
+    if (routeQuery) setTab('feed');
     else if (routeState?.openTab === 'albums') setTab('albums');
   }, [location.state]);
+
+  // fx4 358：搜索框提交（消散动画结束后回调）只更新本层关键词并切到动态页签，
+  // PostList 的查询与防抖口径零改动。
+  function handleFeedSearch(nextQuery: string) {
+    setFeedQuery(nextQuery);
+    if (nextQuery) setTab('feed');
+  }
 
   const focusMembers: FocusCardMember[] = members.map(member => ({
     id: member.id,
@@ -189,10 +202,13 @@ export default function Discover() {
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
       <BentoGridPro entries={bentoEntries} activeTab={tab} onAction={handleBentoAction} />
+      {/* fx4 批次4（358）：动态搜索消散输入——提示语轮换、输入/提交逐字消散，
+          提交后切到动态页签并按原 PostList 口径检索；相册页签下提交同样切回动态 */}
+      <VanishSearchInput query={feedQuery} onSearch={handleFeedSearch} />
       {/* fx4 批次2（369）：动态/相册内容切换走过渡面板——旧面板淡出位移、新面板淡入上浮、
           高度平滑插值；tab 状态与 BentoGridPro 切换逻辑零改动，refreshKey 只重挂内容不触发面板切换 */}
       <TransitionPanel activeKey={tab} order={['feed', 'albums']}>
-        {tab === 'feed' ? <Feed key={`feed-${refreshKey}`} searchQuery={searchQuery} focusPostId={focusPostId} openComposer={openComposer} /> : (
+        {tab === 'feed' ? <Feed key={`feed-${refreshKey}`} searchQuery={feedQuery} focusPostId={focusPostId} openComposer={openComposer} /> : (
           <Album key={`album-${refreshKey}`} />
         )}
       </TransitionPanel>

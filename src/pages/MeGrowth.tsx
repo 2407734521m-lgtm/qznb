@@ -5,6 +5,8 @@ import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import AnimatedCircularProgress from '../components/fx/AnimatedCircularProgress';
+import CometDial from '../components/fx4/CometDial';
+import { buildDialMetrics } from '../components/fx4/fx4DialHelpers';
 
 type RecordItem = { id: string; title: string; detail: string; at: string; href: string };
 type BadgeItem = { title: string; note: string; earned: boolean; date?: string; mark: string };
@@ -141,6 +143,9 @@ export default function MeGrowth() {
   }
 
   const earnedCount = badges.filter(item => item.earned).length;
+  // fx4 批次4（269）：彗星拨盘指标只用 get_my_growth_summary 已有返回派生
+  // （活跃天数 + 荣誉达成数），零新增请求；荣誉列表与数据呈现保留原样。
+  const dialMetrics = buildDialMetrics(activeDays ?? 0, earnedCount, badges.length);
   const eventRecords = records.filter(item => item.id.startsWith('e'));
 
   return (
@@ -161,18 +166,12 @@ export default function MeGrowth() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ fontSize: 38, fontWeight: 800, margin: '5px 0' }}>{loading || activeDays === null ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 60, height: 38, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : activeDays}</div>
           {!loading && activeDays !== null && (
-            <AnimatedCircularProgress
-              value={Math.min(activeDays, 7)}
-              max={7}
-              size={58}
-              label="七日足迹进度"
-              centerText={`${Math.min(activeDays, 7)}/7`}
-              color="#DE8F3E"
-              trackColor="rgba(255,255,255,.25)"
-            />
+            /* fx4 批次4（269）：原七日环形进度升级为彗星拨盘——彗星巡游拖尾，
+               拖动/点按/方向键切换「七日足迹」与「社区荣誉」两指标 */
+            <CometDial metrics={dialMetrics} size={104} />
           )}
         </div>
-        <div style={{ fontSize: 11, opacity: .82 }}>环形进度为「七日足迹」荣誉的达成进度</div>
+        <div style={{ fontSize: 11, opacity: .82 }}>彗星拨盘可切换「七日足迹」与「社区荣誉」的达成进度</div>
         <div style={{ fontSize: 11, opacity: .82 }}>按发布、评论、上传、留言和活动报名的全部历史日期统计，不再受列表分页上限影响</div>
         <div style={{ fontSize: 11, opacity: .75, marginTop: 8 }}>加入日期：{dateLabel(joinedAt)}</div>
       </section>

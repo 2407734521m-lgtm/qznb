@@ -1,0 +1,213 @@
+/* fx4 批次4：221 ScrollExpand / 214 PixelTransition / 208 LaserFlow / 324 DiaTextReveal
+   方向 A 清透冷色：白底、浅灰、莓红 #B44355 点缀。
+   动画只动 transform / opacity / filter / clip-path；无 backdrop-blur 嵌套。 */
+
+/* ---------------- 221 ScrollExpand 活动卡媒体 ---------------- */
+.fx4-sexpand {
+  position: relative;
+  height: 148px;
+  margin: 2px 0 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #eef2f7;
+}
+.fx4-sexpand-media {
+  position: absolute;
+  inset: 0;
+  will-change: clip-path, transform, opacity;
+}
+.fx4-sexpand-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx4-sexpand-grad {
+  position: absolute;
+  inset: 0;
+}
+/* 清透冷色四档：灰蓝 / 莓红雾 / 青灰 / 雾紫灰，均低饱和、白字可读 */
+.fx4-sexpand-grad--0 { background: linear-gradient(128deg, #dbe7f5 0%, #a9c4e4 52%, #7d9cc4 100%); }
+.fx4-sexpand-grad--1 { background: linear-gradient(128deg, #f3dde1 0%, #d99aa6 54%, #b44355 100%); }
+.fx4-sexpand-grad--2 { background: linear-gradient(128deg, #dcebe8 0%, #a3c6bd 54%, #6f9a8d 100%); }
+.fx4-sexpand-grad--3 { background: linear-gradient(128deg, #e4e1f0 0%, #b9b3d6 54%, #8d86b3 100%); }
+.fx4-sexpand-sheen {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 50%;
+  width: 46%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.34) 50%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.fx4-sexpand-watermark {
+  position: absolute;
+  right: 10px;
+  bottom: -18px;
+  font-size: 96px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  user-select: none;
+}
+.fx4-sexpand-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #33415c;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.fx4-sexpand-badge em {
+  font-style: normal;
+  font-weight: 600;
+  color: #7a8799;
+}
+.fx4-sexpand.is-ended .fx4-sexpand-media { filter: saturate(0.55); }
+
+/* ---------------- 214 PixelTransition 查看器 ---------------- */
+.fx4-pixel-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+.fx4-pixel-base {
+  max-width: 100%;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 8px;
+  display: block;
+}
+.fx4-pixel-old,
+.fx4-pixel-cell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.fx4-pixel-cell {
+  opacity: 0;
+  will-change: opacity, filter;
+}
+.fx4-pixel-cell.is-on {
+  animation: fx4-pixel-in var(--fx4-pixel-cell-ms, 130ms) ease-out both;
+  animation-delay: var(--fx4-pixel-delay, 0ms);
+}
+@keyframes fx4-pixel-in {
+  from { opacity: 0; filter: brightness(1.35) saturate(0.6); }
+  to { opacity: 1; filter: brightness(1) saturate(1); }
+}
+.fx4-pixel-wrap.is-done .fx4-pixel-cell { opacity: 1; animation: none; }
+
+/* ---------------- 208 LaserFlow 探索页 hero 背景 ---------------- */
+/* 宿主是 .discover-page（motion.main）：只加 position:relative，
+   LargeTitleBar 的 sticky 吸顶条仍以整页为轨道，不被 hero 容器截断。 */
+.fx4-laser-hero { position: relative; }
+.fx4-laser-hero .discover-heading { position: relative; z-index: 1; }
+.fx4-laserflow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 196px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 0 0 24px 24px;
+  background:
+    radial-gradient(120% 150% at 12% -20%, rgba(126, 184, 255, 0.16) 0%, rgba(126, 184, 255, 0) 55%),
+    radial-gradient(90% 130% at 88% -10%, rgba(180, 67, 85, 0.1) 0%, rgba(180, 67, 85, 0) 52%),
+    linear-gradient(180deg, #f4f8fd 0%, #eef3fa 58%, rgba(238, 243, 250, 0) 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 62%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(180deg, #000 62%, rgba(0, 0, 0, 0) 100%);
+  opacity: 0;
+  transition: opacity var(--fx4-laser-intro-ms, 340ms) ease-out;
+}
+.fx4-laserflow.is-in { opacity: 1; }
+.fx4-laser-beam {
+  position: absolute;
+  left: -22%;
+  width: 144%;
+  border-radius: 999px;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: fx4-laser-flow var(--fx4-beam-duration, 6s) linear infinite;
+  animation-delay: var(--fx4-beam-delay, 0s);
+}
+/* 束芯 + 辉光：渐变软边代替大面积 blur，省手机 GPU */
+.fx4-laser-beam::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, var(--fx4-beam-color, rgba(94, 152, 240, 0.85)) 50%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.32;
+}
+.fx4-laser-beam::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, var(--fx4-beam-color, rgba(94, 152, 240, 0.85)) 50%, rgba(255, 255, 255, 0) 100%);
+}
+@keyframes fx4-laser-flow {
+  0% { transform: translate3d(-16%, 0, 0) rotate(var(--fx4-beam-rotate, -12deg)); opacity: 0; }
+  14% { opacity: var(--fx4-beam-opacity, 0.4); }
+  86% { opacity: var(--fx4-beam-opacity, 0.4); }
+  100% { transform: translate3d(16%, 0, 0) rotate(var(--fx4-beam-rotate, -12deg)); opacity: 0; }
+}
+.fx4-laserflow.is-paused .fx4-laser-beam { animation-play-state: paused; }
+.fx4-laserflow.is-reduced .fx4-laser-beam { animation-name: fx4-laser-flow-reduced; }
+@keyframes fx4-laser-flow-reduced {
+  0% { transform: translate3d(-6%, 0, 0) rotate(var(--fx4-beam-rotate, -12deg)); opacity: 0; }
+  18% { opacity: var(--fx4-beam-opacity, 0.3); }
+  82% { opacity: var(--fx4-beam-opacity, 0.3); }
+  100% { transform: translate3d(6%, 0, 0) rotate(var(--fx4-beam-rotate, -12deg)); opacity: 0; }
+}
+
+/* ---------------- 324 DiaTextReveal 斜切显字 ---------------- */
+.fx4-dia {
+  display: inline-block;
+}
+.fx4-dia-char {
+  display: inline-block;
+  opacity: 0;
+  will-change: clip-path, transform, opacity;
+}
+.fx4-dia.is-in .fx4-dia-char {
+  animation: fx4-dia-in var(--fx4-dia-duration, 460ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--fx4-dia-delay, 0ms);
+}
+@keyframes fx4-dia-in {
+  from {
+    opacity: 0;
+    clip-path: polygon(0 0, 0 0, -34% 100%, 0 100%);
+    transform: translateX(var(--fx4-dia-x, -0.22em)) skewX(var(--fx4-dia-skew, -9deg));
+  }
+  55% { opacity: 1; }
+  to {
+    opacity: 1;
+    clip-path: polygon(0 0, 134% 0, 100% 100%, 0 100%);
+    transform: translateX(0) skewX(0deg);
+  }
+}
+.fx4-dia.is-done .fx4-dia-char {
+  opacity: 1;
+  clip-path: none;
+  transform: none;
+  animation: none;
+  will-change: auto;
+}

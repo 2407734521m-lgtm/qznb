@@ -1,0 +1,295 @@
+/* fx4 批次4 样式：310 Shredder 碎纸机 / 356 LinkPreview 链接预览 /
+   311 PaperCrumple 纸团揉皱 / 355 GooeyInput 果冻输入。
+   审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 点缀。
+   只动 transform / opacity / clip-path / filter；无 backdrop-blur；
+   动画全部一次性（删除/提交反馈），无无限循环，离屏零持续开销。
+   减弱动效由组件按 useReducedMotion 注入更小的 CSS 变量（幅度减小、时长缩短），
+   不整卡静止；这里不再叠加 prefers-reduced-motion 的整卡关闭规则。 */
+
+/* ---------- 310 Shredder 碎纸机 ---------- */
+
+.fx4-shred {
+  position: relative;
+}
+
+/* 碎纸进行中：原卡保留占位（行高不变，虚拟列表零改动）但不可见、不可点 */
+.fx4-shred.is-shredding {
+  pointer-events: none;
+}
+
+.fx4-shred__content {
+  position: relative;
+}
+
+.fx4-shred.is-shredding .fx4-shred__content {
+  visibility: hidden;
+}
+
+/* 碎纸条层：覆盖在原卡之上，每条是原卡的竖向切片（clip 效果由条宽 + 内层偏移实现） */
+.fx4-shred__strips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fx4-shred__strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  will-change: transform, opacity;
+  animation-name: fx4-shred-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  animation-fill-mode: both;
+}
+
+.fx4-shred__strip-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+}
+
+/* 切片内克隆的卡片去掉入场/悬停过渡，避免克隆体自己再播一遍动效 */
+.fx4-shred__strip-inner * {
+  transition: none !important;
+  animation: none !important;
+}
+
+@keyframes fx4-shred-fall {
+  0% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  18% {
+    transform: translateY(calc(var(--fx4-shred-fall, 60px) * 0.12)) rotate(calc(var(--fx4-shred-rot, 4deg) * 0.3));
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--fx4-shred-fall, 60px)) rotate(var(--fx4-shred-rot, 4deg));
+    opacity: 0;
+  }
+}
+
+/* 碎纸机进纸口：卡片顶部一条浅灰槽 + 莓红细线，碎纸时短暂出现 */
+.fx4-shred__slot {
+  position: absolute;
+  top: -3px;
+  left: 6px;
+  right: 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #eef1f4, #dde3e9);
+  box-shadow: inset 0 -1px 0 rgba(180, 67, 85, 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fx4-shred.is-shredding .fx4-shred__slot {
+  animation: fx4-shred-slot var(--fx4-shred-dur, 540ms) ease both;
+}
+
+@keyframes fx4-shred-slot {
+  0% { opacity: 0; transform: translateY(-2px); }
+  12% { opacity: 1; transform: translateY(0); }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- 356 LinkPreview 站内链接预览 ---------- */
+
+.fx4-linkpreview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fx4-linkpreview__card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--fx4-line, #e7eaee);
+  border-radius: 13px;
+  background: #fbfcfd;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.fx4-linkpreview__card:hover {
+  border-color: #d9c3c8;
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.fx4-linkpreview__card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.fx4-linkpreview__card:focus-visible {
+  outline: 2px solid #b44355;
+  outline-offset: 2px;
+}
+
+.fx4-linkpreview__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f7e8eb;
+  color: #b44355;
+}
+
+.fx4-linkpreview__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fx4-linkpreview__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fx4-linkpreview__title {
+  display: block;
+  overflow: hidden;
+  color: var(--fx4-ink, #202733);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-linkpreview__desc {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--fx4-muted, #737d8b);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-linkpreview__arrow {
+  flex: none;
+  color: #b44355;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* ---------- 311 PaperCrumple 纸团揉皱 ---------- */
+
+.fx4-crumple {
+  break-inside: avoid;
+}
+
+.fx4-crumple__inner {
+  position: relative;
+  transform-origin: 50% 55%;
+}
+
+.fx4-crumple.is-crumpling {
+  pointer-events: none;
+}
+
+.fx4-crumple.is-crumpling .fx4-crumple__inner {
+  will-change: transform, opacity, clip-path, filter;
+  animation: fx4-crumple-roll var(--fx4-crumple-dur, 560ms) cubic-bezier(0.35, 0.7, 0.3, 1) both;
+}
+
+/* 揉皱 shading：纸面折痕高光随揉皱浮现（只动 opacity/filter 层） */
+.fx4-crumple__shade {
+  position: absolute;
+  /* 底部留出 ClientTweetCard 入场层自带的 10px 卡间距，折痕只盖卡面 */
+  inset: 0 0 10px 0;
+  border-radius: 16px;
+  background:
+    radial-gradient(120px 70px at 30% 30%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(140px 90px at 72% 68%, rgba(32, 39, 51, 0.16), transparent 62%),
+    linear-gradient(115deg, transparent 42%, rgba(32, 39, 51, 0.1) 50%, transparent 58%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fx4-crumple.is-crumpling .fx4-crumple__shade {
+  animation: fx4-crumple-shade var(--fx4-crumple-dur, 560ms) ease both;
+}
+
+@keyframes fx4-crumple-roll {
+  0% {
+    transform: scale(1) rotate(0deg) translate(0, 0);
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    filter: brightness(1) contrast(1);
+    opacity: 1;
+  }
+  42% {
+    transform: scale(var(--fx4-crumple-mid-scale, 0.52)) rotate(var(--fx4-crumple-mid-rot, -9deg)) translate(0, 2px);
+    clip-path: polygon(12% 4%, 78% 0%, 98% 30%, 92% 78%, 62% 100%, 18% 94%, 2% 58%, 6% 18%);
+    filter: brightness(0.97) contrast(1.06);
+    opacity: 1;
+  }
+  72% {
+    transform: scale(calc((var(--fx4-crumple-mid-scale, 0.52) + var(--fx4-crumple-end-scale, 0.24)) / 2))
+      rotate(calc(var(--fx4-crumple-end-rot, 24deg) * 0.6))
+      translate(calc(var(--fx4-crumple-tx, 52px) * 0.55), calc(var(--fx4-crumple-ty, 12px) * 0.6));
+    clip-path: polygon(20% 8%, 72% 4%, 94% 34%, 86% 80%, 56% 96%, 22% 88%, 6% 54%, 10% 22%);
+    filter: brightness(0.96) contrast(1.08);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(var(--fx4-crumple-end-scale, 0.24)) rotate(var(--fx4-crumple-end-rot, 24deg))
+      translate(var(--fx4-crumple-tx, 52px), var(--fx4-crumple-ty, 12px));
+    clip-path: polygon(26% 14%, 68% 10%, 88% 38%, 80% 76%, 52% 90%, 28% 82%, 14% 52%, 18% 28%);
+    filter: brightness(0.95) contrast(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes fx4-crumple-shade {
+  0% { opacity: 0; }
+  42% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+/* ---------- 355 GooeyInput 果冻输入 ---------- */
+
+.fx4-gooey {
+  display: block;
+  width: 100%;
+  transform-origin: 50% 60%;
+  transition: transform 0.38s cubic-bezier(0.34, 1.8, 0.4, 1);
+  will-change: transform;
+}
+
+/* 聚焦：弹性放大（过冲曲线由 transition 的 cubic-bezier 承担） */
+.fx4-gooey.is-focused {
+  transform: scale(var(--fx4-gooey-focus-scale, 1.014));
+}
+
+/* 输入中：轻微果冻形变（横拉纵压），停手后由 transition 弹回聚焦态 */
+.fx4-gooey.is-focused.is-typing {
+  transform: scale(var(--fx4-gooey-type-x, 1.01), var(--fx4-gooey-type-y, 0.992));
+  transition-duration: 0.12s;
+}
+
+/* 提交后回弹：关键帧缩放序列由组件注入变量（起止 1，下压→过冲→回稳） */
+.fx4-gooey.is-bouncing {
+  animation: fx4-gooey-bounce var(--fx4-gooey-bounce-ms, 420ms) cubic-bezier(0.3, 1.4, 0.4, 1) both;
+}
+
+@keyframes fx4-gooey-bounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(var(--fx4-gooey-b1, 0.972)); }
+  58% { transform: scale(var(--fx4-gooey-b2, 1.02)); }
+  80% { transform: scale(var(--fx4-gooey-b3, 0.994)); }
+  100% { transform: scale(1); }
+}

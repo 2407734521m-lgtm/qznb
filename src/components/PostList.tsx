@@ -31,6 +31,9 @@ import LikeBurst from './fx/LikeBurst';
 import { useSpotlight } from './fx/Spotlight';
 import ShinyText from './fx/ShinyText';
 import { TweetCard, TweetCommentButton, TweetHeader, TweetLikeButton } from './fx4/TweetCard';
+import ShredderCard from './fx4/ShredderCard';
+import LinkPreview from './fx4/LinkPreview';
+import { shredWaitMs } from './fx4/fx4ShredHelpers';
 import ScrollStack, { ScrollStackItem } from './fx4/ScrollStack';
 import AnimatedCircularProgress from './fx/AnimatedCircularProgress';
 import SmoothProgress from './fx/SmoothProgress';
@@ -205,6 +208,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [liked, setLiked] = useState<Record<number, boolean>>({});
   // 点赞爆裂：仅记录最近一次「未赞→已赞」成功的帖子，播完即清（纯视觉，不动点赞数据逻辑）。
   const [likeBurst, setLikeBurst] = useState<{ id: number; key: number } | null>(null);
+  // fx4 310 碎纸机：删除请求成功后置位播碎纸动画，动画期间帖子仍留在列表里
+  // （虚拟行高/滚动零改动），播完走既有移除路径（cleanup + load 重拉）。
+  const [shreddingPostId, setShreddingPostId] = useState<number | null>(null);
   const [cmts, setCmts] = useState<Record<number, Cmt[]>>({});
   const [openCmt, setOpenCmt] = useState<Record<number, boolean>>({});
   const [cmtText, setCmtText] = useState<Record<number, string>>({});
@@ -569,15 +575,27 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   }
 
   async function delPost(p: Post) {
+    // fx4 310：碎纸动画进行中不并发第二个删除，避免两张卡同时碎纸互相打断。
+    if (shreddingPostId !== null) return;
     if (!(await confirmDialog(isFeed ? '删除这条动态？评论和点赞会一起删除。' : '删除这条日常？评论和点赞会一起删除。', { danger: true, confirmText: '确认删除' }))) return;
     const { data, error } = await supabase.from('posts').delete()
       .eq('id', p.id).eq('author_id', p.author_id).eq('section', section)
       .select('id').maybeSingle();
+    // 删除失败：不播碎纸，卡片原样显示，走既有错误提示（不先删后报）。
     if (error) { alertDialog('删除失败：' + error.message); return; }
     if (!data) { alertDialog('删除未完成：内容不存在或当前账号没有权限。'); return; }
+    // fx4 310 碎纸机：仅删除自己帖子时播碎纸（管理员删他人帖子走原即时路径）；
+    // 动画不阻塞删除请求（请求已成功），期间帖子仍在列表里占位，
+    // 播完再走既有移除路径（配图清理 + 清缓存 + load 重拉）。
+    const shredding = p.author_id === me;
+    if (shredding) {
+      setShreddingPostId(p.id);
+      await new Promise<void>(resolve => { window.setTimeout(resolve, shredWaitMs(!!reduce)); });
+    }
     const cleanupError = await removeOwnedMedia(p.image_url, p.author_id);
     invalidateFeedFirstPageCache(section);
     await load();
+    if (shredding) setShreddingPostId(null);
     if (cleanupError) alertDialog('内容已删除，但原配图清理失败：' + cleanupError);
   }
 
@@ -621,6 +639,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const visiblePosts = useMemo(() => isFeed
     ? posts.filter(post => feedScope === 'all' || post.author_id === me || friendIds.includes(post.author_id))
     : posts, [isFeed, posts, feedScope, friendIds, me]);
+
+  // fx4 356 链接预览：成员名映射取已加载的 profiles（不新增请求），
+  // 正文含 #/members/<id> 时预览卡显示真名，无映射回落通用文案。
+  const memberNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    Object.values(profiles).forEach(profile => { names[profile.id] = profile.display_name || profile.username; });
+    return names;
+  }, [profiles]);
 
   // 窗口级动态高度虚拟列表：继续使用页面原生滚动，不创建内层滚动容器。
   const getPostKey = useCallback((index: number) => visiblePosts[index]?.id ?? index, [visiblePosts]);
@@ -784,6 +810,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     const poll = impressionPolls[p.id];
     return (
                 <BlurFade delay={blurFadeDelay(i)}>
+                {/* fx4 310 ShredderCard：删自己帖子成功后碎纸消散（行高占位不变，虚拟/叠卡两模式同法） */}
+                <ShredderCard active={shreddingPostId === p.id}>
                 {/* fx4 259 TweetCard：推文风卡外壳（光晕/边框光/光束与原内联写法一致），虚拟行测量不动 */}
                 <TweetCard
                   id={`${section}-post-${p.id}`}
@@ -825,7 +853,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   <button className="ghost" disabled={editPostBusy} onClick={() => { setEditPostId(null); setEditPostText(''); setEditPostImage(null); setRemovePostImage(false); }}>取消</button>
                 </div>
               </div>
-            ) : <><p className="bd fx4-tweet__body">{p.content}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}</>}
+            ) : <><p className="bd fx4-tweet__body">{p.content}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}{/* fx4 356 LinkPreview：正文含站内路由时在正文下方出静态预览卡（只认白名单，不抓外链） */}<LinkPreview content={p.content} memberNames={memberNames} /></>}
             {isFeed && poll && <section className="impression-poll" aria-label="印象匿名投票" aria-busy={votingPostId === p.id}>
               <div className="impression-poll__top">
                 <strong>✦ 印象投票</strong>
@@ -920,6 +948,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               </div>
             </div>}
                 </TweetCard>
+                </ShredderCard>
                 </BlurFade>
     );
   };

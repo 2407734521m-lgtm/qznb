@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { PERMISSION_ERROR_MESSAGE, isPermissionErrorMessage } from './errorMessage';
 
 // 纯函数（日期、收藏、时间线、部门配色）放在 recruitHelpers 里，不依赖 supabase，
 // 这样 node 单测环境也能跑；这里 re-export，页面照旧从本文件引用。
@@ -230,6 +231,7 @@ export async function adminSetRecruitCloseAt(closeAt: string | null): Promise<st
 }
 
 export function describeCloseAtError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   return '保存关闭时间失败，请稍后重试。';
 }
@@ -304,6 +306,7 @@ export async function adminUpsertPosition(input: UpsertPositionInput): Promise<n
 }
 
 export function describeUpsertPositionError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('bad holders')) return '任职人名字不对：每人 20 字以内，多个名字用顿号隔开。';
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   return '保存失败：' + (message || '请稍后重试。');
@@ -375,6 +378,7 @@ export async function adminReviewApplicationsBatch(
 }
 
 export function describeBatchReviewError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   if (message.includes('bad ids')) return '请选择要审核的申请。';
   if (message.includes('bad status')) return '审核状态不正确。';
@@ -398,12 +402,14 @@ export async function adminSetRecruitInterview(
 }
 
 export function describeInterviewError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('not approved')) return '只有已通过的申请才能安排面试。';
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   return '保存面试时间失败，请稍后重试。';
 }
 
 export function describeReviewError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('position full')) return '这个职位已经招满了，无法再通过。';
   if (message.includes('already reviewed')) return '这条申请已经审核过了。';
   if (message.includes('forbidden')) return '需要超级管理员权限。';
@@ -502,6 +508,7 @@ export async function adminReviewPositionRequest(
 }
 
 export function describePositionRequestReviewError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('already reviewed')) return '这条申请已经审核过了。';
   if (message.includes('request not found')) return '这条申请找不到了。';
   if (message.includes('position exists')) return '这个岗位已经在职位列表里了。';

@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../lib/sitePresence';
@@ -259,23 +260,23 @@ export default function AdminSystemCenter({ setMsg, go }: {
       const checks: Check[] = [
         {
           key: 'database', label: '数据库连接', status: dbOk ? 'ok' : 'error',
-          detail: dbOk ? '只读探测成功，响应约 ' + db.responseMs + ' ms。' : 'profiles 只读探测失败：' + db.error.message,
+          detail: dbOk ? '只读探测成功，响应约 ' + db.responseMs + ' ms。' : 'profiles 只读探测失败：' + adminErrorMessage(db.error),
         },
         {
           key: 'permission', label: '超级管理员权限', status: roleOk ? 'ok' : roleResult.error ? 'error' : 'warn',
-          detail: roleResult.error ? '角色验证 RPC 失败：' + roleResult.error.message : '服务端角色结果：' + role + '。',
+          detail: roleResult.error ? '角色验证 RPC 失败：' + adminErrorMessage(roleResult.error) : '服务端角色结果：' + role + '。',
         },
         {
           key: 'session', label: '管理员登录会话', status: sessionOk ? 'ok' : 'error',
-          detail: authResult.error ? authResult.error.message : sessionOk ? '当前会话有效。' : '没有读取到有效登录会话。',
+          detail: authResult.error ? adminErrorMessage(authResult.error) : sessionOk ? '当前会话有效。' : '没有读取到有效登录会话。',
         },
         {
           key: 'audit', label: '管理员审计日志', status: auditOk ? 'ok' : 'error',
-          detail: auditOk ? '审计日志读取成功，最近读取 ' + audit.length + ' 条。' : '审计日志读取失败：' + auditResult.error.message,
+          detail: auditOk ? '审计日志读取成功，最近读取 ' + audit.length + ' 条。' : '审计日志读取失败：' + adminErrorMessage(auditResult.error),
         },
         {
           key: 'settings', label: '全站设置读取', status: settingsOk ? 'ok' : 'warn',
-          detail: settingsOk ? '维护开关与计划配置可读取。' : '设置读取失败：' + settingsResult.error.message,
+          detail: settingsOk ? '维护开关与计划配置可读取。' : '设置读取失败：' + adminErrorMessage(settingsResult.error),
         },
         {
           key: 'activity', label: '活跃账号统计', status: activityOk ? 'ok' : 'warn',
@@ -342,7 +343,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
       });
       if (!silent) setMsg('系统巡检完成。请查看数据库、会话、权限和审计状态。');
     } catch (error) {
-      if (!silent) setMsg('系统巡检失败：' + (error instanceof Error ? error.message : '未知错误'));
+      if (!silent) setMsg('系统巡检失败：' + (adminErrorMessage(error, '未知错误')));
     } finally {
       loadingRef.current = false;
       if (!silent) setBusy(false);
@@ -390,7 +391,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
       );
       setMsg('已导出 ' + (data?.length ?? 0) + ' 条基础成员记录。文件包含用户标识与昵称，请妥善保管。');
     } catch (error) {
-      setMsg('导出失败：' + (error instanceof Error ? error.message : '未知错误'));
+      setMsg('导出失败：' + (adminErrorMessage(error, '未知错误')));
     } finally {
       setExportBusy(false);
     }

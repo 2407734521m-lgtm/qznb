@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut } from '../pages/admin/shared';
@@ -46,7 +47,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
     const { data, error } = await supabase.rpc('admin_get_guest_access_settings' as any);
     setLoading(false);
     if (error || !data || typeof data !== 'object') {
-      setMsg('读取游客访问设置失败：' + (error?.message || '返回数据无效'));
+      setMsg('读取游客访问设置失败：' + adminErrorMessage(error, '返回数据无效'));
       return;
     }
     const next = { ...settings, ...(data as Record<string, string>) };
@@ -74,7 +75,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
     });
     setBusy(null);
     if (error) {
-      setMsg('保存游客设置失败：' + error.message);
+      setMsg('保存游客设置失败：' + adminErrorMessage(error));
       return false;
     }
     setSettings(current => ({ ...current, [key]: value }));
@@ -119,7 +120,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
     });
     setRevokeBusy(false);
     if (error) {
-      setMsg('清退游客失败：' + error.message);
+      setMsg('清退游客失败：' + adminErrorMessage(error));
       return;
     }
     setSettings(current => ({ ...current, guest_session_epoch: String(nextEpoch) }));

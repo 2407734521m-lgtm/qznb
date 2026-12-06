@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut } from './shared';
@@ -103,7 +104,7 @@ export default function Logs() {
           .order('created_at', { ascending: false }).limit(100);
         if (!alive) return;
         // 查询失败不要显示「暂无记录」空态，那会误导管理员以为没有日志（审计 FIX-4-6）。
-        if (error) { setLoadError('日志读取失败：' + error.message); return; }
+        if (error) { setLoadError('日志读取失败：' + adminErrorMessage(error)); return; }
         setLoadError('');
         const rows = (data ?? []) as Log[];
         setLogs(rows);

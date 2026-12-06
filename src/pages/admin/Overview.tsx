@@ -1,4 +1,4 @@
-import { errorMessage } from '../../lib/errorMessage';
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type MotionProps } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -531,7 +531,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           dbOk: !pingErr, dbMs: Date.now() - t0,
           dPro, dPost, dDailyPost, dPhoto, cum, guide,
         });
-      } catch (e) { if (active) setMsg('总览加载失败：' + errorMessage(e)); }
+      } catch (e) { if (active) setMsg('总览加载失败：' + adminErrorMessage(e)); }
     })();
     return () => { active = false; };
   }, [refreshSeq]);

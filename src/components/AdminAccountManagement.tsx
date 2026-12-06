@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -130,7 +131,7 @@ export default function AdminAccountManagement({
     const { error } = await supabase.rpc('set_joined', { target: account.id, j: next });
     setBusy(null);
     if (error) {
-      setMsg(`${verb}失败：${error.message}`);
+      setMsg(`${verb}失败：${adminErrorMessage(error)}`);
       return;
     }
     setMsg(`已${verb}账号。`);
@@ -235,7 +236,7 @@ export default function AdminAccountManagement({
     });
     setBusy(null);
     if (error) {
-      setMsg(`超级管理员直接删除失败：${error.message}`);
+      setMsg(`超级管理员直接删除失败：${adminErrorMessage(error)}`);
       return;
     }
     setMsg(`已直接删除「${label}」的成员账号，操作已写入审计日志。`);
@@ -260,7 +261,7 @@ export default function AdminAccountManagement({
     const { data, error } = await supabase.rpc('count_account_posts', { p_target: account.id });
     setBusy(null);
     if (error) {
-      setMsg(`读取帖子数量失败：${error.message}`);
+      setMsg(`读取帖子数量失败：${adminErrorMessage(error)}`);
       return;
     }
     const counts = (data ?? {}) as { posts?: number; love_wall_posts?: number; song_posts?: number; total?: number };
@@ -281,7 +282,7 @@ export default function AdminAccountManagement({
     const { data: result, error: delError } = await supabase.rpc('delete_account_posts', { p_target: account.id });
     setBusy(null);
     if (delError) {
-      setMsg(`删除帖子失败：${delError.message}`);
+      setMsg(`删除帖子失败：${adminErrorMessage(delError)}`);
       return;
     }
     const done = (result ?? {}) as { posts?: number; love_wall_posts?: number; song_posts?: number; total?: number };

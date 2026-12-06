@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut } from '../pages/admin/shared';
@@ -53,7 +54,7 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       .order('created_at', { ascending: false })
       .limit(100);
     if (!aliveRef.current) return;
-    if (error) { setErr('读取失败：' + error.message); setRows([]); }
+    if (error) { setErr('读取失败：' + adminErrorMessage(error)); setRows([]); }
     else { setErr(''); setRows((data ?? []) as Row[]); }
     setLoading(false);
   }

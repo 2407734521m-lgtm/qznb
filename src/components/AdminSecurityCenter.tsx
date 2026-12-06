@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
@@ -102,7 +103,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
       supabase.from('moderation_hits').select('*').order('created_at', { ascending: false }).limit(50),
     ]);
     const firstError = settingsRes.error || wordsRes.error || hitsRes.error;
-    if (firstError) setLoadError(firstError.message);
+    if (firstError) setLoadError(adminErrorMessage(firstError));
     const vals: Record<string, string> = {};
     (settingsRes.data ?? []).forEach(row => { vals[row.key] = row.value; });
     setEnabled(vals.moderation_enabled !== 'false');
@@ -146,7 +147,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     ], { onConflict: 'key' });
     setSavingSettings(false);
     if (error) {
-      setMsg('自动防护设置保存失败：' + error.message);
+      setMsg('自动防护设置保存失败：' + adminErrorMessage(error));
       return;
     }
     await alog('moderation_settings_changed', { enabled, rateEnabled, windowMinutes: windowValue, max: maxValue });
@@ -158,7 +159,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     setWordBusyId(word.id);
     const { error } = await supabase.from('sensitive_words').update({ enabled: !word.enabled }).eq('id', word.id);
     setWordBusyId(null);
-    if (error) { setMsg('敏感词更新失败：' + error.message); return; }
+    if (error) { setMsg('敏感词更新失败：' + adminErrorMessage(error)); return; }
     await alog('sensitive_word_toggled', { word: word.word, enabled: !word.enabled });
     await load();
   }
@@ -168,7 +169,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     setWordBusyId(word.id);
     const { error } = await supabase.from('sensitive_words').update({ level }).eq('id', word.id);
     setWordBusyId(null);
-    if (error) { setMsg('敏感词等级更新失败：' + error.message); return; }
+    if (error) { setMsg('敏感词等级更新失败：' + adminErrorMessage(error)); return; }
     await alog('sensitive_word_level_changed', { word: word.word, level });
     await load();
   }
@@ -178,7 +179,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     setWordBusyId(word.id);
     const { error } = await supabase.from('sensitive_words').delete().eq('id', word.id);
     setWordBusyId(null);
-    if (error) { setMsg('敏感词删除失败：' + error.message); return; }
+    if (error) { setMsg('敏感词删除失败：' + adminErrorMessage(error)); return; }
     await alog('sensitive_word_deleted', { word: word.word });
     setMsg(`敏感词「${word.word}」已删除。`);
     await load();
@@ -192,7 +193,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     const { error } = await supabase.from('sensitive_words').insert({ word, level: newLevel, enabled: true, created_by: session.user.id });
     setAdding(false);
     if (error) {
-      setMsg(error.code === '23505' ? `敏感词「${word}」已存在。` : '敏感词添加失败：' + error.message);
+      setMsg(error.code === '23505' ? `敏感词「${word}」已存在。` : '敏感词添加失败：' + adminErrorMessage(error));
       return;
     }
     await alog('sensitive_word_added', { word, level: newLevel });
@@ -209,7 +210,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     setTestBusy(true);
     const { data, error } = await supabase.rpc('moderation_check_text', { p_text: text });
     setTestBusy(false);
-    if (error) { setMsg('测试失败：' + error.message); return; }
+    if (error) { setMsg('测试失败：' + adminErrorMessage(error)); return; }
     setTestResult((data ?? []) as { word: string; level: string }[]);
   }
 
@@ -221,7 +222,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
       p_kind: hit.source_kind, p_id: hit.source_id, p_action: 'restore',
     });
     setHitBusyId(null);
-    if (error) { setMsg('放行失败：' + error.message); return; }
+    if (error) { setMsg('放行失败：' + adminErrorMessage(error)); return; }
     const auditId = (data as any)?.audit_id;
     if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg('已放行恢复，该条命中记录已标记解决。', auditId);
     else setMsg('已放行恢复，该条命中记录已标记解决。');
@@ -234,7 +235,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
       .update({ resolved_at: new Date().toISOString(), resolved_by: session.user.id })
       .eq('id', hit.id);
     setHitBusyId(null);
-    if (error) { setMsg('标记失败：' + error.message); return; }
+    if (error) { setMsg('标记失败：' + adminErrorMessage(error)); return; }
     await alog('moderation_hit_handled', { hitId: hit.id, kind: hit.source_kind, action: hit.action });
     await load();
   }
@@ -414,7 +415,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     setLoading(true);
     setError('');
     const { data: result, error: rpcError } = await supabase.rpc('admin_security_overview');
-    if (rpcError) setError(rpcError.message);
+    if (rpcError) setError(adminErrorMessage(rpcError));
     else setData(result as SecurityData);
     setLoading(false);
   }, []);
@@ -424,7 +425,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     setSessionsError('');
     const { data: rows, error: rpcError } = await supabase.rpc('admin_list_own_sessions' as any);
     if (rpcError) {
-      setSessionsError(rpcError.message);
+      setSessionsError(adminErrorMessage(rpcError));
     } else {
       setSessions((rows ?? []) as AdminSession[]);
     }
@@ -446,7 +447,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     setSigningOut(true);
     const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
     setSigningOut(false);
-    if (signOutError) setMsg('退出当前设备失败：' + signOutError.message);
+    if (signOutError) setMsg('退出当前设备失败：' + adminErrorMessage(signOutError));
     else setMsg('当前设备已退出登录。');
   }
 
@@ -455,7 +456,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     setSigningOutOthers(true);
     const { error: signOutError } = await supabase.auth.signOut({ scope: 'others' });
     setSigningOutOthers(false);
-    if (signOutError) setMsg('退出其他设备失败：' + signOutError.message);
+    if (signOutError) setMsg('退出其他设备失败：' + adminErrorMessage(signOutError));
     else {
       setMsg('已请求退出此账号的其他设备；当前设备保持登录。');
       await loadSessions();

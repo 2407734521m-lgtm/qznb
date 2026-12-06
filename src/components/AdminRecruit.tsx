@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateTimeField from './DateTimeField';
 import OptionSheet from './OptionSheet';
@@ -146,7 +147,7 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
       setRequests(reqData);
       setErr('');
     } catch (e) {
-      setErr('读取失败：' + (e instanceof Error ? e.message : '请稍后重试。'));
+      setErr('读取失败：' + (adminErrorMessage(e, '请稍后重试。')));
     } finally {
       setLoading(false);
     }

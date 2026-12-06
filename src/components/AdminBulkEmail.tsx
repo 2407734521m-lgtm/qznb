@@ -1,4 +1,4 @@
-import { errorMessage } from '../lib/errorMessage';
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -43,7 +43,7 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     setHistoryLoading(true);
     const { data, error } = await supabase.rpc('admin_email_campaign_history');
     if (error) {
-      setMsg('邮件历史读取失败：' + error.message);
+      setMsg('邮件历史读取失败：' + adminErrorMessage(error));
       setHistory([]);
     } else {
       setHistory(Array.isArray(data) ? data as Campaign[] : []);
@@ -81,12 +81,12 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       const { data: result, error: invokeError } = await supabase.functions.invoke('admin-bulk-email', {
         body: { userIds: selected, subject: subject.trim(), text: body.trim() },
       });
-      if (invokeError) throw new Error(invokeError.message || '发送失败。请检查邮件服务配置。');
+      if (invokeError) throw new Error(adminErrorMessage(invokeError, '发送失败。请检查邮件服务配置。'));
       if (result?.error) throw new Error(result.error || '发送失败。请检查邮件服务配置。');
       setMsg(`发送任务完成：已提交 ${result.sent || 0} 封，未提交 ${result.failed || 0} 封。${result.detail ? '失败原因：' + result.detail : ''}`);
       setSelected([]);
       await loadHistory();
-    } catch (e) { setMsg(errorMessage(e, '发送失败。')); }
+    } catch (e) { setMsg(adminErrorMessage(e, '发送失败。')); }
     finally { setBusy(false); }
   }
   return <section className="admin-email-glass admin-email-page">

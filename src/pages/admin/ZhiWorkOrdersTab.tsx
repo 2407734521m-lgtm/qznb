@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -46,7 +47,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
       .select('id, title, content, source, code_verified, status, admin_reply, created_at, confirmed_at')
       .order('created_at', { ascending: false }).limit(100);
     if (error) {
-      setLoadError(error.message);
+      setLoadError(adminErrorMessage(error));
       return;
     }
     setLoadError('');
@@ -77,7 +78,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
     const { error } = await supabase.rpc('create_zhi_work_order', { p_title: t, p_content: c });
     setSubmitBusy(false);
     if (error) {
-      setMsg('提交工单失败：' + error.message);
+      setMsg('提交工单失败：' + adminErrorMessage(error));
       return;
     }
     setTitle('');
@@ -93,7 +94,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
     const { error } = await supabase.rpc('confirm_zhi_work_order', { p_order_id: order.id });
     setBusyId(null);
     if (error) {
-      setMsg('确认失败：' + error.message);
+      setMsg('确认失败：' + adminErrorMessage(error));
       return;
     }
     await alog('zhi_work_order_confirmed', { id: order.id });
@@ -117,7 +118,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
     });
     setBusyId(null);
     if (error) {
-      setMsg('更新工单失败：' + error.message);
+      setMsg('更新工单失败：' + adminErrorMessage(error));
       return;
     }
     setMsg(status === 'done' ? '工单已标记完成。' : status === 'in_progress' ? '工单已开始处理。' : '工单状态已更新。');
@@ -139,7 +140,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
     });
     setBusyId(null);
     if (error) {
-      setMsg('保存说明失败：' + error.message);
+      setMsg('保存说明失败：' + adminErrorMessage(error));
       return;
     }
     setMsg('处理说明已保存。');
@@ -150,7 +151,7 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
     if (!(await confirmDialog('删除这条工单吗？删除后无法恢复。', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('zhi_work_orders').delete().eq('id', id);
     if (!error) { await alog('zhi_work_order_delete', { id }); await load(); }
-    else setMsg('删除失败：' + error.message);
+    else setMsg('删除失败：' + adminErrorMessage(error));
   }
 
   const shown = list.filter(item => filter === 'all' ? true : item.status === filter);

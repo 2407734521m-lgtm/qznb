@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import AdminBroadcast from './AdminBroadcast';
@@ -65,7 +66,7 @@ export default function AdminCommunicationCenter({
         .order('created_at', { ascending: false })
         .limit(1000);
       if (!alive) return;
-      if (error) setMsg('成员名单读取失败：' + error.message);
+      if (error) setMsg('成员名单读取失败：' + adminErrorMessage(error));
       else setMembers((data ?? []).map(person => ({
         id: person.id,
         name: person.display_name || person.username || '成员',

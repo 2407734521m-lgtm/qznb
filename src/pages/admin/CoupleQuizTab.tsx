@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut } from './shared';
@@ -64,7 +65,7 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
     const { data, error } = await supabase.rpc('couple_quiz_admin_list', { p_limit: 50 });
     if (!silent) setLoading(false);
     if (error) {
-      if (!silent) setLoadError(error.message);
+      if (!silent) setLoadError(adminErrorMessage(error));
       return;
     }
     setLoadError('');

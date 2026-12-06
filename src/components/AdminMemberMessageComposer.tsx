@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
@@ -110,7 +111,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
     setSending(false);
 
     if (error) {
-      setMsg('站内消息发送失败：' + error.message);
+      setMsg('站内消息发送失败：' + adminErrorMessage(error));
       return;
     }
 

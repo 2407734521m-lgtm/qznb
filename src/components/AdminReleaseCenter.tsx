@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type WorkflowRun = {
@@ -70,7 +71,7 @@ export default function AdminReleaseCenter() {
       const payload = await response.json() as WorkflowResponse;
       setRuns(Array.isArray(payload.workflow_runs) ? payload.workflow_runs : []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '读取部署历史失败');
+      setError(adminErrorMessage(e, '读取部署历史失败'));
     } finally {
       setLoading(false);
     }

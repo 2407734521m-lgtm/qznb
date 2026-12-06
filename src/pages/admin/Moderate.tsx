@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import type { Database } from '../../lib/database.types';
@@ -85,13 +86,13 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
     if (!(await confirmDialog(hide ? '隐藏这条帖子？（进回收站，可恢复）' : '恢复这条帖子？'))) return;
     const { error } = await supabase.rpc('admin_set_post_hidden', { p_id: p.id, p_hidden: hide });
     if (!error) { await alog(hide ? 'post_hide' : 'post_restore', { id: p.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function setPin(p: Post, pinned: boolean, featured: boolean) {
     setPinBusyId(p.id);
     const { data, error } = await supabase.rpc('admin_set_post_pin', { p_id: p.id, p_pinned: pinned, p_featured: featured });
     setPinBusyId(null);
-    if (error) { setMsg('失败：' + error.message); return; }
+    if (error) { setMsg('失败：' + adminErrorMessage(error)); return; }
     // 置顶审计由 RPC 本身写入（含操作前状态，可撤销），前端不再重复写一条。
     const cnt = (data as any)?.pinned_count;
     const pinMsg = pinned ? `已置顶（置顶 ${cnt ?? ''}/3）` : featured !== p.is_featured ? (featured ? '已设为精选' : '已取消精选') : '已取消置顶';
@@ -105,7 +106,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
     const { error } = await supabase.from('posts').delete().eq('id', p.id);
     if (!error) { await alog('post_delete', { id: p.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function restoreModerated(kind: 'post' | 'comment', id: number) {
     if (!(await confirmDialog('恢复显示这条内容？恢复后其他同学可以重新看到，相关命中记录会标记为已解决。', { confirmText: '确认恢复' }))) return;
@@ -116,13 +117,13 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
       if (setUndoableMsg && typeof auditId === 'number') setUndoableMsg('已恢复显示。', auditId);
       else setMsg('已恢复显示。');
     }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function hideCmt(c: Cmt, hide: boolean) {
     if (!(await confirmDialog(hide ? '隐藏这条评论？' : '恢复这条评论？'))) return;
     const { error } = await supabase.rpc('admin_set_comment_hidden', { p_id: c.id, p_hidden: hide });
     if (!error) { await alog(hide ? 'comment_hide' : 'comment_restore', { id: c.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function setAnonymousQuestionHidden(question: AnonymousQuestionReview, hidden: boolean) {
     if (!(await confirmDialog(hidden ? '隐藏这条匿名提问？成员将无法继续查看。' : '恢复这条匿名提问？'))) return;
@@ -130,7 +131,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
       p_question_id: question.id,
       p_hidden: hidden,
     });
-    if (error) { setMsg('操作失败：' + error.message); return; }
+    if (error) { setMsg('操作失败：' + adminErrorMessage(error)); return; }
     await alog(hidden ? 'anonymous_question_hide' : 'anonymous_question_restore', { id: question.id });
     await load();
     setMsg(hidden ? '匿名提问已隐藏。' : '匿名提问已恢复。');
@@ -140,21 +141,21 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
     if (!(await confirmDialog('恢复这条公告？恢复后立即公开显示。', { confirmText: '确认恢复' }))) return;
     const { error } = await supabase.from('board_messages').update({ deleted_at: null }).eq('id', b.id);
     if (!error) { await alog('notice_restore', { id: b.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function purgeBoard(b: BoardRow) {
     if (!(await confirmDialog('彻底删除这条公告？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
     const { error } = await supabase.from('board_messages').delete().eq('id', b.id);
     if (!error) { await alog('notice_purge', { id: b.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function purgeCmt(c: Cmt) {
     if (!(await confirmDialog('彻底删除这条评论？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
     const { error } = await supabase.from('comments').delete().eq('id', c.id);
     if (!error) { await alog('comment_purge', { id: c.id }); load(); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
 
   async function handleReport(r: Report, ok: boolean) {
@@ -165,7 +166,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
       status: ok ? 'done' : 'rejected', handle_note: note || null, handled_at: new Date().toISOString(),
     }).eq('id', r.id);
     if (!error) { await alog('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note }); load(); setMsg('已处理'); }
-    else setMsg('失败：' + error.message);
+    else setMsg('失败：' + adminErrorMessage(error));
   }
 
   const needle = query.trim().toLocaleLowerCase();

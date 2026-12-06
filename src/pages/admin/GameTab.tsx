@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -24,7 +25,7 @@ export default function GameTab({ setMsg }: { setMsg: (s: string) => void }) {
   async function review(pid: string, approve: boolean) {
     const { error } = await supabase.rpc('review_game_profile', { pid, approve });
     if (!error) { await alog(approve ? 'game_approve' : 'game_reject', { pid }); load(); setMsg(approve ? '已通过' : '已驳回'); }
-    else setMsg('操作失败：' + error.message);
+    else setMsg('操作失败：' + adminErrorMessage(error));
   }
   async function revoke(pid: string) {
     if (!(await confirmDialog('撤销这个段位认证？', { danger: true, confirmText: '确认撤销' }))) return;
@@ -34,7 +35,7 @@ export default function GameTab({ setMsg }: { setMsg: (s: string) => void }) {
     const { data, error } = await supabase.from('game_profiles')
       .update({ status: 'pending', updated_at: new Date().toISOString() })
       .eq('profile_id', pid).eq('status', 'approved').select('profile_id').maybeSingle();
-    if (error) { setMsg('操作失败：' + error.message); return; }
+    if (error) { setMsg('操作失败：' + adminErrorMessage(error)); return; }
     if (!data) { setMsg('操作失败：该段位已不是已通过状态。'); return; }
     await alog('game_revoke', { pid }); load();
   }

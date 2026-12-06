@@ -1,4 +1,4 @@
-import { errorMessage } from '../../lib/errorMessage';
+import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { card, h3, mut, alog } from './shared';
@@ -38,7 +38,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
       .select('id, name, contact, content, kind, status, created_at, user_id, admin_note, handled_at')
       .order('created_at', { ascending: false }).limit(100);
     if (error) {
-      setLoadError(error.message);
+      setLoadError(adminErrorMessage(error));
       return;
     }
     setLoadError('');
@@ -64,7 +64,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
     });
     setBusyId(null);
     if (error) {
-      setMsg('更新反馈失败：' + error.message);
+      setMsg('更新反馈失败：' + adminErrorMessage(error));
       return;
     }
     setMsg('反馈状态已更新' + (fb.user_id ? '，已向提交人发送进度通知。' : '。'));
@@ -75,7 +75,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
     if (!(await confirmDialog('删除这条反馈？删除后无法恢复。', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('feedbacks').delete().eq('id', id);
     if (!error) { await alog('feedback_delete', { id }); await load(); }
-    else setMsg('删除失败：' + error.message);
+    else setMsg('删除失败：' + adminErrorMessage(error));
   }
 
   async function sendReply(fb: Fb) {
@@ -90,7 +90,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
       setReplyText({ ...replyText, [fb.id]: '' }); setReplyOpen(null);
       await alog('feedback_reply', { id: fb.id });
       setMsg('消息已发送，对方在「好友 - 聊天」里能看到。');
-    } catch (e) { setMsg('发送失败：' + errorMessage(e)); }
+    } catch (e) { setMsg('发送失败：' + adminErrorMessage(e)); }
     finally { setReplyBusy(false); }
   }
 

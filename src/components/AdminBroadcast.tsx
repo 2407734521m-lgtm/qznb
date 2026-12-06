@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
@@ -230,7 +231,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     if (!id) return;
     const { data, error } = await supabase.from('admin_member_group_members')
       .select('user_id').eq('group_id', Number(id));
-    if (error) { setMsg('成员分组读取失败：' + error.message); return; }
+    if (error) { setMsg('成员分组读取失败：' + adminErrorMessage(error)); return; }
     const eligible = new Set(members.map(member => member.id));
     const ids = [...new Set((data ?? []).map(row => row.user_id).filter(id => eligible.has(id)))];
     setSelectedIds(ids);
@@ -244,13 +245,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     const { data, error } = await supabase.from('admin_member_groups')
       .insert({ name: name.trim(), created_by: me })
       .select('id, name').single();
-    if (error || !data) { setMsg('分组保存失败：' + (error?.message ?? '未返回分组')); return; }
+    if (error || !data) { setMsg('分组保存失败：' + adminErrorMessage(error, '未返回分组')); return; }
     const { error: memberError } = await supabase.from('admin_member_group_members').insert(
       selectedIds.map(user_id => ({ group_id: data.id, user_id }))
     );
     if (memberError) {
       await supabase.from('admin_member_groups').delete().eq('id', data.id);
-      setMsg('分组成员保存失败：' + memberError.message);
+      setMsg('分组成员保存失败：' + adminErrorMessage(memberError));
       return;
     }
     setGroups(previous => [...previous, data].sort((a, b) => a.name.localeCompare(b.name)));
@@ -265,7 +266,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     if (!groupId || !group) return;
     if (!(await confirmDialog(`确定删除成员分组「${group.name}」？不会删除成员账号或已发布广播。`, { danger: true, confirmText: '删除分组' }))) return;
     const { error } = await supabase.from('admin_member_groups').delete().eq('id', groupId);
-    if (error) { setMsg('删除分组失败：' + error.message); return; }
+    if (error) { setMsg('删除分组失败：' + adminErrorMessage(error)); return; }
     setGroups(previous => previous.filter(item => item.id !== groupId));
     setSelectedGroup('');
     await alog('broadcast_member_group_delete', { group_id: groupId });
@@ -308,7 +309,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       audience,
       created_by: me,
     });
-    if (error) { setMsg('模板保存失败：' + error.message); return; }
+    if (error) { setMsg('模板保存失败：' + adminErrorMessage(error)); return; }
     await alog('broadcast_template_save', { kind, audience });
     setMsg('模板已保存，下次在上方选一下就能套用');
     void loadTemplates();
@@ -320,7 +321,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     const ok = await confirmDialog(`删除模板「${t.name}」？删掉后不能恢复。`, { confirmText: '删除', danger: true });
     if (!ok) return;
     const { error } = await supabase.from('broadcast_templates').delete().eq('id', t.id);
-    if (error) { setMsg('模板删除失败：' + error.message); return; }
+    if (error) { setMsg('模板删除失败：' + adminErrorMessage(error)); return; }
     setTemplatePick('');
     setMsg('模板已删除');
     void loadTemplates();
@@ -408,7 +409,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       expires_at: days > 0 ? new Date((startsAtIso ? new Date(startsAtIso).getTime() : Date.now()) + days * 864e5).toISOString() : null,
     });
     setBusy(false);
-    if (error) { setMsg('发布失败：' + error.message); return; }
+    if (error) { setMsg('发布失败：' + adminErrorMessage(error)); return; }
     await alog('broadcast_post', { kind, audience, exp_days: days, targets: audience === 'selected' ? selectedIds.length : 0, starts_at: startsAtIso });
     setTitle(''); setBody(''); setButtonLabel('知道了'); setOptionsText(''); setSelectedIds([]); setExp('0');
     setImageUrl(''); setActionUrl(''); setActionLabel('查看详情'); setVisualStyle('standard'); setMaxImpressions('1'); setRepeatIntervalHours('24');
@@ -438,7 +439,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     const { error } = await supabase.from('admin_broadcasts')
       .update({ poke_at: new Date().toISOString(), poke_count: nextCount, poke_target_ids: targetIds ?? [] })
       .eq('id', row.id);
-    if (error) { setMsg('催办失败：' + error.message); return; }
+    if (error) { setMsg('催办失败：' + adminErrorMessage(error)); return; }
     await alog('broadcast_poke', { id: row.id, kind: row.kind, targets: targetIds === null ? 'all' : targetIds.length });
     setMsg(`已催办：这次只会再弹给${who}，弹窗上会写明是第 ${nextCount} 次提醒`);
     void load();
@@ -456,7 +457,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     const ok = await confirmDialog('撤回这条广播？撤回后还没看到的成员就不会再收到这条弹窗，已经回执的记录会保留。', { confirmText: '撤回', danger: true });
     if (!ok) return;
     const { error } = await supabase.from('admin_broadcasts').update({ revoked: true }).eq('id', row.id);
-    if (error) { setMsg('撤回失败：' + error.message); return; }
+    if (error) { setMsg('撤回失败：' + adminErrorMessage(error)); return; }
     await alog('broadcast_revoke', { id: row.id, kind: row.kind });
     setMsg('已撤回');
     void load();

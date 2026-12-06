@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
@@ -87,7 +88,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
       if (isSuper) {
         setActivityLoading(true);
         const { data: activityData, error: activityRpcError } = await supabase.rpc('admin_member_activity', { p_target: memberId });
-        if (activityRpcError) setActivityError(activityRpcError.message);
+        if (activityRpcError) setActivityError(adminErrorMessage(activityRpcError));
         else setActivity(activityData as ActivityData);
         setActivityLoading(false);
       }
@@ -112,7 +113,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
       p_age: ageNum ?? undefined,
     });
     setBusy(false);
-    if (error) { setMsg('保存失败：' + error.message); return; }
+    if (error) { setMsg('保存失败：' + adminErrorMessage(error)); return; }
     setMsg('已保存');
     setEdit(false);
     onChanged();

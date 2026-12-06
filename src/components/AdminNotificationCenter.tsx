@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ProfileAdminIdentity as Profile } from '../types/profile';
@@ -132,7 +133,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     });
     setSending(false);
     if (error) {
-      setMsg('发送站内通知失败：' + error.message);
+      setMsg('发送站内通知失败：' + adminErrorMessage(error));
       return;
     }
     setMsg('站内通知已创建，成功写入 ' + sent + ' 位成员的通知列表。手机推送或邮件送达不在本功能范围内。');

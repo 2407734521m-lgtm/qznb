@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSignedUrls } from '../lib/media';
@@ -103,7 +104,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
           .order('created_at', { ascending: false }),
       );
       const { data, count, error } = await query.range(from, to);
-      if (error) { setMsg('相册照片加载失败：' + error.message); setLoading(false); return; }
+      if (error) { setMsg('相册照片加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
       nextRows = (data ?? []).map((r: any) => ({
         id: r.id,
@@ -124,7 +125,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
           .order('created_at', { ascending: false }),
       );
       const { data, count, error } = await query.range(from, to);
-      if (error) { setMsg('时间线加载失败：' + error.message); setLoading(false); return; }
+      if (error) { setMsg('时间线加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
       nextRows = (data ?? []).map((r: any) => ({
         id: r.id,
@@ -145,7 +146,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
           .order('created_at', { ascending: false }),
       );
       const { data, count, error } = await query.range(from, to);
-      if (error) { setMsg('心愿加载失败：' + error.message); setLoading(false); return; }
+      if (error) { setMsg('心愿加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
       nextRows = (data ?? []).map((r: any) => ({
         id: r.id,
@@ -161,7 +162,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
       }));
     } else {
       const { data, error } = await supabase.rpc('admin_list_time_capsules_meta');
-      if (error) { setMsg('时光胶囊加载失败：' + error.message); setLoading(false); return; }
+      if (error) { setMsg('时光胶囊加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       const all: ContentRow[] = ((data ?? []) as any[]).map((r: any) => ({
         id: r.id,
         created_at: r.created_at,
@@ -227,7 +228,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
       p_reason: reason ?? undefined,
     });
     setBusyId(null);
-    if (error) { setMsg('操作失败：' + error.message); return; }
+    if (error) { setMsg('操作失败：' + adminErrorMessage(error)); return; }
     const doneText: Record<Action, string> = {
       hide: '已隐藏。',
       restore: '已恢复。',

@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useState } from 'react';
 import { confirmDialog } from '../lib/dialog';
 import { alog } from '../pages/admin/shared';
@@ -111,7 +112,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
       .eq('joined', true)
       .maybeSingle();
     if (memberError || !eligibleMember) {
-      setMsg(memberError ? '无法确认该成员状态：' + memberError.message : '该成员当前未加入，不能向其发送弹窗。');
+      setMsg(memberError ? '无法确认该成员状态：' + adminErrorMessage(memberError) : '该成员当前未加入，不能向其发送弹窗。');
       return;
     }
 
@@ -147,7 +148,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
     setBusy(false);
 
     if (error) {
-      setMsg('单独弹窗发布失败：' + error.message);
+      setMsg('单独弹窗发布失败：' + adminErrorMessage(error));
       return;
     }
 

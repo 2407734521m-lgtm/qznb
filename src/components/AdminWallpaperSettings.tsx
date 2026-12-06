@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { downscaleImage } from '../lib/media';
@@ -91,7 +92,7 @@ export default function AdminWallpaperSettings({ setMsg }: { setMsg: (message: s
             contentType: uploadFile.type,
             upsert: false,
           });
-        if (uploadError) throw new Error('壁纸上传失败：' + uploadError.message);
+        if (uploadError) throw new Error('壁纸上传失败：' + adminErrorMessage(uploadError));
         newlyUploadedPath = path;
         const { data } = supabase.storage.from('site-assets').getPublicUrl(path);
         next = parseAdminWallpaper({ type: 'image', url: data.publicUrl, path });
@@ -101,7 +102,7 @@ export default function AdminWallpaperSettings({ setMsg }: { setMsg: (message: s
         { key: ADMIN_WALLPAPER_KEY, value: JSON.stringify(next) },
         { onConflict: 'key' },
       );
-      if (error) throw new Error('壁纸设置保存失败：' + error.message);
+      if (error) throw new Error('壁纸设置保存失败：' + adminErrorMessage(error));
 
       if (current.type === 'image' && current.path.startsWith('admin-wallpapers/') && current.path !== (next.type === 'image' ? next.path : '')) {
         try { await supabase.storage.from('site-assets').remove([current.path]); }
@@ -125,7 +126,7 @@ export default function AdminWallpaperSettings({ setMsg }: { setMsg: (message: s
         try { await supabase.storage.from('site-assets').remove([newlyUploadedPath]); }
         catch { /* A failed upload cleanup must not hide the original save error. */ }
       }
-      setMsg(error instanceof Error ? error.message : '后台壁纸保存失败，请重试。');
+      setMsg(adminErrorMessage(error, '后台壁纸保存失败，请重试。'));
     } finally {
       setSaving(false);
     }

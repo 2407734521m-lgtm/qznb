@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import DotDigits from './admin/DotDigits';
@@ -128,9 +129,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     setError('');
     const { data: result, error: rpcError } = await supabase.rpc('admin_analytics_overview', { p_days: days });
     if (rpcError) {
-      setError(rpcError.message);
+      setError(adminErrorMessage(rpcError));
       setData(null);
-      setMsg('数据分析读取失败：' + rpcError.message);
+      setMsg('数据分析读取失败：' + adminErrorMessage(rpcError));
     } else {
       setData(result as AnalyticsData);
     }

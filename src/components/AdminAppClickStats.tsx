@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut } from '../pages/admin/shared';
@@ -60,7 +61,7 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
       p_days: days, p_app: app === 'all' ? null : app, p_limit: 100,
     });
     if (statError || error) {
-      setErr('读取失败：' + (statError?.message || error?.message || '请稍后重试。'));
+      setErr('读取失败：' + (adminErrorMessage(statError || error, '请稍后重试。')));
       setRows([]);
       setStats(null);
     } else {

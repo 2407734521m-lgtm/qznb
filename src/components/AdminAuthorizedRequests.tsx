@@ -1,3 +1,4 @@
+import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
@@ -19,7 +20,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
     const { data, error: e } = await (supabase as any).from('authorized_request_queue')
       .select('id,profile_id,request_date,request_type,description,contact,status,created_at')
       .order('created_at', { ascending: true }).limit(100);
-    if (e) setError('读取队列失败：' + e.message);
+    if (e) setError('读取队列失败：' + adminErrorMessage(e));
     else { setError(''); setItems((data || []) as Item[]); }
   }
   useEffect(() => { void load(); }, []);
@@ -32,7 +33,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
       p_request_id: item.id, p_found: found,
     });
     setBusy(null);
-    if (e) { setError('处理失败：' + e.message); return; }
+    if (e) { setError('处理失败：' + adminErrorMessage(e)); return; }
     setMsg(data?.message || (found ? '申请已完成。' : '已标记未找到并处理递补。'));
     await load();
   }

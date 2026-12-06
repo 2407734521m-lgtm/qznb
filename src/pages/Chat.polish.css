@@ -7221,3 +7221,45 @@
 .im-page.im-page .im-floating-date {
   display: none !important;
 }
+
+/* --- 18. 审计批次二恢复（#955 去背景合并后补回被覆盖的修复）------
+   格式菜单末项裁切（3-C）；附件菜单深色标签（3-D）；Aa 间距（3-E）；
+   资料页头像防拉长（5）；回底钮避让输入区（2）。顶栏去背景与
+   悬浮日期牌撤销按 §17（用户令），不在此恢复。 */
+.im-page.im-page .im-format-menu-item {
+  flex: none !important;
+}
+.im-page.im-page .im-format-menu {
+  padding-bottom: 8px !important;
+  scroll-padding-bottom: 8px !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
+  color: #eef3fa !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
+  color: #eef3fa !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+.im-page.im-page .im-format-btn {
+  margin-right: 4px !important;
+  flex: none !important;
+}
+.im-page.im-page textarea.im-input {
+  padding-left: 2px !important;
+}
+.im-page.im-page .im-profile-avatar {
+  aspect-ratio: 1 !important;
+  flex: none !important;
+}
+.im-page.im-page .im-profile-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+}

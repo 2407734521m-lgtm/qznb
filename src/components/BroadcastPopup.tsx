@@ -88,7 +88,8 @@ function SuccessBlock({ children }: { children: ReactNode }) {
 // 管理员广播弹窗：后台「弹窗广播」发布后，成员端在主站 Shell 里轮询领取。
 // - popup：普通弹窗，展示次数和重复间隔由管理员配置，并记录查看、点击与关闭事件。
 // - location：位置征集，必须本人点同意才走定位；只保存城市/地区文字
-//   （坐标在定位工具里先粗化到约 10 公里），拒绝/未授权也会回执给后台统计。
+//   （坐标在定位工具里先粗化到约 1 公里网格，估算误差不超过 1000 米才采用），
+//   拒绝/未授权也会回执给后台统计。
 // - vote：投票征集，选项来自 options，选一项提交，回执 status=voted、answer=选项原文。
 // - form：填写征集，填文字提交，回执 status=submitted、answer=填写内容。
 // - signup：报名征集，参加回执 joined、不参加回执 not_joined。
@@ -315,7 +316,10 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     setError('');
     setNetworkCandidate(null);
     try {
-      const region = await resolveApproximateRegion();
+      const region = await resolveApproximateRegion(progress => {
+        setBusyLabel(`正在定位…当前估算误差约 ${progress.totalErrorMeters} 米`);
+      });
+      setBusyLabel('正在识别地区…');
       const saved = await saveSharedRegion(region);
       await receipt('shared', saved);
       setSharedRegion(saved);
@@ -501,7 +505,7 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
         {answered === null && isLocation && !sharedRegion && (
           <>
             <p className="bc-note">
-              有两种获取方式，都只保存城市 / 地区，不保存精确位置和街道地址。设备定位会弹出系统授权，定位先粗化到约 10 公里；网络位置识别不用定位授权，按上网地址估算所在城市，识别结果会先给你确认。不同意也不会有任何影响。
+              有两种获取方式，都只保存城市 / 地区，不保存精确位置和街道地址。设备定位会弹出系统授权，会等定位估算误差不超过 1000 米才采用，坐标先粗化到约 1 公里再识别；网络位置识别不用定位授权，按上网地址估算所在城市，误差可能超过 1000 米，识别结果会先给你确认。不同意也不会有任何影响。
             </p>
             {error && <p className="bc-error">{error}</p>}
             <div className="bc-actions">

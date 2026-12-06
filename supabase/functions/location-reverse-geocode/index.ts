@@ -39,7 +39,7 @@ async function cacheKey(secret: string, latitude: number, longitude: number): Pr
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(latitude.toFixed(1) + "," + longitude.toFixed(1)),
+    new TextEncoder().encode(latitude.toFixed(2) + "," + longitude.toFixed(2)),
   );
   return hex(new Uint8Array(signature));
 }
@@ -107,9 +107,13 @@ Deno.serve(async (request: Request) => {
     return json({ error: "定位数据无效，请手动填写城市或地区。" }, 400, origin);
   }
 
-  // Enforce coarse resolution again on the server. Exact GPS coordinates are never logged or stored.
-  const latitude = Math.round(rawLatitude * 10) / 10;
-  const longitude = Math.round(rawLongitude * 10) / 10;
+  // Enforce the ~1 km grid again on the server (0.01 degrees), matching the
+  // client: the point sent upstream stays within the client's 1000 m error
+  // budget, and exact GPS coordinates are never logged or stored. The cache
+  // key uses the same 2-decimal grid, so labels cached for the old ~10 km
+  // grid are never served for a 1 km cell.
+  const latitude = Math.round(rawLatitude * 100) / 100;
+  const longitude = Math.round(rawLongitude * 100) / 100;
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
@@ -141,8 +145,8 @@ Deno.serve(async (request: Request) => {
       return json({ error: "位置服务配置无效，请手动填写城市或地区。" }, 503, origin);
     }
     endpointUrl.searchParams.set("format", "jsonv2");
-    endpointUrl.searchParams.set("lat", latitude.toFixed(1));
-    endpointUrl.searchParams.set("lon", longitude.toFixed(1));
+    endpointUrl.searchParams.set("lat", latitude.toFixed(2));
+    endpointUrl.searchParams.set("lon", longitude.toFixed(2));
     endpointUrl.searchParams.set("addressdetails", "1");
     endpointUrl.searchParams.set("accept-language", "zh-CN");
 

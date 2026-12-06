@@ -1125,6 +1125,7 @@ function Shell() {
   const [gpsManualLocation, setGpsManualLocation] = useState('');
   const [gpsNetworkCandidate, setGpsNetworkCandidate] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState('');
+  const [gpsLocateLabel, setGpsLocateLabel] = useState('');
   const [pwReset, setPwReset] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).has('code')
@@ -1403,6 +1404,7 @@ function Shell() {
     setGpsManualLocation('');
     setGpsNetworkCandidate(null);
     setGpsError('');
+    setGpsLocateLabel('');
     setGpsBusy(false);
   }
 
@@ -1410,9 +1412,13 @@ function Shell() {
     if (!session) return;
     setGpsBusy(true);
     setGpsError('');
+    setGpsLocateLabel('正在定位…');
     setGpsNetworkCandidate(null);
     try {
-      const region = await resolveApproximateRegion();
+      const region = await resolveApproximateRegion(progress => {
+        setGpsLocateLabel(`正在定位…当前估算误差约 ${progress.totalErrorMeters} 米`);
+      });
+      setGpsLocateLabel('正在识别地区…');
       const saved = await saveSharedRegion(region);
       setGpsResult(saved);
       setGpsManualLocation('');
@@ -1420,6 +1426,7 @@ function Shell() {
       setGpsError(error instanceof Error ? error.message : '分享失败，请稍后重试或手动填写城市/地区。');
     } finally {
       setGpsBusy(false);
+      setGpsLocateLabel('');
     }
   }
 
@@ -1861,8 +1868,8 @@ function Shell() {
               <div style={{ fontSize: 13, fontWeight: 800, color: '#285b68', marginBottom: 8 }}>分享前请了解</div>
               <ul style={{ margin: 0, paddingLeft: 19, lineHeight: 1.75, color: '#607985', fontSize: 13 }}>
                 <li>只有点击“用设备定位获取并分享”后，浏览器才会请求一次设备定位；你可以在系统权限提示中拒绝。</li>
-                <li>发送给地区识别服务前，定位点会先粗略到约 10 公里级别；识别服务（本站服务端、BigDataCloud 或 OpenStreetMap）只会收到这个粗略点。</li>
-                <li>定位用不了时可以改用网络位置识别：按上网地址估算所在城市，不需要定位授权，识别结果会先让你确认，确认后才保存。</li>
+                <li>发送给地区识别服务前，定位点会先粗化到约 1 公里级别，并只在估算误差不超过 1000 米时才采用；识别服务（本站服务端、BigDataCloud 或 OpenStreetMap）只会收到这个粗化后的点。</li>
+                <li>定位用不了时可以改用网络位置识别：按上网地址估算所在城市，误差可能超过 1000 米，不需要定位授权，识别结果会先让你确认，确认后才保存。</li>
                 <li>本站只保存识别出的城市 / 地区文字，不保存原始 GPS 坐标、街道或门牌号。</li>
                 <li>该地区仅在管理员后台成员管理中向超级管理员显示，其他普通成员看不到；拒绝分享不影响网站功能。</li>
                 <li>你可以随时到“我的 → 隐私设置”撤回分享，撤回后会删除已保存的地区。</li>
@@ -1892,7 +1899,7 @@ function Shell() {
                   background: 'linear-gradient(135deg,#176477,#2c9999)', color: '#fff',
                   boxShadow: '0 8px 22px rgba(22,100,117,.18)',
                 }}>
-                  {gpsBusy ? '正在处理…' : '用设备定位获取并分享'}
+                  {gpsBusy ? gpsLocateLabel || '正在处理…' : '用设备定位获取并分享'}
                 </button>
                 {gpsNetworkCandidate ? (
                   <div style={{

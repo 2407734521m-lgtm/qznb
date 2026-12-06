@@ -668,7 +668,35 @@ export default function Chat() {
   const virtualizer = useVirtualizer({
     count: msgs.length,
     getScrollElement: () => feedRef.current,
-    estimateSize: () => 76,
+    // 按消息内容估算行高（实测仍由 measureElement 纠正）：恒定 76 会让
+    // 长消息在未实测时与相邻行重叠成横条。日期药丸只在跨天/首条时出现，
+    // 与 dateLabel 口径一致；分组间距与行内 padding（组内 3 / 组间 12）对齐。
+    estimateSize: (index: number) => {
+      const message = msgs[index];
+      if (!message) return 76;
+      const previousMessage = index > 0 ? msgs[index - 1] : null;
+      if (parseChatDateOnlyLabel(message.body, message.created_at)) return 42;
+      if (message.deleted_at) return 54;
+      const hasDayPill = !previousMessage
+        || new Date(message.created_at).toDateString() !== new Date(previousMessage.created_at).toDateString();
+      const dayPillHeight = hasDayPill ? 34 : 0;
+      const grouped = Boolean(previousMessage)
+        && previousMessage!.sender_id === message.sender_id
+        && !hasDayPill
+        && new Date(message.created_at).getTime() - new Date(previousMessage!.created_at).getTime() <= 300000;
+      const rowSpacing = grouped ? 3 : 12;
+      const senderNameHeight = isGroup && message.sender_id !== me && !grouped ? 18 : 0;
+      const body = stripChatBubbleEffect(message.body ?? '');
+      if (body.startsWith('[[im-image:')) return 260 + dayPillHeight + rowSpacing + senderNameHeight;
+      if (body.startsWith('[[im-video:')) return 240 + dayPillHeight + rowSpacing + senderNameHeight;
+      if (body.startsWith('[[im-file:')) return 92 + dayPillHeight + rowSpacing + senderNameHeight;
+      if (body.startsWith('[[im-audio:')) return 76 + dayPillHeight + rowSpacing + senderNameHeight;
+      const plainText = stripRichText(body).replace(/\s+/g, ' ').trim();
+      const estimatedLines = Math.max(1, Math.ceil(Array.from(plainText).length / 25));
+      const bubbleHeight = Math.max(42, estimatedLines * 23 + 18);
+      const quoteHeight = message.reply_to_id ? 42 : 0;
+      return bubbleHeight + quoteHeight + dayPillHeight + rowSpacing + senderNameHeight;
+    },
     overscan: 4,
     // 行必须按消息 id 取 key，不能用默认的下标：消失动画直接写在行节点上
     // （height:0 / overflow:hidden），下标 key 会让下一条消息复用这条

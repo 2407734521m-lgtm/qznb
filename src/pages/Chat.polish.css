@@ -5980,3 +5980,89 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Bug 修复第二批（2026-12-06）：问题4 长文本/隐形墨水限宽、问题5 宽屏居中与群聊头像、问题7 资料卡片等宽。只追加覆盖，不动存量层。 */
+.im-page.im-page .im-message-column {
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.im-page.im-page .im-bubble {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.im-page.im-page .im-bubble > *,
+.im-page.im-page .im-message-column > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+/* 隐形墨水保留 inline-block（画布覆盖层依赖它），只限宽并允许断行 */
+.im-page.im-page .im-bubble .im-ink {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+.im-page.im-page .im-bubble .im-ink-char {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.im-page.im-page .im-bubble .im-single-emoji {
+  max-width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.im-page.im-page .im-message-column .im-bubble img,
+.im-page.im-page .im-message-column .im-bubble video {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (min-width: 900px) {
+  /* 宽屏：消息流/顶栏/输入区同一条 880px 中线；.im-page 不缩窄，壁纸全屏 */
+  .im-page.im-page .im-head,
+  .im-page.im-page .im-feed,
+  .im-page.im-page .im-composer {
+    padding-inline: max(16px, calc((100% - 880px) / 2));
+    box-sizing: border-box;
+  }
+  .im-page.im-page .im-composer .im-input-wrap {
+    width: 100%;
+    max-width: 880px;
+    margin-inline: auto;
+    box-sizing: border-box;
+  }
+}
+
+/* 展开态群聊头像完整显示（收缩胶囊态不动） */
+.im-page.im-page .im-head:not(.im-head--compact) {
+  overflow: visible;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-avatar {
+  flex: 0 0 auto;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 资料弹层卡片等宽 */
+.im-page.im-page .im-profile-sheet,
+.im-page.im-page .im-profile-scroll {
+  box-sizing: border-box;
+}
+.im-page.im-page .im-profile-sheet .im-profile-section {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: 0;
+  box-sizing: border-box;
+}

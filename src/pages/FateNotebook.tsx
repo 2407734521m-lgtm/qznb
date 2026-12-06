@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
+import SunMoonToggle from '../components/fx4/SunMoonToggle';
+import type { FateAmbience } from '../components/fx4/fx4HomeHelpers';
 import './FateNotebook.css';
 
 const FORTUNES = [
@@ -31,6 +33,8 @@ export default function FateNotebook() {
   const [confirmed, setConfirmed] = useState(false);
   const [result, setResult] = useState<DrawResult | null>(null);
   const [sequence, setSequence] = useState(0);
+  // fx4 批次1（284）：本页自身氛围（夜晚深色书体为默认现状），只切本页、不动全站主题
+  const [ambience, setAmbience] = useState<FateAmbience>('night');
 
   function drawFortune(): DrawResult | null {
     const value = name.trim().replace(/\s+/g, ' ').slice(0, 24);
@@ -59,6 +63,7 @@ export default function FateNotebook() {
   return (
     <motion.main
       className="fate-page"
+      data-fate-ambience={ambience}
       initial={reduce ? false : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduce ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] }}
@@ -67,7 +72,10 @@ export default function FateNotebook() {
         <Link to="/explore" className="fate-back-link" aria-label="返回发现">
           <span aria-hidden="true">←</span> 返回发现
         </Link>
-        <span className="fate-heading-mark" aria-hidden="true">✳</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <SunMoonToggle value={ambience} onChange={setAmbience} />
+          <span className="fate-heading-mark" aria-hidden="true">✳</span>
+        </span>
       </header>
 
       <section className="fate-book" aria-labelledby="fate-title">

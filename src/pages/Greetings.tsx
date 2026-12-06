@@ -10,6 +10,7 @@ import FallingText from '../components/fx3/FallingText';
 import AnimatedTestimonials from '../components/fx3/AnimatedTestimonials';
 import InfiniteMovingCards from '../components/fx3/InfiniteMovingCards';
 import { pickGreetings, toGreetingCard } from '../components/fx3/fx3GreetingsHelpers';
+import ClientTweetCard from '../components/fx4/ClientTweetCard';
 
 /** 留言祝福墙：给全班或某位同学留祝福 */
 export default function Greetings() {
@@ -114,19 +115,24 @@ export default function Greetings() {
         <>
         <h3 style={{ margin: '14px 2px 10px', fontSize: 15 }}>全部寄语</h3>
         <div style={{ columns: 2, columnGap: 10 }}>
-          {list.map(g => (
-            <div key={g.id} className="card" style={{ breakInside: 'avoid', margin: '0 0 10px', display: 'inline-block', width: '100%', boxSizing: 'border-box' }}>
-              <div style={{ fontSize: 13.5, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{g.content}</div>
-              <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 8 }}>
-                {names[g.author_id] || '同学'} → {g.target_id ? (names[g.target_id] || '同学') : '全班'}
-                {' · '}{(g.created_at || '').slice(5, 16).replace('T', ' ')}
-              </div>
-              <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          {/* fx4 344 ClientTweetCard：寄语推文风卡（首字头像+署名行+正文+日期），删除/举报原样保留 */}
+          {list.map((g, index) => {
+            const card = greetingCards[index];
+            return (
+              <ClientTweetCard
+                key={g.id}
+                index={index}
+                content={g.content}
+                authorName={card.authorName}
+                targetName={card.targetName}
+                dateLabel={card.dateLabel}
+                initial={card.initial}
+              >
                 {g.author_id === me && <button className="mini ghost" onClick={() => del(g.id)}>删除</button>}
                 {g.author_id !== me && <button className="mini ghost" onClick={() => report(g)}>举报</button>}
-              </div>
-            </div>
-          ))}
+              </ClientTweetCard>
+            );
+          })}
         </div>
         </>
       )}

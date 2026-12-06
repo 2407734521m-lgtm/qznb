@@ -1,0 +1,52 @@
+/* LatticeLoader 点阵加载（274）：只动 transform/opacity；莓红点阵配浅灰文案。 */
+
+.fx4-lattice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 34px 0 30px;
+}
+
+.fx4-lattice-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--fx4-lat-cols, 7), 9px);
+  gap: 9px;
+}
+
+.fx4-lattice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #B44355;
+  opacity: var(--fx4-lat-min-opacity, .22);
+  transform: scale(var(--fx4-lat-min-scale, .5));
+  animation: fx4-lattice-breathe var(--fx4-lat-duration, 1450ms) ease-in-out infinite;
+  animation-delay: var(--fx4-lat-delay, 0ms);
+  will-change: transform, opacity;
+}
+
+@keyframes fx4-lattice-breathe {
+  0%, 100% {
+    opacity: var(--fx4-lat-min-opacity, .22);
+    transform: scale(var(--fx4-lat-min-scale, .5));
+  }
+  50% {
+    opacity: 1;
+    transform: scale(var(--fx4-lat-max-scale, 1.2));
+  }
+}
+
+.fx4-lattice-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: #7A8494;
+  animation: fx4-lattice-label-fade var(--fx4-lat-duration, 1450ms) ease-in-out infinite;
+}
+
+@keyframes fx4-lattice-label-fade {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}

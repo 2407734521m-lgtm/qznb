@@ -7,8 +7,11 @@ import { trustedLoginAvailable } from '../lib/trustedLogin';
 import FeedbackModal from '../components/FeedbackModal';
 import VisitCounter from '../components/VisitCounter';
 import PasswordField from '../components/PasswordField';
-import CodeInput from '../components/CodeInput';
 import FloatField from '../components/FloatField';
+import CodeSlots from '../components/fx4/CodeSlots';
+import CheckboxBounce from '../components/fx4/CheckboxBounce';
+import InputGlow from '../components/fx4/InputGlow';
+import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import DecryptedText from '../components/fx/DecryptedText';
 import './Login.polish.css';
@@ -426,7 +429,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               <motion.span animate={reduce ? {} : { opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.2 }}>…</motion.span>
             </p>
             <label>验证码</label>
-            <CodeInput value={code} onChange={setCode} onEnter={doVerify} autoFocus />
+            <CodeSlots value={code} onChange={setCode} onEnter={doVerify} autoFocus error={isCodeErrorMessage(err)} />
             {err && <p className="err">{err}</p>}
             <button className="pri" disabled={busy} onClick={doVerify}>{busy ? <><Spin />验证中…</> : '验证并进入'}</button>
             <button className="ghost" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={doResend}>
@@ -439,16 +442,20 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <p className="login-switch"><button onClick={() => { setVerifyEmail(null); setCode(''); setErr(''); }}>← 返回</button></p>
           </>) : mode === 'login' ? (<>
             <FloatField label="账号" value={ident} error={terr('ident', ident.trim() ? null : '请输入登录账号')}>
-              <input value={ident} onChange={e => { setIdent(e.target.value); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" />
+              <InputGlow error={!!terr('ident', ident.trim() ? null : '请输入登录账号')}>
+                <input value={ident} onChange={e => { setIdent(e.target.value); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" />
+              </InputGlow>
             </FloatField>
             <FloatField label="密码" value={pw} error={terr('pwLogin', pw ? null : '请输入密码')}>
-              <PasswordField disabled={codeSent} value={pw} onChange={setPw} onBlur={touch('pwLogin')} placeholder="密码" autoComplete="current-password"
-                onKeyDown={e => e.key === 'Enter' && doLogin()} />
+              <InputGlow error={!!terr('pwLogin', pw ? null : '请输入密码')}>
+                <PasswordField disabled={codeSent} value={pw} onChange={setPw} onBlur={touch('pwLogin')} placeholder="密码" autoComplete="current-password"
+                  onKeyDown={e => e.key === 'Enter' && doLogin()} />
+              </InputGlow>
             </FloatField>
             {err && <p className="err">{err}</p>}
             {trustedLoginAvailable && !ident.includes('@') && <>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-                <input type="checkbox" style={{ width: 'auto' }} checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} />
+                <CheckboxBounce checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} ariaLabel="信任此私人设备 30 天" />
                 信任此私人设备 30 天（仍需密码；公用设备请勿选择）
               </label>
               <button type="button" disabled={busy} onClick={forgetDevice}>取消本浏览器的设备信任</button>
@@ -476,8 +483,10 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             />
             <p className="priv-note" style={{ margin: '0 0 4px' }}>输入注册时的 QQ 邮箱，我们会发一个 6 位重置验证码给你<br />不用点邮件里的链接，在下面填码、设新密码就行</p>
             <FloatField label="QQ 邮箱" value={email} error={terr('email', emailErr)}>
-              <input disabled={codeSent} value={email} onChange={e => { setEmail(e.target.value); if (forgotSent) { setForgotSent(false); setForgotCode(''); setForgotTotpNeeded(false); setForgotTotpCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱"
-                onKeyDown={e => e.key === 'Enter' && doForgot()} />
+              <InputGlow error={!!terr('email', emailErr)}>
+                <input disabled={codeSent} value={email} onChange={e => { setEmail(e.target.value); if (forgotSent) { setForgotSent(false); setForgotCode(''); setForgotTotpNeeded(false); setForgotTotpCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱"
+                  onKeyDown={e => e.key === 'Enter' && doForgot()} />
+              </InputGlow>
             </FloatField>
             <button className="ghost" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={doForgot}>
               {busy ? '发送中…' : resendIn > 0 ? `重新发送验证码（${resendIn}s）` : forgotSent ? '重新发送验证码' : '发送验证码'}
@@ -485,17 +494,21 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             {forgotSent && <p className="priv-note" style={{ margin: '4px 0 0' }}>验证码已发到上面这个 QQ 邮箱，请查找最新收到的密码重置验证码邮件；如果这个邮箱没注册过，是不会收到码的</p>}
             {forgotSent && (<>
               <label>邮箱验证码</label>
-              <CodeInput value={forgotCode} onChange={setForgotCode} onEnter={doForgotVerify} />
+              <CodeSlots value={forgotCode} onChange={setForgotCode} onEnter={doForgotVerify} error={isCodeErrorMessage(err)} />
               <FloatField label="新密码" value={forgotNewPw} hint="至少 8 位" error={terr('fPw', fPwErr)}>
-                <PasswordField value={forgotNewPw} onChange={setForgotNewPw} onBlur={touch('fPw')} placeholder="至少 8 位" autoComplete="new-password" ariaLabel="新密码" strength />
+                <InputGlow error={!!terr('fPw', fPwErr)}>
+                  <PasswordField value={forgotNewPw} onChange={setForgotNewPw} onBlur={touch('fPw')} placeholder="至少 8 位" autoComplete="new-password" ariaLabel="新密码" strength />
+                </InputGlow>
               </FloatField>
               <FloatField label="确认新密码" value={forgotNewPw2} error={terr('fPw2', fPw2Err)}>
-                <PasswordField value={forgotNewPw2} onChange={setForgotNewPw2} onBlur={touch('fPw2')} placeholder="再输一次" autoComplete="new-password" ariaLabel="确认新密码"
-                  onKeyDown={e => e.key === 'Enter' && doForgotVerify()} />
+                <InputGlow error={!!terr('fPw2', fPw2Err)}>
+                  <PasswordField value={forgotNewPw2} onChange={setForgotNewPw2} onBlur={touch('fPw2')} placeholder="再输一次" autoComplete="new-password" ariaLabel="确认新密码"
+                    onKeyDown={e => e.key === 'Enter' && doForgotVerify()} />
+                </InputGlow>
               </FloatField>
               {forgotTotpNeeded && (<>
                 <label>身份验证器动态码</label>
-                <CodeInput value={forgotTotpCode} onChange={setForgotTotpCode} onEnter={doForgotVerify} />
+                <CodeSlots value={forgotTotpCode} onChange={setForgotTotpCode} onEnter={doForgotVerify} error={isCodeErrorMessage(err)} />
                 <p className="priv-note" style={{ margin: '4px 0 0' }}>这个账号已开启身份验证器，邮箱验证码之外还要动态码才能重设密码。</p>
               </>)}
             </>)}
@@ -511,19 +524,27 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               style={{ margin: '2px 0 14px' }}
             />
             <FloatField label="用户名" value={name} hint="班级里显示的名字，可重复" error={terr('name', name.trim().length >= 1 && name.trim().length <= 30 ? null : '用户名要 1～30 个字')}>
-              <input disabled={codeSent || busy} value={name} onChange={e => setName(e.target.value)} onBlur={touch('name')} placeholder="班级里显示的名字，可重复" maxLength={30} aria-label="用户名" />
+              <InputGlow error={!!terr('name', name.trim().length >= 1 && name.trim().length <= 30 ? null : '用户名要 1～30 个字')}>
+                <input disabled={codeSent || busy} value={name} onChange={e => setName(e.target.value)} onBlur={touch('name')} placeholder="班级里显示的名字，可重复" maxLength={30} aria-label="用户名" />
+              </InputGlow>
             </FloatField>
             {name.trim() && (<>
               <FloatField label="真实姓名" value={real} error={terr('real', real.trim() ? null : '请填写真实姓名')}>
-                <input disabled={codeSent || busy} value={real} onChange={e => setReal(e.target.value)} onBlur={touch('real')} placeholder="仅管理员可见，不会公开" maxLength={30} aria-label="真实姓名" />
+                <InputGlow error={!!terr('real', real.trim() ? null : '请填写真实姓名')}>
+                  <input disabled={codeSent || busy} value={real} onChange={e => setReal(e.target.value)} onBlur={touch('real')} placeholder="仅管理员可见，不会公开" maxLength={30} aria-label="真实姓名" />
+                </InputGlow>
               </FloatField>
               <p className="priv-note">真实姓名只用于后台统计，普通成员看不到</p>
             </>)}
             <FloatField label="手机号（选填）" value={phone} hint="11 位手机号，没有可不填" error={terr('phone', phoneErr)}>
-              <input disabled={codeSent || busy} value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))} onBlur={touch('phone')} placeholder="11 位手机号，没有可不填" inputMode="tel" aria-label="手机号（选填）" />
+              <InputGlow error={!!terr('phone', phoneErr)}>
+                <input disabled={codeSent || busy} value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))} onBlur={touch('phone')} placeholder="11 位手机号，没有可不填" inputMode="tel" aria-label="手机号（选填）" />
+              </InputGlow>
             </FloatField>
             <FloatField label="QQ 邮箱" value={email} error={terr('email', emailErr)}>
-              <input disabled={busy} value={email} onChange={e => { updateRegistrationEmail(e.target.value); if (codeSent) { setCodeSent(false); setCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱" />
+              <InputGlow error={!!terr('email', emailErr)}>
+                <input disabled={busy} value={email} onChange={e => { updateRegistrationEmail(e.target.value); if (codeSent) { setCodeSent(false); setCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱" />
+              </InputGlow>
             </FloatField>
             {qqAvatarPreviewUrl && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 11, margin: '10px 0 4px', padding: '11px 12px', borderRadius: 14, background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.14)' }}>
@@ -559,20 +580,24 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             {codeSent && <p className="priv-note" style={{ margin: '4px 0 0' }}>验证码已通过邮件发送到上面这个 QQ 邮箱，请查找最新收到的注册验证码邮件</p>}
             {codeSent && (<>
               <label>邮箱验证码</label>
-              <CodeInput value={code} onChange={setCode} onEnter={doVerifyReg} />
+              <CodeSlots value={code} onChange={setCode} onEnter={doVerifyReg} error={isCodeErrorMessage(err)} />
               <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={sendCode}>
                 {busy ? '发送中…' : resendIn > 0 ? `重新发送验证码（${resendIn}s）` : '重新发送验证码'}
               </button>
             </>)}
             <FloatField label="密码" value={pw} hint="至少 8 位" error={terr('pwReg', pwErr)}>
-              <PasswordField disabled={codeSent || busy} value={pw} onChange={setPw} onBlur={touch('pwReg')} placeholder="至少 8 位" autoComplete="new-password" strength />
+              <InputGlow error={!!terr('pwReg', pwErr)}>
+                <PasswordField disabled={codeSent || busy} value={pw} onChange={setPw} onBlur={touch('pwReg')} placeholder="至少 8 位" autoComplete="new-password" strength />
+              </InputGlow>
             </FloatField>
             <FloatField label="确认密码" value={pw2} error={terr('pw2', pw2Err)}>
-              <PasswordField disabled={codeSent || busy} value={pw2} onChange={setPw2} onBlur={touch('pw2')} placeholder="再输一次" autoComplete="new-password" ariaLabel="确认密码" />
+              <InputGlow error={!!terr('pw2', pw2Err)}>
+                <PasswordField disabled={codeSent || busy} value={pw2} onChange={setPw2} onBlur={touch('pw2')} placeholder="再输一次" autoComplete="new-password" ariaLabel="确认密码" />
+              </InputGlow>
             </FloatField>
             <div style={{ margin: '14px 0 10px', padding: '12px 13px', borderRadius: 12, background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)' }}>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, lineHeight: 1.6, cursor: 'pointer' }}>
-                <input type="checkbox" disabled={codeSent || busy} checked={policyAccepted} onChange={e => setPolicyAccepted(e.target.checked)} style={{ width: 18, height: 18, marginTop: 3, flexShrink: 0 }} />
+                <CheckboxBounce className="fx4-check-start" disabled={codeSent || busy} checked={policyAccepted} onChange={e => setPolicyAccepted(e.target.checked)} ariaLabel="我已阅读并同意《隐私政策与用户协议》" />
                 <span>我已阅读并同意 <button type="button" className="linklike" onClick={() => setShowPrivacyPolicy(true)} style={{ border: 0, padding: 0, background: 'none', color: '#2f5fd0', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>《隐私政策与用户协议》</button></span>
               </label>
               <p className="priv-note" style={{ margin: '7px 0 0', lineHeight: 1.65 }}>政策说明账号、设备信息及 IP 推算地区的处理方式。所在地区分享不会由本协议自动授权。</p>

@@ -1,0 +1,351 @@
+/* 第四轮批次1 推文卡样式：259 TweetCard（动态卡）/ 344 ClientTweetCard（寄语卡）。
+   审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 点缀（点赞态与悬停光晕）。
+   只动 transform / opacity / filter；无 backdrop-blur；无无限动画（离屏无持续开销，
+   入场沿用 fx3 BlurFade 的 IntersectionObserver，一次性播完即断开）。
+   与主题层的覆盖关系：推文身份所需的字号/圆角用 #root 高特异性 + !important
+   压过 feed 详情层的 !important，其余颜色与间距沿用主题 token，不另起调色板。
+   卡片悬停上浮沿用全局 .page .post:hover，不重复定义。 */
+
+.post.fx4-tweet,
+.fx4-client-tweet {
+  --fx4-berry: #B44355;
+  --fx4-berry-soft: #f7e8eb;
+  --fx4-ink: var(--qz-ink, #202733);
+  --fx4-muted: var(--qz-muted, #737d8b);
+  --fx4-faint: var(--qz-faint, #9aa2ad);
+  --fx4-line: var(--qz-line, #e7eaee);
+  --fx4-accent: var(--qz-accent, #526b8c);
+  --fx4-accent-soft: var(--qz-accent-soft, #eef2f7);
+}
+
+/* ---------- 259 TweetCard：动态卡推文风 ---------- */
+
+/* 头部：头像与名字行顶对齐（推文卡版式），间距沿用主题 .hd */
+#root .post.fx4-tweet .hd.fx4-tweet__hd {
+  align-items: flex-start;
+}
+
+/* 头像：推文风正圆 40px（压过 feed 详情层的 38px 圆角方） */
+#root .post.fx4-tweet .hd .av {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 50% !important;
+}
+
+.fx4-tweet__id {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 名字行：名字 + @用户名 · 时间 单行基线对齐，置顶/精选徽章靠右；
+   窄屏时名字与 @用户名依次省略号截断，时间不折行 */
+.fx4-tweet__nameline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+#root .post.fx4-tweet .nm.fx4-tweet__name {
+  max-width: 58%;
+  overflow: hidden;
+  color: var(--fx4-ink) !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-tweet__handle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fx4-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-tweet__dot {
+  color: var(--fx4-faint);
+  font-size: 12px;
+}
+
+#root .post.fx4-tweet .tm.fx4-tweet__time {
+  color: var(--fx4-muted) !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.fx4-tweet__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  align-self: center;
+}
+
+/* 正文：推文风 14.5px / 1.65，墨色统一走 token */
+#root .post.fx4-tweet .bd.fx4-tweet__body {
+  color: var(--fx4-ink) !important;
+  font-size: 14.5px !important;
+  line-height: 1.65 !important;
+}
+
+/* 配图：推文风大圆角 + 细边框（图片查看逻辑不动，只换框） */
+#root .post.fx4-tweet .bdimg {
+  box-sizing: border-box;
+  border: 1px solid var(--fx4-line);
+  border-radius: 16px !important;
+}
+
+/* 互动行：点赞/评论图标化靠左，编辑/举报/删除经弹性间隔靠右 */
+#root .post.fx4-tweet .ft.fx4-tweet__actions {
+  gap: 4px;
+}
+
+.fx4-tweet__spacer {
+  flex: 1;
+}
+
+#root .post.fx4-tweet .ft .fx4-tweet__act {
+  padding: 6px 10px 6px 8px;
+  border-radius: 999px;
+  font-size: 12.5px !important;
+  transition: transform 0.15s ease;
+}
+
+.fx4-tweet__act:active {
+  transform: scale(0.94);
+}
+
+.fx4-tweet__act:focus-visible {
+  outline: 2px solid var(--fx4-berry);
+  outline-offset: 2px;
+}
+
+.fx4-tweet__comment:focus-visible {
+  outline-color: var(--fx4-accent);
+}
+
+/* 图标光晕：悬停/聚焦时图标后圆形色晕以 scale+opacity 浮现（推文风互动反馈） */
+.fx4-tweet__act-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.fx4-tweet__act-icon::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: var(--fx4-act-tint, var(--fx4-accent-soft));
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.fx4-tweet__act-icon svg {
+  position: relative;
+  z-index: 1;
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.fx4-tweet__act:hover .fx4-tweet__act-icon::before,
+.fx4-tweet__act:focus-visible .fx4-tweet__act-icon::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.fx4-tweet__like {
+  --fx4-act-tint: var(--fx4-berry-soft);
+}
+
+.fx4-tweet__like:hover {
+  color: var(--fx4-berry) !important;
+}
+
+.fx4-tweet__comment:hover {
+  color: var(--fx4-accent) !important;
+}
+
+.fx4-tweet__comment.is-open {
+  color: var(--fx4-accent) !important;
+}
+
+/* 已赞态：莓红点缀（压过主题的 #c45b6b / #b85d69） */
+#root .post.fx4-tweet .ft button.liked {
+  color: var(--fx4-berry) !important;
+}
+
+/* 点赞微动效：爱心弹出（峰值/时长由 likePopMotion 经 CSS 变量注入），
+   与 fx LikeBurst 粒子叠加；只动 transform */
+.fx4-tweet__like .like-ico {
+  transition: transform 0.18s ease;
+}
+
+@media (hover: hover) {
+  .fx4-tweet__like:hover .like-ico {
+    transform: scale(1.12);
+  }
+}
+
+.fx4-tweet__like.is-popping .like-ico {
+  animation: fx4-like-pop var(--fx4-like-dur, 340ms) cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes fx4-like-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(var(--fx4-like-peak, 1.35)); }
+  65% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+/* 计数变化：新数字轻微上浮淡入（只在计数变化后由组件挂 is-changed） */
+.fx4-tweet__count {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+.fx4-tweet__count.is-changed {
+  animation: fx4-count-in 0.22s ease;
+}
+
+@keyframes fx4-count-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 344 ClientTweetCard：寄语卡推文风 ---------- */
+
+#root .card.fx4-client-tweet {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px !important;
+  border: 1px solid var(--fx4-line) !important;
+  border-radius: 16px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.fx4-client-tweet__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 首字头像：36px 正圆，冷色五色调按名字哈希恒定分配 */
+.fx4-client-tweet__avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fx4-tone-0 { background: #e8eef4; color: #526b8c; }
+.fx4-tone-1 { background: #e6f0ee; color: #2f6f66; }
+.fx4-tone-2 { background: #f7e8eb; color: #B44355; }
+.fx4-tone-3 { background: #e9eaf3; color: #5a5f8a; }
+.fx4-tone-4 { background: #e8ecef; color: #5b6b7a; }
+
+.fx4-client-tweet__id {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.fx4-client-tweet__name {
+  overflow: hidden;
+  color: var(--fx4-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-client-tweet__meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--fx4-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-client-tweet__body {
+  margin-top: 9px;
+  color: var(--fx4-ink);
+  font-size: 13.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* 操作行：细分隔线上的推文风页脚，删除/举报按钮沿用原 .mini.ghost */
+.fx4-client-tweet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fx4-line);
+}
+
+/* ---------- 减动效：只减弱幅度与速度，不停摆 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fx4-tweet__act {
+    transition-duration: 0.08s;
+  }
+
+  .fx4-tweet__act:active {
+    transform: scale(0.97);
+  }
+
+  .fx4-tweet__act-icon::before {
+    transition-duration: 0.08s;
+  }
+
+  .fx4-tweet__like .like-ico {
+    transition-duration: 0.08s;
+  }
+
+  .fx4-tweet__like:hover .like-ico {
+    transform: scale(1.05);
+  }
+
+  .fx4-tweet__like.is-popping .like-ico {
+    animation-duration: 180ms;
+  }
+
+  @keyframes fx4-like-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+  }
+
+  .fx4-tweet__count.is-changed {
+    animation-duration: 0.12s;
+  }
+
+  @keyframes fx4-count-in {
+    from { opacity: 0.4; transform: translateY(1px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

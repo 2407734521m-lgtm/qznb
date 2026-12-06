@@ -10,9 +10,12 @@ import { useUserPreferences } from '../lib/useUserPreferences';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
 import Disclosure from '../components/fx3/Disclosure';
+import GlassPanelPro from '../components/fx5/GlassPanelPro';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
 
 type PanelKey = 'font' | 'search' | 'chat' | 'island';
+// 392 GlassPanelPro 光泽呼应序号：按面板在设置页的出现顺序（灵动岛→私聊→字体→搜索）。
+const PANEL_ORDER: PanelKey[] = ['island', 'chat', 'font', 'search'];
 type IconName = SettingIconName;
 
 function readSearchHistory(uid: string): string[] {
@@ -244,6 +247,8 @@ export default function MeSettings() {
                 </button>
                 {row.panel && (
                   <Disclosure open={expanded === row.panel}>
+                  {/* 392 GlassPanelPro：只换玻璃材质，展开逻辑与面板内容零改动 */}
+                  <GlassPanelPro open={expanded === row.panel} index={PANEL_ORDER.indexOf(row.panel)}>
                   <div className="qz-settings-panel">
                     {row.panel === 'island' && <>
                       <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，药丸的位置和大小跟真机上看到的一样；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
@@ -332,6 +337,7 @@ export default function MeSettings() {
                       <div className="qz-settings-choice"><button type="button" disabled={!searchHistory.length} onClick={() => void clearSearchHistory()}>清空最近搜索记录</button></div>
                     </>}
                   </div>
+                  </GlassPanelPro>
                   </Disclosure>
                 )}
               </div>

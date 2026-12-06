@@ -1,0 +1,91 @@
+/* fx5 404 LiquidGlassNav 液态玻璃导航材质层（359 收缩药丸的装饰层）。
+   硬规矩：只加材质，绝不改药丸底色、布局占位与命中区——本文件不声明
+   .ltb-sticky / .ltb-sticky-bg 的几何与底色，只画一层 pointer-events:none 的
+   折射高光团 + 顶部 sheen + 边缘光 + 底部边缘光，高光团位于标题层之下。
+   顶栏保持浅色清透（白 70 / 浅灰 15 / 辅助冷蓝 10 / 莓红 #B44355 5），不转深色玻璃。
+   动画只动 transform/opacity；无 backdrop-filter（药丸既有毛玻璃不动，不嵌套模糊）。
+   高光几何由 LiquidGlassNavLayer 写入 --fx5-nox/--fx5-noy/--fx5-nsx/--fx5-nsy/--fx5-nopacity。 */
+
+.fx5-liquid-nav {
+  position: absolute; inset: 0; z-index: 0;
+  border-radius: inherit; overflow: hidden; pointer-events: none;
+}
+
+/* 高光团定位层：药丸中心锚定，transform 平移跟随指针/滚动（--fx5-ntrans 平滑）。 */
+.fx5-nav-blob {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--fx5-nblob, 190px); height: 72px;
+  transform: translate(-50%, -50%) translate(var(--fx5-nox, 0px), var(--fx5-noy, 0px));
+  opacity: var(--fx5-nopacity, 0.3);
+  transition: transform var(--fx5-ntrans, 160ms) ease-out, opacity 220ms ease;
+  will-change: transform, opacity;
+}
+
+/* 拉伸层：收缩变形时横拉纵压，过渡时长与 359 药丸变形对齐（--fx5-nstretch-ms）。 */
+.fx5-nav-blob-stretch {
+  position: absolute; inset: 0;
+  transform: scale(var(--fx5-nsx, 1), var(--fx5-nsy, 1));
+  transition: transform var(--fx5-nstretch-ms, 260ms) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* 高光团本体：清透冷色径向光（白芯 + 冷蓝辅助 + 莓红 5% 点缀），
+   经 SVG 湍流位移做液态折射扭曲（只扭高光本身）；无驱动时慢漂移。 */
+.fx5-nav-blob-inner {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.34) 44%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(38% 46% at 64% 36%, rgba(168, 196, 232, 0.5) 0%, rgba(168, 196, 232, 0) 70%),
+    radial-gradient(30% 38% at 32% 68%, rgba(180, 67, 85, 0.12) 0%, rgba(180, 67, 85, 0) 70%);
+  filter: url(#fx5-nav-refract);
+  animation: fx5-nav-drift var(--fx5-nidle, 7600ms) ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes fx5-nav-drift {
+  from { transform: translate(calc(var(--fx5-namp, 13px) * -1), calc(var(--fx5-namp, 13px) * 0.4)); }
+  to { transform: translate(var(--fx5-namp, 13px), calc(var(--fx5-namp, 13px) * -0.4)); }
+}
+
+/* 顶部 sheen：药丸上沿的镜面反光带，收缩态略亮（液面收紧后反光更聚）。 */
+.fx5-nav-sheen {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 38%, rgba(255, 255, 255, 0) 58%);
+  opacity: 0.5;
+  transition: opacity var(--fx5-nstretch-ms, 260ms) ease;
+}
+.fx5-liquid-nav.is-compact .fx5-nav-sheen { opacity: 0.72; }
+
+/* 边缘光：整圈玻璃切边高光（上亮下冷），只用 inset 阴影不占布局。 */
+.fx5-nav-edge {
+  position: absolute; inset: 0; border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(120, 145, 180, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.4),
+    inset -1px 0 0 rgba(255, 255, 255, 0.4);
+  opacity: 0.55;
+  transition: opacity var(--fx5-nstretch-ms, 260ms) ease;
+}
+.fx5-liquid-nav.is-compact .fx5-nav-edge { opacity: 0.85; }
+
+/* 底部边缘光：药丸下沿的冷色折射亮线，收缩成悬浮药丸时显现（展开态贴边弱化）。 */
+.fx5-nav-bottom-light {
+  position: absolute; left: 8%; right: 8%; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, rgba(140, 175, 225, 0) 0%, rgba(140, 175, 225, 0.35) 50%, rgba(140, 175, 225, 0) 100%);
+  opacity: 0.25;
+  transition: opacity var(--fx5-nstretch-ms, 260ms) ease;
+}
+.fx5-liquid-nav.is-compact .fx5-nav-bottom-light { opacity: 0.8; }
+
+/* 减少透明度：高光层整体变淡、关折射滤镜，药丸既有毛玻璃底不受影响。 */
+@media (prefers-reduced-transparency: reduce) {
+  .fx5-nav-blob { opacity: calc(var(--fx5-nopacity, 0.3) * 0.5); }
+  .fx5-nav-blob-inner { filter: none; }
+  .fx5-nav-sheen { opacity: 0.25; }
+  .fx5-liquid-nav.is-compact .fx5-nav-sheen { opacity: 0.35; }
+}
+
+/* 离屏/切后台（is-paused）与页面滚动中（.fx-scrolling）：暂停慢漂移省电，
+   指针/滚动驱动的跟随照常（滚动流动正是本效果的一部分）。 */
+.fx5-liquid-nav.is-paused .fx5-nav-blob-inner,
+.fx-scrolling .fx5-nav-blob-inner { animation-play-state: paused; }

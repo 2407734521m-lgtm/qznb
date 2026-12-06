@@ -1,0 +1,106 @@
+/* fx5 392 GlassPanelPro 玻璃面板 Pro（设置页 Disclosure 面板材质层）。
+   硬规矩：只换材质，不改展开逻辑与内容——本文件只把既有 .qz-settings-panel 的
+   纯白底换成清透玻璃底（渐变模拟，无 backdrop-filter 不嵌套模糊），
+   内边距/分隔线/控件样式一律不动；文字深色（#2b2823）在浅玻璃上保持可读对比。
+   审美：清透冷色（白 70 / 浅灰 15 / 辅助冷蓝 10 / 莓红 #B44355 5）。
+   动画只动 transform/opacity；132 高度插值在外层 .fx3-disclosure 照常驱动，
+   本层绝对定位的玻璃/扫光/边缘层随高度伸缩，不干扰量高。
+   时序变量由 GlassPanelPro 写入（扫光时长/呼应延迟/角度/色泽位置/呼吸周期）。 */
+
+.fx5-glass-panel-pro {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 清透玻璃底：上亮、中透、下实的纵深渐变（停靠 alpha 与 fx5GlassHelpers.panelGlassStops 对齐，
+   每档 ≥ 0.62 保对比），叠冷蓝色泽光晕（横位置随面板序号呼应）与莓红 5% 微点缀。 */
+.fx5-gp-base {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(60% 90% at var(--fx5-gp-tint-x, 78%) 0%, rgba(168, 196, 232, 0.16) 0%, rgba(168, 196, 232, 0) 62%),
+    radial-gradient(40% 60% at 8% 100%, rgba(180, 67, 85, 0.05) 0%, rgba(180, 67, 85, 0) 70%),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 250, 253, 0.68) 46%, rgba(238, 244, 250, 0.88) 100%);
+  pointer-events: none;
+}
+
+/* 内容层：既有面板内容原样浮在玻璃底与扫光之上（扫光不盖字，对比不被扫光吃掉）。
+   只把面板纯白底换成透明露出玻璃底，其余样式（padding/边框/控件）零改动。 */
+.fx5-gp-content {
+  position: relative; z-index: 1;
+}
+.fx5-glass-panel-pro .qz-settings-panel {
+  background: transparent;
+}
+
+/* 展开扫光：斜向光带穿过面板（transform 平移 + opacity 钟形，几何与
+   fx5GlassHelpers.panelSweepXPct/panelSweepOpacity 对齐：-160% → 360%）。
+   延迟/角度随面板序号呼应；both 填充保证延迟期光带停在画外不闪。 */
+.fx5-gp-sweep {
+  position: absolute; top: -24%; bottom: -24%; left: 0; z-index: 0;
+  width: 42%;
+  background: linear-gradient(var(--fx5-gp-angle, 104deg),
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 42%,
+    rgba(168, 196, 232, 0.3) 58%,
+    rgba(255, 255, 255, 0) 100%);
+  filter: blur(6px);
+  opacity: 0;
+  transform: translateX(-160%) skewX(-12deg);
+  animation: fx5-gp-sweep var(--fx5-gp-sweep-ms, 920ms) cubic-bezier(0.22, 1, 0.36, 1) var(--fx5-gp-delay, 0ms) both;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+@keyframes fx5-gp-sweep {
+  0% { transform: translateX(-160%) skewX(-12deg); opacity: 0; }
+  18% { opacity: 0.5; }
+  82% { opacity: 0.5; }
+  100% { transform: translateX(360%) skewX(-12deg); opacity: 0; }
+}
+/* 减弱动效：光带更淡（时长已由 --fx5-gp-sweep-ms 放慢），仍完整扫过不静止。 */
+.fx5-glass-panel-pro.is-reduced .fx5-gp-sweep { filter: blur(9px); }
+@keyframes fx5-gp-sweep-reduced {
+  0% { transform: translateX(-160%) skewX(-8deg); opacity: 0; }
+  18% { opacity: 0.32; }
+  82% { opacity: 0.32; }
+  100% { transform: translateX(360%) skewX(-8deg); opacity: 0; }
+}
+.fx5-glass-panel-pro.is-reduced .fx5-gp-sweep { animation-name: fx5-gp-sweep-reduced; }
+
+/* 边缘高光：面板切边亮线（上亮下冷），呼吸式微明暗（opacity 动画，
+   幅度与 fx5GlassHelpers.panelEdgeOpacity 对齐：0.5 ± 0.18、减弱 ±0.1）。 */
+.fx5-gp-edge {
+  position: absolute; inset: 0; z-index: 2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(120, 145, 180, 0.12),
+    inset 1px 0 0 rgba(255, 255, 255, 0.35),
+    inset -1px 0 0 rgba(255, 255, 255, 0.35);
+  opacity: 0.5;
+  animation: fx5-gp-breath var(--fx5-gp-breath-ms, 5200ms) ease-in-out infinite alternate;
+  pointer-events: none;
+  will-change: opacity;
+}
+@keyframes fx5-gp-breath {
+  from { opacity: 0.32; }
+  to { opacity: 0.68; }
+}
+.fx5-glass-panel-pro.is-reduced .fx5-gp-edge { animation-name: fx5-gp-breath-reduced; }
+@keyframes fx5-gp-breath-reduced {
+  from { opacity: 0.4; }
+  to { opacity: 0.6; }
+}
+
+/* 减少透明度：玻璃底变实、扫光变淡，文字对比只升不降。 */
+@media (prefers-reduced-transparency: reduce) {
+  .fx5-gp-base {
+    background:
+      radial-gradient(60% 90% at var(--fx5-gp-tint-x, 78%) 0%, rgba(168, 196, 232, 0.08) 0%, rgba(168, 196, 232, 0) 62%),
+      linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(250, 252, 254, 0.94) 46%, rgba(244, 248, 252, 0.96) 100%);
+  }
+  .fx5-gp-sweep { filter: blur(10px); }
+}
+
+/* 离屏/切后台（is-paused）与页面滚动中（.fx-scrolling）：暂停边缘呼吸省电，
+   展开扫光为一次性动画照常播完。 */
+.fx5-glass-panel-pro.is-paused .fx5-gp-edge,
+.fx-scrolling .fx5-gp-edge { animation-play-state: paused; }

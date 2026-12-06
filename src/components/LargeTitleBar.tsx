@@ -6,6 +6,7 @@ import DiaTextReveal from './fx4/DiaTextReveal';
 import { navMotion } from './fx4/fx4NavHelpers';
 import ElectricLogo from './fx4/ElectricLogo';
 import { useResizableNav } from './fx4/useResizableNav';
+import LiquidGlassNavLayer from './fx5/LiquidGlassNavLayer';
 import './LargeTitleBar.css';
 import './fx4/fx4-nav.css';
 
@@ -75,7 +76,10 @@ export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassNa
   return (
     <>
       <div className={compact ? 'ltb-sticky is-compact' : 'ltb-sticky'} style={stickyStyle}>
-        <motion.div className="ltb-sticky-bg" aria-hidden="true" style={{ opacity: barBgOpacity }} />
+        <motion.div className="ltb-sticky-bg" aria-hidden="true" style={{ opacity: barBgOpacity }}>
+          {/* 404 LiquidGlassNav：药丸液态玻璃材质层（只加材质，不动收缩/占位/命中区） */}
+          <LiquidGlassNavLayer compact={compact} reducedMotion={Boolean(reduce)} pillDurationMs={nav.durationMs} />
+        </motion.div>
         <motion.span className="ltb-sticky-title" aria-hidden="true"
           style={{ opacity: barTitleOpacity, x: barTitleX }}
           animate={{ scale: compact ? nav.titleScale : 1 }}

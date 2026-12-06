@@ -28,6 +28,8 @@ import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
 import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
+import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
+import MagicBentoGrid from '../components/fx/MagicBentoGrid';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
@@ -369,6 +371,15 @@ export default function Home() {
       name: m.name,
       avatarUrl: m.avatarPath ? marqueeFallbackAvatarUrls[m.avatarPath] ?? null : null,
     }));
+  // 弹跳卡堆数据：复用本页已拉的 posts（精选为门槛，不足用置顶/最新补），不新增查询。
+  const bounceItems = pickBouncePosts(feedPosts, 4).map(post => ({
+    id: post.id,
+    author: names[post.author_id] || '成员',
+    excerpt: post.content || '分享了一条动态',
+    tag: bounceTagOf(post),
+    avatarUrl: avatars[post.author_id] ? avatarUrls[avatars[post.author_id]] : null,
+    timeLabel: timeAgo(post.created_at),
+  }));
   const hasMore = filter === 'love'
     ? lovePosts.length > loveVisible
     : filter === 'feed'
@@ -544,6 +555,8 @@ export default function Home() {
         <div className="vh-section-head" ref={wallRef}>
           <div><h2>帖子墙</h2><p>表白与动态，按时间排在一起</p></div>
         </div>
+        {/* 效果第二轮批次2 A组：精选动态弹跳卡堆（无精选时不渲染，原帖子墙不动） */}
+        <BounceCards items={bounceItems} onNavigate={saveHomeScroll} />
         {stats && (
           <div className="vh-now-row">
             {circleMembers.length >= 2 && (
@@ -661,40 +674,39 @@ export default function Home() {
         <div className="vh-section-head">
           <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
         </div>
-        <div className="vh-explore-grid">
-          <Link className="vh-explore-item vh-explore-album" to="/albums">
-            <ExploreIcon name="album" />
-            <strong>相册</strong>
-            <span>{stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片'}</span>
-          </Link>
-          <Link className="vh-explore-item vh-explore-music" to="/songs">
-            <ExploreIcon name="music" />
-            <strong>歌声墙</strong>
-            <span>{stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '听听大家唱的'}</span>
-          </Link>
-          {stats && stats.events_upcoming > 0 && (
-            <Link className="vh-explore-item vh-explore-event" to="/events">
-              <ExploreIcon name="event" />
-              <strong>活动</strong>
-              <span>{stats.events_upcoming} 个活动报名中</span>
-            </Link>
-          )}
-          <Link className="vh-explore-item vh-explore-capsule" to="/capsule">
-            <ExploreIcon name="capsule" />
-            <strong>时光胶囊</strong>
-            <span>{stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '写给未来的自己'}</span>
-          </Link>
-          <Link className="vh-explore-item vh-explore-question" to="/questions">
-            <ExploreIcon name="question" />
-            <strong>匿名提问</strong>
-            <span>问问大家</span>
-          </Link>
-          <Link className="vh-explore-item vh-explore-discover" to="/explore">
-            <ExploreIcon name="discover" />
-            <strong>发现更多</strong>
-            <span>全部功能</span>
-          </Link>
-        </div>
+        {/* 效果第二轮批次2 A组：MagicBento（入口/计数/路由/span 与原网格一致，只加聚光与边框辉光） */}
+        <MagicBentoGrid items={[
+          {
+            to: '/albums', tileClass: 'vh-explore-album', icon: <ExploreIcon name="album" />,
+            title: '相册',
+            subtitle: stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片',
+          },
+          {
+            to: '/songs', tileClass: 'vh-explore-music', icon: <ExploreIcon name="music" />,
+            title: '歌声墙',
+            subtitle: stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '听听大家唱的',
+          },
+          ...(stats && stats.events_upcoming > 0 ? [{
+            to: '/events', tileClass: 'vh-explore-event', icon: <ExploreIcon name="event" />,
+            title: '活动',
+            subtitle: `${stats.events_upcoming} 个活动报名中`,
+          }] : []),
+          {
+            to: '/capsule', tileClass: 'vh-explore-capsule', icon: <ExploreIcon name="capsule" />,
+            title: '时光胶囊',
+            subtitle: stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '写给未来的自己',
+          },
+          {
+            to: '/questions', tileClass: 'vh-explore-question', icon: <ExploreIcon name="question" />,
+            title: '匿名提问',
+            subtitle: '问问大家',
+          },
+          {
+            to: '/explore', tileClass: 'vh-explore-discover', icon: <ExploreIcon name="discover" />,
+            title: '发现更多',
+            subtitle: '全部功能',
+          },
+        ]} />
       </motion.section>
 
       {annPop && (

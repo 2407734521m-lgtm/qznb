@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchMembersByIds } from '../lib/memberDirectory';
@@ -19,6 +19,7 @@ import Daily from './Daily';
 import { loveCategoryColor } from '../lib/loveCategories';
 import Particles from '../components/fx/Particles';
 import PulsatingButton from '../components/fx/PulsatingButton';
+import StackCards, { type StackCardItem } from '../components/fx/StackCards';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -104,6 +105,7 @@ export default function LoveWall() {
   const [mediaByPost, setMediaByPost] = useState<Record<string, MediaItem[]>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'stack'>('list');
   const [commentsByPost, setCommentsByPost] = useState<Record<string, CommentItem[]>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [cBusy, setCBusy] = useState(false);
@@ -457,10 +459,45 @@ export default function LoveWall() {
     return () => { window.clearTimeout(timer); window.clearTimeout(clear); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, loading, shown, mine]);
+  // 抽卡数据：与列表同一份公开/我的投稿，不改拉取、缓存与权限；作者行沿用列表口径保匿名不可识别。
+  const stackItems = useMemo<StackCardItem[]>(() => shown.map(p => {
+    const cc = loveCategoryColor(p.category);
+    return {
+      id: p.id,
+      category: p.category,
+      categoryBg: cc.bg,
+      categoryFg: cc.fg,
+      content: p.content,
+      recipientName: p.recipient_name,
+      timeLabel: p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at),
+      commentCount: counts[p.id] || 0,
+      authorLabel: p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学')),
+      mediaCount: (mediaByPost[p.id] || []).length,
+    };
+  }), [shown, counts, mediaByPost, mine]);
+
+  // 抽卡「看评论」：切回列表并定位该帖，复用 ?post 深链高亮口径（展开评论 + 滚动定位 + 高亮）。
+  function viewCommentsFromStack(postId: string) {
+    setViewMode('list');
+    focusDoneRef.current = postId;
+    setFocusedPostId(postId);
+    if (openId !== postId) void toggleComments(postId);
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('post', postId);
+      return next;
+    });
+    window.setTimeout(() => {
+      document.getElementById(`love-post-${postId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    window.setTimeout(() => setFocusedPostId(null), 2600);
+  }
+
   const tabStyle = (selected: boolean): React.CSSProperties => ({
     border: selected ? '1px solid #202632' : '1px solid #e2e6ed',
     borderRadius: 999,
-    padding: '8px 15px',
+    padding: '10px 16px',
+    minHeight: 44,
     background: selected ? '#202632' : '#fff',
     color: selected ? '#fff' : '#475160',
     cursor: 'pointer',
@@ -491,9 +528,15 @@ export default function LoveWall() {
     {activeTab === 'posts' ? <Daily embedded /> : <>
       <p style={{ color: '#606673', lineHeight: 1.7, fontSize: 13, margin: '0 0 4px' }}>把喜欢、感谢和没来得及说的话，留在这里。</p>
 
-    <div style={{ display: 'flex', gap: 8, margin: '16px 2px 14px' }}>
-      <button onClick={() => setMine(false)} style={mine ? ghost : segOn}>全部心意</button>
-      <button onClick={() => setMine(true)} style={mine ? segOn : ghost}>我的投稿</button>
+    <div style={{ display: 'flex', gap: 8, margin: '16px 2px 14px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button onClick={() => setMine(false)} style={mine ? ghost : segOn}>全部心意</button>
+        <button onClick={() => setMine(true)} style={mine ? segOn : ghost}>我的投稿</button>
+      </div>
+      <div role="tablist" aria-label="浏览方式" style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 4, borderRadius: 999, background: '#f1f3f6', border: '1px solid #e8ebf0' }}>
+        <button type="button" role="tab" aria-selected={viewMode === 'list'} onClick={() => setViewMode('list')} style={tabStyle(viewMode === 'list')}>列表浏览</button>
+        <button type="button" role="tab" aria-selected={viewMode === 'stack'} onClick={() => setViewMode('stack')} style={tabStyle(viewMode === 'stack')}>抽卡浏览</button>
+      </div>
     </div>
 
     {notice && <p role="status" style={{ background: '#f2f5fb', border: '1px solid #dfe6f2', borderRadius: 12, padding: '10px 12px', color: '#333946', fontSize: 12.5, lineHeight: 1.6, margin: '0 2px 12px' }}>{notice}</p>}
@@ -501,6 +544,14 @@ export default function LoveWall() {
     {/* 信息流：和班级动态一样的时间流卡片 */}
     {showSkeleton && <FeedSkeleton count={2} />}
     {!loading && shown.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#606673', border: '1px dashed #dfe3ea', borderRadius: 18 }}>{mine ? '你还没有投稿，点右下角按钮写下第一份心意吧。' : '这里还没有内容，点右下角按钮写下第一份温柔的心意吧。'}</div>}
+    {!loading && shown.length > 0 && viewMode === 'stack' ? (
+      <StackCards
+        key={mine ? 'stack-mine' : 'stack-all'}
+        items={stackItems}
+        onViewComments={viewCommentsFromStack}
+        onExitToList={() => setViewMode('list')}
+      />
+    ) : (
     <div style={{ display: 'grid', gap: 12 }}>
       {shown.map(p => {
         const cc = loveCategoryColor(p.category);
@@ -597,6 +648,7 @@ export default function LoveWall() {
         </article>;
       })}
     </div>
+    )}
 
     {/* 唯一的发布入口：悬浮按钮（避开底部 Dock） */}
     <PulsatingButton onClick={() => { void openCompose(); }} aria-label="写表白"

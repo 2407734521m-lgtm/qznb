@@ -14,7 +14,8 @@ import {
   useState,
 } from "react";
 
-import { absorbsBubble, contentMotion, leadJoin, type MotionMode, retargetPress, retargetShape } from "./choreography";
+import { absorbsBubble, contentMotion, leadJoin, type MotionMode, retargetPress, retargetShape, type ShapeChange } from "./choreography";
+import { collapseDragRubberBand, type CollapseDragChannel } from "./collapse-drag";
 import type { IslandClock } from "./clock";
 import { bubblePose, createShapeAnimation, followingClip, type FrameGeometry, frameAt, shapeAtRest, type ShapeAnimation } from "./frame";
 import {
@@ -36,7 +37,7 @@ import { continuousRectPath } from "./path";
 import { isAppleWebKit, writeBlur } from "./platform";
 import { Skirts, skirtBlur, skirtDim, skirtWeight } from "./skirt";
 import type { IslandMetrics } from "./metrics";
-import type { ContentMotion, DelayedSpring, ExpandedRegion, IslandMotion, RegionLag } from "./motion";
+import { reducedDurationFor, type ContentMotion, type DelayedSpring, type ExpandedRegion, type IslandMotion, type RegionLag } from "./motion";
 import type { FrameRecorder } from "./perf";
 import { AnimatedValue, type SpringConfig, type Transition } from "./spring";
 import type { PressTarget } from "./store";
@@ -94,6 +95,12 @@ export interface IslandSurfaceProps {
   keyline: number;
   recorder: FrameRecorder | null;
   interaction: SurfaceInteraction | null;
+  /**
+   * Up-swipe collapse drag channel (batch 2): the host writes progress and
+   * release state, the surface morphs the shape toward the compact pose and
+   * hands the release velocity to the collapse spring. Null disables it.
+   */
+  collapseDrag?: CollapseDragChannel | null;
   className?: string;
   style?: CSSProperties;
   /** Receives the root element (the region), for outside-press checks. */
@@ -772,6 +779,19 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
   const shape = useRef<ShapeAnimation | null>(null);
   shape.current ??= createShapeAnimation(shapeTarget(presentation.kind, emptyMeasure, metrics.screen.width, metrics), metrics);
   const presence = useRef(new Map<string, AnimatedValue>());
+  // Collapse-drag state (batch 2): the pose captured when the finger took over,
+  // the compact pose it morphs toward, and the spring that carries a cancelled
+  // drag back. `fade` freezes the dragged layer's dimming across the commit so
+  // the collapse crossfade does not flash it bright again.
+  const dragState = useRef<{
+    key: string;
+    start: { left: number; right: number; top: number; height: number; radius: number; leadRadius: number };
+    compact: ShapeTarget;
+    returning: AnimatedValue | null;
+  } | null>(null);
+  const dragFade = useRef(new Map<string, number>());
+  const compactTarget = useRef<ShapeTarget | null>(null);
+  const lastShapeChange = useRef<ShapeChange | null>(null);
   /**
    * A leaving layer's bubble content, when the change took it out on its own timing
    * (`ContentMotion.bubbleExit`). It never shows more than the layer's presence.
@@ -964,6 +984,9 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
       const on = Math.round(v * dpr);
       return Math.abs(v * dpr - on) < gridSnap ? on / dpr : v;
     };
+    for (const key of dragFade.current.keys()) {
+      if (!slots.current.has(key)) dragFade.current.delete(key);
+    }
     for (const [key, map] of slots.current) {
       const kind = layerKinds.current.get(key);
       if (!kind || !map.root) continue;
@@ -1016,9 +1039,18 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
        * Adds the carry to a slot's numbers, or puts them in the sink. Returns null once they went
        * to the sink, else the numbers to write: `base` itself when nothing is carried.
        */
+      // The collapse drag dims the expanded layer as it morphs (to half at
+      // full progress); a committed drag freezes that dimming until the layer
+      // leaves, so the crossfade continues from where the finger left it.
+      const dragChannel = live.current.collapseDrag;
+      const dragMult =
+        dragState.current && dragState.current.key === key && dragChannel && dragChannel.phase !== "idle"
+          ? 1 - 0.5 * clamp01(dragState.current.returning ? dragState.current.returning.valueAt(t) : dragChannel.progress)
+          : (dragFade.current.get(key) ?? 1);
       const blend = (name: SlotName, base: SlotDraw): SlotDraw | null => {
         const carried = carryWeight > 0 ? carry?.slots.get(name) : undefined;
-        const out = carried ? addCarry(base, carried, carryWeight, carrySpeed) : base;
+        const blended = carried ? addCarry(base, carried, carryWeight, carrySpeed) : base;
+        const out = dragMult === 1 ? blended : { ...blended, opacity: blended.opacity * dragMult };
         // The expanded root and clip write no opacity: their content's regions do.
         if (name !== "root" && name !== "expandedClip") drawnMax = Math.max(drawnMax, out.opacity);
         if (!drawn) return out;
@@ -1538,6 +1570,132 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
    * With a `sink` nothing is written: each layer's numbers go to the sink (a retarget reads what
    * shows on either side of a change this way).
    */
+  /**
+   * Seeds the collapse spring from the drag pose with the finger's velocity,
+   * so the choreography's retarget (which samples value and velocity) carries
+   * the flick's momentum. Runs from the frame loop, and from the change
+   * effect when the host's collapse lands before the next frame.
+   */
+  const seedDragRelease = useCallback((t: number) => {
+    const channel = live.current.collapseDrag;
+    const anim = shape.current;
+    const state = dragState.current;
+    if (!channel || !anim || !state || channel.phase !== "released" || !channel.commit) return;
+    const spring = live.current.motion.shape.collapse;
+    const targets = {
+      left: state.compact.left,
+      right: state.compact.right,
+      top: state.compact.top,
+      height: state.compact.height,
+      radius: state.compact.radius,
+      leadRadius: state.compact.radius,
+    };
+    for (const key of ["left", "right", "top", "height", "radius", "leadRadius"] as const) {
+      anim[key].set(targets[key], t, { kind: "spring", spring }, {
+        value: anim[key].valueAt(t),
+        velocity: channel.progressVelocity * (targets[key] - state.start[key]),
+      });
+    }
+    // Hold the dimming the finger left behind until the layer leaves, so
+    // the collapse crossfade continues from it instead of flashing bright.
+    dragFade.current.set(state.key, 1 - 0.5 * Math.min(1, Math.max(0, channel.progress)));
+    dragState.current = null;
+    channel.phase = "idle";
+    channel.commit = false;
+  }, []);
+
+  /**
+   * Drives the collapse drag (batch 2): while the host reports a live drag the
+   * shape's edges are written straight from the finger's progress (expanded
+   * pose → compact pose, rubber-banded below 0); on release the edges are
+   * seeded onto the collapse spring with the finger's velocity, or sprung
+   * back to the expanded pose on a cancel. Reduced motion never morphs: the
+   * host collapses on release and the tween takes over.
+   */
+  const applyDrag = useCallback((t: number) => {
+    const channel = live.current.collapseDrag;
+    const anim = shape.current;
+    if (!channel || !anim || channel.phase === "idle") return;
+    if (live.current.reduced) {
+      channel.phase = "idle";
+      dragState.current = null;
+      return;
+    }
+    const edges = ["left", "right", "top", "height", "radius", "leadRadius"] as const;
+    const pose = (progress: number) => {
+      const state = dragState.current;
+      if (!state) return;
+      const p = Math.min(1, Math.max(0, progress));
+      const start = state.start;
+      const compact = state.compact;
+      const lerp = (a: number, b: number) => a + (b - a) * p;
+      const values = {
+        left: lerp(start.left, compact.left),
+        right: lerp(start.right, compact.right),
+        top: lerp(start.top, compact.top),
+        height: lerp(start.height, compact.height),
+        radius: lerp(start.radius, compact.radius),
+        leadRadius: lerp(start.leadRadius, compact.radius),
+      };
+      if (progress < 0) {
+        // Pulled past the expanded pose: rubber-band the extra height, a
+        // quarter of it into the width.
+        const extra = collapseDragRubberBand(-progress * 120);
+        values.height += extra;
+        values.left -= extra / 8;
+        values.right += extra / 8;
+      }
+      for (const key of edges) anim[key].set(values[key], t, { kind: "instant" });
+    };
+    if (channel.phase === "dragging") {
+      if (!dragState.current) {
+        const width = islandScreenWidth(stageWidthRef.current, live.current.metrics);
+        dragState.current = {
+          key: live.current.contentKey,
+          start: {
+            left: anim.left.valueAt(t),
+            right: anim.right.valueAt(t),
+            top: anim.top.valueAt(t),
+            height: anim.height.valueAt(t),
+            radius: anim.radius.valueAt(t),
+            leadRadius: anim.leadRadius.valueAt(t),
+          },
+          compact: compactTarget.current ?? shapeTarget("idle", emptyMeasure, width, live.current.metrics),
+          returning: null,
+        };
+      }
+      pose(channel.progress);
+      return;
+    }
+    // Released.
+    const state = dragState.current;
+    if (!state) {
+      channel.phase = "idle";
+      return;
+    }
+    if (channel.commit) {
+      seedDragRelease(t);
+      return;
+    }
+    if (!state.returning) {
+      const back = new AnimatedValue(channel.progress, 0.001);
+      back.set(0, t, { kind: "spring", spring: { response: 0.43, dampingFraction: 0.96 } }, {
+        value: channel.progress,
+        velocity: channel.progressVelocity,
+      });
+      state.returning = back;
+    }
+    pose(state.returning.valueAt(t));
+    if (state.returning.isAtRest(t)) {
+      dragState.current = null;
+      channel.phase = "idle";
+      // Hand the shape back to the choreography: the expanded target retargets
+      // from wherever the return spring settled (a no-op when nothing changed).
+      const change = lastShapeChange.current;
+      if (change) retargetShape(anim, { ...change, t0: t, motion: live.current.motion });
+    }
+  }, [seedDragRelease]);
+
   const draw = useCallback((nowMs: number, still = false, sink: DrawSink | null = null) => {
     const anim = shape.current;
     if (!anim) return;
@@ -1554,11 +1712,14 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
   const tick = useCallback(
     (nowMs: number) => {
       const started = wallNow();
+      applyDrag(nowMs / 1000);
       draw(nowMs);
       live.current.recorder?.record(started, wallNow() - started);
       const t = nowMs / 1000;
       const anim = shape.current;
-      let rest = anim ? shapeAtRest(anim, t) : true;
+      // A live drag (or its return spring) keeps the loop running: the finger
+      // may pause mid-drag with every spring at rest.
+      let rest = (anim ? shapeAtRest(anim, t) : true) && (live.current.collapseDrag?.phase ?? "idle") === "idle";
       for (const [key, value] of presence.current) {
         // A slot or region that lags its layer reads the presence that far back, so an entering
         // layer is at rest only once its latest lag has settled too (reduced motion draws no lags).
@@ -1588,12 +1749,21 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
         live.current.recorder?.breakRun();
       }
     },
-    [draw],
+    [draw, applyDrag],
   );
 
   const run = useCallback(() => {
     if (!unsubscribe.current) unsubscribe.current = live.current.clock.onFrame(tick);
   }, [tick]);
+
+  // The host wakes the frame loop through the drag channel on every move.
+  useEffect(() => {
+    const channel = props.collapseDrag;
+    if (channel) channel.wake = run;
+    return () => {
+      if (channel && channel.wake === run) channel.wake = null;
+    };
+  }, [props.collapseDrag, run]);
 
   /** Each layer's numbers at `nowMs` as they would be drawn, with or without the carries in force. */
   const sample = useCallback(
@@ -1829,15 +1999,31 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
     // the resize spring, an expansion under way bent by 0.1 pt, its shadow ramp jumped to full, and
     // the step after it read as a jump (seed 1265). A press that changes with it still folds in.
     const sameShape = transition === "resize" && mode === "spring" && !pressChanged && sameTarget(prev.target, target);
+    if (toKind === "compact" || toKind === "minimal") compactTarget.current = target;
+    if (keyChanged && dragState.current) {
+      const channel = live.current.collapseDrag;
+      if (channel?.phase === "released" && channel.commit) {
+        // The host's collapse landed: seed the finger's velocity first so the
+        // retarget below samples it instead of starting from rest.
+        seedDragRelease(t0);
+      } else {
+        // The scene changed under a live drag (an alert, a swap): the
+        // choreography takes the shape back; the drag ends where it stands.
+        dragState.current = null;
+        if (channel && channel.phase === "dragging") channel.phase = "idle";
+      }
+    }
     if ((keyChanged && !sameShape) || !sameTarget(prev.target, target) || instant) {
-      retargetShape(anim, {
+      const shapeChange: ShapeChange = {
         transition,
         target,
         idle: shapeTarget("idle", emptyMeasure, width, m),
         t0,
         motion,
         mode,
-      });
+      };
+      lastShapeChange.current = shapeChange;
+      retargetShape(anim, shapeChange);
     }
 
     if (pressChanged && !(prev.pressed !== null && keyChanged)) {
@@ -1864,7 +2050,7 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
       // Coming into a wide shape it may take a look of its own (`wide`): W's compact pill against A's.
       const { from: wideFrom = Number.MAX_VALUE, ...wideLook } = base.wide ?? {};
       const timing: ContentMotion = target.right - target.left >= wideFrom ? { ...variant, ...wideLook } : variant;
-      const tween: Transition = { kind: "tween", duration: motion.reduced.duration };
+      const tween: Transition = { kind: "tween", duration: reducedDurationFor(motion, transition) };
       const fade = (spring: { response: number; dampingFraction: number; delay: number }): Transition =>
         mode === "instant" ? { kind: "instant" } : mode === "reduced" ? tween : { kind: "spring", spring, delay: spring.delay };
       const current = presence.current.get(p.contentKey) ?? new AnimatedValue(0, 0.001);
@@ -2056,7 +2242,7 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
     };
     draw(p.clock.now());
     run();
-  }, [draw, run, sample, carryOver]);
+  }, [draw, run, sample, carryOver, seedDragRelease]);
 
   // Runs after every commit: content may have changed size even when the presentation didn't.
   useLayoutEffect(() => {

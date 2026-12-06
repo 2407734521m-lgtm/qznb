@@ -19,6 +19,8 @@ export type IslandPreference = {
   height: number;
   /** Short vibration cues for island alerts and gestures (phones that support it). */
   haptics: boolean;
+  /** Animation performance tier: measured automatically, or pinned by hand. */
+  perfTier: 'auto' | 'p1' | 'p2' | 'p3';
 };
 
 export const DEFAULT_ISLAND_PREFERENCE: IslandPreference = {
@@ -27,6 +29,7 @@ export const DEFAULT_ISLAND_PREFERENCE: IslandPreference = {
   width: 104,
   height: 31.5,
   haptics: true,
+  perfTier: 'auto',
 };
 
 export type UserPreferences = {
@@ -89,6 +92,7 @@ export function normalizeUserPreferences(value: unknown): UserPreferences {
       width: bounded(island.width, DEFAULT_ISLAND_PREFERENCE.width, 88, 144),
       height: bounded(island.height, DEFAULT_ISLAND_PREFERENCE.height, 28, 42, 0.5),
       haptics: island.haptics !== false,
+      perfTier: island.perfTier === 'p1' || island.perfTier === 'p2' || island.perfTier === 'p3' ? island.perfTier : 'auto',
     },
   };
 }

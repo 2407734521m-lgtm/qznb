@@ -90,7 +90,7 @@ export default function QianzhiIslandProvider({ children }: { children: ReactNod
   }, [island.offsetX, island.offsetY, island.width, island.height]);
 
   return (
-    <IslandProvider motion={qianzhiIslandMotion} metrics={metrics} reducedMotion={resolveIslandReducedMotion(prefs.motion)}>
+    <IslandProvider motion={qianzhiIslandMotion} metrics={metrics} reducedMotion={resolveIslandReducedMotion(prefs.motion)} perfPreference={island.perfTier}>
       {children}
     </IslandProvider>
   );

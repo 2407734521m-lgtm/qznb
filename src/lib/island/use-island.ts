@@ -3,6 +3,8 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import { useIslandContext, useReducedMotion } from "./context";
+import type { IslandPerfParams, IslandPerfTier } from "./perf-tier";
+import { deriveCycleState, type IslandCycleState } from "./store";
 import type { Activity, IslandApi, PresentationKind } from "./types";
 
 /**
@@ -45,6 +47,41 @@ export const useIslandActivityIds = (): readonly string[] => {
     return next;
   }, [context.store]);
   return useSyncExternalStore(context.store.subscribe, getSnapshot, getSnapshot);
+};
+
+/**
+ * The swipe rotation for the indicator dots (shown activities in cycle order
+ * plus the current one), or null when swiping would do nothing. Cached by
+ * value so unrelated activity ticks do not re-render the dots.
+ */
+export const useIslandCycleState = (): IslandCycleState | null => {
+  const context = useIslandContext();
+  if (!context) throw new Error("islandcn: useIslandCycleState() must be called inside <IslandProvider>.");
+  const cache = useRef<IslandCycleState | null>(null);
+  const getSnapshot = useCallback(() => {
+    const next = deriveCycleState(context.store.getSnapshot());
+    const previous = cache.current;
+    if (
+      next === previous ||
+      (next !== null &&
+        previous !== null &&
+        next.currentId === previous.currentId &&
+        next.ids.length === previous.ids.length &&
+        next.ids.every((id, index) => id === previous.ids[index]))
+    ) {
+      return previous;
+    }
+    cache.current = next;
+    return next;
+  }, [context.store]);
+  return useSyncExternalStore(context.store.subscribe, getSnapshot, getSnapshot);
+};
+
+/** The performance tier in force and its budgets (blur, spectrum cadence, overshoot). */
+export const useIslandPerfTier = (): { tier: IslandPerfTier; params: IslandPerfParams } => {
+  const context = useIslandContext();
+  if (!context) throw new Error("islandcn: useIslandPerfTier() must be called inside <IslandProvider>.");
+  return { tier: context.perfTier, params: context.perfParams };
 };
 
 /**

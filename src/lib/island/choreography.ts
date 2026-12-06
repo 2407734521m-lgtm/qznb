@@ -1,7 +1,7 @@
 import { bubblePose, pillPose, type ShapeAnimation } from "./frame";
 import type { ShapeTarget } from "./geometry";
 import type { IslandMetrics } from "./metrics";
-import type { ContentMotion, IslandMotion, ShapeTransition, TailLegs } from "./motion";
+import { reducedDurationFor, type ContentMotion, type IslandMotion, type ShapeTransition, type TailLegs } from "./motion";
 import type { SpringConfig, Transition } from "./spring";
 
 /**
@@ -53,7 +53,7 @@ export const retargetShape = (anim: ShapeAnimation, change: ShapeChange): void =
   }
 
   if (mode !== "spring") {
-    const go: Transition = mode === "instant" ? instant : { kind: "tween", duration: motion.reduced.duration };
+    const go: Transition = mode === "instant" ? instant : { kind: "tween", duration: reducedDurationFor(motion, kind) };
     for (const key of ["left", "right", "top", "height", "radius", "bubbleLeft", "bubbleRight", "bubbleHeight"] as const) {
       anim[key].set(target[key], t0, go);
     }
@@ -342,7 +342,10 @@ export const retargetPress = (
   options: { pressed: "pill" | "bubble" | null; style: "swell" | "squish"; t: number; motion: IslandMotion; metrics: IslandMetrics; mode: MotionMode; idle?: boolean },
 ): void => {
   const { pressed, style, t, motion, metrics, mode, idle = false } = options;
-  if (pressed) anim.squishFactor = style === "swell" ? metrics.press.swell : metrics.press.squish;
+  if (pressed) {
+    anim.squishFactor = style === "swell" ? metrics.press.swell : metrics.press.squish;
+    anim.squishFactorY = style === "swell" ? (metrics.press.swellY ?? metrics.press.swell) : metrics.press.squish;
+  }
   // A swelling bubble closes the gap to about 4.2 pt with no neck between them (held-out
   // split-expand-b, frame 263); the two join only when the expansion absorbs the bubble.
   if (pressed === "bubble") anim.neck = { gap: 0.01, power: 1.5 };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IslandClock } from "./clock";
 import type { IslandMotion } from "./motion";
-import { createIslandStore, deriveScene, type IslandSnapshot } from "./store";
+import { createIslandStore, deriveCycleState, deriveScene, type IslandSnapshot } from "./store";
 import type { Activity } from "./types";
 
 const makeActivity = (id: string, order: number): Activity => ({
@@ -181,20 +181,12 @@ describe("swipe to cycle activities", () => {
     expect(deriveScene(store.getSnapshot()).primary?.id).toBe("music-playback");
   });
 
-  it("does nothing with one activity, while expanded, or while a call holds the capsule", () => {
+  it("does nothing with one activity or while a call holds the capsule", () => {
     const single = makeStore();
     single.api.start({ id: "music-playback", priority: 0 });
     single.api.cycle("next");
     expect(deriveScene(single.getSnapshot()).primary?.id).toBe("music-playback");
     expect(single.getSnapshot().manualPrimary).toBeNull();
-
-    const expanded = makeStore();
-    expanded.api.start({ id: "music-playback", priority: 0 });
-    expanded.api.start({ id: "upload-task", priority: 22 });
-    expanded.api.expand("music-playback");
-    expanded.api.cycle("next");
-    expect(expanded.getSnapshot().manualPrimary).toBeNull();
-    expect(deriveScene(expanded.getSnapshot()).primary?.id).toBe("music-playback");
 
     const calling = makeStore();
     calling.api.start({ id: "music-playback", priority: 0 });
@@ -202,6 +194,72 @@ describe("swipe to cycle activities", () => {
     calling.api.cycle("next");
     expect(deriveScene(calling.getSnapshot()).primary?.id).toBe("qz-call-session");
     expect(calling.getSnapshot().manualPrimary).toBeNull();
+  });
+
+  it("collapses a user-expanded card into the swipe target (batch 2)", () => {
+    const expanded = makeStore();
+    expanded.api.start({ id: "music-playback", priority: 0 });
+    expanded.api.start({ id: "upload-task", priority: 22 });
+    expanded.api.expand("music-playback");
+    expect(expanded.getSnapshot().expanded?.reason).toBe("user");
+
+    const rotation = deriveCycleState(expanded.getSnapshot());
+    expect(rotation).not.toBeNull();
+    const at = rotation!.ids.indexOf(rotation!.currentId);
+    const target = rotation!.ids[(at + 1) % rotation!.ids.length];
+
+    expanded.api.cycle("next");
+
+    expect(expanded.getSnapshot().expanded).toBeNull();
+    expect(expanded.getSnapshot().manualPrimary).toBe(target);
+    expect(deriveScene(expanded.getSnapshot()).primary?.id).toBe(target);
+  });
+
+  it("leaves an alert-expanded card alone", () => {
+    const store = makeStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    store.api.start({ id: "upload-task", priority: 22 });
+    store.api.start({ id: "qz-alert-message-1", priority: 36, alert: true });
+    expect(store.getSnapshot().expanded?.reason).toBe("alert");
+
+    store.api.cycle("next");
+
+    expect(store.getSnapshot().expanded?.reason).toBe("alert");
+    expect(store.getSnapshot().manualPrimary).toBeNull();
+  });
+
+  it("merges consecutive swipes onto the final target", () => {
+    const store = makeStore();
+    store.api.start({ id: "music-playback", priority: 0 });
+    store.api.start({ id: "upload-task", priority: 22 });
+    store.api.start({ id: "download-task", priority: 22 });
+
+    // A→B→C with no settle in between: each swipe retargets immediately.
+    store.api.cycle("next");
+    store.api.cycle("next");
+    expect(store.getSnapshot().manualPrimary).toBe("music-playback");
+    store.api.cycle("previous");
+    store.api.cycle("previous");
+    expect(store.getSnapshot().manualPrimary).toBe("upload-task");
+  });
+
+  it("reports the rotation for the indicator dots", () => {
+    const store = makeStore();
+    expect(deriveCycleState(store.getSnapshot())).toBeNull();
+
+    store.api.start({ id: "music-playback", priority: 0 });
+    expect(deriveCycleState(store.getSnapshot())).toBeNull();
+
+    store.api.start({ id: "upload-task", priority: 22 });
+    const state = deriveCycleState(store.getSnapshot());
+    expect(state?.ids).toEqual(["upload-task", "music-playback"]);
+    expect(state?.currentId).toBe("upload-task");
+
+    store.api.cycle("next");
+    expect(deriveCycleState(store.getSnapshot())?.currentId).toBe("music-playback");
+
+    store.api.start({ id: "qz-call-session", priority: 120 });
+    expect(deriveCycleState(store.getSnapshot())).toBeNull();
   });
 
   it("lets a newer, higher-priority arrival take the front back", () => {

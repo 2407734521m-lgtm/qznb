@@ -204,6 +204,10 @@ export default function MeSettings() {
         .qz-island-range>span{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#302b24}
         .qz-island-range b{font-size:12px;font-weight:600;color:#80513c;font-variant-numeric:tabular-nums}
         .qz-island-range input[type=range]{display:block;width:100%;height:26px;margin:7px 0 0;padding:0!important;accent-color:#80513c;touch-action:pan-y}
+        .qz-island-perf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #eee7dd;font-size:14px;color:#302b24}
+        .qz-island-perf-options{display:flex;gap:6px}
+        .qz-island-perf-options button{appearance:none;border:1px solid #e3d9c8;background:#fffdf8;color:#5c5344;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+        .qz-island-perf-options button.is-selected{background:#80513c;border-color:#80513c;color:#fff}
         .qz-island-settings-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
         .qz-island-settings-actions button{border:1px solid #e6dccf;border-radius:999px;background:#fff;color:#80513c;padding:8px 13px;font:inherit;font-size:13px}
         @media(min-width:700px){
@@ -271,6 +275,27 @@ export default function MeSettings() {
                         <input type="range" min={28} max={42} step={0.5} value={prefs.island.height} onChange={event => setPrefs(old => ({ ...old, island: { ...old.island, height: Number(event.target.value) } }))} aria-label="灵动岛胶囊高度" />
                       </label>
                       <label><span>触感反馈</span><input type="checkbox" checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} /></label>
+                      <div className="qz-island-perf-row">
+                        <span>动画性能</span>
+                        <div className="qz-island-perf-options" role="radiogroup" aria-label="灵动岛动画性能">
+                          {([
+                            ['auto', '自动'],
+                            ['p1', '流畅'],
+                            ['p2', '均衡'],
+                            ['p3', '省电'],
+                          ] as const).map(([value, label]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              role="radio"
+                              aria-checked={prefs.island.perfTier === value}
+                              className={prefs.island.perfTier === value ? 'is-selected' : undefined}
+                              onClick={() => setPrefs(old => ({ ...old, island: { ...old.island, perfTier: value } }))}
+                            >{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="qz-settings-row-note">自动会按实际帧率在三档间切换：卡顿时自动降低模糊与弹性，流畅时恢复。手动选择后固定该档。</p>
                       <div className="qz-island-settings-actions">
                         <button type="button" onClick={() => setAligning(true)}>拖动对准</button>
                         <button type="button" onClick={() => setPrefs(old => ({ ...old, island: { ...DEFAULT_ISLAND_PREFERENCE } }))}>恢复默认</button>

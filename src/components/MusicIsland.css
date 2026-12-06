@@ -221,6 +221,71 @@
   }
 }
 
+/* Performance tiers (batch 2, C版三档）: the tier is measured from frame
+   intervals (or pinned in settings) and lands here as data attributes.
+   P2 keeps a lighter blur on the expanded card only; P3 drops backdrop
+   blur entirely for the solid glass colour. The shape fill underneath is
+   already a dark translucent gradient, so the solid reads the same. */
+.qz-island-host[data-qz-island-perf="p2"] {
+  --fx-island-glass-blur: 10px;
+}
+.qz-island-host[data-qz-island-perf="p2"]:not([data-qz-island-presentation="expanded"]) .qz-island-glass,
+.qz-island-host[data-qz-island-perf="p3"] .qz-island-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--fx-island-glass-solid);
+}
+html[data-qz-island-perf="p2"] .qz-island-peek::before {
+  --fx-island-glass-blur: 10px;
+}
+html[data-qz-island-perf="p3"] .qz-island-peek::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--fx-island-glass-solid);
+}
+
+/* Account-level reduced motion (not just the OS setting): the equalizer
+   holds still and the dots stop animating. */
+.qz-island-host[data-qz-island-reduced="true"] .qz-island-wave i {
+  animation: none !important;
+}
+.qz-island-host[data-qz-island-reduced="true"] .qz-island-dot {
+  transition: none;
+}
+
+/* Background page: CSS animations pause with the page (rAF stops on its
+   own); nothing keeps repainting behind another tab. */
+html[data-qz-island-hidden="true"] .qz-island-wave i,
+html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
+  animation-play-state: paused !important;
+}
+
+/* Rotation dots (batch 2): one per shown activity under the pill, the
+   current one widened. Indicative only; swiping moves them. */
+.qz-island-dots {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--qz-island-anchor-top) + var(--qz-island-shape-top) + var(--qz-island-shape-height) + 7px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+.qz-island-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(20, 24, 34, .26);
+  transition: width 220ms ease, background-color 220ms ease;
+}
+.qz-island-dot.is-current {
+  width: 14px;
+  background: rgba(20, 24, 34, .7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-island-dot { transition: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qz-island-wave.is-playing i {
     animation: none !important;

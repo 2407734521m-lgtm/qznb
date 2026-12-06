@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
+import type { CollapseDragChannel } from "./collapse-drag";
 import { type KeylineSetting, useIslandContext, useKeyline, useReducedMotion } from "./context";
 import { deriveScene, type PressTarget } from "./store";
 import { IslandSurface, type SurfaceInteraction } from "./surface";
@@ -25,10 +26,12 @@ export interface IslandProps {
   keyline?: KeylineSetting;
   /** The page colour behind the island (hex or rgb()), which sets the keyline's strength. Defaults to none. */
   backdrop?: string;
+  /** Up-swipe collapse drag channel; the host's gesture handler writes it. Defaults to none. */
+  collapseDrag?: CollapseDragChannel | null;
 }
 
 /** Draws the activity stack from the nearest `<IslandProvider>`. */
-export const Island = ({ placement = "container", label = "Live activities", className, style, keyline = "auto", backdrop }: IslandProps) => {
+export const Island = ({ placement = "container", label = "Live activities", className, style, keyline = "auto", backdrop, collapseDrag }: IslandProps) => {
   const context = useIslandContext();
   if (!context) throw new Error("islandcn: <Island /> must be inside <IslandProvider>.");
   const { store, clock, metrics, motion, recorder } = context;
@@ -111,6 +114,7 @@ export const Island = ({ placement = "container", label = "Live activities", cla
       keyline={keylineAlpha}
       recorder={recorder}
       interaction={interaction}
+      collapseDrag={collapseDrag ?? null}
       className={className}
       style={style}
       rootRef={setRoot}

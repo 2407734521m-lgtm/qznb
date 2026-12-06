@@ -2234,7 +2234,7 @@ export interface IslandMotionShape {
   alertHoldIdle?: number;
   /** Optional, unset draws one Gaussian. The second, wide part of a content blur (`BlurSkirt`). */
   blurSkirt?: BlurSkirt;
-  reduced: { duration: number };
+  reduced: { duration: number; durations?: Partial<Record<ShapeTransition, number>> };
 }
 
 /**
@@ -2299,3 +2299,7 @@ export const shapeTransitions = [
 ] as const;
 
 export type ShapeTransition = (typeof shapeTransitions)[number];
+
+/** Reduced-motion crossfade length for one transition: its own entry when set, else the shared duration. */
+export const reducedDurationFor = (motion: IslandMotion, transition: ShapeTransition): number =>
+  motion.reduced.durations?.[transition] ?? motion.reduced.duration;

@@ -7316,3 +7316,12 @@
 .im-page.im-page .im-stack-capsule--leaving {
   visibility: hidden !important;
 }
+
+/* --- 18. 长按菜单末项被卡片底边切掉（2026-12-06 真机补验）---------
+   操作卡 max-height 写死 224px，但 6 项菜单实际高约 252px、JS
+   估高也是 actionCount*44+16=280，卡片被迫内部滚动、末项「取消」
+   只露一截。把上限抬到 320px 让内容一次显示全，视口钳制仍由
+   实测 rect 负责，矮屏仍可滚动兜底。 */
+.im-page.im-page .im-context-sheet {
+  max-height: min(320px, calc(100dvh - 24px)) !important;
+}

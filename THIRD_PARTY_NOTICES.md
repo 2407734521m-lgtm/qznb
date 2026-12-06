@@ -172,6 +172,21 @@ SOFTWARE.
   - 减弱动效：`prefers-reduced-motion` 时倾斜与光晕全关（组件内 `useReducedMotion` 判断 + CSS 兜底）。
 - License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
 
+## 效果第二轮批次1 — React Bits / Magic UI / Aceternity UI（效果思路）
+
+- 来源：React Bits（https://github.com/DavidHDev/react-bits，MIT + Commons Clause：可用在产品里、不可转售/再分发组件本身）、Magic UI（https://github.com/magicuidesign/magicui，MIT）、Aceternity UI（https://ui.aceternity.com，免费组件可用于最终产品、不得转售或再分发源码）。
+- 本地实现（全部自写，上游代码一行没抄，无 Tailwind、无新依赖，动画只动 transform/opacity 并尊重 prefers-reduced-motion）：
+  - `src/components/fx/DecryptedText.tsx`（React Bits DecryptedText 思路）— 解密显字，登录/公告标题。
+  - `src/components/fx/TrueFocus.tsx`（React Bits TrueFocus 思路）— 词语聚焦，首页口号。
+  - `src/components/fx/ScrollVelocity.tsx`（React Bits ScrollVelocity 思路）— 滚动速度字分隔带，首页/发现页。
+  - `src/components/fx/HyperText.tsx`（Magic UI HyperText 思路）— 乱码定格字，活动/话题标题。
+  - `src/components/fx/PulsatingButton.tsx`（Magic UI PulsatingButton 思路）— 脉冲按钮，表白/报名 CTA。
+  - `src/components/fx/AvatarCircles.tsx`（Magic UI AvatarCircles 思路）— 头像叠圈，首页成员区。
+  - `src/components/fx/AnimatedCircularProgress.tsx`（Magic UI AnimatedCircularProgressBar 思路）— 环形进度，成长页/上传处。
+  - `src/components/fx/MovingBorder.tsx`（Aceternity MovingBorder 思路）— 移动边框，活动卡。
+  - `src/components/fx/GlowingEffect.tsx`（Aceternity GlowingEffect 思路）— 描边辉光，帖子卡/活动卡。
+  - 共享样式 `src/components/fx/fx2.css`；ShinyText 沿用既有 `src/components/fx/ShinyText.tsx`（React Bits 思路，此前已记录）。
+- License: 无上游代码复制，故不附上游许可全文；效果思路来源见上。
 
 ## Message UI — iMessage screen effects
 

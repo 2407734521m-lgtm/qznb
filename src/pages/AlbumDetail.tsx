@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl, useSignedUrls, uploadMediaWithProgress, downscaleImage } from '../lib/media';
 import SmoothProgress from '../components/fx/SmoothProgress';
+import AnimatedCircularProgress from '../components/fx/AnimatedCircularProgress';
 import { withRetry } from '../lib/retry';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { toast } from 'sonner';
@@ -282,7 +283,14 @@ export default function AlbumDetail() {
         <p className="mut" style={{ fontSize: 12, margin: '4px 0 0' }}>一次选多张照片时，说明只会写到第一张照片上。</p>
         <div className="row">
           <button className="ghost" disabled={busy} onClick={() => fref.current?.click()}>{busy ? (upProg || '上传中…') : '选择照片（可多选）'}</button>
-          {busy && upPct !== null && <div style={{ marginTop: 8 }}><SmoothProgress value={upPct} label={upProg ? `${upProg} · ${upPct}%` : undefined} /></div>}
+          {busy && upPct !== null && (
+            <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <AnimatedCircularProgress value={upPct} max={100} size={44} label="照片上传进度" centerText={`${upPct}%`} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <SmoothProgress value={upPct} label={upProg ? `${upProg} · ${upPct}%` : undefined} />
+              </div>
+            </div>
+          )}
           <input ref={fref} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/avif" multiple hidden onChange={e => { upload(e.target.files); e.target.value = ''; }} />
         </div>
         {err && <p className="err">{err}</p>}

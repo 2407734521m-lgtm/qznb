@@ -25,6 +25,9 @@ import ScrollReveal from './fx/ScrollReveal';
 import LikeBurst from './fx/LikeBurst';
 import BorderBeam from './fx/BorderBeam';
 import { useSpotlight, SpotlightLayer } from './fx/Spotlight';
+import ShinyText from './fx/ShinyText';
+import { GlowingBorderLayer } from './fx/GlowingEffect';
+import AnimatedCircularProgress from './fx/AnimatedCircularProgress';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
 import AppealButton from './AppealButton';
@@ -780,8 +783,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           </div>
         )}
         {busy && upPct !== null && (
-          <div style={{ marginTop: 8 }}>
-            <SmoothProgress value={upPct} label={`图片上传中 ${upPct}%`} />
+          <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AnimatedCircularProgress value={upPct} max={100} size={44} label="图片上传进度" centerText={`${upPct}%`} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <SmoothProgress value={upPct} label={`图片上传中 ${upPct}%`} />
+            </div>
           </div>
         )}
         {err && <p className="err">{err}</p>}
@@ -829,14 +835,15 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   onPointerLeave={spotlight.onPointerLeave}
                 >
                 <SpotlightLayer tone={((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) ? 'berry' : 'warm'} />
+                <GlowingBorderLayer tone={((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) ? 'berry' : 'warm'} />
                 {((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) && (
                   <BorderBeam duration={9} color="rgba(180, 67, 85, .5)" />
                 )}
             <div className="hd">
               <Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />
               <div><div className="nm">{a ? (a.display_name ?? a.username) : '…'}
-                {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ marginLeft: 8, fontSize: 11 }}>置顶</span>}
-                {p.is_featured && <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>精选</span>}</div>
+                {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ marginLeft: 8, fontSize: 11 }}><ShinyText text="置顶" color="#47845A" shine="#cdeeda" /></span>}
+                {p.is_featured && <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}><ShinyText text="精选" color="#9B773D" shine="#f6e7bd" /></span>}</div>
                 <div className="tm">{timeAgo(p.created_at)}</div></div>
             </div>
             {p.moderation_status === 'hidden' && (

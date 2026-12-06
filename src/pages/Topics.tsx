@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { fetchMembersByIds } from '../lib/memberDirectory';
 import BackButton from '../components/BackButton';
 import { useDelayedLoading } from '../components/fx/Skeleton';
+import HyperText from '../components/fx/HyperText';
 
 type TopicPost = {
   id: number;
@@ -139,7 +140,7 @@ export default function Topics() {
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '6px 16px 28px' }}>
         <header style={{ marginBottom: 22 }}>
           <div style={{ fontSize: 11, letterSpacing: '.16em', color: '#8792a2', fontWeight: 700 }}>COMMUNITY TOPICS</div>
-          <h1 style={{ margin: '7px 0 6px', fontSize: 27, lineHeight: 1.2, letterSpacing: '-.035em' }}>话题广场</h1>
+          <h1 style={{ margin: '7px 0 6px', fontSize: 27, lineHeight: 1.2, letterSpacing: '-.035em' }}><HyperText text="话题广场" /></h1>
           <p style={{ margin: 0, color: '#748093', fontSize: 13, lineHeight: 1.7 }}>
             从成员动态里的 #标签，发现大家最近在聊什么。
           </p>

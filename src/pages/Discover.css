@@ -41,3 +41,11 @@
   font-size: 12px;
   font-weight: 700;
 }
+
+/* 效果第二轮批次1：发现页滚动速度字分隔带 */
+.disc-velocity {
+  margin: 10px -2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #a7b0ba;
+}

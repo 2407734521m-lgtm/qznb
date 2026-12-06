@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import AnimatedCircularProgress from '../components/fx/AnimatedCircularProgress';
 
 type RecordItem = { id: string; title: string; detail: string; at: string; href: string };
 type BadgeItem = { title: string; note: string; earned: boolean; date?: string; mark: string };
@@ -157,7 +158,21 @@ export default function MeGrowth() {
       </header>
       <section className="card" style={{ marginBottom: 12, background: 'linear-gradient(130deg,#164e63,#278b91)', color: '#fff' }}>
         <div style={{ fontSize: 12, opacity: .8 }}>社区活跃天数</div>
-        <div style={{ fontSize: 38, fontWeight: 800, margin: '5px 0' }}>{loading || activeDays === null ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 60, height: 38, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : activeDays}</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ fontSize: 38, fontWeight: 800, margin: '5px 0' }}>{loading || activeDays === null ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 60, height: 38, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : activeDays}</div>
+          {!loading && activeDays !== null && (
+            <AnimatedCircularProgress
+              value={Math.min(activeDays, 7)}
+              max={7}
+              size={58}
+              label="七日足迹进度"
+              centerText={`${Math.min(activeDays, 7)}/7`}
+              color="#DE8F3E"
+              trackColor="rgba(255,255,255,.25)"
+            />
+          )}
+        </div>
+        <div style={{ fontSize: 11, opacity: .82 }}>环形进度为「七日足迹」荣誉的达成进度</div>
         <div style={{ fontSize: 11, opacity: .82 }}>按发布、评论、上传、留言和活动报名的全部历史日期统计，不再受列表分页上限影响</div>
         <div style={{ fontSize: 11, opacity: .75, marginTop: 8 }}>加入日期：{dateLabel(joinedAt)}</div>
       </section>
@@ -173,7 +188,19 @@ export default function MeGrowth() {
         </div>
       </section>
       <section className="card" style={{ marginBottom: 12 }}>
-        <h2 style={{ fontSize: 15, margin: '0 0 8px' }}>社区荣誉与纪念徽章 <span style={{ fontSize: 11, color: 'var(--mut)', fontWeight: 400 }}>{earnedCount}/{badges.length}</span></h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
+          <h2 style={{ fontSize: 15, margin: 0 }}>社区荣誉与纪念徽章 <span style={{ fontSize: 11, color: 'var(--mut)', fontWeight: 400 }}>{earnedCount}/{badges.length}</span></h2>
+          {badges.length > 0 && (
+            <AnimatedCircularProgress
+              value={earnedCount}
+              max={badges.length}
+              size={48}
+              label="社区荣誉获得进度"
+              centerText={`${earnedCount}/${badges.length}`}
+              color="#176477"
+            />
+          )}
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 12, background: '#f6f8fa', marginBottom: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11, color: 'var(--mut)' }}>当前社区荣誉</div>

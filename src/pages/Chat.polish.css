@@ -7160,17 +7160,70 @@
   backdrop-filter: none !important;
 }
 
-/* --- 17. 顶栏去背景（2026-12-06 用户令）-------------------------------
+/* --- 17. 审计批次二恢复（#953 双层顶栏合并后补回被覆盖的修复）------
+   格式菜单末项裁切（3-C）；附件菜单深色标签（3-D）；Aa 间距（3-E）；
+   资料页头像防拉长（5）；回底钮避让输入区（2）；收缩态渐隐带收窄
+   （§15 的 compact 档，展开态保留 #953 的 +64）；胶囊常驻隐藏态
+   补 visibility（Y4）。 */
+.im-page.im-page .im-format-menu-item {
+  flex: none !important;
+}
+.im-page.im-page .im-format-menu {
+  padding-bottom: 8px !important;
+  scroll-padding-bottom: 8px !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
+  color: #eef3fa !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
+  color: #eef3fa !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+.im-page.im-page .im-format-btn {
+  margin-right: 4px !important;
+  flex: none !important;
+}
+.im-page.im-page textarea.im-input {
+  padding-left: 2px !important;
+}
+.im-page.im-page .im-profile-avatar {
+  aspect-ratio: 1 !important;
+  flex: none !important;
+}
+.im-page.im-page .im-profile-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+.im-page.im-page .im-head--compact::after {
+  height: calc(100% + 28px) !important;
+  -webkit-backdrop-filter: blur(4px) saturate(1.1) !important;
+  backdrop-filter: blur(4px) saturate(1.1) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+}
+
+/* --- 17. 顶栏去背景（2026-12-06 用户令，#955 重放）-------------------
    用户：只要返回键、头像、通话键，其他不要那种背景。收缩态取消
    玻璃药丸底，头像+名字裸贴壁纸（文字靠投影保可读）；顶部渐隐
-   带整条撤掉；悬浮日期牌已撤（行内日期药丸保留，那是消息流的
-   一部分）。返回/通话圆钮与输入框保持原样，壁纸保留。 */
+   带整条撤掉；悬浮日期牌已撤（行内日期药丸保留）。返回/通话
+   圆钮与输入框保持原样，壁纸保留。胶囊层常驻挂载（#954），
+   展开时靠 --leaving 淡出+隐藏。 */
 .im-page.im-page .im-head::after {
   display: none !important;
 }
 .im-page.im-page .im-stack-capsule {
   width: max-content !important;
   max-width: calc(100% - 112px) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms !important;
 }
 .im-page.im-page .im-capsule-bare {
   display: flex !important;

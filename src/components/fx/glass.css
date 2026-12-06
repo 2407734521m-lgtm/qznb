@@ -1,0 +1,87 @@
+/* 液态玻璃共享材质（效果 16，批次 3）：只许 Dock 与灵动岛三处表面使用。
+   数值对齐私信线已上线的浅色液态玻璃（PR #927，src/pages/Chat.polish.css）：
+   - 强玻璃（输入胶囊）：linear-gradient(145deg, rgba(255,255,255,.86), rgba(244,248,254,.72))
+     + 1px rgba(255,255,255,.96) 描边 + inset 0 1px 0 #fff 边缘高光
+     + inset 0 -1px 0 rgba(120,145,180,.06) 下缘微影 + blur(24px) saturate(1.48)
+   - 柔玻璃（日期药丸）：rgba(246,249,253,.82) + blur(16px) saturate(1.2)
+   - 减少透明度回退：实色 rgba(248,251,255,.98)、关 backdrop-filter
+   深玻璃对齐 #927 深壁纸侧（rgba(8,29,39,.76) + blur(20px) 一带），
+   灵动岛 peek 现役值 blur(20px) saturate(1.4) 保留为岛专用档。
+   真 WebGL 折射升级将来只换这一层的实现（类名与变量即开关位），调用方不动。 */
+
+:root {
+  --fx-glass-blur: 24px;
+  --fx-glass-sat: 1.48;
+  --fx-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, .86), rgba(244, 248, 254, .72));
+  --fx-glass-border: rgba(255, 255, 255, .96);
+  --fx-glass-shadow:
+    0 12px 34px rgba(25, 43, 66, .16),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(120, 145, 180, .06);
+  --fx-glass-solid: #f8fafc;
+
+  --fx-glass-dark-bg: linear-gradient(145deg, rgba(38, 44, 58, .72), rgba(16, 20, 30, .82));
+  --fx-glass-dark-border: rgba(255, 255, 255, .16);
+  --fx-glass-dark-shadow:
+    0 12px 34px rgba(0, 0, 0, .35),
+    inset 0 1px 0 rgba(255, 255, 255, .22),
+    inset 0 -1px 0 rgba(255, 255, 255, .05);
+  --fx-glass-dark-solid: #141926;
+
+  /* 灵动岛深玻璃（岛内容系统是白字深底，DESIGN §4.6 定 dark translucent capsule） */
+  --fx-island-glass-blur: 20px;
+  --fx-island-glass-sat: 1.4;
+  --fx-island-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 72%);
+  --fx-island-glass-solid: #10131a;
+}
+
+.fx-glass {
+  background: var(--fx-glass-bg);
+  border: 1px solid var(--fx-glass-border);
+  box-shadow: var(--fx-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat));
+  backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat));
+}
+
+.fx-glass-dark {
+  background: var(--fx-glass-dark-bg);
+  border: 1px solid var(--fx-glass-dark-border);
+  box-shadow: var(--fx-glass-dark-shadow);
+  -webkit-backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat));
+  backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat));
+}
+
+/* 系统深色：浅玻璃切深玻璃（文字色由调用方在同一媒体查询里配对切换） */
+@media (prefers-color-scheme: dark) {
+  .fx-glass {
+    background: var(--fx-glass-dark-bg);
+    border-color: var(--fx-glass-dark-border);
+    box-shadow: var(--fx-glass-dark-shadow);
+  }
+}
+
+/* 不支持 backdrop-filter：实色回退，观感退回普通实色卡面 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .fx-glass { background: var(--fx-glass-solid); }
+  .fx-glass-dark { background: var(--fx-glass-dark-solid); }
+  @media (prefers-color-scheme: dark) {
+    .fx-glass { background: var(--fx-glass-dark-solid); }
+  }
+}
+
+/* 减少透明度：与 #927 同口径，关模糊、实色 */
+@media (prefers-reduced-transparency: reduce) {
+  .fx-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(248, 251, 255, .98);
+  }
+  .fx-glass-dark {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--fx-glass-dark-solid);
+  }
+  @media (prefers-color-scheme: dark) {
+    .fx-glass { background: var(--fx-glass-dark-solid); }
+  }
+}

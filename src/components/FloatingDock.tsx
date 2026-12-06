@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
+import './fx/glass.css';
 
 // 悬浮 Dock：版式借 Aceternity Floating Dock（GitHub aceternity/ui，
 // 居中悬浮胶囊、玻璃底、弹簧按压），按用户要求去掉图标放大：
@@ -18,6 +19,23 @@ const TAB_CLASS = 'qz-floating-dock-tab';
 // 红点样式也放这里：旧的 .qz26-dock-unread 只挂在已死的 .qz-ios26-liquid-dock
 // 选择器下，现役 Dock 里看不见；这里按现役 class 重新给一份，带弹出动画。
 const TAB_CSS = `
+/* 材质走共享玻璃 token（fx/glass.css，效果 16）：胶囊几何与四栏布局不变，
+   只换表面。文字色与选中底片随玻璃深浅配对切换，对比度在两种玻璃上都达标。 */
+.${TAB_CLASS} { color: rgba(44, 62, 80, .94); }
+.${TAB_CLASS}[aria-current="page"] { color: #263b4f; }
+.qz-floating-dock-pill-bg {
+  background: rgba(38, 59, 79, .10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(38,59,79,.06);
+}
+@media (prefers-color-scheme: dark) {
+  .${TAB_CLASS} { color: rgba(226, 235, 248, .78); }
+  .${TAB_CLASS}[aria-current="page"] { color: #eef3fa; }
+  .qz-floating-dock-pill-bg {
+    background: rgba(255, 255, 255, .14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(255,255,255,.05);
+  }
+  .qz-floating-dock .qz26-dock-unread { border-color: rgba(20,25,38,.94); }
+}
 .${TAB_CLASS}:focus-visible {
   outline: none;
   border-radius: 22px;
@@ -63,7 +81,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
 }) {
   return (
     <nav
-      className="qz-floating-dock"
+      className="qz-floating-dock fx-glass"
       aria-label="主导航"
       style={{
         position: 'fixed',
@@ -78,12 +96,6 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
         alignItems: 'center',
         padding: '0 7px',
         borderRadius: 28,
-        border: '1px solid rgba(255,255,255,.9)',
-        background: 'rgba(255,255,255,.82)',
-        backdropFilter: 'blur(24px) saturate(1.4)',
-        WebkitBackdropFilter: 'blur(24px) saturate(1.4)',
-        boxShadow:
-          '0 12px 34px rgba(25,43,66,.16), inset 0 1px 0 rgba(255,255,255,.96), inset 0 -1px 0 rgba(170,190,210,.14)',
         userSelect: 'none',
         WebkitUserSelect: 'none',
       }}
@@ -116,7 +128,6 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
               fontSize: 11,
               lineHeight: 1.1,
               fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
-              color: active ? '#263b4f' : 'rgba(58,78,96,.78)',
               fontWeight: active ? 600 : 400,
               cursor: 'pointer',
               WebkitTapHighlightColor: 'transparent',
@@ -125,14 +136,13 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
             {active && (
               <motion.span
                 layoutId="qz-floating-dock-pill"
+                className="qz-floating-dock-pill-bg"
                 aria-hidden="true"
                 transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 38 }}
                 style={{
                   position: 'absolute',
                   inset: 0,
                   borderRadius: 22,
-                  background: 'rgba(38,59,79,.09)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(38,59,79,.06)',
                 }}
               />
             )}

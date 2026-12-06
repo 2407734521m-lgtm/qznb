@@ -18,6 +18,7 @@ import {
   shouldSaveResumeSession,
   type MusicResumeSession,
 } from '../lib/musicResumeSession';
+import './fx/glass.css';
 import './MusicIsland.css';
 
 const MUSIC_URL = 'https://music.qianzhi.pw';

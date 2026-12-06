@@ -67,12 +67,12 @@
   border: 1px solid rgba(255,255,255,.15);
   border-top: 0;
   border-radius: 0 0 999px 999px;
-  background: rgba(7,8,12,.82);
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(7,8,12,.82) 58%);
   box-shadow:
     0 4px 16px rgba(0,0,0,.22),
     inset 0 -1px rgba(255,255,255,.12);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--fx-island-glass-blur)) saturate(var(--fx-island-glass-sat));
+  backdrop-filter: blur(var(--fx-island-glass-blur)) saturate(var(--fx-island-glass-sat));
   content: "";
   transition: height 220ms cubic-bezier(.2,.8,.2,1), background 220ms ease;
 }
@@ -127,6 +127,40 @@
 @media (prefers-reduced-motion: reduce) {
   .qz-island-host { transition: none; }
   .qz-island-peek::before { transition: none; }
+}
+
+/* Liquid-glass material (fx batch 3, effect 16): the shape fill is a dark
+   translucent gradient (surface.tsx), this layer blurs and saturates the
+   page behind it inside the same animated clip, so pill and expanded card
+   read as dark glass over any page. Tokens live in fx/glass.css. The island
+   content system stays white-on-dark (DESIGN §4.6 dark translucent capsule),
+   so the glass is dark in both system schemes. backdrop-filter appears only
+   here, on the Dock capsule and on this layer — never nested: island inner
+   surfaces keep their plain translucent fills and add no blur of their own. */
+.qz-island-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--fx-island-glass-sheen);
+  -webkit-backdrop-filter: blur(var(--fx-island-glass-blur)) saturate(var(--fx-island-glass-sat));
+  backdrop-filter: blur(var(--fx-island-glass-blur)) saturate(var(--fx-island-glass-sat));
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .qz-island-glass { background: var(--fx-island-glass-solid); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .qz-island-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--fx-island-glass-solid);
+  }
+  .qz-island-peek::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--fx-island-glass-solid);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,11 +4,13 @@
 // 「下载 App」，已经在某个 App 里打开本站（壳 UA 带标识）时，那个 App 的
 // 按钮变成「检查更新」，点它走该 App 已有的更新通道比对版本。
 //
-// 版本数据来源（复用现有结构，不新增表/接口）：
+// 版本数据来源：
 //  - 主站 / 管理版：后台「应用管理」写 site_settings 的 app_* / admin_app_*
-//    键，设置页对已登录成员直读（ss_sel 策略对 authenticated 放行）；手动
-//    检查更新时优先走 public_app_update() / public_admin_app_update() 这条
-//    既有更新通道，读不到再用直读值比对。
+//    键。site_settings 的 SELECT 策略只放行管理员会话与标题键，普通成员
+//    直读不到版本键，设置页经 public_app_downloads() 读取（仅已入班成员，
+//    管理版字段仅管理员角色）；RPC 无数据时回退直读。手动检查更新时优先
+//    走 public_app_update() / public_admin_app_update() 这条既有更新通道，
+//    读不到再用已加载的版本值比对。
 //  - 千栀音乐下载：/app/musicdl-version.json 版本文件（与它自己的更新
 //    检查同一份）。
 // 安装包地址只接受 HTTPS；配置缺失时回退到随站发布的固定地址
@@ -199,6 +201,27 @@ export function evaluateUpdate(entry: Pick<AppEntry, 'currentCode' | 'latestCode
   if (!isNewerAppCode(entry.currentCode, entry.latestCode)) return 'latest';
   if (entry.force || isBelowMinCode(entry.currentCode, entry.minCode)) return 'force';
   return 'update';
+}
+
+export interface AppDownloadsRpcData {
+  settings: Record<string, string>;
+  isAdmin: boolean;
+}
+
+/**
+ * public_app_downloads() 的返回解析：字段名与 site_settings 的 app_* /
+ * admin_app_* 键一致，is_admin 表示调用者是管理员角色（管理版字段仅
+ * 管理员可读）。返回 null 表示 RPC 无数据，调用方回退直读。
+ */
+export function parseAppDownloadsRpc(data: unknown): AppDownloadsRpcData | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  const settings: Record<string, string> = {};
+  for (const key of APP_SETTINGS_KEYS) {
+    if (typeof d[key] === 'string') settings[key] = d[key] as string;
+  }
+  if (!Object.keys(settings).length) return null;
+  return { settings, isAdmin: d.is_admin === true };
 }
 
 /** 更新通道 RPC 返回的版本字段并入条目（RPC 字段名与 AppUpdateInfo 一致）。 */

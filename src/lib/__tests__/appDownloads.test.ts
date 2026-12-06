@@ -5,6 +5,7 @@ import {
   detectMusicDlApp,
   evaluateUpdate,
   mergeRpcUpdate,
+  parseAppDownloadsRpc,
   parseMusicDlVersion,
   safeHttpsUrl,
 } from '../appDownloads';
@@ -104,6 +105,25 @@ describe('evaluateUpdate', () => {
     expect(evaluateUpdate({ currentCode: 11, latestCode: 12, force: false, minCode: 0 })).toBe('update');
     expect(evaluateUpdate({ currentCode: 11, latestCode: 12, force: true, minCode: 0 })).toBe('force');
     expect(evaluateUpdate({ currentCode: 9, latestCode: 12, force: false, minCode: 10 })).toBe('force');
+  });
+});
+
+describe('parseAppDownloadsRpc', () => {
+  it('解析 RPC 返回的版本键与管理员标记', () => {
+    const parsed = parseAppDownloadsRpc({
+      app_version_name: '1.7', app_version_code: '8', app_apk_url: 'https://qianzhi.pw/app/qingchun-dangan.apk',
+      admin_app_version_name: '1.2', is_admin: true, unrelated: 'x',
+    });
+    expect(parsed?.isAdmin).toBe(true);
+    expect(parsed?.settings.app_version_name).toBe('1.7');
+    expect(parsed?.settings.admin_app_version_name).toBe('1.2');
+    expect(parsed?.settings.unrelated).toBeUndefined();
+  });
+
+  it('空返回与非对象回退直读', () => {
+    expect(parseAppDownloadsRpc(null)).toBeNull();
+    expect(parseAppDownloadsRpc({})).toBeNull();
+    expect(parseAppDownloadsRpc('nope')).toBeNull();
   });
 });
 

@@ -6924,3 +6924,39 @@
   background: rgba(255, 255, 255, .65) !important;
   color: #43536B !important;
 }
+
+/* --- 14. 上下渐隐减朦胧（2026-12-06 用户反馈「朦胧感太重」）--------
+   #940 为保副标题对比把顶栏染色提到 .55/.52、mask 全强区 58%，
+   加上 blur(10px)，上下两条带雾感偏重。文字对比现已由改色
+   （深调白字/浅调 #43536b）兜底，染色可回落：顶栏浅 .40、深 .34，
+   mask 全强区 58%→45%，下延 56→44px；上下模糊 10→6px、饱和
+   1.3→1.15；底部染色 .38→.22、高 36→32px。气泡滚过顶栏仍
+   柔化但保留轮廓，不再整片发雾。 */
+.im-page.im-page .im-head::after {
+  height: calc(100% + 44px) !important;
+  background: linear-gradient(to bottom, rgba(247, 250, 255, .40) 0%, rgba(247, 250, 255, .30) 50%, rgba(247, 250, 255, 0) 100%) !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%) !important;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(1.15) !important;
+  backdrop-filter: blur(6px) saturate(1.15) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+  background: linear-gradient(to bottom, rgba(8, 16, 26, .34) 0%, rgba(8, 16, 26, .26) 50%, rgba(8, 16, 26, 0) 100%) !important;
+}
+.im-page.im-page .im-composer::before {
+  height: 32px !important;
+  background: linear-gradient(to top, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(1.15) !important;
+  backdrop-filter: blur(6px) saturate(1.15) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-composer::before {
+  background: linear-gradient(to top, rgba(20, 26, 34, .22), rgba(20, 26, 34, 0)) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head::after {
+    background: linear-gradient(to bottom, rgba(247, 250, 255, .55) 0%, rgba(247, 250, 255, .4) 50%, rgba(247, 250, 255, 0) 100%) !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+    background: linear-gradient(to bottom, rgba(8, 16, 26, .5) 0%, rgba(8, 16, 26, .38) 50%, rgba(8, 16, 26, 0) 100%) !important;
+  }
+}

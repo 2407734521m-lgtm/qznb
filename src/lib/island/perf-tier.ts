@@ -29,14 +29,16 @@ export interface IslandPerfParams {
   overshoot: number;
   /** Music progress smoothing interval, ms. */
   progressIntervalMs: number;
+  /** Expanded music-card content cascade: full stagger, two waves, or none. */
+  stagger: "full" | "grouped" | "none";
 }
 
 export const ISLAND_PERF_PARAMS: Record<IslandPerfTier, IslandPerfParams> = {
   // P1 keeps the current glass (the 20px fx token); the C版 12px was the
   // demo's value, and the batch brief says align with the live glass first.
-  p1: { blurPx: 20, pillBlur: true, spectrumIntervalMs: 33, spectrumFallback: false, overshoot: 1, progressIntervalMs: 200 },
-  p2: { blurPx: 10, pillBlur: false, spectrumIntervalMs: 42, spectrumFallback: false, overshoot: 0.7, progressIntervalMs: 250 },
-  p3: { blurPx: 0, pillBlur: false, spectrumIntervalMs: 120, spectrumFallback: true, overshoot: 0, progressIntervalMs: 500 },
+  p1: { blurPx: 20, pillBlur: true, spectrumIntervalMs: 33, spectrumFallback: false, overshoot: 1, progressIntervalMs: 200, stagger: "full" },
+  p2: { blurPx: 10, pillBlur: false, spectrumIntervalMs: 42, spectrumFallback: false, overshoot: 0.7, progressIntervalMs: 250, stagger: "grouped" },
+  p3: { blurPx: 0, pillBlur: false, spectrumIntervalMs: 120, spectrumFallback: true, overshoot: 0, progressIntervalMs: 500, stagger: "none" },
 };
 
 /** Frame-interval p95 budget (ms): a 2 s window above this downgrades. */

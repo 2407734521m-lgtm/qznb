@@ -6984,3 +6984,88 @@
     transition: none !important;
   }
 }
+
+/* --- 16. 审计批次二：浮层与遮挡（2026-12-06 体检）-------------------
+   格式菜单末项被 flex 收缩裁切（3-C）；附件菜单深色调标签对比（3-D）；
+   Aa 与占位字间距（3-E）；资料页头像防拉长（5）；回到底部钮避让
+   输入区高度（2）；悬浮日期药丸（6-A）；折射胶囊常驻隐藏态（Y4）。 */
+.im-page.im-page .im-format-menu-item {
+  flex: none !important;
+}
+.im-page.im-page .im-format-menu {
+  padding-bottom: 8px !important;
+  scroll-padding-bottom: 8px !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
+  color: #eef3fa !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
+  color: #eef3fa !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+.im-page.im-page .im-format-btn {
+  margin-right: 4px !important;
+  flex: none !important;
+}
+.im-page.im-page textarea.im-input {
+  padding-left: 2px !important;
+}
+.im-page.im-page .im-profile-avatar {
+  aspect-ratio: 1 !important;
+  flex: none !important;
+}
+.im-page.im-page .im-profile-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+.im-page.im-page .im-floating-day {
+  position: absolute !important;
+  top: calc(var(--im-head-h) + 10px) !important;
+  left: 50% !important;
+  z-index: 5 !important;
+  transform: translate(-50%, -4px) !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+  transition: opacity 180ms ease, transform 180ms ease !important;
+  color: #43536b !important;
+  background: rgba(246, 249, 253, .92) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  box-shadow: 0 4px 14px rgba(48, 67, 100, .10) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-floating-day {
+  color: #f2f6fc !important;
+  background: rgba(16, 24, 36, .78) !important;
+  border-color: rgba(255, 255, 255, .28) !important;
+}
+.im-page.im-page .im-floating-day--compact {
+  top: calc(60px + var(--im-safe-top) + 10px) !important;
+}
+.im-page.im-page .im-floating-day--show {
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+.im-page.im-page .im-capsule-slot {
+  display: block !important;
+  width: 100% !important;
+}
+.im-page.im-page .im-capsule-slot--hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-floating-day { transition: none !important; }
+}

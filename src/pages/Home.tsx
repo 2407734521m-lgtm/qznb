@@ -21,6 +21,8 @@ import DecryptedText from '../components/fx/DecryptedText';
 import TrueFocus from '../components/fx/TrueFocus';
 import TextGenerateEffect from '../components/fx3/TextGenerateEffect';
 import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/StickyScrollReveal';
+import Marquee3D from '../components/fx3/Marquee3D';
+import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
@@ -155,6 +157,12 @@ export default function Home() {
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const feedImageUrls = useSignedUrls('media', feedPosts.map(post => post.image_url));
   const avatarUrls = useSignedUrls('avatars', Object.values(avatars));
+  // fx3 批次4（157）：3D 跑马灯的成员兜底——仅当本页主流程没拉 member_directory
+  //（无动态时 ids 为空、主 RPC 被跳过）才补一次轻量 RPC，不与现有请求重复。
+  type MarqueeFallbackMember = { id: string; name: string; avatarPath: string | null };
+  const [marqueeFallback, setMarqueeFallback] = useState<MarqueeFallbackMember[]>([]);
+  const marqueeFallbackAvatarUrls = useSignedUrls('avatars', marqueeFallback.map(m => m.avatarPath));
+  const marqueeFallbackTriedRef = useRef(-1);
   const [annPop, setAnnPop] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const showWallLoading = useDelayedLoading(loading);
@@ -335,6 +343,31 @@ export default function Home() {
     name,
     avatarUrl: avatars[id] ? avatarUrls[avatars[id]] : null,
   }));
+  // fx3 批次4（157）：3D 跑马灯优先复用上面的成员映射；主流程没拉到目录（无动态）时
+  // 补一次 member_directory 轻量 RPC（与发现页同口径、lim 24），每个 reloadKey 只补一次。
+  const namesCount = Object.keys(names).length;
+  useEffect(() => {
+    if (loading || namesCount > 0) return;
+    if (marqueeFallbackTriedRef.current === reloadKey) return;
+    marqueeFallbackTriedRef.current = reloadKey;
+    let live = true;
+    void supabase.rpc('member_directory', { q: '', lim: 24, skip: 0 }).then(({ data, error }) => {
+      if (!live || error) return;
+      setMarqueeFallback(((data ?? []) as any[]).map((x: any) => ({
+        id: x.id,
+        name: x.display_name ?? x.username,
+        avatarPath: x.avatar_path ?? null,
+      })));
+    });
+    return () => { live = false; };
+  }, [loading, namesCount, reloadKey]);
+  const marqueeMembers = circleMembers.length >= 6
+    ? circleMembers
+    : marqueeFallback.map(m => ({
+      id: m.id,
+      name: m.name,
+      avatarUrl: m.avatarPath ? marqueeFallbackAvatarUrls[m.avatarPath] ?? null : null,
+    }));
   // 弹跳卡堆数据：复用本页已拉的 posts（精选为门槛，不足用置顶/最新补），不新增查询。
   const bounceItems = pickBouncePosts(feedPosts, 4).map(post => ({
     id: post.id,
@@ -382,7 +415,8 @@ export default function Home() {
       body: '时光胶囊写给未来的自己。',
       action: (
         <div className="vh-welcome-actions">
-          <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>
+          {/* fx3 批次4（173）：粘性介绍末段主行动换互动按钮，导航逻辑不变 */}
+          <InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发第一条动态</InteractiveHoverButton>
           <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
         </div>
       ),
@@ -467,9 +501,13 @@ export default function Home() {
       )}
 
       <div className="vh-compose-row">
-        <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发动态</ShimmerButton>
+        {/* fx3 批次4（173）：首页主 CTA 换互动按钮（展开+箭头滑入），导航逻辑不变；欢迎卡与空状态保留 ShimmerButton */}
+        <InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>
         <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
       </div>
+
+      {/* fx3 批次4（157）：3D 成员跑马灯——hero 下方首屏唯一一处，复用本页 member_directory 数据，成员不足 6 位自动隐藏 */}
+      <Marquee3D className="vh-marquee3d" members={marqueeMembers} />
 
       {notices.length > 0 && (
         <motion.section initial={reduceMotion ? false : { opacity: 0, y: 18 }}

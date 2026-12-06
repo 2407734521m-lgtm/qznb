@@ -1,0 +1,364 @@
+/* fx3 批次4 班级地图（158 WorldMap）：自绘点阵 SVG + 学校主标记脉冲 + 头像点簇。
+   审美方向 A 清透冷色：白底、浅灰、莓红 #B44355 点缀。
+   只动 transform / opacity；禁 backdrop-blur；中成本一屏一处、离屏与滚动中暂停脉冲。
+   全动态：prefers-reduced-motion 只减弱幅度与速度（参数由 JS 注入 CSS 变量）。 */
+
+.fx3-map {
+  --map-pulse-scale: 2.6;
+  --map-pulse-duration: 2400ms;
+  --map-dot-duration: 420ms;
+  --map-marker-duration: 320ms;
+  --map-card-duration: 220ms;
+  margin: 14px 0 6px;
+}
+.fx3-map-head { margin: 0 2px 8px; }
+.fx3-map-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7a8894;
+  letter-spacing: .04em;
+}
+.fx3-map-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #7a8894;
+}
+
+/* ---------- 舞台与点阵 ---------- */
+.fx3-map-stage {
+  padding: 10px 8px 6px;
+  border: 1px solid #e7dde1;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #ffffff 0%, #f6f8fa 100%);
+}
+.fx3-map-plot { position: relative; }
+.fx3-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.fx3-map-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.fx3-map-dot.tone-land { fill: #c3cedb; }
+.fx3-map-dot.tone-sichuan { fill: #e3a7b1; }
+.fx3-map-dot.tone-near { fill: #d06a7d; }
+/* 入场前先藏好；入场以平昌为中心分波扩散（按延迟分桶成组、只动 opacity 保帧率） */
+.fx3-map:not(.is-in) .fx3-map-wave { opacity: 0; }
+.fx3-map.is-in .fx3-map-wave {
+  animation: fx3-map-dot-in var(--map-dot-duration) cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: var(--fx3-map-delay, 0ms);
+}
+@keyframes fx3-map-dot-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 标记 ---------- */
+.fx3-map-marker {
+  position: absolute;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #303744;
+  font: inherit;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+.fx3-map-marker:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+.fx3-map-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.fx3-map:not(.is-in) .fx3-map-pin { opacity: 0; }
+.fx3-map.is-in .fx3-map-pin {
+  animation: fx3-map-marker-in var(--map-marker-duration) cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: var(--fx3-map-delay, 0ms);
+}
+@keyframes fx3-map-marker-in {
+  from { opacity: 0; transform: scale(.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+.fx3-map-pin-dot {
+  position: relative;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #6b7f95;
+  box-shadow: 0 2px 6px rgba(48, 55, 68, .25);
+  transition: transform .18s ease;
+}
+.fx3-map-marker.is-school .fx3-map-pin-dot {
+  width: 13px;
+  height: 13px;
+  background: #b44355;
+  box-shadow: 0 2px 8px rgba(180, 67, 85, .35);
+}
+.fx3-map-marker.is-active .fx3-map-pin-dot { transform: scale(1.3); }
+.fx3-map-marker:active .fx3-map-pin-dot { transform: scale(.92); }
+/* 主标记脉冲光圈：只动 transform/opacity，离屏与滚动中暂停 */
+.fx3-map-pulse {
+  position: absolute;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(180, 67, 85, .5);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: fx3-map-pulse var(--map-pulse-duration) ease-out infinite;
+}
+.fx3-map-pulse-late { animation-delay: calc(var(--map-pulse-duration) / 2); }
+@keyframes fx3-map-pulse {
+  0% { opacity: .55; transform: scale(1); }
+  70% { opacity: 0; }
+  100% { opacity: 0; transform: scale(var(--map-pulse-scale)); }
+}
+.fx3-map.is-offscreen .fx3-map-pulse,
+html.fx-scrolling .fx3-map-pulse {
+  animation-play-state: paused;
+}
+.fx3-map-pin-count {
+  position: absolute;
+  z-index: 3;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: #b44355;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+.fx3-map-pin-label {
+  position: absolute;
+  z-index: 3;
+  left: calc(50% + 10px);
+  top: 50%;
+  padding: 2px 8px;
+  border: 1px solid #e3b7bf;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  color: #b44355;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* ---------- 头像点簇 ---------- */
+.fx3-map-cluster {
+  position: absolute;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.fx3-map-avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%) translate(var(--ax, 0px), var(--ay, 0px));
+}
+.fx3-map-avatar-face {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #eef2f6;
+  color: #b44355;
+  font-size: 10px;
+  font-weight: 700;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(48, 55, 68, .18);
+}
+.fx3-map:not(.is-in) .fx3-map-avatar-face { opacity: 0; }
+.fx3-map.is-in .fx3-map-avatar-face {
+  animation: fx3-map-avatar-in var(--map-marker-duration) cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(var(--fx3-map-delay, 0ms) + 240ms);
+}
+@keyframes fx3-map-avatar-in {
+  from { opacity: 0; transform: scale(.3); }
+  to { opacity: 1; transform: scale(1); }
+}
+.fx3-map-avatar-more .fx3-map-avatar-face {
+  background: #b44355;
+  color: #fff;
+  font-size: 9.5px;
+}
+
+/* ---------- 信息小卡 ---------- */
+.fx3-map-info {
+  position: absolute;
+  z-index: 5;
+  width: 224px;
+  max-width: calc(100% - 16px);
+  max-height: 176px;
+  overflow-y: auto;
+  padding: 12px 14px 11px;
+  border: 1px solid #e3b7bf;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(48, 55, 68, .14);
+  animation: fx3-map-info-in var(--map-card-duration) cubic-bezier(.22, 1, .36, 1) both;
+}
+.fx3-map-info.place-h-left { left: clamp(8px, calc(var(--mx, 50%) + 14px), calc(100% - 240px)); }
+.fx3-map-info.place-h-right { left: clamp(8px, calc(var(--mx, 50%) - 238px), calc(100% - 240px)); }
+.fx3-map-info.place-v-below { top: clamp(8px, calc(var(--my, 50%) + 20px), calc(100% - 184px)); }
+.fx3-map-info.place-v-above { bottom: clamp(8px, calc(100% - var(--my, 50%) + 20px), calc(100% - 184px)); }
+@keyframes fx3-map-info-in {
+  from { opacity: 0; transform: translateY(4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.fx3-map-info-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #7a8894;
+  cursor: pointer;
+}
+.fx3-map-info-close svg { width: 15px; height: 15px; display: block; }
+.fx3-map-info-close:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 1px;
+}
+.fx3-map-info-title {
+  margin: 0 24px 2px 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #303744;
+}
+.fx3-map-info-count {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b44355;
+}
+.fx3-map-info-note {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7a8894;
+}
+.fx3-map-info-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.fx3-map-info-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid #e7dde1;
+  border-radius: 999px;
+  background: #fdf6f7;
+  color: #303744;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.fx3-map-info-avatar {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #eef2f6;
+  color: #b44355;
+  font-size: 9px;
+  font-weight: 700;
+  object-fit: cover;
+}
+.fx3-map-info-rest {
+  align-self: center;
+  font-size: 11.5px;
+  color: #7a8894;
+}
+
+/* ---------- 图例 ---------- */
+.fx3-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fx3-map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #e7dde1;
+  border-radius: 999px;
+  background: #fff;
+  color: #303744;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.fx3-map-chip:active { transform: scale(.97); }
+.fx3-map-chip:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+.fx3-map-chip.is-active {
+  border-color: #c97b89;
+  box-shadow: 0 6px 16px rgba(180, 67, 85, .14);
+}
+.fx3-map-chip-count {
+  color: #b44355;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.fx3-map-unlocated {
+  font-size: 12px;
+  color: #7a8894;
+}
+.fx3-map-foot {
+  margin: 8px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #a7b0ba;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx3-map-info { animation-duration: var(--map-card-duration); }
+  .fx3-map-chip { transition-duration: .1s; }
+  .fx3-map-pin-dot { transition-duration: .1s; }
+}

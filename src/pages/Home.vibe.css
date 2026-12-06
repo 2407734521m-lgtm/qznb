@@ -1809,3 +1809,15 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   color: #a7b0ba;
   letter-spacing: .14em;
 }
+
+/* fx3 批次4：157 3D 成员跑马灯落点 / 173 主 CTA 互动按钮尺寸（与同行次级按钮对齐） */
+.vh-marquee3d {
+  margin: 16px 0 4px;
+}
+.vh-compose-ihb {
+  min-height: 40px;
+  padding: 0 38px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vh-compose-row > .vh-compose-ihb { flex: 1; }

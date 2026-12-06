@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './fx.css';
+import { ensureFxScrollPause } from './scrollPause';
 import type { CSSProperties } from 'react';
 
 export interface BorderBeamProps {
@@ -29,6 +30,7 @@ export default function BorderBeam({
   const [isActive, setIsActive] = useState(false);
 
   useEffect(() => {
+    ensureFxScrollPause();
     const element = elementRef.current;
     if (!element) return;
 

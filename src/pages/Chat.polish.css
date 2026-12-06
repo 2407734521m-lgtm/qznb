@@ -6296,3 +6296,289 @@
 .im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-sub {
   text-shadow: 0 1px 10px rgba(0, 0, 0, .55), 0 0 2px rgba(0, 0, 0, .4);
 }
+
+/* ==========================================================
+   顶栏/输入区重叠修复（2026-12-06 用户录屏圈出两处后批准修）
+   问题：收缩胶囊压住顶部气泡、气泡字被顶栏下边缘齐腰切、蓝色细条
+   横贯胶囊下沿；底部最后一条气泡贴/压输入胶囊、日期药丸被切；
+   圆钮与输入胶囊在白壁纸上轮廓不清带重影；小隐形气泡提示被裁；
+   空内容消息成空白蓝气泡；气泡尾巴悬空脱节。
+   只追加覆盖，不动存量层；浅色液态玻璃 + 蓝气泡基调不变。
+   ========================================================== */
+
+/* --- 1. 顶栏高度与 stack 占位算清 -------------------------------------
+   展开态总高 = stackTop(safe+12) + 头像 + 头像下距 + 名字药丸
+   + 加密信息上距 + 加密信息 33 + typing 行 22 + 底部留白。
+   头像按定版 56px（桌面/移动一致）：桌面 12+56+6+36+8+33+22+9=182；
+   移动≤600 名字药丸 22、下距 4 → 166，取 180 留 14 余量；
+   短屏 加密上距 6 → 178。typing 行预留进高度，typing 出现时
+   顶栏不跳高、stack 底部始终距顶栏下边缘 ≥8px。
+   加密信息与 typing 行的行高在此钉死，保证上面的加法成立。 */
+.im-page.im-page {
+  --im-safe-top: env(safe-area-inset-top, 0px);
+  --im-head-h: calc(182px + var(--im-safe-top));
+}
+.im-page.im-page .im-head {
+  overflow: visible !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) {
+  flex: 0 0 var(--im-head-h) !important;
+  min-height: var(--im-head-h) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  top: calc(var(--im-safe-top) + 12px) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-avatar {
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  margin: 0 0 6px !important;
+  box-sizing: border-box !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-encryption-meta {
+  margin-top: 8px !important;
+  gap: 2px !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-encryption-title {
+  line-height: 16px !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-encryption-status {
+  line-height: 15px !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-sub {
+  margin-top: 6px !important;
+  line-height: 16px !important;
+}
+@media (max-width: 600px) {
+  .im-page.im-page { --im-head-h: calc(180px + var(--im-safe-top)); }
+  .im-page.im-page .im-head:not(.im-head--compact) .im-avatar {
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    margin: 0 0 4px !important;
+  }
+}
+@media (max-height: 620px) and (max-width: 700px) {
+  .im-page.im-page { --im-head-h: calc(178px + var(--im-safe-top)); }
+  .im-page.im-page .im-head:not(.im-head--compact) .im-avatar {
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    margin: 0 0 4px !important;
+  }
+  .im-page.im-page .im-head:not(.im-head--compact) .im-encryption-meta {
+    margin-top: 6px !important;
+  }
+}
+
+/* 收缩态：头像真 32px。存量移动端规则
+   .im-page .im-head .im-contact-stack .im-avatar:has(img){44px} 特异性
+   （4 类+1 元素）压过旧收缩态 32px 规则，头像实际 44px 把 stack 撑到
+   顶栏下边缘压气泡；这里用同级 :has(img) 选择器压回去。
+   stack 高 44、top safe+8 → 底边 safe+52，距顶栏下边缘（safe+60）留 8px；
+   圆钮 40px、top safe+10，与 stack 同心（中心同为 safe+30）。 */
+.im-page.im-page .im-head.im-head--compact {
+  flex: 0 0 calc(60px + var(--im-safe-top)) !important;
+  min-height: calc(60px + var(--im-safe-top)) !important;
+}
+.im-page.im-page .im-head.im-head--compact .im-contact-stack {
+  top: calc(var(--im-safe-top) + 8px) !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 5px 12px 5px 6px !important;
+  box-sizing: border-box !important;
+}
+.im-page.im-page .im-head.im-head--compact .im-contact-stack .im-avatar,
+.im-page.im-page .im-head.im-head--compact .im-contact-stack .im-avatar:has(img) {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+.im-page.im-page .im-head.im-head--compact .im-back,
+.im-page.im-page .im-head.im-head--compact .im-video-call {
+  top: calc(var(--im-safe-top) + 10px) !important;
+}
+
+/* --- 2. 顶栏下渐隐层 ---------------------------------------------------
+   气泡滚到顶栏下时慢慢淡掉，不再被 feed 上边缘硬切出半截字与蓝色细条。
+   一层 backdrop 模糊（与胶囊玻璃是同屏不同区域，不叠在同一元素上）；
+   pointer-events:none 不挡点按。 */
+.im-page.im-page .im-head::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 100% !important;
+  height: 40px !important;
+  pointer-events: none !important;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0)) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.3) !important;
+  backdrop-filter: blur(10px) saturate(1.3) !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%) !important;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 100%) !important;
+  z-index: 1 !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+  background: linear-gradient(to bottom, rgba(20, 26, 34, .35), rgba(20, 26, 34, 0)) !important;
+}
+
+/* feed 顶部留白：移动端存量 8px 提回 16px，静止时首条气泡不贴顶栏；
+   底部 20px 与虚拟列表 scrollPaddingEnd 对齐。 */
+.im-page.im-page .im-feed {
+  padding-top: 16px !important;
+  padding-bottom: 20px !important;
+}
+
+/* --- 3. 输入区上渐隐层 -------------------------------------------------
+   与顶栏渐隐同理，方向向上：最后一条气泡滚到输入区上方时淡出，
+   不再被 feed 下边缘硬切。左右各外扩 16px 盖住 composer 的横向 margin。 */
+.im-page.im-page .im-composer::before {
+  content: '' !important;
+  position: absolute !important;
+  left: -16px !important;
+  right: -16px !important;
+  bottom: 100% !important;
+  height: 36px !important;
+  pointer-events: none !important;
+  background: linear-gradient(to top, rgba(255, 255, 255, .38), rgba(255, 255, 255, 0)) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.3) !important;
+  backdrop-filter: blur(10px) saturate(1.3) !important;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 100%) !important;
+  mask-image: linear-gradient(to top, #000 0%, transparent 100%) !important;
+  z-index: 1 !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-composer::before {
+  background: linear-gradient(to top, rgba(20, 26, 34, .35), rgba(20, 26, 34, 0)) !important;
+}
+
+/* 减少透明度偏好：渐隐层去掉模糊，改纯渐变背景（略加深保证淡出效果）。 */
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)) !important;
+  }
+  .im-page.im-page .im-composer::before {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: linear-gradient(to top, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)) !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-head::after {
+    background: linear-gradient(to bottom, rgba(20, 26, 34, .6), rgba(20, 26, 34, 0)) !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-composer::before {
+    background: linear-gradient(to top, rgba(20, 26, 34, .6), rgba(20, 26, 34, 0)) !important;
+  }
+}
+
+/* --- 4. 圆钮边框与输入胶囊轮廓 -----------------------------------------
+   浅色版边框由纯白 .65 改蓝灰 .35，白壁纸上看得见；阴影略加强。
+   深色壁纸存量规则特异性更高（带属性选择器），维持现值不受影响。
+   输入胶囊：边框 .30、只留一层外阴影；聚焦时给明确的蓝色焦点环，
+   替代存量多层白边/白环叠出的偏移重影。composer 整行不挂 backdrop
+   滤镜（玻璃只在胶囊与圆钮自身），VoiceGlow 与输入胶囊同框对齐。 */
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call,
+.im-page.im-page .im-plus {
+  border: 1px solid rgba(120, 140, 170, .35) !important;
+  box-shadow: 0 6px 20px rgba(31, 38, 135, .16), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+}
+.im-page.im-page .im-back:focus-visible,
+.im-page.im-page .im-video-call:focus-visible,
+.im-page.im-page .im-plus:focus-visible {
+  outline: 2px solid rgba(10, 132, 255, .4) !important;
+  outline-offset: 2px !important;
+}
+.im-page.im-page .im-composer {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-input-wrap {
+  border: 1px solid rgba(120, 140, 170, .30) !important;
+  box-shadow: 0 6px 20px rgba(31, 38, 135, .10) !important;
+}
+.im-page.im-page .im-input-wrap:focus-within {
+  border-color: rgba(10, 132, 255, .45) !important;
+  box-shadow: 0 0 0 2px rgba(10, 132, 255, .16), 0 6px 20px rgba(31, 38, 135, .10) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap {
+  border-color: rgba(255, 255, 255, .24) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .22) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap:focus-within {
+  border-color: rgba(120, 180, 255, .5) !important;
+  box-shadow: 0 0 0 2px rgba(120, 180, 255, .2), 0 8px 28px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .22) !important;
+}
+/* VoiceGlow 左缘对齐输入胶囊左缘（+ 钮宽 50 + 间距 10；移动端 43+8），
+   光晕不再横贯整行压到 + 钮下方。 */
+.im-page.im-page .im-composer > .fx-voice-glow {
+  left: 60px !important;
+  right: 0 !important;
+}
+@media (max-width: 600px) {
+  .im-page.im-page .im-composer > .fx-voice-glow { left: 51px !important; }
+}
+
+/* --- 5. 空内容占位 ----------------------------------------------------- */
+.im-page.im-page .im-empty-msg {
+  opacity: .75;
+  font-size: 13px;
+}
+
+/* --- 6. 气泡尾巴贴合 ---------------------------------------------------
+   气泡建独立层叠上下文，尾巴 z-index:-1 只落到气泡背景之后、行背景
+   之前，不再飘到更底层；尾巴放大到 14×16、贴到气泡右下角外侧 6px，
+   clip-path 按 18px 圆角的右下曲线收形。背景用 inherit 跟随气泡
+   本体（蓝/灰/深色隐形等变体自动同色）。连组非末条仍隐藏尾巴。 */
+.im-page.im-page .im-bubble {
+  position: relative;
+  isolation: isolate;
+}
+.im-page.im-page .im-bubble.mine::after,
+.im-page.im-page .im-bubble.theirs::after {
+  content: '' !important;
+  position: absolute !important;
+  z-index: -1 !important;
+  bottom: -1px !important;
+  width: 14px !important;
+  height: 16px !important;
+  background: inherit !important;
+  pointer-events: none !important;
+}
+.im-page.im-page .im-bubble.mine::after {
+  right: -6px !important;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 58% 80%, 28% 48%, 0 18%) !important;
+}
+.im-page.im-page .im-bubble.theirs::after {
+  left: -6px !important;
+  clip-path: polygon(0 0, 100% 0, 100% 18%, 72% 48%, 42% 80%, 0 100%) !important;
+}
+.im-page.im-page .im-bubble.im-bubble-grouped-next::after {
+  display: none !important;
+}
+
+/* --- 7. 与真折射液态玻璃（#929）的衔接（2026-12-06 合并时补）----------
+   折射开启时收缩胶囊由 LiquidGlass 画布充当胶囊本体，stack 退为定位壳：
+   去掉上面给 CSS 玻璃版的内边距，高度钉 44 与 CSS 版一致，内层撑满 44，
+   折射画布不被压扁、胶囊底边仍距顶栏下边缘 8px。输入胶囊外框保留一圈
+   淡边框与单层阴影给折射玻璃定轮廓（白壁纸上不隐形），聚焦环沿用上面
+   的蓝色环。减少透明度回退（无 im-glass-on）走上面 1-6 的 CSS 玻璃版。 */
+.im-page.im-page.im-glass-on .im-head.im-head--compact .im-contact-stack {
+  padding: 0 !important;
+  height: 44px !important;
+  min-height: 44px !important;
+}
+.im-page.im-page.im-glass-on .im-capsule-inner {
+  min-height: 44px !important;
+  padding: 5px 12px 5px 6px !important;
+}
+.im-page.im-page.im-glass-on .im-input-wrap {
+  border: 1px solid rgba(120, 140, 170, .22) !important;
+  box-shadow: 0 6px 20px rgba(31, 38, 135, .10) !important;
+}
+.im-page.im-page.im-glass-on[data-wallpaper-tone="dark"] .im-input-wrap {
+  border-color: rgba(255, 255, 255, .18) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .32) !important;
+}

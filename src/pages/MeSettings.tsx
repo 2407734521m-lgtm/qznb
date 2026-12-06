@@ -10,8 +10,27 @@ import ElasticSlider from '../components/fx/ElasticSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
+import { supabase } from '../lib/supabase';
+import {
+  APP_SETTINGS_KEYS,
+  buildAppEntries,
+  detectCurrentApp,
+  evaluateUpdate,
+  fetchMusicDlVersion,
+  mergeRpcUpdate,
+  type AppDownloadId,
+  type AppEntry,
+} from '../lib/appDownloads';
 
-type PanelKey = 'font' | 'search' | 'chat' | 'island';
+type PanelKey = 'font' | 'search' | 'chat' | 'island' | 'apps';
+
+type AppCheckState =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | { status: 'latest'; version: string }
+  | { status: 'update'; version: string; notes: string }
+  | { status: 'force'; version: string; notes: string }
+  | { status: 'error'; text: string };
 type IconName = SettingIconName;
 
 function readSearchHistory(uid: string): string[] {
@@ -48,6 +67,9 @@ const GROUPS: { title: string; rows: SettingRow[] }[] = [
     { icon: 'history', label: '内容日历', path: '/calendar', searchTerms: '日期 回看 动态 公告' },
     { icon: 'palette', label: '热门特效', path: '/hot', searchTerms: '互动效果 特效 好玩' },
     { icon: 'chat', label: '我的留言', path: '/me/greetings', searchTerms: '留言 收到 问候' },
+  ]},
+  { title: '应用', rows: [
+    { icon: 'download', label: 'App 下载与更新', panel: 'apps', searchTerms: '下载 app 软件 安卓 apk 安装 更新 检查更新 版本 主站 管理版 音乐下载' },
   ]},
   { title: '帮助与支持', rows: [
     { icon: 'help', label: '问题反馈', action: 'feedback', searchTerms: '联系开发者 帮助 建议 bug' },
@@ -94,6 +116,13 @@ export default function MeSettings() {
   // when nothing has played yet on this device), so it reads like the real
   // island instead of a bare dot-and-line placeholder.
   const [previewTrack, setPreviewTrack] = useState<IslandLastTrack | null>(() => readIslandLastTrack());
+  // App 下载与更新面板：网页端显示「下载 App」，在某个 App 里打开本站时
+  // 那个 App 显示「检查更新」。版本数据在面板第一次展开时拉取。
+  const [currentApp] = useState(() => detectCurrentApp());
+  const [appEntries, setAppEntries] = useState<AppEntry[] | null>(null);
+  const [appLoadError, setAppLoadError] = useState('');
+  const [appChecks, setAppChecks] = useState<Partial<Record<AppDownloadId, AppCheckState>>>({});
+  const appLoadStartedRef = useRef(false);
 
   useEffect(() => {
     const onTrack = (event: Event) => {
@@ -169,6 +198,65 @@ export default function MeSettings() {
     else if (row.path) nav(row.path);
   }
 
+  // 面板第一次展开时拉版本数据：主站/管理版直读 site_settings 的 app_* 键
+  // （已登录成员可读），音乐下载拉版本文件；任一路失败都回退固定下载地址，
+  // 不让下载入口跟着挂掉。
+  useEffect(() => {
+    if (expanded !== 'apps' || appLoadStartedRef.current) return;
+    appLoadStartedRef.current = true;
+    let live = true;
+    void (async () => {
+      const [settingsResult, roleResult, musicdl] = await Promise.all([
+        supabase.from('site_settings').select('key, value').in('key', APP_SETTINGS_KEYS),
+        supabase.rpc('my_role'),
+        fetchMusicDlVersion().catch(() => null),
+      ]);
+      if (!live) return;
+      const settings: Record<string, string> = {};
+      (settingsResult.data ?? []).forEach((row: { key: string; value: string }) => { settings[row.key] = row.value ?? ''; });
+      setAppEntries(buildAppEntries({
+        settings,
+        musicdl,
+        current: currentApp,
+        role: typeof roleResult.data === 'string' ? roleResult.data : '',
+        base: window.location.href,
+      }));
+      if (settingsResult.error && !musicdl) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
+    })();
+    return () => { live = false; };
+  }, [expanded, currentApp]);
+
+  function setAppCheck(id: AppDownloadId, state: AppCheckState) {
+    setAppChecks(old => ({ ...old, [id]: state }));
+  }
+
+  // 手动检查更新：主站/管理版优先走既有更新通道 RPC（与自动更新框同一条），
+  // 音乐下载重拉版本文件；比对结论分已最新 / 有新版 / 强制更新三档。
+  async function checkAppUpdate(entry: AppEntry) {
+    setAppCheck(entry.id, { status: 'checking' });
+    try {
+      let fresh = entry;
+      if (entry.id === 'musicdl') {
+        const version = await fetchMusicDlVersion();
+        if (version) fresh = { ...entry, latestName: version.versionName, latestCode: version.versionCode, apkUrl: version.apkUrl, notes: version.notes };
+      } else {
+        const { data } = await supabase.rpc(entry.id === 'admin' ? 'public_admin_app_update' : 'public_app_update');
+        fresh = mergeRpcUpdate(entry, data);
+      }
+      setAppEntries(old => (old ?? []).map(item => item.id === fresh.id ? fresh : item));
+      const verdict = evaluateUpdate(fresh);
+      const version = fresh.latestName || fresh.currentName;
+      if (verdict === 'latest') setAppCheck(entry.id, { status: 'latest', version });
+      else setAppCheck(entry.id, { status: verdict, version, notes: fresh.notes });
+    } catch (error) {
+      setAppCheck(entry.id, { status: 'error', text: error instanceof Error ? error.message : '检查失败，请稍后再试' });
+    }
+  }
+
+  function downloadApp(entry: AppEntry) {
+    if (entry.apkUrl) window.location.assign(entry.apkUrl);
+  }
+
   async function clearSearchHistory() {
     if (!(await confirmDialog('清空最近搜索记录？此操作不会删除动态、帖子或其他内容。', { confirmText: '确认清空' }))) return;
     try { localStorage.removeItem('qznb_search_history_v2:' + uid); } catch {}
@@ -218,6 +306,25 @@ export default function MeSettings() {
         .qz-settings-time-input{width:auto;min-width:112px;max-width:100%;margin:0;padding:7px 8px;border:1px solid #e6dccf!important;border-radius:9px;background:#fff!important;color:#302b24!important}
         .qz-settings-history{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
         .qz-settings-history span{padding:6px 10px;border-radius:999px;background:#f1ebe2;color:#5f564c;font-size:12px}
+        .qz-app-list{display:flex;flex-direction:column}
+        .qz-app-item{padding:12px 0;border-bottom:1px solid #eee7dd}
+        .qz-app-item:last-child{border-bottom:0}
+        .qz-app-row{display:flex;align-items:center;gap:12px}
+        .qz-app-meta{min-width:0;flex:1}
+        .qz-app-name{font-size:14px;font-weight:600;color:#302b24;line-height:1.4}
+        .qz-app-current{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:#eef5ee;color:#3d6b3d;font-size:11px;font-weight:600;vertical-align:1px}
+        .qz-app-desc{font-size:12px;line-height:1.6;color:#786f63;margin:2px 0 0}
+        .qz-app-version{font-size:11.5px;color:#83786c;margin-top:3px;font-variant-numeric:tabular-nums}
+        .qz-app-btn{flex:0 0 auto;border:1px solid #80513c;border-radius:999px;background:#80513c;color:#fff;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+        .qz-app-btn:disabled{opacity:.45;cursor:default}
+        .qz-app-btn:focus-visible{outline:2px solid #80513c;outline-offset:2px}
+        .qz-app-btn-ghost{background:#fff;color:#80513c;border-color:#e6dccf}
+        .qz-settings-choice button.qz-app-btn{background:#80513c;color:#fff;border-color:#80513c}
+        .qz-app-result{font-size:12px;line-height:1.65;margin:8px 0 0;color:#5f564c}
+        .qz-app-result-ok{color:#3d6b3d}
+        .qz-app-result-force{color:#a33b2e;font-weight:600}
+        .qz-app-result-err{color:#a33b2e}
+        .qz-app-notes{white-space:pre-line}
         .qz-island-settings-stage{height:160px;margin:12px 0 14px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#f3f0eb,#eae6df)}
         .qz-island-settings-stage:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:rgba(5,5,6,.35)}
         .qz-island-settings-preview{position:absolute;left:50%;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;overflow:hidden;border-radius:999px;background:#050506;box-shadow:0 5px 14px rgba(0,0,0,.2);transition:width .14s ease,height .14s ease,top .14s ease,transform .14s ease}
@@ -362,6 +469,58 @@ export default function MeSettings() {
                       <p>最近搜索仅保存在当前账号使用的这台设备中，最多保留 6 条，不会公开给其他成员。</p>
                       {searchHistory.length ? <div className="qz-settings-history">{searchHistory.map(term => <span key={term}>{term}</span>)}</div> : <p>暂时没有搜索记录。</p>}
                       <div className="qz-settings-choice"><button type="button" disabled={!searchHistory.length} onClick={() => void clearSearchHistory()}>清空最近搜索记录</button></div>
+                    </>}
+                    {row.panel === 'apps' && <>
+                      <p>{currentApp
+                        ? '你正在 App 里打开本站，对应 App 的按钮是「检查更新」，点它会比对后台最新版本；其他 App 可以直接下载。'
+                        : '在浏览器里打开本站时，这里可以直接下载 App。装好后在 App 里打开本站，这个按钮会变成「检查更新」。'}</p>
+                      {appLoadError && <p className="qz-app-result qz-app-result-err">{appLoadError}</p>}
+                      {!appEntries && <p>正在拉取最新版本…</p>}
+                      {appEntries && (
+                        <div className="qz-app-list">
+                          {appEntries.map(entry => {
+                            const check = appChecks[entry.id] ?? { status: 'idle' as const };
+                            return (
+                              <div className="qz-app-item" key={entry.id}>
+                                <div className="qz-app-row">
+                                  <div className="qz-app-meta">
+                                    <div className="qz-app-name">{entry.name}{entry.isCurrent && <span className="qz-app-current">你正在用这个 App</span>}</div>
+                                    <p className="qz-app-desc">{entry.description}</p>
+                                    <div className="qz-app-version">
+                                      {entry.isCurrent
+                                        ? `当前版本 v${entry.currentName}${entry.latestName ? ` · 最新版 v${entry.latestName}` : ''}`
+                                        : entry.latestName ? `最新版 v${entry.latestName} · 安卓安装包` : '安卓安装包'}
+                                    </div>
+                                  </div>
+                                  {entry.isCurrent ? (
+                                    <button type="button" className="qz-app-btn" disabled={check.status === 'checking'} onClick={() => void checkAppUpdate(entry)}>
+                                      {check.status === 'checking' ? '检查中…' : '检查更新'}
+                                    </button>
+                                  ) : (
+                                    <button type="button" className="qz-app-btn" disabled={!entry.apkUrl} onClick={() => downloadApp(entry)}>
+                                      {entry.apkUrl ? '下载 App' : '暂不可用'}
+                                    </button>
+                                  )}
+                                </div>
+                                {check.status === 'latest' && <p className="qz-app-result qz-app-result-ok">已是最新版（v{check.version}），不用更新。</p>}
+                                {(check.status === 'update' || check.status === 'force') && (
+                                  <div className="qz-app-result">
+                                    <span className={check.status === 'force' ? 'qz-app-result-force' : undefined}>
+                                      {check.status === 'force' ? `检测到强制更新：新版 v${check.version}，请先完成更新。` : `发现新版 v${check.version}。`}
+                                    </span>
+                                    {check.notes && <span className="qz-app-notes">{`\n${check.notes}`}</span>}
+                                    <div className="qz-settings-choice">
+                                      <button type="button" className="qz-app-btn" disabled={!entry.apkUrl} onClick={() => downloadApp(entry)}>下载并更新</button>
+                                    </div>
+                                  </div>
+                                )}
+                                {check.status === 'error' && <p className="qz-app-result qz-app-result-err" role="alert">{check.text}，可以再点一次「检查更新」重试。</p>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <p className="qz-settings-row-note">安装包是安卓版：下载后点开安装包，按手机提示允许安装即可；更新会覆盖旧版，账号和数据不会丢。iPhone / iPad 装不了安卓包，可以把本站添加到主屏幕使用。</p>
                     </>}
                   </div>
                 )}

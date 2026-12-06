@@ -24,6 +24,7 @@ import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/Sti
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import FamilyButton from '../components/fx4/FamilyButton';
+import InView from '../components/fx4/InView';
 import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
 import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
@@ -665,16 +666,14 @@ export default function Home() {
         <StickyScrollReveal items={stickyItems} />
       </section>
 
-      <motion.section
-        initial={!reduceMotion && { opacity: 0, y: 18 }}
-        whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.14 }}
-        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <div className="vh-section-head">
-          <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
-        </div>
-        {/* 效果第二轮批次2 A组：MagicBento（入口/计数/路由/span 与原网格一致，只加聚光与边框辉光） */}
+      {/* fx4 批次2（371）InView 入场触发 + fx2 MagicBento 聚光便当格：段头与网格分别入场，格子保留聚光/边框辉光 */}
+      <section>
+        <InView>
+          <div className="vh-section-head">
+            <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
+          </div>
+        </InView>
+        <InView>
         <MagicBentoGrid items={[
           {
             to: '/albums', tileClass: 'vh-explore-album', icon: <ExploreIcon name="album" />,
@@ -707,7 +706,8 @@ export default function Home() {
             subtitle: '全部功能',
           },
         ]} />
-      </motion.section>
+        </InView>
+      </section>
 
       {annPop && (
         <div className="vh-modal-backdrop" onClick={() => setAnnPop(null)}>

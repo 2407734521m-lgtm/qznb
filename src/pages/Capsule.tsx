@@ -11,6 +11,9 @@ import AppealButton from '../components/AppealButton';
 import Stepper from '../components/fx3/Stepper';
 import StatefulButton, { useButtonStateMachine } from '../components/fx3/StatefulButton';
 import { capsuleCreateStep } from '../components/fx3/fx3Helpers';
+import SlidingNumber from '../components/fx4/SlidingNumber';
+import BorderTrail from '../components/fx4/BorderTrail';
+import { countdownDayHour, pickTrailCapsuleId } from '../components/fx4/fx4NumberHelpers';
 
 /** 时光胶囊：写给未来的信，到期才能看。
  *  呈现照参考视频的信封收件箱来做：信封叠成一摞、日期居中、右上角火漆印、
@@ -217,6 +220,11 @@ export default function Capsule() {
     locked: allOrdered.filter(c => c.open_at > today).length,
     trash: trash.length,
   };
+  // fx4 368 BorderTrail：一屏一处，只给下一颗未开启胶囊的卡片加边框拖尾。
+  const trailCapsuleId = pickTrailCapsuleId(
+    allOrdered.map(c => ({ id: c.id, openAt: c.open_at })),
+    today,
+  );
 
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
@@ -283,6 +291,10 @@ export default function Capsule() {
               const mine = c.author_id === me;
               const shaking = shakeId === c.id;
               const isTop = i === 0;
+              const hasTrail = c.id === trailCapsuleId;
+              // fx4 367：未开启胶囊倒计时数字逐位滑动；口径与 countdown() 一致，
+              // 已到期边缘情形（cd 为 null）回落原 countdown 文本。
+              const cd = opened ? null : countdownDayHour(parseLocalDate(c.open_at).getTime() - now);
               return (
                 <motion.div key={c.id} className="capsule-item" layout={!reduce}
                   style={{ zIndex: ordered.length - i, marginLeft: Math.min(i * 6, 24), marginRight: Math.min(i * 6, 24) }}
@@ -290,7 +302,7 @@ export default function Capsule() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: DUR.slow, delay: Math.min(i, 8) * 0.05, ease: EASE }}>
                   <motion.div
-                    className={`capsule-envelope ${opened ? 'is-open' : 'is-sealed'}`}
+                    className={`capsule-envelope ${opened ? 'is-open' : 'is-sealed'}${hasTrail ? ' fx4-trail-host' : ''}`}
                     role="button" tabIndex={0}
                     animate={shaking && !reduce ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
                     transition={{ duration: 0.4, ease: 'easeInOut' }}
@@ -317,7 +329,13 @@ export default function Capsule() {
                       {/* 未到期绝不露标题与内容，只显示“未开启的胶囊”，与原来一致 */}
                       <span className="capsule-title">{opened ? c.title : '未开启的胶囊'}</span>
                       <span className="capsule-meta">
-                        {opened ? '点开读信' : countdown(c.open_at, now)} · {c.is_public ? '公开' : '私密'}
+                        {opened ? '点开读信' : cd ? (
+                          <>
+                            还有{' '}
+                            {cd.days > 0 && <><SlidingNumber value={cd.days} /> 天 </>}
+                            <SlidingNumber value={cd.hours} /> 小时开启
+                          </>
+                        ) : countdown(c.open_at, now)} · {c.is_public ? '公开' : '私密'}
                       </span>
                       {c.hidden_at && (
                         <span className="capsule-meta" style={{ fontWeight: 700, color: '#92400e' }}>
@@ -325,6 +343,8 @@ export default function Capsule() {
                         </span>
                       )}
                     </span>
+                    {/* fx4 368：仅下一颗未开启胶囊带边框拖尾（一屏一处） */}
+                    {hasTrail && <BorderTrail />}
                   </motion.div>
                   {mine && (
                     <div className="capsule-row">

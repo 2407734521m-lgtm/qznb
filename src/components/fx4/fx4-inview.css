@@ -1,0 +1,71 @@
+/* InView 入视触发底座（371）：只动 opacity/transform；全动态，
+   prefers-reduced-motion 由组件注入减弱后的变量（幅度/时长变小，不停动画）。
+   离屏暂停靠 .is-offscreen 冻结后代持续动画（transition 入场不受影响）。 */
+
+.fx4-inview {
+  --fx4-iv-y: 14px;
+  --fx4-iv-duration: 500ms;
+  --fx4-iv-step: 60ms;
+  --fx4-iv-delay: 0ms;
+  opacity: 0;
+  transform: translateY(var(--fx4-iv-y));
+  transition:
+    opacity var(--fx4-iv-duration) ease,
+    transform var(--fx4-iv-duration) cubic-bezier(.22, 1, .36, 1);
+  transition-delay: var(--fx4-iv-delay);
+  will-change: opacity, transform;
+}
+
+.fx4-inview.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* 入场落定后卸掉 will-change，避免长列表每块都留合成层 */
+.fx4-inview.is-done {
+  will-change: auto;
+}
+
+/* ---------- stagger：直接子项依次入场 ---------- */
+.fx4-inview-stagger {
+  opacity: 1;
+  transform: none;
+  transition: none;
+  will-change: auto;
+}
+
+.fx4-inview-stagger > * {
+  opacity: 0;
+  transform: translateY(var(--fx4-iv-y));
+  transition:
+    opacity var(--fx4-iv-duration) ease,
+    transform var(--fx4-iv-duration) cubic-bezier(.22, 1, .36, 1);
+  transition-delay: var(--fx4-iv-delay);
+}
+
+.fx4-inview-stagger:not(.is-done) > * {
+  will-change: opacity, transform;
+}
+
+.fx4-inview-stagger.is-in > * {
+  opacity: 1;
+  transform: none;
+}
+
+.fx4-inview-stagger > :nth-child(2) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step)); }
+.fx4-inview-stagger > :nth-child(3) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 2); }
+.fx4-inview-stagger > :nth-child(4) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 3); }
+.fx4-inview-stagger > :nth-child(5) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 4); }
+.fx4-inview-stagger > :nth-child(6) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 5); }
+.fx4-inview-stagger > :nth-child(7) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 6); }
+.fx4-inview-stagger > :nth-child(8) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 7); }
+.fx4-inview-stagger > :nth-child(9) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 8); }
+.fx4-inview-stagger > :nth-child(10) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 9); }
+.fx4-inview-stagger > :nth-child(11) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 10); }
+.fx4-inview-stagger > :nth-child(12) { transition-delay: calc(var(--fx4-iv-delay) + var(--fx4-iv-step) * 11); }
+
+/* ---------- 离屏暂停：冻结后代持续动画，回来继续 ---------- */
+.fx4-inview.is-offscreen,
+.fx4-inview.is-offscreen * {
+  animation-play-state: paused !important;
+}

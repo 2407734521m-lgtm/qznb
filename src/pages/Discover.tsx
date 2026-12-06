@@ -11,9 +11,11 @@ import type { BentoEntry } from '../components/fx3/BentoGridPro';
 import FocusCards from '../components/fx3/FocusCards';
 import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
+import TransitionPanel from '../components/fx4/TransitionPanel';
 import ClassMap from '../components/fx3/ClassMap';
 import type { MapMemberInput } from '../components/fx3/fx3MapHelpers';
 import { MEMBER_DIRECTORY_LIMIT, memberCountLabel } from '../components/fx3/fx3DiscoverHelpers';
+import { splitCountLabel } from '../components/fx4/fx4NumberHelpers';
 import type { BentoAction } from '../components/fx3/fx3DiscoverHelpers';
 import { supabase } from '../lib/supabase';
 import { useSignedUrls } from '../lib/media';
@@ -129,6 +131,8 @@ export default function Discover() {
   }));
 
   // fx3 批次3：170 BentoGridPro 入口便当格（动态/相册切换口径与原 seg 一致，成员计数取真实响应）
+  // fx4 366：成员计数小签数字逐位滚动（拆分口径与 memberCountLabel 一致，文本仍作无障碍名）
+  const memberMetaParts = splitCountLabel(members.length, MEMBER_DIRECTORY_LIMIT, membersLoaded);
   const bentoEntries: BentoEntry[] = [
     {
       id: 'feed',
@@ -151,6 +155,8 @@ export default function Discover() {
       title: '班级成员',
       subtitle: '点开看看大家',
       meta: memberCountLabel(members.length, MEMBER_DIRECTORY_LIMIT, membersLoaded),
+      metaValue: memberMetaParts?.value,
+      metaSuffix: memberMetaParts?.suffix,
       icon: <MembersIcon />,
       size: 'sm',
     },
@@ -172,7 +178,7 @@ export default function Discover() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
     <div>
-      {/* fx3 127 BlurFade：成员墙与相册卡片列表入场（动态卡片在 PostList 内逐条入场） */}
+      {/* fx3 127 BlurFade：成员墙入场（动态卡片在 PostList 内逐条入场，相册入场由下方 369 过渡面板承担） */}
       <BlurFade>
         <MemberWall members={focusMembers} />
       </BlurFade>
@@ -183,11 +189,13 @@ export default function Discover() {
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
       <BentoGridPro entries={bentoEntries} activeTab={tab} onAction={handleBentoAction} />
-      {tab === 'feed' ? <Feed key={`feed-${refreshKey}`} searchQuery={searchQuery} focusPostId={focusPostId} openComposer={openComposer} /> : (
-        <BlurFade key={`album-fade-${refreshKey}`}>
+      {/* fx4 批次2（369）：动态/相册内容切换走过渡面板——旧面板淡出位移、新面板淡入上浮、
+          高度平滑插值；tab 状态与 BentoGridPro 切换逻辑零改动，refreshKey 只重挂内容不触发面板切换 */}
+      <TransitionPanel activeKey={tab} order={['feed', 'albums']}>
+        {tab === 'feed' ? <Feed key={`feed-${refreshKey}`} searchQuery={searchQuery} focusPostId={focusPostId} openComposer={openComposer} /> : (
           <Album key={`album-${refreshKey}`} />
-        </BlurFade>
-      )}
+        )}
+      </TransitionPanel>
     </div>
     </PullToRefresh>
   );

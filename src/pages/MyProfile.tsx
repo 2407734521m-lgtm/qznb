@@ -16,6 +16,7 @@ import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib
 import { isPhoneNumber } from '../lib/validate';
 import { confirmDialog } from '../lib/dialog';
 import TagInput from '../components/TagInput';
+import { FolderTab } from '../components/fx/Folder';
 
 const PROFILE_FIELDS = [['display_name', '名字', 'show_name'], ['age', '年龄', 'show_age'],
   ['personality', '性格', 'show_personality'], ['signature', '个性签名', 'show_signature'],
@@ -48,18 +49,25 @@ function usePersistedSec(key: string, init: boolean) {
   return [v, set] as const;
 }
 
+// 资料夹分节：头部为文件夹页签视觉，展开用 grid-template-rows 0fr→1fr（xpanel 既有机制，
+// fx2-folder-panel 同义重申 + reduced-motion 直接展开）；sid/开关逻辑/内容全保留。
 function Collapsible({ icon, title, sub, open, onToggle, children, sid }: {
   icon?: string; title: string; sub?: string; open: boolean; onToggle: () => void; children: React.ReactNode; sid?: string;
-}) {  return (
-    <div className="card" id={sid} style={{ padding: 0, overflow: 'hidden' }}>
-      <button type="button" onClick={onToggle}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '16px 20px', background: 'none', border: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-        <span style={{ fontSize: 16, fontWeight: 700 }}>{icon ? `${icon} ${title}` : title}</span>
+}) {
+  const panelId = sid ? `${sid}-panel` : undefined;
+  return (
+    <div className="card fx2-folder-section" id={sid} style={{ padding: 0, overflow: 'hidden' }}>
+      <button type="button" className="fx2-folder-head" onClick={onToggle}
+        aria-expanded={open} aria-controls={panelId}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '14px 20px 10px', background: 'none', border: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left', minHeight: 56 }}>
+        <FolderTab className="fx2-folder-tab-lg">
+          <span style={{ fontSize: 16, fontWeight: 700 }}>{icon ? `${icon} ${title}` : title}</span>
+        </FolderTab>
         {sub && <span style={{ fontSize: 12, color: '#7a8894' }}>{sub}</span>}
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 13, color: '#5f6d7d', display: 'inline-block', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .25s' }}>▼</span>
+        <span className="fx2-folder-chevron" style={{ fontSize: 13, color: '#5f6d7d', display: 'inline-block', transform: open ? 'rotate(180deg)' : 'none' }}>▼</span>
       </button>
-      <div className={'xpanel' + (open ? ' open' : '')}><div><div className="xbody" style={{ padding: '0 20px 20px' }}>
+      <div id={panelId} className={'xpanel fx2-folder-panel' + (open ? ' open fx2-folder-open' : '')}><div className="fx2-folder-panel-inner"><div className="xbody" style={{ padding: '0 20px 20px' }}>
         {children}
       </div></div></div>
     </div>

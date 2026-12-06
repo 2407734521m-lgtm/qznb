@@ -1346,6 +1346,152 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 .vh-wall-empty-rich p { margin: 0; }
 
+/* 效果第二轮批次2 A组 BounceCards（P1）：精选卡堆，IO 入场弹跳落定一次，只动 transform/opacity */
+.fx2-bounce-wrap { margin: 2px 0 14px; }
+.fx2-bounce-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px 8px;
+}
+.fx2-bounce-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #A83F52;
+}
+.fx2-bounce-hint { font-size: 11.5px; color: var(--vh-muted); }
+.fx2-bounce {
+  --fx2-bounce-spread: 36px;
+  display: block;
+  border-radius: 18px;
+  text-decoration: none;
+  color: inherit;
+}
+.fx2-bounce-stack {
+  position: relative;
+  display: block;
+  height: 150px;
+  transition: transform .18s ease;
+}
+.fx2-bounce:active .fx2-bounce-stack { transform: scale(.99); }
+@media (hover: hover) and (pointer: fine) {
+  .fx2-bounce:hover .fx2-bounce-stack { transform: translateY(-2px); }
+}
+.fx2-bounce-card {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: min(232px, 64vw);
+  height: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--vh-line);
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(32, 39, 51, .08);
+  opacity: 0;
+  transform: translate(calc(-50% + var(--fx2-bounce-d, 0) * var(--fx2-bounce-spread)), var(--fx2-bounce-y, 0px)) rotate(var(--fx2-bounce-r, 0deg));
+}
+.fx2-bounce-card::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #B44355, #71869C);
+  opacity: .75;
+}
+.fx2-bounce-in .fx2-bounce-card {
+  animation: fx2-bounce-settle .64s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: var(--fx2-bounce-delay, 0ms);
+}
+@keyframes fx2-bounce-settle {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--fx2-bounce-d, 0) * var(--fx2-bounce-spread)), calc(var(--fx2-bounce-y, 0px) - 30px)) rotate(calc(var(--fx2-bounce-r, 0deg) - 4deg)) scale(.94);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fx2-bounce-d, 0) * var(--fx2-bounce-spread)), calc(var(--fx2-bounce-y, 0px) + 5px)) rotate(var(--fx2-bounce-r, 0deg)) scale(1.01);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fx2-bounce-d, 0) * var(--fx2-bounce-spread)), calc(var(--fx2-bounce-y, 0px) - 2px)) rotate(var(--fx2-bounce-r, 0deg)) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--fx2-bounce-d, 0) * var(--fx2-bounce-spread)), var(--fx2-bounce-y, 0px)) rotate(var(--fx2-bounce-r, 0deg)) scale(1);
+  }
+}
+.fx2-bounce-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.fx2-bounce-avatar {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.fx2-bounce-avatar-fallback {
+  display: grid;
+  place-items: center;
+  background: #EAF0F5;
+  color: #59748D;
+  font-size: 11px;
+  font-weight: 700;
+}
+.fx2-bounce-author {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--vh-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx2-bounce-tag {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.fx2-bounce-tag-featured { background: #FBF2DF; color: #9B773D; }
+.fx2-bounce-tag-pinned { background: #E7F3EA; color: #47845A; }
+.fx2-bounce-tag-latest { background: #EAF0F5; color: #59748D; }
+.fx2-bounce-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #33404F;
+  overflow-wrap: anywhere;
+}
+.fx2-bounce-time { margin-top: auto; font-size: 11px; color: var(--vh-muted); }
+@media (max-width: 380px) {
+  .fx2-bounce { --fx2-bounce-spread: 24px; }
+  .fx2-bounce-stack { height: 142px; }
+  .fx2-bounce-card { height: 112px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx2-bounce-card { opacity: 1; animation: none; }
+  .fx2-bounce-stack { transition: none; }
+  .fx2-bounce:active .fx2-bounce-stack,
+  .fx2-bounce:hover .fx2-bounce-stack { transform: none; }
+}
+
 /* 效果批次2 便当格：大小格错落、首格大；入口/计数/路由/颜色不变，只改排布 */
 .vh-explore-grid {
   display: grid;
@@ -1422,6 +1568,91 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 }
 
 .vh-explore-item:active { transform: scale(0.98); }
+
+/* 效果第二轮批次2 A组 MagicBento（P6）：网格级径向聚光 + 边框辉光（mask 复用 fx2-glow-border 思路），
+   粒子砍掉（中成本降级）；布局/span/颜色变量沿用上方 vh-explore 规则，本节只加聚光层与定位 */
+.fx2-bento { position: relative; }
+.fx2-bento-tile {
+  position: relative;
+  overflow: hidden;
+  transition: transform .18s ease;
+}
+.fx2-bento-tile > *:not(.fx2-bento-spot):not(.fx2-bento-glow) {
+  position: relative;
+  z-index: 1;
+}
+.fx2-bento-spot {
+  /* 聚光走 transform 平移的定径光晕圆（合成层移动，不逐帧重绘渐变）；
+     格子 overflow:hidden 把光晕裁到圆角内 */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--vh-tile-icon) 20%, transparent),
+    transparent 66%
+  );
+  transform: translate3d(calc(var(--fx2-bento-tx, -999px) - 190px), calc(var(--fx2-bento-ty, -999px) - 190px), 0);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .28s ease, visibility 0s .28s;
+}
+.fx2-bento-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.5px;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .28s ease, visibility 0s .28s;
+}
+.fx2-bento-glow::before {
+  /* 边框辉光的光源同样走 transform 平移，父级 mask 只留边框环 */
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--vh-tile-icon) 78%, transparent),
+    transparent 68%
+  );
+  transform: translate3d(calc(var(--fx2-bento-tx, -999px) - 190px), calc(var(--fx2-bento-ty, -999px) - 190px), 0);
+}
+.fx2-bento-on .fx2-bento-spot,
+.fx2-bento-on .fx2-bento-glow,
+.fx2-bento-tile:focus-visible .fx2-bento-glow {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .28s ease, visibility 0s;
+}
+/* 滚动中暂停聚光更新（JS 侧跳过写变量），已亮的聚光一并淡出，停稳后由下一次指针事件点亮 */
+.fx-scrolling .fx2-bento .fx2-bento-spot,
+.fx-scrolling .fx2-bento .fx2-bento-glow {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx2-bento-tile {
+    transition: none;
+    border-color: color-mix(in srgb, var(--vh-tile-icon) 26%, transparent);
+  }
+  .fx2-bento-spot,
+  .fx2-bento-glow { display: none; }
+  .fx2-bento-tile:active { transform: none; }
+}
 
 @media (max-width: 640px) {
   .vh-explore-grid { grid-template-columns: repeat(2, 1fr); }

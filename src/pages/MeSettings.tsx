@@ -6,6 +6,7 @@ import FeedbackModal from '../components/FeedbackModal';
 import IslandAlignOverlay from '../components/IslandAlignOverlay';
 import SettingIcon, { type SettingIconName } from '../components/SettingIcon';
 import SponsorModal from '../components/SponsorModal';
+import ElasticSlider from '../components/fx/ElasticSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
@@ -67,6 +68,28 @@ export default function MeSettings() {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<PanelKey | null>(null);
   const islandStageRef = useRef<HTMLDivElement | null>(null);
+  // ElasticSlider 预览只写预览药丸 DOM 与数值标签；useUserPreferences 每
+  // setPrefs 即写 localStorage，故拖动中不调 setPrefs，松手提交才落盘。
+  // 设置打开时真岛 chrome 本就隐藏（data-qz-island-settings-open），
+  // 预览药丸即唯一预览面，拖动观感不变。
+  const islandPreviewRef = useRef<HTMLSpanElement | null>(null);
+  const islandValsRef = useRef({ offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height });
+  islandValsRef.current = { offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height };
+  const islandLabelRefs = {
+    offsetX: useRef<HTMLElement | null>(null),
+    offsetY: useRef<HTMLElement | null>(null),
+    width: useRef<HTMLElement | null>(null),
+    height: useRef<HTMLElement | null>(null),
+  };
+  const applyIslandPreview = () => {
+    const el = islandPreviewRef.current;
+    if (!el) return;
+    const v = islandValsRef.current;
+    el.style.width = `${v.width}px`;
+    el.style.height = `${v.height}px`;
+    el.style.top = `${20.5 + v.offsetY}px`;
+    el.style.transform = `translateX(calc(-50% + ${v.offsetX}px))`;
+  };
   // The preview pill shows the last song the island played (or a sample title
   // when nothing has played yet on this device), so it reads like the real
   // island instead of a bare dot-and-line placeholder.
@@ -245,6 +268,7 @@ export default function MeSettings() {
                       <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，药丸的位置和大小跟真机上看到的一样；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
                       <div className="qz-island-settings-stage" ref={islandStageRef} aria-label="灵动岛位置预览（屏幕顶部，等比）">
                         <span
+                          ref={islandPreviewRef}
                           className="qz-island-settings-preview"
                           style={{
                             width: prefs.island.width,
@@ -259,20 +283,32 @@ export default function MeSettings() {
                         </span>
                       </div>
                       <label className="qz-island-range">
-                        <span><span>水平位置</span><b>{prefs.island.offsetX > 0 ? '+' : ''}{prefs.island.offsetX} px</b></span>
-                        <input type="range" min={-90} max={90} step={1} value={prefs.island.offsetX} onChange={event => setPrefs(old => ({ ...old, island: { ...old.island, offsetX: Number(event.target.value) } }))} aria-label="灵动岛水平位置" />
+                        <span><span>水平位置</span><b ref={islandLabelRefs.offsetX}>{`${prefs.island.offsetX > 0 ? '+' : ''}${prefs.island.offsetX} px`}</b></span>
+                        <ElasticSlider min={-90} max={90} step={1} value={prefs.island.offsetX} ariaLabel="灵动岛水平位置"
+                          labelRef={islandLabelRefs.offsetX} formatLabel={value => `${value > 0 ? '+' : ''}${value} px`}
+                          onPreview={value => { islandValsRef.current.offsetX = value; applyIslandPreview(); }}
+                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, offsetX: value } }))} />
                       </label>
                       <label className="qz-island-range">
-                        <span><span>垂直位置</span><b>{prefs.island.offsetY > 0 ? '+' : ''}{prefs.island.offsetY} px</b></span>
-                        <input type="range" min={-30} max={90} step={1} value={prefs.island.offsetY} onChange={event => setPrefs(old => ({ ...old, island: { ...old.island, offsetY: Number(event.target.value) } }))} aria-label="灵动岛垂直位置" />
+                        <span><span>垂直位置</span><b ref={islandLabelRefs.offsetY}>{`${prefs.island.offsetY > 0 ? '+' : ''}${prefs.island.offsetY} px`}</b></span>
+                        <ElasticSlider min={-30} max={90} step={1} value={prefs.island.offsetY} ariaLabel="灵动岛垂直位置"
+                          labelRef={islandLabelRefs.offsetY} formatLabel={value => `${value > 0 ? '+' : ''}${value} px`}
+                          onPreview={value => { islandValsRef.current.offsetY = value; applyIslandPreview(); }}
+                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, offsetY: value } }))} />
                       </label>
                       <label className="qz-island-range">
-                        <span><span>胶囊长度</span><b>{prefs.island.width} px</b></span>
-                        <input type="range" min={88} max={144} step={1} value={prefs.island.width} onChange={event => setPrefs(old => ({ ...old, island: { ...old.island, width: Number(event.target.value) } }))} aria-label="灵动岛胶囊长度" />
+                        <span><span>胶囊长度</span><b ref={islandLabelRefs.width}>{`${prefs.island.width} px`}</b></span>
+                        <ElasticSlider min={88} max={144} step={1} value={prefs.island.width} ariaLabel="灵动岛胶囊长度"
+                          labelRef={islandLabelRefs.width} formatLabel={value => `${value} px`}
+                          onPreview={value => { islandValsRef.current.width = value; applyIslandPreview(); }}
+                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, width: value } }))} />
                       </label>
                       <label className="qz-island-range">
-                        <span><span>胶囊高度</span><b>{prefs.island.height} px</b></span>
-                        <input type="range" min={28} max={42} step={0.5} value={prefs.island.height} onChange={event => setPrefs(old => ({ ...old, island: { ...old.island, height: Number(event.target.value) } }))} aria-label="灵动岛胶囊高度" />
+                        <span><span>胶囊高度</span><b ref={islandLabelRefs.height}>{`${prefs.island.height} px`}</b></span>
+                        <ElasticSlider min={28} max={42} step={0.5} value={prefs.island.height} ariaLabel="灵动岛胶囊高度"
+                          labelRef={islandLabelRefs.height} formatLabel={value => `${value} px`}
+                          onPreview={value => { islandValsRef.current.height = value; applyIslandPreview(); }}
+                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, height: value } }))} />
                       </label>
                       <label><span>触感反馈</span><input type="checkbox" checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} /></label>
                       <div className="qz-island-perf-row">

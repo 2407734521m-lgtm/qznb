@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import ElasticSlider from './fx/ElasticSlider';
 
 // 头像裁剪：正方形裁剪框，拖动移动，双指/滑杆缩放，确定后输出 512x512 JPEG。
 export default function AvatarCropper({ src, onDone, onCancel }:
@@ -9,6 +10,7 @@ export default function AvatarCropper({ src, onDone, onCancel }:
   const [off, setOff] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const pinch = useRef<{ d: number; s: number } | null>(null);
@@ -92,7 +94,7 @@ export default function AvatarCropper({ src, onDone, onCancel }:
       <div className="crop-box" ref={boxRef} onClick={e => e.stopPropagation()}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         {img && base > 0 && (
-          <img src={src} alt="" draggable={false}
+          <img ref={imgRef} src={src} alt="" draggable={false}
             style={{
               width: img.naturalWidth * base, height: img.naturalHeight * base,
               transform: `translate(-50%,-50%) translate(${off.x}px,${off.y}px) scale(${scale})`,
@@ -101,8 +103,15 @@ export default function AvatarCropper({ src, onDone, onCancel }:
         <div className="crop-grid"><i /><i /><i /><i /></div>
       </div>
       <div className="crop-bar" onClick={e => e.stopPropagation()}>
-        <input type="range" min={1} max={4} step={0.01} value={scale}
-          onChange={e => setScaleClamped(Number(e.target.value))} />
+        <ElasticSlider min={1} max={4} step={0.01} value={scale} ariaLabel="头像缩放" style={{ flex: 1 }}
+          onPreview={value => {
+            // 预览直写图片 transform（含新缩放下的偏移钳制），提交语义不变。
+            const c = clampOff(off, value);
+            if (imgRef.current) {
+              imgRef.current.style.transform = `translate(-50%,-50%) translate(${c.x}px,${c.y}px) scale(${value})`;
+            }
+          }}
+          onCommit={value => setScaleClamped(value)} />
       </div>
       <div className="crop-bar" style={{ justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
         <button className="ghost" onClick={onCancel}>取消</button>

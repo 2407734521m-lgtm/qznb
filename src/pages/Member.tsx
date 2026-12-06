@@ -10,7 +10,8 @@ import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
-import { useTiltCard } from '../components/fx/TiltCard';
+import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
+import OrbitingCircles, { selectOrbitPeople } from '../components/fx/OrbitingCircles';
 import { parseSocial } from '../data/social';
 import type { Dir } from '../lib/transition';
 import './Member.polish.css';
@@ -27,12 +28,17 @@ type RelationshipState = {
 
 export default function Member() {
   const { id = '' } = useParams(); const nav = useNavigate(); const reduce = useReducedMotion();
-  // 效果批次2：成员卡 3D 倾斜（桌面悬停、触屏按压拖动松手回弹）
-  const tilt = useTiltCard();
   const locState = (useLocation().state as { m?: MemberListItem; img?: string; no?: number } | null);
   const [m, setM] = useState<any>(locState?.m ?? null);
   const [err, setErr] = useState('');
   const [flying, setFlying] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const flyingRef = useRef(false);
+  flyingRef.current = flying;
+  // 效果批次2 P7：成员卡倾斜 + 全息光泽。倾斜只作用 hero 内层容器
+  // （.mp-hero-inner）；飞入完成且入场动画结束前门控关闭，静止恒等。
+  // 批次 3 的 72 ContainerScroll 将来作用外层滚动容器，互不写同一 transform。
+  const tilt = useTiltCard({ ready: profileTiltReady({ flying, entered, reducedMotion: !!reduce }) });
   const [enterDir, setEnterDir] = useState<Dir>('down');
   const [upMsg, setUpMsg] = useState('');
   const [cropSrc, setCropSrc] = useState<string | null>(null);
@@ -67,6 +73,9 @@ export default function Member() {
     return () => { delete el.dataset.theme; };
   }, [m?.theme]);
 
+  // 切换成员时入场门控重置，倾斜等新头像落定后再启用。
+  useEffect(() => { setEntered(false); }, [id]);
+
   // 进入：共享元素飞入
   useEffect(() => {
     if (reduce || !m) return;
@@ -76,6 +85,7 @@ export default function Member() {
     const target = photoRef.current;
     // 等照片 URL 就绪再飞，避免幽灵图与目标错位
     const t = setTimeout(() => {
+      setEntered(false);
       setFlying(true);
       flyTo(s, target, { onDone: () => setFlying(false) });
     }, 60);
@@ -297,6 +307,11 @@ export default function Member() {
   // 个性签名放到 hero 名字下方当状态行（参考图版式），资料卡里不再重复。
   const sig = m?.signature ? String(m.signature) : '';
   const infoRows = rows.filter(([k]) => k !== '个性签名');
+  // P5 轨道环绕：目录中除本页成员外的前 8 位同学（目录为空时不渲染轨道层）。
+  const orbitPeople = selectOrbitPeople(
+    Object.entries(dirMap).map(([pid, v]) => ({ id: pid, name: v.name, avatarPath: v.avatar })),
+    id,
+  );
 
   const itemProps = (i: number) => {
     // 资料卡从下方轻轻升入
@@ -321,19 +336,26 @@ export default function Member() {
           <button type="button" onClick={() => setPreview(false)}>退出预览</button>
         </div>
       )}
-      <motion.section className="mp-hero fx-tilt-host"
-        style={tilt.enabled ? tilt.tiltStyle : undefined}
-        onPointerMove={tilt.onPointerMove}
-        onPointerDown={tilt.onPointerDown}
-        onPointerUp={tilt.onPointerUp}
-        onPointerCancel={tilt.onPointerCancel}
-        onPointerLeave={tilt.onPointerLeave}>
+      <section className="mp-hero">
+        {/* P5 轨道环绕层：独立于倾斜层（内层容器的兄弟节点，不写倾斜 transform），pointer-events:none 不挡点按 */}
+        <OrbitingCircles className="mp-orbit-layer" people={orbitPeople}
+          renderAvatar={person => <Photo id={person.id} path={person.avatarPath ?? null} name={person.name || '同学'} />} />
+        {/* P7 分层约定：倾斜只作用此内层容器（.mp-hero-inner）；批次 3 的 72 ContainerScroll 将来作用外层滚动容器，互不写同一 transform */}
+        <motion.div className="mp-hero-inner fx-tilt-host"
+          style={tilt.enabled ? tilt.tiltStyle : undefined}
+          onPointerMove={tilt.onPointerMove}
+          onPointerDown={tilt.onPointerDown}
+          onPointerUp={tilt.onPointerUp}
+          onPointerCancel={tilt.onPointerCancel}
+          onPointerLeave={tilt.onPointerLeave}>
         {tilt.enabled && <motion.span className="tilt-glare" aria-hidden="true" style={{ background: tilt.glare }} />}
+        {tilt.enabled && <motion.span className="fx2-profile-holo" aria-hidden="true" style={{ backgroundPosition: tilt.holoPosition }} />}
         <div className="mp-profile-top">
         <motion.div ref={photoRef} layout="position" className="mp-avatar"
           initial={reduce ? false : { opacity: 0.72, scale: 0.985 }}
           animate={{ opacity: flying ? 0 : 1, scale: 1 }}
           transition={{ duration: reduce ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] }}
+          onAnimationComplete={() => { if (!flyingRef.current) setEntered(true); }}
           style={{ visibility: flying ? 'hidden' : 'visible', transformOrigin: 'center' }}>
           <Photo id={id} path={m?.avatar_path} name={name || '?'} />
         </motion.div>
@@ -424,7 +446,8 @@ export default function Member() {
           )}
         </div>
         )}
-      </motion.section>
+        </motion.div>
+      </section>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
         <label className="mp-email-option">
           <input type="checkbox" checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} />

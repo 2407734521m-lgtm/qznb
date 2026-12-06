@@ -42,16 +42,28 @@ export function useSignedUrls(bucket: string, paths: Array<string | null | undef
   return urls;
 }
 
-/** 单张图片兼容接口；也复用批量签名缓存。 */
+/** 单张图片兼容接口；也复用批量签名缓存。签名有效期 3600 秒，页面停留
+ *  超过有效期后 CSS 背景图会悄悄失效（壁纸只剩渐变、tone 还停在旧值），
+ *  因此在过期前主动重新签名刷新。 */
 export function useSignedUrl(bucket: string, path?: string | null) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setUrl(null);
     if (!path) return;
     if (/^https?:\/\//.test(path)) { setUrl(path); return; }
-    getSignedUrls(bucket, [path]).then(value => { if (alive) setUrl(value[path] ?? null); }).catch(() => {});
-    return () => { alive = false; };
+    const load = () => {
+      getSignedUrls(bucket, [path]).then(value => {
+        if (!alive) return;
+        setUrl(value[path] ?? null);
+        // 缓存条目在 3500 秒后过期、复用阈值为剩余 60 秒；57 分钟时
+        // 剩余不足 60 秒，getSignedUrls 会重新签名，刷新到新 URL。
+        timer = setTimeout(load, 57 * 60_000);
+      }).catch(() => {});
+    };
+    load();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [bucket, path]);
   return url;
 }

@@ -19,6 +19,8 @@ const editorialStyles = read('../src/styles-editorial.css');
 const compatibilityStyles = read('../src/styles-archive.css');
 const dockStyles = read('../src/styles-dock-rdev.css');
 const memberProfile = read('../src/pages/Member.tsx');
+const quietPremiumStyles = read('../src/styles-quiet-premium.css');
+const chatPolishStyles = read('../src/pages/Chat.polish.css');
 
 function assert(condition, message) {
   if (!condition) {
@@ -81,6 +83,9 @@ assert(!/button\.pri\s*\{/.test(compatibilityStyles), 'legacy compatibility CSS 
 assert(!/\.qz-rdev-dock|qz-rdev-nav|qz-ios26-liquid-dock/.test(dockStyles), 'retired rdev Dock selectors must stay removed while FloatingDock owns navigation');
 assert(compatibilityStyles.includes('.gexpand') && compatibilityStyles.includes('var(--qz-ink'), 'game picker compatibility styles must use the neutral token system');
 assert(memberProfile.includes('>NO. {String(locState.no)') && !memberProfile.includes('>档案 No.'), 'member numbering must not use the retired archive label');
+assert(!/\.im-page(?:\.im-page)?\s*\{[^}]*background\s*:\s*#fff(?:fff)?\s*!important/s.test(quietPremiumStyles), 'global CSS must not repaint the chat wallpaper surface white (DESIGN 4.3: wallpaper selection must visibly apply)');
+assert(/\.chat-shell\s+\.im-page\.im-page\s*\{[^}]*background:\s*var\(--im-wallpaper/s.test(chatPolishStyles), 'the chat wallpaper rule must outrank global layers by specificity, not stylesheet order');
+assert(/\.im-profile-sheet\s*\{[^}]*--chat-day-bg:\s*#EAF0F7/s.test(chatPolishStyles), 'the white profile sheet must keep light control tokens on dark wallpapers');
 
 
 

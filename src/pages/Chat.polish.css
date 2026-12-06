@@ -6066,3 +6066,40 @@
   margin-inline: 0;
   box-sizing: border-box;
 }
+
+/* Bug 修复第二批残留 + 第三批（2026-12-06 验收后）：宽屏 padding 压存量 !important、群聊文字头像可见、资料卡片真等宽、搜索高亮。 */
+@media (min-width: 900px) {
+  .im-page.im-page .im-head,
+  .im-page.im-page .im-feed,
+  .im-page.im-page .im-composer {
+    padding-inline: max(16px, calc((100% - 880px) / 2)) !important;
+  }
+  .im-page.im-page .im-composer .im-input-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+  }
+}
+/* 文字头像（群聊「群」/无头像首字）：透明底+白字在浅壁纸上不可见，给实底深字 */
+.im-page.im-page .im-contact-stack .im-avatar:not(:has(img)) {
+  background: #e7edf5 !important;
+  color: #33475e !important;
+  font-weight: 700;
+}
+/* 会话偏好卡嵌在 hero 里，hero 的 8px 横向内边距让它比下方卡片窄 16px；hero 横向内边距清零后各卡等宽（hero 子项本就居中） */
+.im-page.im-page .im-profile-hero {
+  padding-inline: 0;
+}
+/* 搜索关键词高亮：醒目黄底、零内边距，连续文本无视觉间隔 */
+.im-page.im-page .im-search-mark {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border-radius: 2px;
+  color: inherit;
+  background: #ffe58a;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

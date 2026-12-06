@@ -6208,3 +6208,84 @@
     background: #2c2c2e !important;
   }
 }
+
+/* 真折射液态玻璃（2026-12-06 用户选定演示 A 版）：顶栏胶囊与输入胶囊用 simple-liquid-glass WebGL 折射，
+   外层按钮/包裹 div 退为透明定位壳；小圆钮继续用浅色 CSS 玻璃。减少透明度偏好时不挂 im-glass-on，走实色回退。 */
+.im-page.im-glass-on .im-head--compact .im-contact-stack {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.im-page.im-glass-on .im-capsule-glass {
+  display: block;
+  width: 100%;
+}
+.im-page.im-glass-on .im-capsule-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px 4px 5px;
+  box-sizing: border-box;
+}
+.im-page.im-glass-on .im-input-wrap {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 22px !important;
+}
+.im-page.im-glass-on .im-input-wrap:focus-within {
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, .25) !important;
+}
+.im-page.im-glass-on .im-input-glass {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+}
+.im-page.im-glass-on .im-input-inner {
+  display: flex;
+  align-items: flex-end;
+  min-height: 42px;
+  padding: 0 6px 0 15px;
+  box-sizing: border-box;
+}
+
+/* 折射底图层：显式 backdrop 只拍壁纸，避免虚拟列表快照错位把输入胶囊拍灰；同时恢复壁纸可见（存量层把 .im-page 背景清成透明）。 */
+.im-page.im-glass-on {
+  position: relative;
+}
+.im-page.im-glass-on .im-glass-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+}
+.im-page.im-glass-on .im-head {
+  z-index: 3;
+}
+.im-page.im-glass-on .im-feed {
+  position: relative;
+  z-index: 1;
+}
+.im-page.im-glass-on .im-composer {
+  z-index: 3;
+}
+
+/* 浅玻璃下输入区小按钮改深色图标（存量是深玻璃时代的白色），深色壁纸保持白色。 */
+.im-page.im-page .im-format-btn,
+.im-page.im-page .im-mic:not(.recording) {
+  color: #3a4656 !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-format-btn,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-mic:not(.recording) {
+  color: #ffffff !important;
+}

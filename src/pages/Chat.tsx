@@ -1,3 +1,4 @@
+import { LiquidGlass, type LiquidGlassHandle } from 'simple-liquid-glass';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -764,6 +765,10 @@ export default function Chat() {
     if (pendingNewCountRef.current !== 0) updatePendingNewCount(() => 0);
   }, [updatePendingNewCount]);
   const [headerCompact, setHeaderCompact] = useState(false);
+  const [reducedTransparency, setReducedTransparency] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-transparency: reduce)').matches);
+  const inputGlassRef = useRef<LiquidGlassHandle | null>(null);
+  const capsuleGlassRef = useRef<LiquidGlassHandle | null>(null);
+  const glassBackdropRef = useRef<HTMLDivElement | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -3039,15 +3044,58 @@ export default function Chat() {
     };
   }, [chatWallpaper]);
 
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const onChange = () => setReducedTransparency(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const glassTone = forceLightBubbles ? 'light' : wallpaperTone;
+  const useLiquidGlass = !reducedTransparency;
+  const liquidGlassColor = glassTone === 'dark' ? 'rgba(30,30,34,0.42)' : 'rgba(255,255,255,0.34)';
+
+  // 场景快照可能在消息/壁纸就绪前拍下（输入胶囊会发灰），就绪与壁纸/收缩变化后主动刷新折射底图。
+  const hasMessages = msgs.length > 0;
+  useEffect(() => {
+    if (!useLiquidGlass) return;
+    const timer = setTimeout(() => {
+      void inputGlassRef.current?.refreshBackdrop();
+      void capsuleGlassRef.current?.refreshBackdrop();
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [useLiquidGlass, hasMessages, chatWallpaper, headerCompact]);
+
   return (
-    <div ref={pageRef} className="im-page" data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
+    <div ref={pageRef} className={'im-page' + (useLiquidGlass ? ' im-glass-on' : '')} data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
       '--im-wallpaper': chatWallpaper,
     } as React.CSSProperties}>
+      {useLiquidGlass && (
+        <div ref={glassBackdropRef} className="im-glass-backdrop" aria-hidden="true" style={{ background: chatWallpaper }} />
+      )}
       <header className={'im-head' + (headerCompact ? ' im-head--compact' : '')}>
         <button className="im-back" aria-label="返回会话列表" onClick={() => goBackOr(nav, '/friends')}>
           <span aria-hidden="true">‹</span>
         </button>
         <button type="button" className="im-contact-stack" aria-label="查看会话资料" onClick={() => setShowDetails(true)}>
+          {useLiquidGlass && headerCompact ? (
+            <LiquidGlass
+              ref={capsuleGlassRef}
+              className="im-capsule-glass"
+              renderer="webgl"
+              autodetectquality
+              maxScale={1.35}
+              reveal="immediate"
+              radius={28}
+              blur={9}
+              dispersion={30}
+              aberrationIntensity={0.16}
+              saturation={158}
+              glassColor={liquidGlassColor}
+              backdropRef={glassBackdropRef}
+              style={{ display: 'block', width: '100%' }}
+            >
+              <span className="im-capsule-inner">
           <span className="im-avatar">
             {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
           </span>
@@ -3065,6 +3113,26 @@ export default function Chat() {
             <span className="im-encryption-status"><span className="im-encryption-dot" aria-hidden="true" />经本站服务器转发</span>
           </span>
           {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
+              </span>
+            </LiquidGlass>
+          ) : (<>
+          <span className="im-avatar">
+            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
+          </span>
+          <span className="im-contact-name-pill">
+            <span className="im-title">{name}</span>
+            {conversationMuted && (
+              <svg className="im-contact-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label="消息免打扰">
+                <path d="M18 9a6 6 0 0 0-11.8-1.5M5 17h14l-1.5-2v-4a5.5 5.5 0 0 0-.7-2.7M10 21h4M3 3l18 18" />
+              </svg>
+            )}
+            <span className="im-contact-chevron" aria-hidden="true">›</span>
+          </span>
+          <span className="im-encryption-meta" aria-label="私信信息，消息经本站服务器转发">
+            <span className="im-encryption-title">私信信息</span>
+            <span className="im-encryption-status"><span className="im-encryption-dot" aria-hidden="true" />经本站服务器转发</span>
+          </span>
+          {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}</>)}
         </button>
         <button type="button" className="im-icon im-video-call im-voice-call" aria-label={isGroup ? '加入群语音' : '语音通话'} title={isGroup ? '加入群语音' : '语音通话'}
           disabled={isGroup ? (groupCallBusy && currentConversationId !== Number(cid)) : (!peer || callBusy)}
@@ -3957,6 +4025,24 @@ export default function Chat() {
           </div>
         )}
         <div className="im-input-wrap">
+          {useLiquidGlass ? (
+            <LiquidGlass
+              ref={inputGlassRef}
+              className="im-input-glass"
+              renderer="webgl"
+              autodetectquality
+              maxScale={1.35}
+              reveal="immediate"
+              radius={22}
+              blur={9}
+              dispersion={30}
+              aberrationIntensity={0.16}
+              saturation={158}
+              glassColor={liquidGlassColor}
+              backdropRef={glassBackdropRef}
+              style={{ display: 'block', flex: '1 1 auto', minWidth: 0 }}
+            >
+              <span className="im-input-inner">
           <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
             aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
             title="文字格式" disabled={uploading || recording}
@@ -4014,6 +4100,68 @@ export default function Chat() {
             onPointerCancel={endSendButtonPress}
             onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
             onClick={handleSendButtonClick}>↑</button>}
+        
+              </span>
+            </LiquidGlass>
+          ) : (<>
+          <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
+            aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
+            title="文字格式" disabled={uploading || recording}
+            onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
+            onClick={event => {
+              // This control only opens/closes the format toolbar. It never applies
+              // bold/spoiler formatting and must not pass a click into message content.
+              event.stopPropagation();
+              if (showFormatPanel) {
+                setFormatPanelPinned(false);
+                setFormatMoreOpen(false);
+                const sel = readComposerSelection() ?? composerSelRef.current;
+                if (sel) {
+                  setComposerSel(null);
+                  composerSelRef.current = null;
+                  inputRef.current?.setSelectionRange(sel.end, sel.end);
+                }
+              } else {
+                setFormatPanelPinned(true);
+              }
+              inputRef.current?.focus({ preventScroll: true });
+            }}>Aa</button>
+          <textarea ref={inputRef} className="im-input" rows={1} enterKeyHint="send"
+            value={text} onChange={e => { setText(e.target.value); notifyTyping(e.target.value); }}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              send();
+            }}
+            onPointerDown={() => setFormatMoreOpen(false)}
+            onSelect={() => {
+              const sel = readComposerSelection();
+              setComposerSel(sel);
+              composerSelRef.current = sel;
+            }}
+            onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
+            placeholder={recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
+          {!text.trim() && !voiceDraft && <button
+            type="button"
+            className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
+            aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
+            title="按住录音，松开发送前试听；向左滑动取消"
+            disabled={uploading}
+            onPointerDown={startVoicePointer}
+            onPointerMove={moveVoicePointer}
+            onPointerUp={endVoicePointer}
+            onPointerCancel={cancelVoicePointer}
+            onClick={handleVoiceMicClick}
+          >
+            {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
+          </button>}
+          {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
+            disabled={uploading || recording}
+            onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
+            onPointerCancel={endSendButtonPress}
+            onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
+            onClick={handleSendButtonClick}>↑</button>}
+        </>)}
         </div>
         <VoiceGlow state={resolveVoiceGlow({ recording, focused: inputFocused })} />
       </form>

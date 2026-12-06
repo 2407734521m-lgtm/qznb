@@ -6120,3 +6120,91 @@
   font-weight: 700;
   border: 1px solid rgba(34, 49, 74, .08) !important;
 }
+
+/* 液态玻璃改浅色版（2026-12-06 用户令：深色毛玻璃不要）：悬浮控件改透明浅玻璃，壁纸透出；深色壁纸自动深玻璃。 */
+.im-page.im-page .im-head--compact .im-contact-stack,
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call,
+.im-page.im-page .im-plus,
+.im-page.im-page .im-input-wrap {
+  background: rgba(255, 255, 255, .55) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
+  backdrop-filter: blur(20px) saturate(1.6) !important;
+  border: 1px solid rgba(255, 255, 255, .65) !important;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, .12), inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 -1px 0 rgba(0, 0, 0, .05) !important;
+  color: #1c1c1e !important;
+}
+.im-page.im-page .im-head--compact .im-title {
+  color: #1c1c1e !important;
+}
+.im-page.im-page .im-head--compact .im-sub {
+  color: #5b6472 !important;
+}
+.im-page.im-page .im-input {
+  color: #1c1c1e !important;
+}
+.im-page.im-page .im-input::placeholder {
+  color: #8a94a6 !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  background: rgba(255, 255, 255, .6) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
+  backdrop-filter: blur(20px) saturate(1.6) !important;
+  border: 1px solid rgba(255, 255, 255, .65) !important;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, .14), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+  color: #1c1c1e !important;
+}
+.im-page.im-page .im-new-msg-btn > span:first-child {
+  color: #1c1c1e !important;
+}
+.im-page.im-page .im-new-msg-btn:active {
+  background: rgba(255, 255, 255, .75) !important;
+}
+
+/* 深色壁纸：深玻璃 + 浅色文字 */
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head--compact .im-contact-stack,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-back,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-video-call,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-plus,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-new-msg-btn {
+  background: rgba(28, 28, 30, .45) !important;
+  border-color: rgba(255, 255, 255, .18) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .12) !important;
+  color: #ffffff !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head--compact .im-title,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-new-msg-btn > span:first-child {
+  color: #ffffff !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head--compact .im-sub {
+  color: rgba(255, 255, 255, .76) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input {
+  color: #ffffff !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-input::placeholder {
+  color: rgba(255, 255, 255, .55) !important;
+}
+
+/* 减少透明度偏好：实色回退 */
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-head--compact .im-contact-stack,
+  .im-page.im-page .im-back,
+  .im-page.im-page .im-video-call,
+  .im-page.im-page .im-plus,
+  .im-page.im-page .im-input-wrap,
+  .im-page.im-page .im-new-msg-btn {
+    background: #f2f2f7 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-head--compact .im-contact-stack,
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-back,
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-video-call,
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-plus,
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap,
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-new-msg-btn {
+    background: #2c2c2e !important;
+  }
+}

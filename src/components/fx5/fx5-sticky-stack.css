@@ -1,0 +1,85 @@
+/* fx5 批次1：452 StickyStackPro 时间线粘性叠卡（时间线页专属）。
+   审美方向 A 清透冷色电影感：白卡、浅灰线、压暗层用墨蓝 #1f2a3a 低透明度，
+   莓红 #B44355 仍由 154 节点/进度线承担点缀，本文件不新增色相。
+   只动 transform / opacity；无 backdrop-blur；滚动驱动、离屏无持续动画。
+   与 350 BackgroundLines 背景层共存：卡面强制实色白底，背景线条只从卡间透出。 */
+
+/* 哨兵：高度为 0 的普通流式标记，文档位置稳定，供被盖进度测量。 */
+.fx5-sticky-sentinel {
+  height: 0;
+}
+
+/* 粘性层：年份容器的直接子层（父层足够高才能粘住），顶边逐张下移一条 peek
+   （--fx5-stack-top 由组件按同年序号注入），后卡 zIndex 更高、滚动时顶上来盖住前卡。
+   顶边叠加安全区，避开大标题吸顶条与刘海。 */
+.fx5-sticky-item {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + var(--fx5-stack-top, 96px));
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+/* 卡面层：被盖进度驱动 scale / y / opacity。变换原点贴左上角——时间线节点
+   在卡左外侧（left:-24px），原点贴左让节点随缩放几乎不漂移、始终压在竖线上。 */
+.fx5-sticky-card {
+  position: relative;
+  transform-origin: left top;
+  will-change: transform, opacity;
+}
+
+/* 压暗层：被盖时墨蓝低透明度盖住前卡（只动 opacity），与缩放一起卖纵深；
+   圆角与卡面一致，不挡点击（pointer-events 由组件在被盖过半时整体关闭）。 */
+.fx5-sticky-dim {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: #1f2a3a;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 卡间距由粘性层 margin 统一负责，卡自身 margin 清零避免双倍间距；
+   叠卡模式下卡面必须实色不透明（长文版式已是 #ffffff !important，这里再兜一层），
+   被盖卡的文字不会透过上层卡叠影重叠；叠影加深一档分层，不用模糊滤镜堆叠。 */
+.timeline-longform .fx5-sticky-card .fx3-tl-item {
+  margin-bottom: 0 !important;
+  background: #ffffff !important;
+  box-shadow: 0 14px 34px rgba(31, 42, 58, .13), 0 3px 10px rgba(31, 42, 58, .07) !important;
+}
+
+/* 超高卡 / 编辑展开态：退出粘性，回到普通流式，保证长内容完整可读。 */
+.fx5-sticky-item.is-flow {
+  position: relative;
+  top: auto;
+}
+
+.fx5-sticky-item.is-flow .fx5-sticky-card {
+  will-change: auto;
+}
+
+.timeline-longform .fx5-sticky-item.is-flow .fx3-tl-item {
+  box-shadow: 0 4px 14px rgba(31, 42, 58, .05) !important;
+}
+
+/* 年份标题粘性：年份组内吸顶，卡片从标题下方滑过并在其下叠放；
+   下一年标题滚到时把上一年标题顶走（同组父容器边界自然推送）。
+   背景与页面底色一致防透字；原 margin-top 改走 padding-top，
+   让粘住时背景从顶边起完整覆盖、不留透字缝。 */
+.timeline-longform .tl-year.fx5-tl-year-sticky {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 52px);
+  z-index: 40;
+  margin-top: 0 !important;
+  margin-bottom: 10px !important;
+  padding: 12px 0 8px;
+  background: #f7f8f8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 幅度减弱在组件的 stickyCoverStyle / stickyTopOffsetPx 里处理（peek 与缩放变小），
+     这里只卸掉常驻合成层提示，粘性与叠放照常。 */
+  .fx5-sticky-card {
+    will-change: auto;
+  }
+}

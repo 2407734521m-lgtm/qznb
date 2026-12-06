@@ -1,0 +1,35 @@
+/* Card3DTiltPro 镜面高光层（fx5 403）：叠在 151 精选卡最前卡面。
+   径向光斑跟随指针、斜向光带随 rotateY 平移；只动 transform / opacity，
+   无 backdrop-blur；pointer-events: none 不挡点击与横滑切换。
+   冷白弱光（最高约 0.24 不透明度由组件按倾角驱动），不改卡片底色。 */
+
+.fx5-tilt-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.fx5-tilt-glare {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, 0) 68%);
+  will-change: transform, opacity;
+}
+
+.fx5-tilt-band {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: 50%;
+  width: 46%;
+  margin-left: -23%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .18) 50%, rgba(255, 255, 255, 0) 100%);
+  will-change: transform, opacity;
+}

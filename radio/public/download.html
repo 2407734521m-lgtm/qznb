@@ -362,6 +362,8 @@
   var previewRemaining = 30;
   var previewPlayedSeconds = 0;
   var previewLastCurrentTime = 0;
+  var previewSeq = 0; // 每次开始/停止试听都递增；旧的异步回调凭序号过期作废
+  var previewTrackId = '';
   var autoLinkKey = ''; // 已对该（本站账号 + 网易云账号）组合尝试过自动绑定，避免重复调 link
 
   function loadSiteSession() {
@@ -864,30 +866,42 @@
     box.appendChild(clear);
   }
 
+  function detachPreviewHandlers(audio) {
+    audio.onplay = null;
+    audio.onpause = null;
+    audio.onseeking = null;
+    audio.onseeked = null;
+    audio.onended = null;
+    audio.onerror = null;
+  }
+
   function stopPreview(hidePanel) {
+    // 先作废一切在途的取源/播放回调：切歌或关闭时，旧歌的 play() 会被 pause 打断
+    // 并以 AbortError 拒绝，那是正常切换、不是播放失败，绝不能把英文原报错贴到旧歌上。
+    previewSeq += 1;
     if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
     previewRemaining = 30;
     previewPlayedSeconds = 0;
     previewLastCurrentTime = 0;
+    if (previewTrackId) setTrackStatus(previewTrackId, '');
+    previewTrackId = '';
     var audio = $('previewAudio');
     if (audio) {
       audio.pause();
       if (hidePanel) {
+        detachPreviewHandlers(audio);
         audio.removeAttribute('src');
         audio.load();
-        audio.onplay = null;
-        audio.onpause = null;
-        audio.onseeking = null;
-        audio.onseeked = null;
-        audio.onended = null;
-        audio.onerror = null;
       }
     }
     if (hidePanel && $('previewPanel')) $('previewPanel').hidden = true;
   }
 
-  function finishPreviewAtLimit(id, audio) {
+  function finishPreviewAtLimit(id, audio, seq) {
+    if (seq !== previewSeq) return;
+    previewSeq += 1;
     if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    detachPreviewHandlers(audio);
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -895,16 +909,25 @@
     setTrackStatus(id, '试听结束（30 秒）');
   }
 
+  // 只透传服务端给的中文原因；浏览器英文原报错（如 play() interrupted）一律换成中文兜底文案。
+  function previewErrorText(e, fallback) {
+    var msg = e && e.message ? String(e.message) : '';
+    return /[一-鿿]/.test(msg) ? msg : fallback;
+  }
+
   function previewTrack(id, btn) {
     if (!siteSession || !loggedIn) { setTrackStatus(id, '请先完成登录。'); return; }
     var t = tracks.find(function (item) { return String(item.id) === String(id); });
     if (!t) return;
     stopPreview(true);
+    var seq = ++previewSeq;
+    previewTrackId = String(id);
     if (btn) btn.disabled = true;
     setTrackStatus(id, '正在准备试听音源…');
     apiFetch('/song/url?id=' + encodeURIComponent(id) + '&quality=standard&name=' + encodeURIComponent(t.name || '') + '&artist=' + encodeURIComponent(t.artist || ''), { credentials:'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (seq !== previewSeq) return; // 已切到别的歌或已关闭：旧结果直接丢弃
         // 网易云可能只返回 freeTrialInfo 对应的试听片段。试听允许使用该片段，
         // 但下载流程仍会单独拒绝 trial=true，不能把试听地址当作完整 MP3 下载。
         if (!d || !d.url || d.playable !== true) {
@@ -924,9 +947,11 @@
         audio.load();
 
         audio.onplay = function () {
+          if (seq !== previewSeq) return;
           if (previewTimer) return;
           previewLastCurrentTime = Number(audio.currentTime) || 0;
           previewTimer = setInterval(function () {
+            if (seq !== previewSeq) { clearInterval(previewTimer); previewTimer = null; return; }
             var currentTime = Number(audio.currentTime) || 0;
             if (audio.paused || audio.ended || audio.seeking) {
               previewLastCurrentTime = currentTime;
@@ -938,26 +963,31 @@
             previewLastCurrentTime = currentTime;
             previewRemaining = Math.max(0, 30 - previewPlayedSeconds);
             $('previewCountdown').textContent = '剩余 ' + Math.ceil(previewRemaining) + ' 秒';
-            if (previewRemaining <= 0.02) finishPreviewAtLimit(id, audio);
+            if (previewRemaining <= 0.02) finishPreviewAtLimit(id, audio, seq);
           }, 250);
           setTrackStatus(id, d.trial === true ? '正在试听网易云试听片段 · 最多 30 秒' : '正在试听 · 最多 30 秒');
         };
         audio.onpause = function () {
+          if (seq !== previewSeq) return;
           previewLastCurrentTime = Number(audio.currentTime) || 0;
         };
         audio.onseeking = function () {
+          if (seq !== previewSeq) return;
           previewLastCurrentTime = Number(audio.currentTime) || 0;
         };
         audio.onseeked = function () {
+          if (seq !== previewSeq) return;
           previewLastCurrentTime = Number(audio.currentTime) || 0;
         };
         audio.onended = function () {
+          if (seq !== previewSeq) return;
           if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
           previewLastCurrentTime = Number(audio.currentTime) || 0;
           $('previewCountdown').textContent = '试听片段播放完毕';
           setTrackStatus(id, '试听片段播放完毕');
         };
         audio.onerror = function () {
+          if (seq !== previewSeq) return;
           if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
           $('previewCountdown').textContent = '音源加载失败';
           setTrackStatus(id, '试听失败：音源加载失败，请稍后重试。');
@@ -969,21 +999,29 @@
           var play = audio.play();
           if (play && typeof play.then === 'function') {
             play.catch(function (e) {
-              if (e && e.name === 'NotAllowedError') {
+              if (seq !== previewSeq) return; // 已被切歌/关闭打断，不是失败
+              if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) {
+                // 自动播放被拦，或播放刚起步就被暂停打断：音源还在，点播放键即可续上
                 $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
                 setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
+              } else if (e && e.name === 'NotSupportedError') {
+                $('previewCountdown').textContent = '音源暂时放不了';
+                setTrackStatus(id, '播放失败：这个音源暂时放不了，请换一首或稍后重试。');
               } else {
-                setTrackStatus(id, '播放失败：' + (e && e.message || '请稍后重试'));
+                $('previewCountdown').textContent = '播放失败';
+                setTrackStatus(id, '播放失败：请稍后重试，或换一首试听。');
               }
             });
           }
         } catch (e) {
+          if (seq !== previewSeq) return;
           $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
           setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
         }
       })
       .catch(function (e) {
-        setTrackStatus(id, '无法试听：' + (e && e.message || '网络错误'));
+        if (seq !== previewSeq) return;
+        setTrackStatus(id, '无法试听：' + previewErrorText(e, '网络错误，请稍后重试'));
       })
       .finally(function () { if (btn) btn.disabled = false; });
   }

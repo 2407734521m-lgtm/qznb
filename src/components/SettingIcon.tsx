@@ -2,7 +2,7 @@
 export type SettingIconName =
   | 'account' | 'lock' | 'settings' | 'bell' | 'chat' | 'play' | 'wallpaper'
   | 'palette' | 'font' | 'device' | 'key' | 'history' | 'content' | 'help'
-  | 'photo' | 'calendar';
+  | 'photo' | 'calendar' | 'download';
 
 export default function SettingIcon({ name, size = 23 }: { name: SettingIconName; size?: number }) {
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -24,6 +24,7 @@ export default function SettingIcon({ name, size = 23 }: { name: SettingIconName
       {name === 'help' && <><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.5 1.5c-.9 1.1-2.1 1.4-2.1 3M12 17.5v.1"/></>}
       {name === 'photo' && <><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4.5 3 3L16 12l3 3"/></>}
       {name === 'calendar' && <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></>}
+      {name === 'download' && <><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11A2.5 2.5 0 0 0 20 18.5V17"/></>}
     </svg>
   );
 }

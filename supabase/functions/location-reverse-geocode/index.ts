@@ -61,6 +61,28 @@ function uniqueParts(values: Array<string | undefined>): string[] {
   return [...new Set(values.map(value => (value || "").trim()).filter(Boolean))];
 }
 
+// AbortSignal.timeout 在个别运行时版本上会直接抛错，用 AbortController
+// 手工计时最稳妥。日志只记上游状态码/错误名，绝不记坐标。
+async function fetchWithTimeout(url: URL, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function streetLike(value: unknown): boolean {
+  return typeof value === "string" && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
+}
+
+function pickName(...values: unknown[]): string | undefined {
+  return values.find(
+    value => typeof value === "string" && value.trim().length > 0 && !streetLike(value)
+  ) as string | undefined;
+}
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("Origin");
   if (origin && !allowedOrigins.has(origin)) {
@@ -162,15 +184,15 @@ Deno.serve(async (request: Request) => {
         if (!firstCall) await new Promise(resolve => setTimeout(resolve, 1100));
         firstCall = false;
         try {
-          const response = await fetch(endpointUrl, {
+          const response = await fetchWithTimeout(endpointUrl, {
             headers: {
               "Accept": "application/json",
               "User-Agent": "QianzhiLocation/1.0 (+https://qianzhi.pw)",
               "Referer": "https://qianzhi.pw/",
             },
-            signal: AbortSignal.timeout(10000),
-          });
+          }, 10000);
           if (!response.ok) {
+            console.error("nominatim upstream status", response.status, "zoom", zoom);
             upstreamFailed = true;
             continue;
           }
@@ -179,23 +201,50 @@ Deno.serve(async (request: Request) => {
           // zoom 10 下 address.city 可能是街道级地名（如平昌的「同州街道」），
           // 本站只保存县/市级地区：优先取 county 等县级字段，并滤掉街道级名称，
           // 否则拼出的标签会被前端的地区校验直接拒绝、整条定位链白走。
-          const streetLike = (value: unknown) => typeof value === "string"
-            && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
-          const pick = (...values: unknown[]) => values.find(
-            value => typeof value === "string" && value.trim().length > 0 && !streetLike(value)
-          ) as string | undefined;
-          const local = pick(address.county, address.town, address.village, address.municipality,
+          const local = pickName(address.county, address.town, address.village, address.municipality,
             address.city_district, address.district, address.city);
-          const prefecture = pick(address.region, address.city);
-          const state = pick(address.state, address.province, address.state_district);
+          const prefecture = pickName(address.region, address.city);
+          const state = pickName(address.state, address.province, address.state_district);
           parts = uniqueParts([local, prefecture, state, address.country]);
           upstreamFailed = false;
           break;
-        } catch {
+        } catch (error) {
+          console.error("nominatim fetch failed", error instanceof Error ? error.name : "unknown", "zoom", zoom);
           upstreamFailed = true;
         }
       }
       if (parts.length) break;
+    }
+    if (!parts.length) {
+      // Nominatim 对机房出口 IP 经常限流/拒绝（2026-12-06 实测服务端通道
+      // 恒 503、缓存表从未写入）：服务端再走一遍 BigDataCloud 兜底，
+      // 与前端直连通道同一口径（滤街道级、只拼区县级地区），
+      // 避免服务端通道整条不可用时只能靠前端兜底。
+      try {
+        const bdcUrl = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+        bdcUrl.searchParams.set("latitude", latitude.toFixed(2));
+        bdcUrl.searchParams.set("longitude", longitude.toFixed(2));
+        bdcUrl.searchParams.set("localityLanguage", "zh");
+        const bdcResponse = await fetchWithTimeout(bdcUrl, {
+          headers: { "Accept": "application/json" },
+        }, 10000);
+        if (!bdcResponse.ok) {
+          console.error("bigdatacloud upstream status", bdcResponse.status);
+          upstreamFailed = true;
+        } else {
+          const bdc = await bdcResponse.json();
+          parts = uniqueParts([
+            pickName(bdc?.locality),
+            pickName(bdc?.city),
+            pickName(bdc?.principalSubdivision),
+            pickName(bdc?.countryName),
+          ]);
+          if (parts.length) upstreamFailed = false;
+        }
+      } catch (error) {
+        console.error("bigdatacloud fetch failed", error instanceof Error ? error.name : "unknown");
+        upstreamFailed = true;
+      }
     }
     if (!parts.length) {
       return upstreamFailed
@@ -211,8 +260,10 @@ Deno.serve(async (request: Request) => {
     }, { onConflict: "location_key" });
 
     return json({ location, precision: "city_region" }, 200, origin);
-  } catch {
-    // Do not log request coordinates or upstream location payloads.
+  } catch (error) {
+    // Do not log request coordinates or upstream location payloads;
+    // the error name alone is enough to tell failures apart in logs.
+    console.error("location function failed", error instanceof Error ? error.name : "unknown");
     return json({ error: "地区识别暂时不可用，请手动填写城市或地区。" }, 503, origin);
   }
 });

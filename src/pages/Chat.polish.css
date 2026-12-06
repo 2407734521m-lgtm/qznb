@@ -6960,3 +6960,27 @@
     background: linear-gradient(to bottom, rgba(8, 16, 26, .5) 0%, rgba(8, 16, 26, .38) 50%, rgba(8, 16, 26, 0) 100%) !important;
   }
 }
+
+/* --- 15. 审计批次一：性能与减动效（2026-12-06）----------------------
+   日期药丸已是 .82/.72 实底，blur(16px) 基本被底色盖住、纯属滚动
+   重绘开销，去掉（O2）。收缩态顶栏渐隐带缩到 +24px、模糊 4px，
+   每滚动帧重绘面积更小（O3）。减动效下顶栏高度/头像过渡一并关掉
+   （Y9，此前只关了 keyframe）。 */
+.im-page.im-page .im-day {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-head--compact::after {
+  height: calc(100% + 24px) !important;
+  -webkit-backdrop-filter: blur(4px) saturate(1.1) !important;
+  backdrop-filter: blur(4px) saturate(1.1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-head,
+  .im-page.im-page .im-contact-stack,
+  .im-page.im-page .im-contact-stack .im-avatar,
+  .im-page.im-page .im-capsule-glass,
+  .im-page.im-page .im-capsule-inner {
+    transition: none !important;
+  }
+}

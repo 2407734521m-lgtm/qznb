@@ -93,6 +93,9 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
     light: 'rgba(255, 255, 255, 0.82)',
     shade: 'rgba(75, 85, 99, 0.3)',
   });
+  // 提示字色随遮罩底色亮度切换：浅色调对方气泡是浅灰底，白字对比约 1.2:1
+  // 几乎看不见（审计 R5），浅底改深字。
+  const [hintOnLight, setHintOnLight] = useState(true);
   const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
   const rafRef = useRef(0);
   const lastFrameRef = useRef(0);
@@ -190,6 +193,11 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
       light: isMine ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.88)',
       shade: isMine ? 'rgba(0, 42, 112, 0.42)' : 'rgba(75, 85, 99, 0.32)',
     };
+    const rgb = background.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    if (rgb.length >= 3) {
+      const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+      setHintOnLight(lum > 0.55);
+    }
   };
 
   const paintField = (now = performance.now()) => {
@@ -447,6 +455,14 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
       scheduleRecover();
     };
     document.addEventListener('scrollend', recoverAfterScroll, true);
+    // 旧版 Safari 无 scrollend：滚动停下 400ms 后兜底盖回（审计 Y10）。
+    let scrollFallbackTimer: number | null = null;
+    const onAnyScroll = () => {
+      if (!pendingScrollRecoverRef.current) return;
+      if (scrollFallbackTimer !== null) window.clearTimeout(scrollFallbackTimer);
+      scrollFallbackTimer = window.setTimeout(recoverAfterScroll, 400);
+    };
+    document.addEventListener('scroll', onAnyScroll, true);
     motionQuery.addEventListener('change', syncMotionPreference);
 
     const loop = (now: number) => {
@@ -463,6 +479,8 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       document.removeEventListener('scrollend', recoverAfterScroll, true);
+      document.removeEventListener('scroll', onAnyScroll, true);
+      if (scrollFallbackTimer !== null) window.clearTimeout(scrollFallbackTimer);
       motionQuery.removeEventListener('change', syncMotionPreference);
       if (recoveryTimerRef.current !== null) {
         window.clearTimeout(recoveryTimerRef.current);
@@ -746,13 +764,13 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
             bottom: 1,
             left: 0,
             margin: 0,
-            color: 'rgba(255,255,255,.84)',
+            color: hintOnLight ? 'rgba(60,70,84,.78)' : 'rgba(255,255,255,.84)',
             fontSize: 10,
             fontWeight: 600,
             lineHeight: '13px',
             textAlign: 'center',
             letterSpacing: '.02em',
-            textShadow: '0 1px 5px rgba(0,0,0,.42)',
+            textShadow: hintOnLight ? '0 1px 4px rgba(255,255,255,.5)' : '0 1px 5px rgba(0,0,0,.42)',
             pointerEvents: 'none',
             whiteSpace: 'nowrap',
           }}

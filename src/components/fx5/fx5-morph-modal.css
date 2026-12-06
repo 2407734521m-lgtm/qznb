@@ -1,0 +1,20 @@
+/* fx5 419 MorphModalPro 变形弹窗 Pro 样式。
+   动画只动 transform / opacity / filter + border-radius 插值（变形插值允许项）；
+   不新增 backdrop-blur（蒙层既有单层 blur 不叠加）；reduced-motion 只减弱幅度。
+   主按钮浅暖橙渐变与危险按钮样式仍由 fx3-dialog.css 提供，这里不覆盖。 */
+
+/* 变形中的卡面：内容裁到正在插值的圆角内，will-change 只挂变形三件套 */
+.fx5-morph-card {
+  overflow: hidden;
+  will-change: transform, opacity, filter;
+}
+
+/* 内容层：变形后段淡入，单独合成层避免重绘卡面阴影 */
+.fx5-morph-content {
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱合成提示，不停用变形（幅度/速度减弱由 fx5MorphHelpers 的参数负责） */
+  .fx5-morph-content { will-change: opacity; }
+}

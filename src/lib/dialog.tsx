@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import SlideToConfirm from '../components/SlideToConfirm';
+import { type TriggerPoint } from '../components/fx3/fx3Dialog2';
 import {
-  MODAL_SPRING, MODAL_SPRING_REDUCED, springOffset, springOrigin,
-  type TriggerPoint,
-} from '../components/fx3/fx3Dialog2';
+  MorphCard, captureMorphTrigger, noteMorphPointerDown,
+  type MorphTriggerSnapshot,
+} from '../components/fx5/MorphModalPro';
 import '../components/fx3/fx3-dialog.css';
 import '../components/fx3/fx3-dialog2.css';
 
@@ -17,6 +18,7 @@ type ConfirmReq = {
   kind: 'confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
   origin: TriggerPoint | null;
+  morph: MorphTriggerSnapshot | null;
   resolve: (v: boolean) => void;
 };
 /**
@@ -27,17 +29,20 @@ type SlideConfirmReq = {
   kind: 'slide-confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
   origin: TriggerPoint | null;
+  morph: MorphTriggerSnapshot | null;
   resolve: (v: boolean) => void;
 };
 type AlertReq = {
   kind: 'alert'; id: number; message: string; confirmText: string;
   origin: TriggerPoint | null;
+  morph: MorphTriggerSnapshot | null;
   resolve: () => void;
 };
 type PromptReq = {
   kind: 'prompt'; id: number; title: string; placeholder: string;
   confirmText: string; cancelText: string;
   origin: TriggerPoint | null;
+  morph: MorphTriggerSnapshot | null;
   resolve: (v: string | null) => void;
 };
 type Req = ConfirmReq | SlideConfirmReq | AlertReq | PromptReq;
@@ -90,7 +95,7 @@ export function confirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'confirm', id: ++seq, message, origin: captureTriggerPoint(),
+      kind: 'confirm', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -105,7 +110,7 @@ export function slideConfirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'slide-confirm', id: ++seq, message, origin: captureTriggerPoint(),
+      kind: 'slide-confirm', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -117,7 +122,7 @@ export function slideConfirmDialog(message: string, opts?: {
 export function alertDialog(message: string, opts?: { confirmText?: string }): Promise<void> {
   return new Promise<void>(resolve => {
     enqueue({
-      kind: 'alert', id: ++seq, message, origin: captureTriggerPoint(),
+      kind: 'alert', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
       confirmText: opts?.confirmText ?? '好的',
       resolve,
     });
@@ -129,7 +134,7 @@ export function promptDialog(title: string, opts?: {
 }): Promise<string | null> {
   return new Promise<string | null>(resolve => {
     enqueue({
-      kind: 'prompt', id: ++seq, title, origin: captureTriggerPoint(),
+      kind: 'prompt', id: ++seq, title, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
       placeholder: opts?.placeholder ?? '',
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
@@ -198,21 +203,16 @@ function PromptBody({ req }: { req: PromptReq }) {
 export function DialogHost() {
   const req = useSyncExternalStore(subscribe, getSnapshot);
   const reduceMotion = Boolean(useReducedMotion());
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
   // 138：常驻记录最近一次按下位置，供 captureTriggerPoint 取触发点（只读坐标，不拦截事件）。
+  // 419：同一监听顺带记录按下命中的交互元素，供 captureMorphTrigger 量触发 rect。
   useEffect(() => {
     function onPointerDown(e: PointerEvent) {
       lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
+      noteMorphPointerDown(e);
     }
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => window.removeEventListener('pointerdown', onPointerDown, true);
   }, []);
-  // 138：量卡片未缩放尺寸（offsetWidth 不受 transform 影响），算缩放原点用。
-  useLayoutEffect(() => {
-    if (!req || !cardRef.current) { setCardSize(null); return; }
-    setCardSize({ width: cardRef.current.offsetWidth, height: cardRef.current.offsetHeight });
-  }, [req?.id]);
   useEffect(() => {
     if (!req) return;
     const r = req;
@@ -227,14 +227,8 @@ export function DialogHost() {
     return () => window.removeEventListener('keydown', onKey);
   }, [req]);
   const r = req;
-  // 138：从触发点缩放——原点/位移由纯函数算，量不到卡片时先用估算尺寸（首帧前 layout effect 会校正）。
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const origin = springOrigin(
-    r?.origin,
-    cardSize ?? { width: Math.min(400, Math.max(200, viewport.width - 40)), height: 220 },
-    viewport,
-  );
-  const offset = springOffset(r?.origin, viewport);
+  // 419：卡片呈现（变形/138 回退的量测与动画）由 MorphCard 自行处理，
+  // 这里只把入队时捕获的触发点与触发快照传下去，队列与确认逻辑不变。
 
   function backdrop() {
     if (!r || r.kind === 'prompt') return; // 输入型弹窗：点蒙层不丢已输入内容，只能点取消/确认
@@ -255,24 +249,24 @@ export function DialogHost() {
           onClick={backdrop}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          // 419：有触发快照时蒙层退场淡出与变形收回同长（300/200ms），
+          // 免得蒙层先透明把收回尾巴藏掉；无快照保持既有 180ms（reduced 0.01）。
+          exit={{
+            opacity: 0,
+            transition: {
+              duration: r.morph ? (reduceMotion ? 0.2 : 0.3) : (reduceMotion ? 0.01 : 0.18),
+              ease: [0.22, 1, 0.36, 1],
+            },
+          }}
           transition={{ duration: reduceMotion ? 0.01 : 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
-          <motion.div
-            ref={cardRef}
+          <MorphCard
+            snapshot={r.morph}
+            originPoint={r.origin}
+            reduceMotion={reduceMotion}
             className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card' : 'qz-ios26-dialog-card'}
-            style={{ ...cardStyle, transformOrigin: origin.css }}
+            style={cardStyle}
             onClick={e => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            initial={reduceMotion
-              ? { opacity: 0, x: Math.round(offset.x * 0.3), y: Math.round(offset.y * 0.3) + 2, scale: 0.985, filter: 'blur(2px)' }
-              : { opacity: 0, x: offset.x, y: offset.y + 8, scale: 0.9, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={reduceMotion
-              ? { opacity: 0, x: Math.round(offset.x * 0.2), y: Math.round(offset.y * 0.2) + 1, scale: 0.99, filter: 'blur(1px)' }
-              : { opacity: 0, x: Math.round(offset.x * 0.6), y: Math.round(offset.y * 0.6) + 4, scale: 0.95, filter: 'blur(4px)' }}
-            transition={reduceMotion ? MODAL_SPRING_REDUCED : MODAL_SPRING}
           >
             {r.kind === 'prompt' ? (
               <PromptBody key={r.id} req={r} />
@@ -312,7 +306,7 @@ export function DialogHost() {
                 </div>
               </>
             )}
-          </motion.div>
+          </MorphCard>
         </motion.div>
       )}
     </AnimatePresence>

@@ -6888,3 +6888,39 @@
     animation: none !important;
   }
 }
+
+/* --- 13. 日期药丸/页脚时间改实底小牌（2026-12-06 #941 复验修正）-----
+   #941 的半透明浅磨砂在真机照片的浅色区（椅面/拖鞋）失效：壁纸
+   深浅是整图平均判定，照片局部有大片浅区，.16 白底压上去只比
+   背景亮约 10，白色药丸字对比 1.3-2.3:1、页脚时间 1.14:1。
+   半透明底保证不了任意照片局部对比，改实底小牌：深色调深底
+   .72 不透明 + 白边 + 近白字（浅区靠底色、深区靠边框分界）；
+   浅色调白底 .82 + 深字。页脚时间同样加小牌底，不再裸贴照片。 */
+.im-page.im-page[data-wallpaper-tone="dark"] .im-day {
+  background: rgba(16, 24, 36, .72) !important;
+  border: .5px solid rgba(255, 255, 255, .35) !important;
+  color: #F4F8FC !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-day {
+  background: rgba(255, 255, 255, .82) !important;
+  border: .5px solid rgba(34, 49, 74, .16) !important;
+  color: #33445C !important;
+}
+.im-page.im-page .im-message-footer {
+  width: fit-content !important;
+  max-width: 100% !important;
+  padding: 1px 7px !important;
+  border-radius: 999px !important;
+  text-shadow: none !important;
+}
+.im-page.im-page .im-message-footer.mine {
+  margin-left: auto !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-message-footer {
+  background: rgba(16, 24, 36, .55) !important;
+  color: #EDF3FA !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-message-footer {
+  background: rgba(255, 255, 255, .65) !important;
+  color: #43536B !important;
+}

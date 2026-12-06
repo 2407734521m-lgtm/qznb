@@ -271,6 +271,43 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   gap: 5px;
   pointer-events: none;
 }
+/* Unread badge (batch 4): rides the pill's top-right corner. JS sets the
+   horizontal offset from the measured pill width; the badge itself only
+   fades/scales in, so it never fights the shape spring. */
+.qz-island-unread-badge {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--qz-island-anchor-top) + var(--qz-island-shape-top) - 7px);
+  display: inline-flex;
+  min-width: 17px;
+  height: 17px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border: 1.5px solid rgba(255,255,255,.92);
+  border-radius: 999px;
+  color: #fff;
+  background: #e5484d;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: transform 200ms cubic-bezier(.22,1,.36,1);
+  animation: qz-island-unread-badge-in 180ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes qz-island-unread-badge-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.qz-island-host[data-qz-island-reduced="true"] .qz-island-unread-badge {
+  transition: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-island-unread-badge { transition: none; animation: none; }
+}
 .qz-island-dot {
   width: 5px;
   height: 5px;

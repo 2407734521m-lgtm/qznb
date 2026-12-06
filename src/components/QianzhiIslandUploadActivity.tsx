@@ -25,7 +25,7 @@ function DoneIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.2 12.4 2.6 2.6 5-5.4" />
+      <path className="qz-upload-island-check" d="m8.2 12.4 2.6 2.6 5-5.4" />
     </svg>
   );
 }
@@ -85,7 +85,7 @@ export function createUploadIslandActivity(input: UploadIslandActivityInput): Ac
       leading: (
         // Keyed on status so the arrival animation replays when the transfer
         // settles: uploading → completed is a visible change, not a silent swap.
-        <span key={input.status} className="qz-upload-island-compact">
+        <span key={input.status} className={'qz-upload-island-compact' + (input.status === 'completed' ? ' is-completed' : '')}>
           <span className="qz-upload-island-icon">{input.status === 'completed' ? <DoneIcon /> : input.status === 'failed' ? <FailedIcon /> : <UploadIcon />}</span>
           <span>{input.status === 'uploading' ? (input.count > 1 ? '上传 ' + input.count + ' 项' : '上传中') : input.status === 'completed' ? '已完成' : '失败'}</span>
         </span>

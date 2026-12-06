@@ -15,6 +15,35 @@
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Completion pop (batch 4, C-mix): the settled pill pops once over 220ms
+   (scale 1 → 1.035 → 1) while the check draws itself in 160ms; App holds
+   the completed state 900ms before the pill settles away. P3 and reduced
+   motion keep the plain arrival. */
+.qz-upload-island-compact.is-completed {
+  animation: qz-upload-island-pop 220ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes qz-upload-island-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+.qz-upload-island-compact.is-completed .qz-upload-island-check {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: qz-upload-island-check-draw 160ms ease-out 40ms both;
+}
+@keyframes qz-upload-island-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.qz-island-host[data-qz-island-perf="p3"] .qz-upload-island-compact.is-completed,
+.qz-island-host[data-qz-island-reduced="true"] .qz-upload-island-compact.is-completed {
+  animation: none;
+}
+.qz-island-host[data-qz-island-perf="p3"] .qz-upload-island-compact.is-completed .qz-upload-island-check,
+.qz-island-host[data-qz-island-reduced="true"] .qz-upload-island-compact.is-completed .qz-upload-island-check {
+  animation: none;
+  stroke-dashoffset: 0;
+}
 .qz-upload-island-icon,
 .qz-upload-island-minimal {
   display: inline-grid;
@@ -113,6 +142,7 @@
   .qz-upload-island-track > span.is-indeterminate { animation: none; width: 55%; }
   .qz-upload-island-compact,
   .qz-upload-island-minimal { animation: none; }
+  .qz-upload-island-compact.is-completed .qz-upload-island-check { animation: none; stroke-dashoffset: 0; }
 }
 
 /* Per-file rows under the aggregate bar when several uploads run at once. */

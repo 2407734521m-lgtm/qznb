@@ -74,6 +74,29 @@ describe('combineIslandAlertBatch', () => {
     const batch = combineIslandAlertBatch([inner!, makeAlert({ id: 'c' })]);
     expect(batch?.count).toBe(3);
   });
+
+  it('merges mentions into one @我 banner opening the latest conversation', () => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const batch = combineIslandAlertBatch([
+      makeAlert({ id: 'm1', kind: 'message', priority: 58, mention: true, title: '千 @ 了你', onPress: first }),
+      makeAlert({ id: 'like', kind: 'interaction', priority: 28 }),
+      makeAlert({ id: 'm2', kind: 'message', priority: 58, mention: true, title: '只只 @ 了你', onPress: latest }),
+    ]);
+    expect(batch).toMatchObject({ mention: true, title: '有人 @ 了你 ×2', count: 2, durationMs: 3000, priority: 58 });
+    batch?.onPress?.();
+    expect(latest).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('keeps a single mention wording without a count suffix', () => {
+    const batch = combineIslandAlertBatch([
+      makeAlert({ id: 'm1', kind: 'message', priority: 58, mention: true, title: '千 @ 了你' }),
+      makeAlert({ id: 'like', kind: 'interaction', priority: 28 }),
+    ]);
+    expect(batch?.title).toBe('有人 @ 了你');
+    expect(batch?.count).toBe(1);
+  });
 });
 
 

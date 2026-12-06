@@ -19,6 +19,7 @@ import {
   type DragSample,
 } from '../lib/island';
 import QianzhiIslandTaskDrawer from './QianzhiIslandTaskDrawer';
+import { formatIslandUnreadBadge, shouldShowIslandUnreadBadge } from './islandMention';
 import {
   MUSIC_CARD_STAGGER,
   PLAY_ICON_DOWN_SCALE,
@@ -673,6 +674,65 @@ function IslandActivityDots({ cycle, docked, fullscreenSuppressed, expanded }: {
   );
 }
 
+/**
+ * Unread badge on the pill (batch 4): App broadcasts the combined unread
+ * count (messages + notifications); the badge rides the pill's top-right
+ * corner, tracking the pill width through its morphs. Visual only — taps
+ * still belong to the pill underneath.
+ */
+function IslandUnreadBadge({ count, visible, hostRef }: { count: number; visible: boolean; hostRef: RefObject<HTMLDivElement | null> }) {
+  const [offsetX, setOffsetX] = useState<number | null>(null);
+  const text = formatIslandUnreadBadge(count);
+
+  useEffect(() => {
+    if (!visible) return;
+    const host = hostRef.current;
+    if (!host) return;
+    let frame = 0;
+    let lastOffset: number | null = null;
+    // The pill's hit button tracks the idle geometry, not the morphed
+    // shape, so measure the SVG pill path itself: its box is the visual
+    // pill through every spring frame.
+    const measure = () => {
+      frame = requestAnimationFrame(measure);
+      if (document.visibilityState !== 'visible') return;
+      const pillPath = host.querySelector<SVGPathElement>('svg > path');
+      if (!pillPath) return;
+      const rect = pillPath.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      // In the two-activity minimal presentation the detached bubble sits
+      // right of the sensor; anchor to whichever visual edge is rightmost
+      // so the badge never hides behind the sensor housing.
+      let rightEdge = rect.left + rect.width;
+      host.querySelectorAll<SVGPathElement>('svg > path').forEach(path => {
+        const box = path.getBoundingClientRect();
+        if (box.width > 0) rightEdge = Math.max(rightEdge, box.left + box.width);
+      });
+      // Badge centre sits 9px inside the pill's right edge, relative to the
+      // viewport centre the pill is anchored to.
+      const next = rightEdge - window.innerWidth / 2 - 9;
+      if (lastOffset === null || Math.abs(next - lastOffset) > 0.5) {
+        lastOffset = next;
+        setOffsetX(next);
+      }
+    };
+    frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, [visible, hostRef]);
+
+  if (!visible || text === null || offsetX === null) return null;
+  return (
+    <span
+      className="qz-island-unread-badge"
+      role="status"
+      aria-label={`${count} 条未读`}
+      style={{ transform: `translateX(calc(-50% + ${offsetX}px))` }}
+    >
+      {text}
+    </span>
+  );
+}
+
 export const MusicIslandView = ({
   value,
   hostRef,
@@ -682,6 +742,18 @@ export const MusicIslandView = ({
 }) => {
   const [docked, setDocked] = useState(false);
   const [fullscreenSuppressed, setFullscreenSuppressed] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // App owns the unread counts (messages + notifications) and broadcasts
+  // the total; the badge is the island's only use for it.
+  useEffect(() => {
+    const onUnreadCount = (event: Event) => {
+      const count = Number((event as CustomEvent<{ count?: number }>).detail?.count);
+      setUnreadCount(Number.isFinite(count) && count > 0 ? Math.floor(count) : 0);
+    };
+    window.addEventListener('qz-island-unread-count', onUnreadCount);
+    return () => window.removeEventListener('qz-island-unread-count', onUnreadCount);
+  }, []);
   const islandActions = useIslandActions();
   const { tier: perfTier } = useIslandPerfTier();
   const reduceMotion = useIslandReducedMotion();
@@ -1077,6 +1149,17 @@ export const MusicIslandView = ({
               style={{ top: 'var(--qz-island-anchor-top, max(env(safe-area-inset-top, 0px), 18px))', zIndex: 4001 }}
             />
             <IslandActivityDots cycle={cycleState} docked={docked} fullscreenSuppressed={fullscreenSuppressed} expanded={presentation === 'expanded'} />
+            <IslandUnreadBadge
+              count={unreadCount}
+              hostRef={hostRef}
+              visible={shouldShowIslandUnreadBadge({
+                count: unreadCount,
+                presentation,
+                alertActive: value.activityIds.some(id => id.startsWith('qz-alert-')),
+                docked,
+                fullscreenSuppressed,
+              })}
+            />
           </div>
         )}
         {docked && showIslandHost && (

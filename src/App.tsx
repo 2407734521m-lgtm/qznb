@@ -19,6 +19,8 @@ import { readCachedUserPreferences, resolveMotionReduced, useQuietHoursActive } 
 import { useIslandActions } from './lib/island';
 import { showIslandAlert } from './components/QianzhiIslandAlert';
 import { createIslandAlertScheduler } from './components/islandAlertScheduler';
+import { MENTION_ALERT_PRIORITY, MENTION_BANNER_TIMING, messageMentionsUser } from './components/islandMention';
+import { createCountdownIslandActivity, resolveCountdownLabel } from './components/QianzhiIslandCountdownActivity';
 import { haptic } from './lib/haptics';
 import { createUploadIslandActivity } from './components/QianzhiIslandUploadActivity';
 import { createDownloadIslandActivity } from './components/QianzhiIslandDownloadActivity';
@@ -187,15 +189,19 @@ function isTabActive(tab: string, path: string) {
 }
 
 // 私聊红点：任一会话有未读数即亮。复用私聊页同一 RPC，不新增表与字段。
-async function fetchMessageUnread(client: typeof supabase, uid: string): Promise<boolean> {
+// 岛上未读角标还要总数，所以这里返回计数，红点用 count > 0。
+async function fetchMessageUnreadCount(client: typeof supabase, uid: string): Promise<number> {
   try {
     const { data, error } = await client.rpc('my_conversations');
-    if (error) return false;
+    if (error) return 0;
     const conversations = (data ?? []) as Array<Record<string, unknown>>;
-    // 点9：免打扰会话的未读不亮 Dock 红点。
-    return conversations.some(item => item.muted !== true && Number(item.unread_count ?? 0) > 0);
+    // 点9：免打扰会话的未读不亮 Dock 红点，也不计入岛上未读角标。
+    return conversations.reduce(
+      (sum, item) => sum + (item.muted === true ? 0 : Math.max(0, Number(item.unread_count ?? 0) || 0)),
+      0,
+    );
   } catch {
-    return false;
+    return 0;
   }
 }
 
@@ -711,35 +717,43 @@ function Shell() {
     window.addEventListener('board-read', h);
     return () => window.removeEventListener('board-read', h);
   }, []);
-  // 私聊红点：有未读私信时显示；切页与新消息到达时都刷新
-  const [messageUnread, setMessageUnread] = useState(false);
+  // 私聊红点：有未读私信时显示；切页与新消息到达时都刷新。计数同时供岛上未读角标用。
+  const [messageUnreadCount, setMessageUnreadCount] = useState(0);
+  const messageUnread = messageUnreadCount > 0;
   useEffect(() => {
-    if (!session) { setMessageUnread(false); return; }
+    if (!session) { setMessageUnreadCount(0); return; }
     let alive = true;
     (async () => {
       try {
-        const unread = await fetchMessageUnread(supabase, session.user.id);
-        if (alive) setMessageUnread(unread);
+        const count = await fetchMessageUnreadCount(supabase, session.user.id);
+        if (alive) setMessageUnreadCount(count);
       } catch { /* 忽略，红点不影响主流程 */ }
     })();
     return () => { alive = false; };
   }, [session, loc.pathname]);
-  // 站内通知红点
-  const [notifUnread, setNotifUnread] = useState(false);
+  // 站内通知红点（计数供岛上未读角标用）
+  const [notifUnreadCount, setNotifUnreadCount] = useState(0);
+  const notifUnread = notifUnreadCount > 0;
   useEffect(() => {
-    if (!session) { setNotifUnread(false); return; }
+    if (!session) { setNotifUnreadCount(0); return; }
     let alive = true;
     (async () => {
       try {
         const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
           .eq('profile_id', session.user.id).eq('is_read', false);
-        if (alive) setNotifUnread((count ?? 0) > 0);
+        if (alive) setNotifUnreadCount(count ?? 0);
       } catch {}
     })();
     return () => { alive = false; };
   }, [session, loc.pathname]);
+  // 岛上未读角标：私信未读 + 站内通知未读，变化时广播给灵动岛宿主。
   useEffect(() => {
-    if (!session) { setNotifUnread(false); return; }
+    window.dispatchEvent(new CustomEvent('qz-island-unread-count', {
+      detail: { count: messageUnreadCount + notifUnreadCount },
+    }));
+  }, [messageUnreadCount, notifUnreadCount]);
+  useEffect(() => {
+    if (!session) { setNotifUnreadCount(0); return; }
     let alive = true;
     const uid = session.user.id;
     const seenNotificationIds = new Set<string>();
@@ -760,7 +774,7 @@ function Shell() {
         const { count, error } = await supabase.from('notifications')
           .select('id', { count: 'exact', head: true })
           .eq('profile_id', uid).eq('is_read', false);
-        if (alive && !error) setNotifUnread((count ?? 0) > 0);
+        if (alive && !error) setNotifUnreadCount(count ?? 0);
       } catch {
         // 请求失败时保留上次红点状态。
       }
@@ -822,8 +836,8 @@ function Shell() {
       // 新私信一到就刷新 Dock 红点，不等切页；提醒弹窗本身仍按通知偏好走。
       void (async () => {
         try {
-          const unread = await fetchMessageUnread(supabase, uid);
-          if (alive) setMessageUnread(unread);
+          const count = await fetchMessageUnreadCount(supabase, uid);
+          if (alive) setMessageUnreadCount(count);
         } catch { /* 忽略，红点不影响主流程 */ }
       })();
       if (document.visibilityState !== 'visible' || quietHoursActiveRef.current) return;
@@ -852,6 +866,24 @@ function Shell() {
       }
 
       const senderName = String(conversation.display_name || conversation.username || '好友').slice(0, 32);
+
+      // @我：群聊里 @ 了我走专属条幅（800ms 合并窗口、停留 3 秒、点按进会话），
+      // 不与普通私信提醒混排。正文只用于识别 @ 标记，绝不显示在岛上。
+      if (messageMentionsUser(message.body, uid)) {
+        alertScheduler.enqueueMention({
+          id: messageId,
+          kind: 'message',
+          title: senderName + ' @ 了你',
+          body: '点击打开会话查看',
+          priority: MENTION_ALERT_PRIORITY,
+          alert: true,
+          mention: true,
+          durationMs: MENTION_BANNER_TIMING.holdMs,
+          onPress: () => nav('/chat/' + conversationId),
+        });
+        return;
+      }
+
       alertScheduler.enqueue({
         id: messageId,
         kind: 'message',
@@ -893,6 +925,60 @@ function Shell() {
       void supabase.removeChannel(channel);
     };
   }, [session, islandApi]);
+
+  // 班级事件倒计时：复用 events 表（日历页同一数据源），一周内的下一场事件
+  // 以最低优先级占一个空药丸；有音乐/通话/提醒时自动让位。事件过了就撤。
+  useEffect(() => {
+    if (!session) { islandApi.end('qz-event-countdown'); return; }
+    let alive = true;
+    let nextEvent: { title: string; event_at: string; location: string | null } | null = null;
+
+    const render = () => {
+      if (!alive) return;
+      const label = nextEvent ? resolveCountdownLabel(nextEvent.event_at, Date.now()) : null;
+      if (!nextEvent || !label) {
+        islandApi.end('qz-event-countdown');
+        return;
+      }
+      islandApi.start(createCountdownIslandActivity({
+        title: nextEvent.title,
+        eventAt: nextEvent.event_at,
+        location: nextEvent.location,
+        onPress: () => nav('/calendar'),
+      }, label));
+    };
+
+    const load = async () => {
+      try {
+        const { data, error } = await supabase.from('events')
+          .select('title, event_at, location')
+          .gt('event_at', new Date().toISOString())
+          .order('event_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (!alive || error) return;
+        nextEvent = data && data.event_at
+          ? { title: String(data.title || '班级活动'), event_at: String(data.event_at), location: data.location ? String(data.location) : null }
+          : null;
+        render();
+      } catch { /* 倒计时读不到就不显示，不影响主流程 */ }
+    };
+
+    void load();
+    // Wording ticks locally every minute; the source row refetches hourly
+    // and whenever the page comes back to the foreground.
+    const tick = window.setInterval(render, 60_000);
+    const refetch = window.setInterval(() => { void load(); }, 3_600_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(tick);
+      window.clearInterval(refetch);
+      document.removeEventListener('visibilitychange', onVisible);
+      islandApi.end('qz-event-countdown');
+    };
+  }, [session, islandApi, nav]);
 
   // Mirror chat voice recording into the island. The recording clock ticks inside the activity
   // component so one-second updates do not churn the shared activity store.
@@ -980,7 +1066,8 @@ function Shell() {
 
     const showTerminalState = (status: 'completed' | 'failed') => {
       islandApi.start(createUploadIslandActivity({ count: 0, progress: status === 'completed' ? 100 : null, status }));
-      terminalTimer.restart(status === 'failed' ? 5000 : 4000);
+      // C-mix: the completed pop holds 900ms, then the pill settles away.
+      terminalTimer.restart(status === 'failed' ? 5000 : 900);
     };
 
     const onUploadEvent = (event: Event) => {
@@ -1056,7 +1143,8 @@ function Shell() {
 
     const showTerminalState = (status: 'completed' | 'failed') => {
       islandApi.start(createDownloadIslandActivity({ count: 0, progress: status === 'completed' ? 100 : null, status }));
-      terminalTimer.restart(status === 'failed' ? 5000 : 4000);
+      // C-mix: the completed pop holds 900ms, then the pill settles away.
+      terminalTimer.restart(status === 'failed' ? 5000 : 900);
     };
 
     const onDownloadEvent = (event: Event) => {

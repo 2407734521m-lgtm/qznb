@@ -16,6 +16,12 @@ export interface CallIslandActivityInput {
   onToggleMute: () => void;
   onToggleSpeaker: () => void;
   onRestore: () => void;
+  /**
+   * Opens the conversation instead of talking (batch 4 quick reply):
+   * incoming declines first, outgoing keeps ringing from the island.
+   * Reuses the fullscreen card's 回消息 / 改用消息联系 paths.
+   */
+  onMessageInstead: () => void;
   /** Collapses the expanded island back to the pill. Never ends the call. */
   onCollapse: () => void;
   /**
@@ -117,7 +123,9 @@ function CallAction({ label, tone, onAction }: { label: string; tone?: 'primary'
 function CallAvatar({ peer, phase }: { peer: string; phase: CallPhase }) {
   return (
     <span className={'qz-call-island-avatar' + (phase === 'incoming' ? ' is-ringing' : phase === 'in-call' ? ' is-active' : '')} aria-hidden="true">
-      {peer.slice(0, 1)}
+      {/* Breathing halo (batch 4): only the glow moves, never the card. */}
+      {phase === 'incoming' ? <span className="qz-call-island-halo" /> : null}
+      <span className="qz-call-island-avatar-initial">{peer.slice(0, 1)}</span>
     </span>
   );
 }
@@ -212,7 +220,10 @@ export function createCallIslandActivity(input: CallIslandActivityInput): Activi
     compact: {
       leading: (
         <span className={'qz-call-island-compact' + (phase === 'incoming' ? ' is-ringing' : phase === 'in-call' ? ' is-active' : '')}>
-          <span className="qz-call-island-icon"><PhoneIcon /></span>
+          <span className="qz-call-island-icon">
+            {phase === 'incoming' ? <span className="qz-call-island-halo is-compact" /> : null}
+            <PhoneIcon />
+          </span>
           <span key={phase} className="qz-call-island-phase-text">{phase === 'incoming' ? '来电' : phase === 'outgoing' ? '呼叫中' : phase === 'connecting' ? '连接中' : '通话'}</span>
         </span>
       ),
@@ -241,10 +252,14 @@ export function createCallIslandActivity(input: CallIslandActivityInput): Activi
           {phase === 'incoming' ? (
             <>
               <CallAction key="reject" label="拒绝" tone="danger" onAction={input.onReject} />
+              <CallAction key="message-instead" label="回消息" onAction={input.onMessageInstead} />
               <CallAction key="accept" label="接听" tone="primary" onAction={input.onAccept} />
             </>
           ) : phase === 'outgoing' ? (
-            <CallAction key="cancel" label="取消呼叫" tone="danger" onAction={input.onCancel} />
+            <>
+              <CallAction key="message-instead" label="改用消息联系" onAction={input.onMessageInstead} />
+              <CallAction key="cancel" label="取消呼叫" tone="danger" onAction={input.onCancel} />
+            </>
           ) : phase === 'connecting' ? (
             <>
               <CallAction key="restore" label="返回通话" onAction={input.onRestore} />

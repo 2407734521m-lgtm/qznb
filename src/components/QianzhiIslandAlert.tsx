@@ -20,6 +20,8 @@ export interface IslandAlertInput {
   durationMs?: number;
   /** How many notifications this alert stands for; set when alerts are combined. */
   count?: number;
+  /** True for an @我 heads-up: shorter hold, its own merge window, tap opens the conversation. */
+  mention?: boolean;
   /** Categories a combined alert covers; set when alerts are combined. */
   kinds?: readonly IslandAlertKind[];
   /** Called once when the alert leaves the island, however it ends (timeout, tap or dismissal). */
@@ -41,6 +43,26 @@ const LABELS: Record<IslandAlertKind, string> = {
 export function combineIslandAlertBatch(items: readonly IslandAlertInput[]): IslandAlertInput | null {
   if (items.length === 0) return null;
   if (items.length === 1) return items[0];
+
+  // Mentions merge among themselves: the banner keeps the @我 wording and
+  // opens the most recent mentioning conversation, however many folded in.
+  const mentions = items.filter(item => item.mention);
+  if (mentions.length > 0) {
+    const latest = mentions[mentions.length - 1];
+    const mentionTotal = mentions.reduce((sum, item) => sum + (item.count ?? 1), 0);
+    return {
+      id: 'mention-' + mentions[0].id + '-' + latest.id + '-' + mentionTotal,
+      kind: 'message',
+      title: mentionTotal > 1 ? `有人 @ 了你 ×${mentionTotal}` : '有人 @ 了你',
+      body: '点击打开会话查看',
+      priority: Math.max(...mentions.map(item => item.priority)),
+      alert: true,
+      mention: true,
+      onPress: latest.onPress,
+      durationMs: 3000,
+      count: mentionTotal,
+    };
+  }
 
   const selected = items.reduce((best, item) => item.priority >= best.priority ? item : best);
   const labels: Record<IslandAlertKind, string> = {
@@ -75,11 +97,11 @@ const ICONS: Record<IslandAlertKind, ReactNode> = {
   system: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 20 18H4L12 3.5Z" /><path d="M12 9v4M12 16h.01" /></svg>,
 };
 
-function CompactAlert({ kind, count }: { kind: IslandAlertKind; count?: number }) {
+function CompactAlert({ kind, count, mention }: { kind: IslandAlertKind; count?: number; mention?: boolean }) {
   return (
-    <span className="qz-island-alert-compact">
+    <span className={'qz-island-alert-compact' + (mention ? ' is-mention' : '')}>
       <span className="qz-island-alert-icon">{ICONS[kind]}</span>
-      <span>{LABELS[kind]}</span>
+      <span>{mention ? '@我' : LABELS[kind]}</span>
       {count !== undefined && count > 1 ? (
         <span className="qz-island-alert-count" aria-label={`${count} 条`}>×{count}</span>
       ) : null}
@@ -138,9 +160,9 @@ function QuickReplyForm({ onSend, onEngage, onSent }: { onSend: (body: string) =
   );
 }
 
-function ExpandedAlert({ kind, title, body }: Pick<IslandAlertInput, 'kind' | 'title' | 'body'>) {
+function ExpandedAlert({ kind, title, body, mention }: Pick<IslandAlertInput, 'kind' | 'title' | 'body' | 'mention'>) {
   return (
-    <span className="qz-island-alert-expanded">
+    <span className={'qz-island-alert-expanded' + (mention ? ' is-mention' : '')}>
       <span className="qz-island-alert-expanded-icon">{ICONS[kind]}</span>
       <span className="qz-island-alert-copy">
         <strong>{title}</strong>
@@ -164,12 +186,12 @@ export function createIslandAlertActivity(
     priority: input.priority,
     alert: input.alert !== false,
     compact: {
-      leading: <CompactAlert kind={input.kind} count={input.count} />,
+      leading: <CompactAlert kind={input.kind} count={input.count} mention={input.mention} />,
     },
-    minimal: <CompactAlert kind={input.kind} count={input.count} />,
+    minimal: <CompactAlert kind={input.kind} count={input.count} mention={input.mention} />,
     expanded: {
-      leading: <span className="qz-island-alert-expanded-label">{LABELS[input.kind]}</span>,
-      center: <ExpandedAlert kind={input.kind} title={input.title} body={input.body} />,
+      leading: <span className="qz-island-alert-expanded-label">{input.mention ? '@我' : LABELS[input.kind]}</span>,
+      center: <ExpandedAlert kind={input.kind} title={input.title} body={input.body} mention={input.mention} />,
       ...(input.kind === 'message' && input.onQuickReply
         ? { bottom: <QuickReplyForm onSend={input.onQuickReply} onEngage={() => { input.onQuickReplyEngage?.(); hooks.scheduleEnd(45_000); }} onSent={() => { input.onQuickReplySent?.(); hooks.scheduleEnd(2_200); }} /> }
         : {}),
@@ -186,7 +208,11 @@ export function showIslandAlert(api: IslandApi, input: IslandAlertInput): { id: 
   let handle: ActivityHandle | null = null;
   let timer: number | null = null;
   let ended = false;
-  const duration = Math.max(3500, Math.min(12000, input.durationMs ?? 6500));
+  // Mentions hold for exactly the C-mix 3000ms; other alerts keep the
+  // longer floor so a quick reply stays reachable.
+  const duration = input.mention
+    ? 3000
+    : Math.max(3500, Math.min(12000, input.durationMs ?? 6500));
   const end = () => {
     if (ended) return;
     ended = true;

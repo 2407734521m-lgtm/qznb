@@ -727,6 +727,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     minimizeTimerRef.current = window.setTimeout(finishMinimize, 900);
   }, [islandApi, minimized, minimizing, reduceMotion, finishMinimize]);
 
+  // Island quick reply (batch 4): same destinations as the fullscreen
+  // card — incoming declines then opens the conversation, outgoing keeps
+  // ringing from the island while the user types.
+  const islandMessageInstead = useCallback(() => {
+    const cid = convIdRef.current;
+    if (phaseRef.current === 'incoming') rejectCall();
+    else minimizeCall();
+    if (cid) navigate('/chat/' + cid);
+  }, [minimizeCall, navigate, rejectCall]);
+
   // Mirror the existing WebRTC lifecycle into the shared Qianzhi Island activity stack.
   // Calls outrank messages and uploads; the underlying call/session implementation is unchanged.
   useEffect(() => {
@@ -747,10 +757,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       onToggleMute: toggleMute,
       onToggleSpeaker: toggleSpeaker,
       onRestore: restoreCall,
+      onMessageInstead: islandMessageInstead,
       onExpand: expandCallIsland,
       onCollapse: () => islandApi.collapse(),
     }));
-  }, [phase, peerName, callStartedAt, muted, speakerEnabled, islandApi, acceptCall, rejectCall, cancelCall, hangUp, toggleMute, toggleSpeaker, restoreCall, expandCallIsland]);
+  }, [phase, peerName, callStartedAt, muted, speakerEnabled, islandApi, acceptCall, rejectCall, cancelCall, hangUp, toggleMute, toggleSpeaker, restoreCall, islandMessageInstead, expandCallIsland]);
 
   useEffect(() => () => islandApi.end('qz-call-session'), [islandApi]);
 

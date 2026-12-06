@@ -6985,87 +6985,177 @@
   }
 }
 
-/* --- 16. 审计批次二：浮层与遮挡（2026-12-06 体检）-------------------
-   格式菜单末项被 flex 收缩裁切（3-C）；附件菜单深色调标签对比（3-D）；
-   Aa 与占位字间距（3-E）；资料页头像防拉长（5）；回到底部钮避让
-   输入区高度（2）；悬浮日期药丸（6-A）；折射胶囊常驻隐藏态（Y4）。 */
-.im-page.im-page .im-format-menu-item {
-  flex: none !important;
-}
-.im-page.im-page .im-format-menu {
-  padding-bottom: 8px !important;
-  scroll-padding-bottom: 8px !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
-  color: #eef3fa !important;
-}
-.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
-  color: #eef3fa !important;
-  background: rgba(255, 255, 255, .16) !important;
-}
-.im-page.im-page .im-format-btn {
-  margin-right: 4px !important;
-  flex: none !important;
-}
-.im-page.im-page textarea.im-input {
-  padding-left: 2px !important;
-}
-.im-page.im-page .im-profile-avatar {
-  aspect-ratio: 1 !important;
-  flex: none !important;
-}
-.im-page.im-page .im-profile-avatar img {
-  width: 100% !important;
+/* --- 16. 顶栏双层交叉淡化 + 悬浮日期牌（2026-12-06 真机反馈）------
+   真机录屏：收缩胶囊头像探出胶囊、展开/收缩切换时新旧两套内容
+   重影、日期药丸被胶囊切一半。根因是展开/收缩靠节点重挂载切换，
+   入场动画与旧层卸载同帧发生。改双层结构：展开层常驻、胶囊层
+   挂载后交叉淡化（展开时淡出 240ms 再卸载），头像在两层间以
+   缩放衔接；日期改悬浮牌跟随顶部消息日期，行内药丸由渐隐层
+   溶解，不再与胶囊硬碰。 */
+.im-page.im-page .im-contact-stack {
+  top: 0 !important;
   height: 100% !important;
-  object-fit: cover !important;
+  width: min(480px, calc(100% - 112px)) !important;
   display: block !important;
 }
-.im-page.im-page .im-new-msg-btn {
-  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
-}
-.im-page.im-page .im-floating-day {
+.im-page.im-page .im-stack-layer {
   position: absolute !important;
-  top: calc(var(--im-head-h) + 10px) !important;
   left: 50% !important;
-  z-index: 5 !important;
-  transform: translate(-50%, -4px) !important;
-  padding: 5px 12px !important;
+  max-width: 100% !important;
+}
+.im-page.im-page .im-stack-expanded {
+  top: calc(var(--im-safe-top) + 12px) !important;
+  transform: translateX(-50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  width: max-content !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 0s !important;
+}
+.im-page.im-page .im-head.im-head--compact .im-stack-expanded {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transform: translateX(-50%) translateY(-8px) scale(.97) !important;
+  pointer-events: none !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms !important;
+}
+@keyframes im-capsule-layer-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(5px) scale(.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.im-page.im-page .im-stack-capsule {
+  top: calc(var(--im-safe-top) + 8px) !important;
+  transform: translateX(-50%) !important;
+  width: max-content !important;
+  animation: im-capsule-layer-in 240ms cubic-bezier(.22, 1, .36, 1) !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  opacity: 0 !important;
+  transform: translateX(-50%) translateY(-4px) scale(.96) !important;
+  pointer-events: none !important;
+}
+.im-page.im-page .im-stack-capsule .im-capsule-inner {
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 5px 14px 5px 6px !important;
+}
+.im-page.im-page .im-stack-capsule .im-avatar,
+.im-page.im-page .im-stack-capsule .im-avatar:has(img) {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  margin: 0 !important;
+  border: 1.5px solid rgba(255, 255, 255, .6) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18) !important;
+}
+.im-page.im-page .im-capsule-css {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 44px !important;
+  padding: 5px 14px 5px 6px !important;
+  box-sizing: border-box !important;
   border-radius: 999px !important;
-  font-size: 11px !important;
-  font-weight: 650 !important;
+  background: rgba(255, 255, 255, .55) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
+  backdrop-filter: blur(20px) saturate(1.6) !important;
+  border: 1px solid rgba(255, 255, 255, .65) !important;
+  box-shadow: 0 8px 24px rgba(31, 45, 61, .12), inset 0 1px 0 rgba(255, 255, 255, .7) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-css {
+  background: rgba(28, 28, 30, .45) !important;
+  border-color: rgba(255, 255, 255, .3) !important;
+}
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call {
+  transition: top 240ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head::after {
+  height: calc(100% + 64px) !important;
+}
+/* 悬浮日期牌：跟随顶部消息日期，贴底隐藏 */
+.im-page.im-page .im-floating-date {
+  position: absolute !important;
+  left: 50% !important;
+  top: calc(var(--im-safe-top) + var(--im-head-h) + 10px) !important;
+  transform: translateX(-50%) translateY(-4px) !important;
+  z-index: 5 !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.5 !important;
   white-space: nowrap !important;
   pointer-events: none !important;
   opacity: 0 !important;
-  transition: opacity 180ms ease, transform 180ms ease !important;
-  color: #43536b !important;
-  background: rgba(246, 249, 253, .92) !important;
-  border: 1px solid rgba(255, 255, 255, .9) !important;
-  box-shadow: 0 4px 14px rgba(48, 67, 100, .10) !important;
+  background: rgba(255, 255, 255, .85) !important;
+  color: #33475e !important;
+  border: 1px solid rgba(20, 40, 60, .12) !important;
+  box-shadow: 0 4px 14px rgba(31, 45, 61, .12) !important;
+  transition: top 240ms cubic-bezier(.22, 1, .36, 1), opacity 200ms ease, transform 200ms ease !important;
 }
-.im-page.im-page[data-wallpaper-tone="dark"] .im-floating-day {
-  color: #f2f6fc !important;
-  background: rgba(16, 24, 36, .78) !important;
-  border-color: rgba(255, 255, 255, .28) !important;
+.im-page.im-page[data-wallpaper-tone="dark"] .im-floating-date {
+  background: rgba(16, 24, 36, .72) !important;
+  color: #eef3f9 !important;
+  border-color: rgba(255, 255, 255, .35) !important;
 }
-.im-page.im-page .im-floating-day--compact {
-  top: calc(60px + var(--im-safe-top) + 10px) !important;
+.im-page.im-page.im-page--compact .im-floating-date {
+  top: calc(var(--im-safe-top) + 70px) !important;
 }
-.im-page.im-page .im-floating-day--show {
+.im-page.im-page .im-floating-date--show {
   opacity: 1 !important;
-  transform: translate(-50%, 0) !important;
+  transform: translateX(-50%) translateY(0) !important;
 }
-.im-page.im-page .im-capsule-slot {
-  display: block !important;
-  width: 100% !important;
-}
-.im-page.im-page .im-capsule-slot--hidden {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page .im-capsule-css {
+    background: #f2f2f7 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-css {
+    background: #2c2c2e !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .im-page.im-page .im-floating-day { transition: none !important; }
+  .im-page.im-page .im-stack-layer,
+  .im-page.im-page .im-floating-date,
+  .im-page.im-page .im-back,
+  .im-page.im-page .im-video-call {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.im-page.im-page .im-stack-capsule {
+  width: min(250px, 64vw) !important;
+}
+.im-page.im-page .im-stack-capsule .im-capsule-glass {
+  width: 100% !important;
+}
+.im-page.im-page .im-stack-capsule {
+  height: 44px !important;
+}
+.im-page.im-page .im-stack-capsule .im-capsule-glass {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+/* 双层结构下 stack 只做定位容器：旧收缩规则的 max-content 宽在
+   子层绝对定位时会塌成 0，连带胶囊层 max-width 归零，必须压掉；
+   胶囊玻璃改由胶囊层自己承载，stack 本体保持全透明。 */
+.im-page.im-page .im-head.im-head--compact .im-contact-stack,
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  width: min(480px, calc(100% - 112px)) !important;
+  max-width: calc(100% - 112px) !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  top: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }

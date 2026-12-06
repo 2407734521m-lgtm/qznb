@@ -318,3 +318,11 @@
 .postlist-virtual-row > .post {
   margin-bottom: 0 !important;
 }
+
+/* 效果批次1：ScrollReveal 包裹层不改变虚拟行测量；置顶/精选卡边框光需要定位上下文 */
+.postlist-virtual-row > .fx-reveal > .post {
+  margin-bottom: 0 !important;
+}
+.postlist-virtual-row .post {
+  position: relative;
+}

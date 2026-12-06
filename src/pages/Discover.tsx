@@ -1,9 +1,44 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import Feed from './Feed';
 import Album from './Album';
 import PullToRefresh from '../components/PullToRefresh';
 import { invalidateFeedFirstPageCache } from '../components/PostList';
+import Marquee from '../components/fx/Marquee';
+import { supabase } from '../lib/supabase';
+import { useSignedUrls } from '../lib/media';
+import './Discover.css';
+
+type MarqueeMember = { id: string; display_name: string | null; username: string; avatar_path: string | null };
+
+/** 成员头像跑马灯：复用既有 member_directory RPC（与首页同口径），不新增接口。 */
+function MemberMarquee() {
+  const [members, setMembers] = useState<MarqueeMember[]>([]);
+  const avatarUrls = useSignedUrls('avatars', members.map(member => member.avatar_path));
+  useEffect(() => {
+    let live = true;
+    void supabase.rpc('member_directory', { q: '', lim: 30, skip: 0 }).then(({ data, error }) => {
+      if (live && !error && data) setMembers(data as MarqueeMember[]);
+    });
+    return () => { live = false; };
+  }, []);
+  if (members.length < 4) return null;
+  return (
+    <div className="disc-member-marquee">
+      <span className="disc-member-marquee-label">班级成员</span>
+      <Marquee duration={38} repeat={3}>
+        {members.map(member => (
+          <Link key={member.id} className="disc-member-chip" to={`/members/${member.id}`} aria-label={`查看${member.display_name || member.username}的主页`}>
+            {member.avatar_path && avatarUrls[member.avatar_path]
+              ? <img className="disc-member-avatar" src={avatarUrls[member.avatar_path]} alt="" loading="lazy" />
+              : <span className="disc-member-avatar disc-member-avatar-fallback">{(member.display_name || member.username || '成').slice(0, 1)}</span>}
+            {member.display_name || member.username}
+          </Link>
+        ))}
+      </Marquee>
+    </div>
+  );
+}
 
 // 动态 + 相册合并为一页，内部切换
 export default function Discover() {
@@ -35,6 +70,7 @@ export default function Discover() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
     <div>
+      <MemberMarquee />
       <div className="seg" style={{ margin: '2px 0 2px' }}>
         <button type="button" className={tab === 'feed' ? 'on' : ''} onClick={() => setTab('feed')}>动态</button>
         <button type="button" className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}>相册</button>

@@ -11,6 +11,11 @@ import PostMedia from '../components/PostMedia';
 import { useSignedUrls } from '../lib/media';
 import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
+import DotGrid from '../components/fx/DotGrid';
+import Meteors from '../components/fx/Meteors';
+import NumberTicker from '../components/fx/NumberTicker';
+import ShimmerButton from '../components/fx/ShimmerButton';
+import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
 import { useAuth } from '../auth';
@@ -79,6 +84,13 @@ const FILTERS = [
 type Filter = (typeof FILTERS)[number][0];
 
 const PAGE_SIZE = 10;
+
+// 主入口微光按钮：暖橙渐变底（用户定的主按钮色），微光只绕边框。
+const WARM_SHIMMER_STYLE = {
+  '--a': '#de8f3e',
+  '--b': '#bf671f',
+  color: '#fff',
+} as React.CSSProperties;
 
 // 切回首页不再空白：5 分钟内的旧数据先显示（不转圈），后台静默刷新。
 // 只缓存在内存里，切页回来立刻有内容；刷新页面重新拉取。
@@ -348,13 +360,17 @@ export default function Home() {
           </button>
         </div>
       )}
-      <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro"
-        action={(
-          <button type="button" className="vh-search-btn" aria-label="搜索全站内容"
-            onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>
-            <span aria-hidden="true">⌕</span>
-          </button>
-        )} />
+      <div className="vh-head-wrap">
+        <DotGrid />
+        <Meteors />
+        <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle
+          action={(
+            <button type="button" className="vh-search-btn" aria-label="搜索全站内容"
+              onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>
+              <span aria-hidden="true">⌕</span>
+            </button>
+          )} />
+      </div>
 
       {ownPosts === 0 && !welcomeOff && (
         <div className="vh-welcome">
@@ -362,14 +378,14 @@ export default function Home() {
           <strong>欢迎来到 Class Memory</strong>
           <p>这里是咱们班的社区：发动态记录日常、去表白墙写心里话、相册里看大家的照片。先发第一条，让大家认识你。</p>
           <div className="vh-welcome-actions">
-            <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发第一条动态</button>
+            <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>
             <button type="button" className="vh-wall-compose" onClick={() => wallRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })}>先看看大家的分享</button>
           </div>
         </div>
       )}
 
       <div className="vh-compose-row">
-        <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发动态</button>
+        <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发动态</ShimmerButton>
         <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
       </div>
 
@@ -386,7 +402,7 @@ export default function Home() {
             label="公告卡片"
             items={notices.map((n, i) => (
               <button className={`vh-notice${i === 0 ? ' vh-notice-first' : ''}`} key={n.id} onClick={() => setAnnPop(n)}>
-                {i === 0 && <BorderBeam duration={8} />}
+                {i === 0 && <BorderBeam duration={9} color="rgba(180, 67, 85, .55)" />}
                 <span className="vh-notice-tag">{i === 0 ? '最新公告' : '站内消息'}</span>
                 <strong>{n.title || '公告'}</strong>
                 <p>{(n.content || '').slice(0, 160)}</p>
@@ -406,8 +422,8 @@ export default function Home() {
         </div>
         {stats && (
           <p className="vh-stats-line">
-            已有 {stats.members_joined} 位同学加入 · 最近 7 天新发 {stats.posts_7d} 条
-            {stats.active_members_7d > 0 ? ` · ${stats.active_members_7d} 位同学在分享` : ''}
+            已有 <NumberTicker value={stats.members_joined} /> 位同学加入 · 最近 7 天新发 <NumberTicker value={stats.posts_7d} /> 条
+            {stats.active_members_7d > 0 ? <> · <NumberTicker value={stats.active_members_7d} /> 位同学在分享</> : null}
           </p>
         )}
         <div className="vh-wall-filters" role="group" aria-label="筛选帖子">
@@ -429,7 +445,7 @@ export default function Home() {
             <strong>这里还空着，等第一份分享</strong>
             <p>发一条动态、写一句表白，或者去相册看看大家的照片——班级的故事从第一条开始。</p>
             <div className="vh-welcome-actions">
-              <button type="button" className="vh-wall-compose-primary" onClick={() => nav('/feed?compose=1')}>发第一条动态</button>
+              <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>
               <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
             </div>
           </div>
@@ -440,9 +456,10 @@ export default function Home() {
             {filter === 'feed' && <button type="button" className="vh-wall-compose" onClick={() => nav('/feed?compose=1')}>去发第一条动态</button>}
           </div>
         ) : (
-          <div className="vh-wall-list">
-            {visibleItems.map(item => item.kind === 'love' ? (
-              <Link className="vh-wall-card" key={`love-${item.id}`} to={`/love-wall?post=${item.id}`} aria-label="查看这条表白" onClick={saveHomeScroll}>
+          <AnimatedList className="vh-wall-list">
+            {visibleItems.map((item, itemIndex) => item.kind === 'love' ? (
+              <AnimatedListItem key={`love-${item.id}`} index={itemIndex}>
+              <Link className="vh-wall-card" to={`/love-wall?post=${item.id}`} aria-label="查看这条表白" onClick={saveHomeScroll}>
                 <span className="vh-cat-tag" style={(() => { const c = loveCategoryColor(item.love.category); return { backgroundColor: c.bg, color: c.fg }; })()}>
                   {item.love.category || '表白墙'}
                 </span>
@@ -453,8 +470,10 @@ export default function Home() {
                   {loveComments[item.id] ? ` · 评论 ${loveComments[item.id]}` : ''}
                 </span>
               </Link>
+              </AnimatedListItem>
             ) : (
-              <div className="vh-wall-card" key={`feed-${item.id}`}>
+              <AnimatedListItem key={`feed-${item.id}`} index={itemIndex}>
+              <div className="vh-wall-card">
                 <Link className="vh-wall-authorlink" to={`/members/${item.feed.author_id}`} aria-label={`查看${names[item.feed.author_id] || '成员'}的主页`} onClick={saveHomeScroll}>
                   {avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]]
                     ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" />
@@ -481,8 +500,9 @@ export default function Home() {
                   ) : null}
                 </Link>
               </div>
+              </AnimatedListItem>
             ))}
-          </div>
+          </AnimatedList>
         )}
 
         {hasMore && (

@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl, useSignedUrls } from '../lib/media';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { preloadRoute } from '../lib/routePreload';
 import { confirmDialog } from '../lib/dialog';
 import ChatConversationItem from '../components/chatcn/ChatConversationItem';
@@ -1529,9 +1530,9 @@ export default function Friends() {
             </div>
           )}
           {!notificationsLoading && !notificationsError && visibleNotifications.length > 0 && (
-            <div className="im-notification-list" aria-live="polite">
-              {visibleNotifications.map(item => (
-                <article key={item.id} className={'im-notification-row' + (!item.is_read ? ' unread' : '')}
+            <AnimatedList className="im-notification-list" aria-live="polite">
+              {visibleNotifications.map((item, itemIndex) => (
+                <AnimatedListItem as="article" key={item.id} index={itemIndex} className={'im-notification-row' + (!item.is_read ? ' unread' : '')}
                   role="button" tabIndex={0}
                   aria-label={(item.is_read ? '' : '未读，') + (item.title || '系统消息') + '，打开消息'}
                   onClick={() => void openSystemMessage(item)}
@@ -1558,9 +1559,9 @@ export default function Friends() {
                     </span>
                   </span>
                   <span className="im-notification-arrow" aria-hidden="true">›</span>
-                </article>
+                </AnimatedListItem>
               ))}
-            </div>
+            </AnimatedList>
           )}
         </>
       )}

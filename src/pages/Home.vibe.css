@@ -1506,3 +1506,23 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
     padding: 0 2px 4px;
   }
 }
+
+/* 效果批次1：头部点阵+流星底纹、微光主按钮尺寸、帖子墙逐条入场容器 */
+.vh-head-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 0 18px 18px;
+}
+.vh-head-wrap .vh-intro {
+  position: relative;
+  z-index: 1;
+}
+.vh-compose-shimmer {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vh-compose-row > .vh-compose-shimmer { flex: 1; }
+.vh-wall-list > .fx-animated-item { display: flex; min-width: 0; }
+.vh-wall-list > .fx-animated-item > .vh-wall-card { flex: 1; min-width: 0; }

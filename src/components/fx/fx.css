@@ -156,6 +156,7 @@
   background: conic-gradient(from 0deg, transparent 0deg, var(--fx-shimmer-color, rgba(255,255,255,.8)) 60deg, transparent 120deg, transparent 360deg);
   animation: fx-shimmer-spin var(--fx-shimmer-duration, 3s) linear infinite;
   animation-play-state: paused;
+  will-change: transform;
 }
 .fx-shimmer-btn-active .fx-shimmer-ring { animation-play-state: running; }
 @keyframes fx-shimmer-spin {
@@ -205,7 +206,7 @@
   padding: var(--fx-border-beam-width);
   border-radius: inherit;
   background: conic-gradient(
-    from 0deg,
+    from var(--fx-border-beam-angle, 0deg),
     transparent 0deg 310deg,
     rgba(126, 143, 162, .18) 333deg,
     rgba(255, 255, 255, .96) 347deg,
@@ -216,12 +217,18 @@
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: fx-border-beam-spin var(--fx-border-beam-duration) linear infinite;
+  animation: fx-border-beam-angle-spin var(--fx-border-beam-duration) linear infinite;
   animation-play-state: paused;
 }
 .fx-border-beam-active::before { animation-play-state: running; }
-@keyframes fx-border-beam-spin {
-  to { transform: rotate(1turn); }
+/* 转动渐变角度而非整层旋转：整层旋转会让边框掩膜的直边斜切进卡片内部（斜线伪影） */
+@property --fx-border-beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes fx-border-beam-angle-spin {
+  to { --fx-border-beam-angle: 360deg; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fx-border-beam { display: none; }
@@ -233,4 +240,113 @@
 @keyframes qz-route-progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) {
   .qz-route-progress::before { animation: none; width: 100%; }
+}
+
+/* 批次1 新增：点阵底纹 / 流星 / 点赞爆裂 / 滚动渐显（只动 transform/opacity） */
+
+/* 点阵底纹：radial-gradient 平铺，静态无动画；宿主需 position:relative + overflow:hidden */
+.fx-dotgrid {
+  --fx-dot-gap: 22px;
+  --fx-dot-size: 1.4px;
+  --fx-dot-color: rgba(180, 67, 85, .10);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--fx-dot-color) var(--fx-dot-size), transparent calc(var(--fx-dot-size) + .6px));
+  background-size: var(--fx-dot-gap) var(--fx-dot-gap);
+}
+.fx-dotgrid-fade {
+  -webkit-mask-image: radial-gradient(ellipse 90% 100% at 50% 40%, #000 45%, transparent 100%);
+  mask-image: radial-gradient(ellipse 90% 100% at 50% 40%, #000 45%, transparent 100%);
+}
+
+/* 流星：斜向短线划过，离屏暂停（fx-meteors-active 由组件 IO 控制） */
+.fx-meteors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx-meteor {
+  --fx-meteor-delay: 0s;
+  --fx-meteor-duration: 8s;
+  --fx-meteor-length: 56px;
+  --fx-meteor-opacity: .4;
+  --fx-meteor-color: rgba(180, 67, 85, .5);
+  position: absolute;
+  width: var(--fx-meteor-length);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .95), var(--fx-meteor-color) 55%, transparent);
+  opacity: 0;
+  animation: fx-meteor-fly var(--fx-meteor-duration) linear infinite;
+  will-change: transform, opacity;
+  animation-delay: var(--fx-meteor-delay);
+  animation-play-state: paused;
+}
+.fx-meteors-active .fx-meteor { animation-play-state: running; }
+@keyframes fx-meteor-fly {
+  0% { opacity: 0; transform: rotate(-32deg) translateX(0); }
+  6% { opacity: var(--fx-meteor-opacity); }
+  34% { opacity: 0; transform: rotate(-32deg) translateX(-150px); }
+  100% { opacity: 0; transform: rotate(-32deg) translateX(-150px); }
+}
+
+/* 点赞爆裂：8 粒子从爱心中心散开，一次性 .55s */
+.fx-like-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.fx-like-particle {
+  --fx-burst-x: 0px;
+  --fx-burst-y: 0px;
+  --fx-burst-size: 4px;
+  --fx-burst-color: #B44355;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--fx-burst-size);
+  height: var(--fx-burst-size);
+  border-radius: 50%;
+  background: var(--fx-burst-color);
+  opacity: 0;
+  animation: fx-burst-fly .55s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes fx-burst-fly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(.5); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--fx-burst-x)), calc(-50% + var(--fx-burst-y))) scale(1); }
+}
+.like-wrap { position: relative; display: inline-flex; align-items: center; }
+
+/* 滚动渐显：进视口淡入上浮一次（fx-reveal-in 由组件 IO 添加） */
+.fx-reveal {
+  opacity: 0;
+  transform: translateY(var(--fx-reveal-y, 14px));
+  transition: opacity .5s ease, transform .5s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity, transform;
+}
+.fx-reveal-in {
+  opacity: 1;
+  transform: none;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-meteors { display: none; }
+  .fx-like-burst { display: none; }
+  .fx-reveal { opacity: 1; transform: none; transition: none; }
+}
+
+/* 滚动中暂停持续型动画（scrollPause.ts 给 <html> 加 .fx-scrolling），停稳后恢复 */
+.fx-scrolling .fx-marquee-copy,
+.fx-scrolling .fx-border-beam::before,
+.fx-scrolling .fx-shimmer-btn .fx-shimmer-ring,
+.fx-scrolling .fx-meteors .fx-meteor {
+  animation-play-state: paused !important;
 }

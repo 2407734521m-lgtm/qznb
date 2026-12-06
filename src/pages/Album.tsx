@@ -8,6 +8,9 @@ import { useAuth } from '../auth';
 import { useSignedUrls } from '../lib/media';
 import { GridSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
+import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
+import DraggableCardWall from '../components/fx3/DraggableCard';
+import BlurFade from '../components/fx3/BlurFade';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type A = { id: number; title: string; category: string; cover_url: string | null; created_at: string; n?: number; first_photo?: string | null };
@@ -57,6 +60,14 @@ export default function Album() {
 
   const categoryOptions = ['全部', ...Array.from(new Set(rows.map(row => row.category).filter(Boolean)))];
   const visibleRows = categoryFilter === '全部' ? rows : rows.filter(row => row.category === categoryFilter);
+  // fx3 批次3：轮播（145）与照片墙（184）复用已有 rows 与签名封面，不新增请求。
+  const coverOf = (a: A) => {
+    const key = a.cover_url ?? a.first_photo;
+    return key ? signedCovers[key] ?? null : null;
+  };
+  const carouselItems = rows.map(a => ({ id: a.id, title: a.title, category: a.category, coverUrl: coverOf(a), count: a.n ?? 0 }));
+  const wallItems = rows.map(a => ({ id: a.id, title: a.title, coverUrl: coverOf(a), count: a.n ?? 0 }));
+  const openAlbum = (id: number) => nav(`/albums/${id}`);
 
   async function create() {
     const t = title.trim(); const c = cat === '自定义' ? custom.trim() : cat;
@@ -73,6 +84,9 @@ export default function Album() {
         <h1>班级相册</h1>
         <p>定 格 每 一 个 值 得 纪 念 的 瞬 间</p>
       </div>
+      {!loading && !loadError && carouselItems.length > 0 && (
+        <AppleCardsCarousel items={carouselItems} onOpen={openAlbum} />
+      )}
       <button className="pri" onClick={() => setShow(!show)}>{show ? '收起' : '＋ 新建相册'}</button>
       {show && <div className="card" style={{ marginTop: 12 }}>
         <label>相册名称</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="如：2025 春游" maxLength={60} />
@@ -100,6 +114,11 @@ export default function Album() {
           </motion.div>
         ))}
       </div>
+      {!loading && !loadError && wallItems.length > 0 && (
+        <BlurFade>
+          <DraggableCardWall items={wallItems} onOpen={openAlbum} />
+        </BlurFade>
+      )}
       {showSkeleton && <GridSkeleton count={4} />}
       {!loading && loadError && <div className="card err">{loadError}<button className="mini ghost" onClick={load}>重试</button></div>}
       {!loading && !loadError && rows.length === 0 && <div className="center" style={{ minHeight: 200 }}><div className="card">还没有相册，创建一个吧</div></div>}

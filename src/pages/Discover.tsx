@@ -1,76 +1,68 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import Feed from './Feed';
 import Album from './Album';
 import PullToRefresh from '../components/PullToRefresh';
 import { invalidateFeedFirstPageCache } from '../components/PostList';
-import Marquee from '../components/fx/Marquee';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AnimatedShinyText from '../components/fx3/AnimatedShinyText';
-import Popover from '../components/fx3/Popover';
+import BentoGridPro from '../components/fx3/BentoGridPro';
+import type { BentoEntry } from '../components/fx3/BentoGridPro';
+import FocusCards from '../components/fx3/FocusCards';
+import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
+import { MEMBER_DIRECTORY_LIMIT, memberCountLabel } from '../components/fx3/fx3DiscoverHelpers';
+import type { BentoAction } from '../components/fx3/fx3DiscoverHelpers';
 import { supabase } from '../lib/supabase';
 import { useSignedUrls } from '../lib/media';
 import './Discover.css';
 
 // member_directory 同一次响应还带 personality / signature（服务端已按隐私开关裁剪，
 // 隐藏时为 null），资料预览气泡卡只读展示这两段，不新增请求。
-type MarqueeMember = {
+type DirectoryMember = {
   id: string; display_name: string | null; username: string; avatar_path: string | null;
   personality: string | null; signature: string | null;
 };
 
-/** 成员头像跑马灯：复用既有 member_directory RPC（与首页同口径），不新增接口。 */
-function MemberMarquee() {
-  const [members, setMembers] = useState<MarqueeMember[]>([]);
-  const avatarUrls = useSignedUrls('avatars', members.map(member => member.avatar_path));
-  useEffect(() => {
-    let live = true;
-    void supabase.rpc('member_directory', { q: '', lim: 30, skip: 0 }).then(({ data, error }) => {
-      if (live && !error && data) setMembers(data as MarqueeMember[]);
-    });
-    return () => { live = false; };
-  }, []);
-  if (members.length < 4) return null;
+function FeedIcon() {
   return (
-    <div className="disc-member-marquee">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M7 9h10M7 13h6" />
+    </svg>
+  );
+}
+
+function AlbumIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="m5 19 5-5 3 3 3-3 3 3" />
+    </svg>
+  );
+}
+
+function MembersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8.5" r="3.2" />
+      <path d="M3.5 19c.8-2.8 2.9-4.2 5.5-4.2s4.7 1.4 5.5 4.2" />
+      <circle cx="17" cy="9.5" r="2.4" />
+      <path d="M16.4 14.9c2 .2 3.4 1.5 4 3.6" />
+    </svg>
+  );
+}
+
+/** 成员聚焦墙：复用既有 member_directory RPC（与首页同口径），不新增接口。 */
+function MemberWall({ members }: { members: FocusCardMember[] }) {
+  if (members.length === 0) return null;
+  return (
+    <div className="disc-member-wall" id="disc-member-wall">
       {/* fx3 批次1：126 AnimatedShinyText 流光徽章（Home/PostList 已有 ShinyText 41，本页用循环流光不冲突） */}
-      <AnimatedShinyText text="班级成员" className="disc-member-marquee-label" base="#7a8894" shine="#e8eef4" />
-      <Marquee duration={38} repeat={3}>
-        {members.map(member => {
-          const name = member.display_name || member.username;
-          const avatarUrl = member.avatar_path ? avatarUrls[member.avatar_path] : null;
-          return (
-            <Popover
-              key={member.id}
-              triggerClassName="disc-member-chip"
-              triggerLabel={`查看${name}的资料预览`}
-              label={`${name}的资料预览`}
-              trigger={(
-                <>
-                  {avatarUrl
-                    ? <img className="disc-member-avatar" src={avatarUrl} alt="" loading="lazy" />
-                    : <span className="disc-member-avatar disc-member-avatar-fallback">{(name || '成').slice(0, 1)}</span>}
-                  {name}
-                </>
-              )}
-            >
-              <div className="fx3-member-preview-head">
-                {avatarUrl
-                  ? <img className="fx3-member-preview-avatar" src={avatarUrl} alt="" loading="lazy" />
-                  : <span className="fx3-member-preview-avatar fx3-member-preview-avatar-fallback">{(name || '成').slice(0, 1)}</span>}
-                <div className="fx3-member-preview-names">
-                  <span className="fx3-member-preview-name">{name}</span>
-                  <span className="fx3-member-preview-username">@{member.username}</span>
-                </div>
-              </div>
-              {member.personality && <span className="fx3-member-preview-personality">{member.personality}</span>}
-              {member.signature && <p className="fx3-member-preview-signature">{member.signature}</p>}
-              <Link className="fx3-member-preview-link" to={`/members/${member.id}`} aria-label={`查看${name}的主页`}>查看主页</Link>
-            </Popover>
-          );
-        })}
-      </Marquee>
+      <AnimatedShinyText text="班级成员" className="disc-member-wall-label" base="#7a8894" shine="#e8eef4" />
+      {/* fx3 批次3：150 FocusCards 成员聚焦墙（点按先聚焦、再点开 167 资料预览） */}
+      <FocusCards members={members} />
     </div>
   );
 }
@@ -92,6 +84,10 @@ export default function Discover() {
   // 这里用 key 换掉当前子页强制重挂载重拉。PostList 内部没有共享的
   // loading 状态可等，指示条至少停留 700ms 再回弹。
   const [refreshKey, setRefreshKey] = useState(0);
+  // 成员数据只拉一次：成员墙与入口便当格的成员计数共用同一次 member_directory 响应。
+  const [members, setMembers] = useState<DirectoryMember[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
+  const avatarUrls = useSignedUrls('avatars', members.map(member => member.avatar_path));
   const handleRefresh = async () => {
     // 下拉刷新要拉最新：先清掉第一页缓存，再重挂载重拉。
     invalidateFeedFirstPageCache('feed');
@@ -99,22 +95,80 @@ export default function Discover() {
     await new Promise(resolve => setTimeout(resolve, 700));
   };
   useEffect(() => {
+    let live = true;
+    void supabase.rpc('member_directory', { q: '', lim: 30, skip: 0 }).then(({ data, error }) => {
+      if (!live) return;
+      if (!error && data) setMembers(data as DirectoryMember[]);
+      setMembersLoaded(true);
+    });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
     if (searchQuery) setTab('feed');
     else if (routeState?.openTab === 'albums') setTab('albums');
   }, [location.state]);
+
+  const focusMembers: FocusCardMember[] = members.map(member => ({
+    id: member.id,
+    name: member.display_name || member.username,
+    username: member.username,
+    avatarPath: member.avatar_path,
+    avatarUrl: member.avatar_path ? avatarUrls[member.avatar_path] : undefined,
+    personality: member.personality,
+    signature: member.signature,
+  }));
+
+  // fx3 批次3：170 BentoGridPro 入口便当格（动态/相册切换口径与原 seg 一致，成员计数取真实响应）
+  const bentoEntries: BentoEntry[] = [
+    {
+      id: 'feed',
+      title: '动态',
+      subtitle: '班级近况与分享',
+      meta: tab === 'feed' ? '当前' : undefined,
+      icon: <FeedIcon />,
+      size: 'lg',
+    },
+    {
+      id: 'albums',
+      title: '相册',
+      subtitle: '照片与共同回忆',
+      meta: tab === 'albums' ? '当前' : undefined,
+      icon: <AlbumIcon />,
+      size: 'md',
+    },
+    {
+      id: 'members',
+      title: '班级成员',
+      subtitle: '点开看看大家',
+      meta: memberCountLabel(members.length, MEMBER_DIRECTORY_LIMIT, membersLoaded),
+      icon: <MembersIcon />,
+      size: 'sm',
+    },
+  ];
+
+  function handleBentoAction(action: BentoAction) {
+    if (action.type === 'tab') {
+      setTab(action.tab);
+      return;
+    }
+    if (action.type === 'scroll-members') {
+      const wall = document.getElementById('disc-member-wall');
+      if (!wall) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      wall.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+
   return (
     <PullToRefresh onRefresh={handleRefresh}>
     <div>
-      {/* fx3 127 BlurFade：成员条与相册卡片列表入场（动态卡片在 PostList 内逐条入场） */}
+      {/* fx3 127 BlurFade：成员墙与相册卡片列表入场（动态卡片在 PostList 内逐条入场） */}
       <BlurFade>
-        <MemberMarquee />
+        <MemberWall members={focusMembers} />
       </BlurFade>
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
-      <div className="seg" style={{ margin: '2px 0 2px' }}>
-        <button type="button" className={tab === 'feed' ? 'on' : ''} onClick={() => setTab('feed')}>动态</button>
-        <button type="button" className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}>相册</button>
-      </div>
+      <BentoGridPro entries={bentoEntries} activeTab={tab} onAction={handleBentoAction} />
       {tab === 'feed' ? <Feed key={`feed-${refreshKey}`} searchQuery={searchQuery} focusPostId={focusPostId} openComposer={openComposer} /> : (
         <BlurFade key={`album-fade-${refreshKey}`}>
           <Album key={`album-${refreshKey}`} />

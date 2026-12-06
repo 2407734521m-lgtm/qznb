@@ -1,0 +1,316 @@
+/* fx3 批次3 寄语组（153 AnimatedTestimonials / 152 InfiniteMovingCards）。
+   审美方向 A 清透冷色：白底、浅灰面、莓红 #B44355 点缀。
+   动画只动 transform / opacity / filter；无 backdrop-blur；
+   prefers-reduced-motion 只减弱幅度/放慢（JS 侧调参），不整卡静止。 */
+
+/* ---------- 153 大卡轮播 ---------- */
+.fx3-testimonials {
+  margin: 0 0 12px;
+}
+.fx3-testimonials-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 2px 2px 8px;
+}
+.fx3-testimonials-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #20242a;
+}
+.fx3-testimonials-label::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b44355;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+.fx3-testimonials-count {
+  font-size: 12px;
+  color: #737b86;
+  font-variant-numeric: tabular-nums;
+}
+.fx3-testimonials-stage {
+  position: relative;
+  min-height: 196px;
+  outline: none;
+}
+.fx3-testimonials-stage:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+/* 身后叠放的幽灵卡：只作纵深，不承载内容 */
+.fx3-testimonials-ghost {
+  position: absolute;
+  inset: 6px 10px 0;
+  border-radius: 16px;
+  background: #f6f7f8;
+  border: 1px solid #e7eaee;
+  pointer-events: none;
+}
+.fx3-testimonials-ghost-a {
+  transform: rotate(-1.6deg) translateY(5px) scale(0.985);
+  opacity: 0.75;
+}
+.fx3-testimonials-ghost-b {
+  transform: rotate(1.4deg) translateY(9px) scale(0.97);
+  opacity: 0.45;
+}
+.fx3-testimonials-card {
+  position: relative;
+  min-height: 196px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e7eaee;
+  border-radius: 16px;
+  padding: 20px 20px 16px;
+  box-shadow: 0 10px 28px rgba(32, 36, 42, 0.07);
+  will-change: transform, opacity, filter;
+}
+.fx3-testimonials-quote {
+  font-size: 30px;
+  line-height: 1;
+  color: #b44355;
+  font-family: Georgia, "Songti SC", serif;
+  margin-bottom: 6px;
+}
+.fx3-testimonials-content {
+  flex: 1;
+  font-size: 16.5px;
+  line-height: 1.75;
+  color: #20242a;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.fx3-testimonials-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.fx3-testimonials-avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #b44355;
+  background: #f6f7f8;
+  border: 1px solid #e7eaee;
+}
+.fx3-testimonials-sig {
+  font-size: 13px;
+  color: #555d68;
+}
+.fx3-testimonials-date {
+  font-size: 11.5px;
+  color: #737b86;
+  margin-top: 1px;
+}
+.fx3-testimonials-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.fx3-testimonials-nav {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #e7eaee;
+  background: #ffffff;
+  color: #555d68;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+.fx3-testimonials-nav:active {
+  transform: scale(0.93);
+}
+.fx3-testimonials-nav:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+.fx3-testimonials-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fx3-testimonials-dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fx3-testimonials-dot i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #d5dae0;
+  transform: scaleX(1);
+  transition: transform 0.28s ease;
+}
+.fx3-testimonials-dot.is-active i {
+  background: #b44355;
+  transform: scaleX(2.4);
+}
+.fx3-testimonials-dot:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 1px;
+  border-radius: 8px;
+}
+.fx3-testimonials-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: #eef0f3;
+  overflow: hidden;
+  margin-top: 10px;
+}
+.fx3-testimonials-progress-fill {
+  height: 100%;
+  background: #b44355;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/* ---------- 152 无限滚动带 ---------- */
+.fx3-moving {
+  margin: 0 0 12px;
+}
+.fx3-moving-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 2px 2px 8px;
+}
+.fx3-moving-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #20242a;
+}
+.fx3-moving-label::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b44355;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+.fx3-moving-hint {
+  font-size: 11.5px;
+  color: #737b86;
+}
+.fx3-moving-viewport {
+  overflow: hidden;
+  border-radius: 16px;
+  /* 两端渐隐，静态遮罩不参与动画 */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.fx3-moving-track {
+  display: flex;
+  width: max-content;
+  animation: fx3-moving-scroll var(--fx3-moving-duration, 30s) linear infinite;
+}
+.fx3-moving-track.is-live {
+  will-change: transform;
+}
+.fx3-moving-track.is-paused {
+  animation-play-state: paused;
+}
+@keyframes fx3-moving-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.fx3-moving-copy {
+  display: flex;
+  gap: 12px;
+  padding-right: 12px;
+}
+.fx3-moving-card {
+  flex: none;
+  width: 248px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e7eaee;
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 4px 14px rgba(32, 36, 42, 0.05);
+}
+.fx3-moving-content {
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #20242a;
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fx3-moving-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fx3-moving-avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b44355;
+  background: #f6f7f8;
+  border: 1px solid #e7eaee;
+}
+.fx3-moving-sig {
+  font-size: 11.5px;
+  color: #555d68;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-moving-date {
+  font-size: 11px;
+  color: #737b86;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱：幽灵卡倾角收小、圆点过渡放慢；滚动带与轮播的放慢在 JS 侧调参，继续运动不停摆 */
+  .fx3-testimonials-ghost-a { transform: rotate(-0.6deg) translateY(4px) scale(0.99); }
+  .fx3-testimonials-ghost-b { transform: rotate(0.5deg) translateY(7px) scale(0.98); }
+  .fx3-testimonials-dot i { transition-duration: 0.45s; }
+  .fx3-testimonials-nav { transition-duration: 0.3s; }
+}

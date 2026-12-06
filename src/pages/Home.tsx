@@ -20,6 +20,7 @@ import ShinyText from '../components/fx/ShinyText';
 import DecryptedText from '../components/fx/DecryptedText';
 import TrueFocus from '../components/fx/TrueFocus';
 import TextGenerateEffect from '../components/fx3/TextGenerateEffect';
+import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/StickyScrollReveal';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
@@ -77,6 +78,17 @@ function ExploreIcon({ name }: { name: ExploreIconName }) {
     <span className="vh-explore-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         {paths[name]}
+      </svg>
+    </span>
+  );
+}
+
+// fx3 批次3（155）：粘性介绍段的表白墙视觉图标，与 ExploreIcon 同规格。
+function HeartIcon() {
+  return (
+    <span className="vh-explore-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.7-3.5 6.9-8.5 10.9Z" />
       </svg>
     </span>
   );
@@ -328,6 +340,44 @@ export default function Home() {
       : lovePosts.length > loveVisible || feedPosts.length > feedVisible;
   const bothEmpty = !loading && lovePosts.length === 0 && feedPosts.length === 0;
 
+  // fx3 批次3（155）：班级介绍粘性滚动段。文案全部复用本站已有介绍语（欢迎卡 / 口号 / 入口区），统计数复用本页 stats，不新增查询。
+  const stickyItems: StickyScrollItem[] = [
+    {
+      id: 'daily',
+      title: '记录日常',
+      kicker: stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片',
+      visual: <ExploreIcon name="album" />,
+      body: '发动态记录日常，相册里看大家的照片。班级的故事从第一条开始。',
+    },
+    {
+      id: 'heart',
+      title: '写下心意',
+      kicker: '表白墙',
+      visual: <HeartIcon />,
+      body: '去表白墙写心里话，或者到匿名提问问问大家。',
+    },
+    {
+      id: 'songs',
+      title: '听见歌声',
+      kicker: stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '歌声墙',
+      visual: <ExploreIcon name="music" />,
+      body: '歌声墙里听听大家唱的。',
+    },
+    {
+      id: 'future',
+      title: '留住青春',
+      kicker: stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '时光胶囊',
+      visual: <ExploreIcon name="capsule" />,
+      body: '时光胶囊写给未来的自己。',
+      action: (
+        <div className="vh-welcome-actions">
+          <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>
+          <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
+        </div>
+      ),
+    },
+  ];
+
   const saveHomeScroll = () => {
     try {
       sessionStorage.setItem('qz_home_restore', JSON.stringify({
@@ -540,6 +590,14 @@ export default function Home() {
 
       {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
       <ScrollVelocity className="vh-velocity-band" text="CLASS MEMORY · 我们的青春档案" />
+
+      {/* fx3 批次3（155）：班级介绍粘性滚动——视觉卡粘住，文案逐段滚过时交叉淡化切换 */}
+      <section aria-label="认识 Class Memory">
+        <div className="vh-section-head">
+          <div><h2>认识 Class Memory</h2><p>记录日常 · 写下心意 · 听见歌声 · 留住青春</p></div>
+        </div>
+        <StickyScrollReveal items={stickyItems} />
+      </section>
 
       <motion.section
         initial={!reduceMotion && { opacity: 0, y: 18 }}

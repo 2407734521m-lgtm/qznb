@@ -7,6 +7,9 @@ import OptionSheet from '../components/OptionSheet';
 import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import FallingText from '../components/fx3/FallingText';
+import AnimatedTestimonials from '../components/fx3/AnimatedTestimonials';
+import InfiniteMovingCards from '../components/fx3/InfiniteMovingCards';
+import { pickGreetings, toGreetingCard } from '../components/fx3/fx3GreetingsHelpers';
 
 /** 留言祝福墙：给全班或某位同学留祝福 */
 export default function Greetings() {
@@ -73,11 +76,18 @@ export default function Greetings() {
     alertDialog(error ? '举报失败：' + error.message : '已举报，管理员会处理');
   }
 
+  // fx3 批次3：复用已拉取的寄语列表与名字表，不新增请求。
+  const greetingCards = list.map(g => toGreetingCard(g, names));
+  const showcaseCards = pickGreetings(greetingCards, 8);
+  const stripCards = pickGreetings(greetingCards, 14);
+
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
       {/* fx3 批次1：111 FallingText 坠落字作页标题 */}
       <h2 style={{ margin: '4px 0 12px', fontSize: 20 }}><FallingText text="留言祝福墙" /></h2>
+      {/* fx3 批次3：153 AnimatedTestimonials 页面上部大卡轮播（离屏暂停） */}
+      {!loading && showcaseCards.length > 0 && <AnimatedTestimonials items={showcaseCards} />}
       <div className="card">
         <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500}
           placeholder="写下毕业寄语或祝福…" style={{ width: '100%', boxSizing: 'border-box' }} />
@@ -91,6 +101,8 @@ export default function Greetings() {
         </div>
         {msg && <p className="priv-note" style={{ margin: '8px 0 0' }}>{msg}</p>}
       </div>
+      {/* fx3 批次3：152 InfiniteMovingCards 页面下部寄语卡无限滚动带（离屏/按住暂停） */}
+      {!loading && stripCards.length > 0 && <InfiniteMovingCards items={stripCards} />}
       {showSkeleton ? (
         <FeedSkeleton count={2} />
       ) : loading ? null : list.length === 0 ? (
@@ -99,6 +111,8 @@ export default function Greetings() {
           写下第一条祝福吧
         </div>
       ) : (
+        <>
+        <h3 style={{ margin: '14px 2px 10px', fontSize: 15 }}>全部寄语</h3>
         <div style={{ columns: 2, columnGap: 10 }}>
           {list.map(g => (
             <div key={g.id} className="card" style={{ breakInside: 'avoid', margin: '0 0 10px', display: 'inline-block', width: '100%', boxSizing: 'border-box' }}>
@@ -114,6 +128,7 @@ export default function Greetings() {
             </div>
           ))}
         </div>
+        </>
       )}
     </div>
   );

@@ -1,0 +1,296 @@
+/* fx3 批次3 发现页样式：150 FocusCards 成员聚焦墙 / 170 BentoGridPro 入口便当格。
+   审美方向 A 清透冷色：白底、浅灰、莓红 #B44355 点缀。
+   只动 transform / opacity / filter；禁 backdrop-blur；中成本一屏一处、离屏暂停。
+   全动态：prefers-reduced-motion 只减弱幅度与速度（参数由 JS 注入 CSS 变量）。 */
+
+/* ---------- 150 FocusCards 成员聚焦墙 ---------- */
+.fx3-fc-wall {
+  --fc-scale: 1.08;
+  --fc-blur: 3px;
+  --fc-dim-opacity: .5;
+  --fc-dim-scale: .97;
+  --fc-duration: 280ms;
+}
+.fx3-fc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .fx3-fc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+.fx3-fc-card {
+  position: relative;
+  border-radius: 16px;
+  /* filter 只在聚焦态经 data-state 启用，非聚焦态为 none，不常驻大面积模糊 */
+  transition:
+    transform var(--fc-duration) cubic-bezier(.22, 1, .36, 1),
+    opacity var(--fc-duration) ease,
+    filter var(--fc-duration) ease;
+}
+.fx3-fc-card[data-state="dimmed"] {
+  opacity: var(--fc-dim-opacity);
+  filter: blur(var(--fc-blur)) saturate(.8);
+  transform: scale(var(--fc-dim-scale));
+}
+.fx3-fc-card[data-state="focused"] {
+  z-index: 2;
+  transform: scale(var(--fc-scale));
+}
+/* 聚焦光晕：莓红呼吸环，只动 opacity/transform，离屏暂停 */
+.fx3-fc-card[data-state="focused"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 19px;
+  border: 2px solid rgba(180, 67, 85, .45);
+  pointer-events: none;
+  animation: fx3-fc-halo 2.2s ease-in-out infinite;
+}
+@keyframes fx3-fc-halo {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.015); }
+}
+.fx3-fc-wall.is-offscreen .fx3-fc-card[data-state="focused"]::after {
+  animation-play-state: paused;
+}
+.fx3-fc-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 6px 9px;
+  border: 1px solid #e7dde1;
+  border-radius: 16px;
+  background: #fff;
+  color: #303744;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .2s ease, box-shadow .25s ease, transform .15s ease;
+}
+.fx3-fc-trigger:active { transform: scale(.98); }
+.fx3-fc-trigger:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+.fx3-fc-card[data-state="focused"] .fx3-fc-trigger {
+  border-color: #c97b89;
+  box-shadow: 0 12px 26px rgba(180, 67, 85, .16);
+}
+@media (hover: hover) {
+  .fx3-fc-card[data-state="idle"] .fx3-fc-trigger:hover {
+    border-color: #d5dae0;
+    box-shadow: 0 6px 16px rgba(48, 55, 68, .08);
+  }
+}
+/* Photo 头像：方形圆角，覆盖通用 .photo 的 3/4 比例 */
+.fx3-fc-photo {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+}
+.fx3-fc-photo .photo-fallback {
+  font-size: 22px;
+  color: #b44355;
+}
+.fx3-fc-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-fc-username {
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  color: #7a8894;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity .22s ease, transform .22s ease;
+}
+.fx3-fc-card[data-state="focused"] .fx3-fc-username {
+  opacity: .85;
+  transform: none;
+}
+.fx3-fc-more {
+  display: block;
+  margin: 10px auto 2px;
+  padding: 7px 16px;
+  border: 1px solid #e7dde1;
+  border-radius: 999px;
+  background: #fff;
+  color: #b44355;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .15s ease, opacity .2s ease;
+}
+.fx3-fc-more:active { transform: scale(.97); }
+.fx3-fc-more:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-fc-card[data-state="focused"]::after { animation-duration: 3.4s; }
+  .fx3-fc-username { transition-duration: .12s; }
+}
+
+/* ---------- 170 BentoGridPro 发现页入口便当格 ---------- */
+.fx3-bento {
+  --bento-rise: 10px;
+  --bento-float: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.fx3-bento-tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 96px;
+  padding: 14px;
+  border: 1px solid #e7dde1;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f6f8fa 100%);
+  color: #303744;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .25s ease, border-color .2s ease;
+}
+/* 入场前先藏好；入场动画只用 backwards 填充，播完交还给 hover/active 过渡 */
+.fx3-bento:not(.is-in) .fx3-bento-tile {
+  opacity: 0;
+  transform: translateY(var(--bento-rise));
+}
+.fx3-bento.is-in .fx3-bento-tile {
+  animation: fx3-bento-in .5s cubic-bezier(.22, 1, .36, 1) backwards;
+  animation-delay: var(--bento-delay, 0ms);
+}
+@keyframes fx3-bento-in {
+  from { opacity: 0; transform: translateY(var(--bento-rise)); }
+  to { opacity: 1; transform: none; }
+}
+/* 大小错落：动态大格横跨两列；桌面端大格再占两行，与右侧两格拼成便当 */
+.fx3-bento-tile.size-lg { grid-column: span 2; min-height: 118px; }
+@media (min-width: 640px) {
+  .fx3-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fx3-bento-tile.size-lg { grid-column: span 2; grid-row: span 2; }
+  .fx3-bento-tile.size-md { grid-column: span 2; }
+  .fx3-bento-tile.size-sm { grid-column: span 2; }
+}
+/* 微光扫过：高光层横移循环，只动 transform；离屏与滚动中暂停 */
+.fx3-bento-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .6) 50%, transparent 58%);
+  transform: translateX(-120%);
+  animation: fx3-bento-sheen 5.5s ease-in-out infinite;
+  animation-delay: var(--bento-delay, 0ms);
+}
+@keyframes fx3-bento-sheen {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+.fx3-bento.is-offscreen .fx3-bento-sheen,
+.fx3-bento.is-offscreen .fx3-bento-tile.is-active .fx3-bento-icon,
+html.fx-scrolling .fx3-bento-sheen {
+  animation-play-state: paused;
+}
+.fx3-bento-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #eef2f6;
+  color: #5b6b7a;
+  transition: transform .25s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+.fx3-bento-icon svg { width: 20px; height: 20px; display: block; }
+.fx3-bento-tile.is-active .fx3-bento-icon {
+  background: linear-gradient(135deg, #b44355, #d06a7d);
+  color: #fff;
+  animation: fx3-bento-float 3s ease-in-out infinite;
+}
+@keyframes fx3-bento-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(calc(var(--bento-float) * -1)); }
+}
+@media (hover: hover) {
+  .fx3-bento-tile:hover {
+    transform: translateY(-2px);
+    border-color: #d5dae0;
+    box-shadow: 0 10px 22px rgba(48, 55, 68, .09);
+  }
+  .fx3-bento-tile:hover .fx3-bento-icon { transform: translateY(-2px) scale(1.05); }
+  .fx3-bento-tile.is-active:hover .fx3-bento-icon { animation-play-state: paused; }
+}
+.fx3-bento-tile:active { transform: scale(.985); }
+.fx3-bento-tile:focus-visible {
+  outline: 2px solid #4776b8;
+  outline-offset: 2px;
+}
+.fx3-bento-tile.is-active {
+  border-color: #c97b89;
+  background: linear-gradient(135deg, #fdf3f5 0%, #f8ecef 100%);
+  box-shadow: 0 8px 20px rgba(180, 67, 85, .12);
+}
+.fx3-bento-texts {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+  min-width: 0;
+}
+.fx3-bento-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.fx3-bento-tile.size-lg .fx3-bento-title { font-size: 19px; }
+.fx3-bento-subtitle {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #7a8894;
+}
+.fx3-bento-meta {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  padding: 3px 9px;
+  border: 1px solid #e7dde1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .85);
+  color: #7a8894;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fx3-bento-tile.is-active .fx3-bento-meta {
+  border-color: #e3b7bf;
+  color: #b44355;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx3-bento-sheen { animation-duration: 8s; }
+  .fx3-bento-tile.is-active .fx3-bento-icon { animation-duration: 4.5s; }
+  .fx3-bento.is-in .fx3-bento-tile { animation-duration: .3s; }
+}

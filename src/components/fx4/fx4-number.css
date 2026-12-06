@@ -1,0 +1,121 @@
+/* fx4 批次2 数字组样式：366 AnimatedNumber 逐位滚动 / 367 SlidingNumber 滑动数字 /
+   368 BorderTrail 边框拖尾。
+   清透冷色（白底、浅灰、莓红 #B44355 点缀）；366/367 只动 transform / opacity，
+   368 按任务口径用 SVG rect 描边动画（stroke-dashoffset）+ 静态 filter 光晕；
+   无 backdrop-filter；prefers-reduced-motion 只减弱幅度与速度，不整卡静止；
+   368 离屏暂停（.is-live 控制 play-state），滚动中由 fx 的 .fx-scrolling 一并暂停。 */
+
+/* 视觉隐藏但可被辅助技术读取的全文（数字组件的无障碍文本） */
+.fx4-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 366 AnimatedNumber 逐位滚动 ---------- */
+.fx4-animated-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx4-digitwheel {
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: baseline;
+}
+.fx4-digitwheel-strip {
+  display: block;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+.fx4-digitwheel-digit {
+  display: block;
+  height: 1em;
+  line-height: 1;
+  text-align: center;
+}
+.fx4-animated-number-sep {
+  display: inline-block;
+}
+
+/* ---------- 367 SlidingNumber 滑动数字 ---------- */
+.fx4-sliding-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fx4-slidedigit {
+  position: relative;
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: baseline;
+}
+.fx4-slidedigit-glyph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+/* ---------- 368 BorderTrail 边框拖尾 ---------- */
+/* 宿主定位锚点：只加在带拖尾的那一张胶囊卡上 */
+.fx4-trail-host {
+  position: relative;
+}
+.fx4-trail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.fx4-trail-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fx4-trail-rect {
+  fill: none;
+  stroke-linecap: round;
+  animation-name: fx4-trail-run;
+  animation-duration: var(--fx4-trail-duration, 5200ms);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+.fx4-trail.is-live .fx4-trail-rect {
+  animation-play-state: running;
+}
+/* 滚动中与 fx 持续型动画一起暂停，停稳后恢复 */
+.fx-scrolling .fx4-trail-rect {
+  animation-play-state: paused;
+}
+.fx4-trail-rect-far {
+  stroke: rgba(180, 67, 85, .14);
+  stroke-width: 2;
+}
+.fx4-trail-rect-near {
+  stroke: rgba(180, 67, 85, .34);
+  stroke-width: 2;
+}
+.fx4-trail-rect-head {
+  stroke: #B44355;
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 3px rgba(180, 67, 85, .55));
+}
+@keyframes fx4-trail-run {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
+}

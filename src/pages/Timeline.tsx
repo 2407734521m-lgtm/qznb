@@ -13,6 +13,7 @@ import { timelineNodeState, timelineReveal } from '../components/fx3/fx3ScrollHe
 import BlurImg from '../components/fx/BlurImg';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import LatticeLoader from '../components/fx4/LatticeLoader';
+import GradualSpacing from '../components/fx4/GradualSpacing';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import DateTimeField from '../components/DateTimeField';
 import AppealButton from '../components/AppealButton';
@@ -154,7 +155,8 @@ export default function Timeline() {
     <div className="page timeline-longform">
       <button className="backbtn" onClick={() => nav(-1)}>← 返回</button>
       <div className="hero" style={{ paddingTop: 8 }}>
-        <h1 style={{ fontSize: 24 }}>青春时间线</h1>
+        {/* fx4 批次2：328 页标题渐进字距入场（文案不变，274/154 内容零改动） */}
+        <h1 style={{ fontSize: 24 }}><GradualSpacing text="青春时间线" /></h1>
         <p>{mine ? '记录你的每一个闪光时刻' : `${who} 的青春印记`}</p>
       </div>
       {mine && <>

@@ -1,0 +1,38 @@
+/* fx4 批次2 轻文字样式：326 LetterPullup / 370 TextEffect / 328 GradualSpacing。
+   清透冷色（白底、浅灰、莓红 #B44355 点缀由页面色决定，文字组件只继承颜色）；
+   动画只动 transform / opacity / filter（328 的 letter-spacing 仅入场短暂过渡，
+   落定后交回站点 CSS）；无 backdrop-filter；入场一次性播放（whileInView once）。
+   prefers-reduced-motion 由组件内 useReducedMotion 收小幅度与时长，不整卡静止。 */
+
+/* 326 LetterPullup：每字一只遮罩，字从遮罩下方升起落定 */
+.fx4-pullup {
+  display: inline-block;
+}
+.fx4-pullup-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* 给旋转落定留呼吸边，避免字角被遮罩切掉；负边距抵消占位 */
+  padding: 0.1em 0.02em;
+  margin: -0.1em -0.02em;
+}
+.fx4-pullup-char {
+  display: inline-block;
+  will-change: transform, opacity;
+  transform-origin: 50% 100%;
+}
+
+/* 370 TextEffect：逐词模糊显现，词块独立合成 */
+.fx4-texteffect {
+  display: inline;
+}
+.fx4-texteffect-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* 328 GradualSpacing：字距收拢入场，落定后组件切回普通 span 交回 CSS */
+.fx4-gradual {
+  display: inline-block;
+  will-change: opacity;
+}

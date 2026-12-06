@@ -1,0 +1,16 @@
+/* TransitionPanel 过渡面板（369）：面板本体动效由 framer-motion 驱动（只动
+   transform/opacity），外框高度插值期间 overflow hidden 裁剪、落定后回 visible，
+   不影响面板内 sticky 元素。清透冷色 A 口径下无自有配色，纯结构样式。 */
+
+.fx4-panel {
+  position: relative;
+}
+
+.fx4-panel-inner {
+  /* 入场/退场期间由 framer-motion 接管 transform/opacity */
+  min-width: 0;
+}
+
+.fx4-panel-content {
+  min-width: 0;
+}

@@ -24,6 +24,7 @@ import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/Sti
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import FamilyButton from '../components/fx4/FamilyButton';
+import InView from '../components/fx4/InView';
 import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
 import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
@@ -652,16 +653,15 @@ export default function Home() {
         <StickyScrollReveal items={stickyItems} />
       </section>
 
-      <motion.section
-        initial={!reduceMotion && { opacity: 0, y: 18 }}
-        whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.14 }}
-        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <div className="vh-section-head">
-          <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
-        </div>
-        <div className="vh-explore-grid">
+      {/* fx4 批次2（371）：便当格区入场改 InView 触发——段头淡入上浮、格子逐个错峰入场，
+          替代原 motion.section whileInView（观感等价并多一层逐格节奏） */}
+      <section>
+        <InView>
+          <div className="vh-section-head">
+            <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
+          </div>
+        </InView>
+        <InView stagger className="vh-explore-grid">
           <Link className="vh-explore-item vh-explore-album" to="/albums">
             <ExploreIcon name="album" />
             <strong>相册</strong>
@@ -694,8 +694,8 @@ export default function Home() {
             <strong>发现更多</strong>
             <span>全部功能</span>
           </Link>
-        </div>
-      </motion.section>
+        </InView>
+      </section>
 
       {annPop && (
         <div className="vh-modal-backdrop" onClick={() => setAnnPop(null)}>

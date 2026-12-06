@@ -1,6 +1,7 @@
 import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { withRetry } from '../lib/retry';
 import { useAuth } from '../auth';
@@ -11,6 +12,9 @@ import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
 import FolderFloat from '../components/fx4/FolderFloat';
+import LetterPullup from '../components/fx4/LetterPullup';
+import TextEffect from '../components/fx4/TextEffect';
+import { heroSubtitleBaseMs, splitGraphemes } from '../components/fx4/fx4TextHelpers';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type A = { id: number; title: string; category: string; cover_url: string | null; created_at: string; n?: number; first_photo?: string | null };
@@ -22,8 +26,11 @@ function Cover({ url, title }: { url?: string; title: string }) {
   return <span style={{ fontSize: 34 }}>{(title || '?').slice(0, 1)}</span>;
 }
 
+const ALBUM_HERO_TITLE = '班级相册';
+
 export default function Album() {
   const nav = useNavigate();
+  const reduce = useReducedMotion();
   const me = useAuth().session!.user.id;
   const [rows, setRows] = useState<A[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,8 +88,9 @@ export default function Album() {
   return (
     <div className="page">
       <div className="hero">
-        <h1>班级相册</h1>
-        <p>定 格 每 一 个 值 得 纪 念 的 瞬 间</p>
+        {/* fx4 批次2：326 标题逐字上拉 + 370 副文案逐词模糊入场（标题先行、副文案接棒，文案不变） */}
+        <h1><LetterPullup text={ALBUM_HERO_TITLE} /></h1>
+        <p><TextEffect text="定 格 每 一 个 值 得 纪 念 的 瞬 间" baseDelayMs={heroSubtitleBaseMs(splitGraphemes(ALBUM_HERO_TITLE).length, Boolean(reduce))} /></p>
       </div>
       {!loading && !loadError && carouselItems.length > 0 && (
         <AppleCardsCarousel items={carouselItems} onOpen={openAlbum} />

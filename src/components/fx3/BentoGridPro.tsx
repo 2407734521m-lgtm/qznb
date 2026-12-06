@@ -10,6 +10,7 @@ import {
   resolveBentoAction,
 } from './fx3DiscoverHelpers';
 import type { BentoAction, BentoSize } from './fx3DiscoverHelpers';
+import AnimatedNumber from '../fx4/AnimatedNumber';
 
 /**
  * 发现页入口便当格（BentoGridPro，动效图鉴 170）：入口卡大小错落排布，
@@ -24,6 +25,12 @@ export interface BentoEntry {
   subtitle: string;
   /** 右上角计数/状态小签，如「9 位成员」；不传则不显示 */
   meta?: string;
+  /**
+   * fx4 366：meta 为计数时可传数值与后缀，小签数字走逐位滚动呈现；
+   * meta 文本仍作无障碍名与回落，计数口径由调用方原样传入。
+   */
+  metaValue?: number;
+  metaSuffix?: string;
   icon: ReactNode;
   size: BentoSize;
 }
@@ -85,7 +92,13 @@ export default function BentoGridPro({ entries, activeTab, onAction }: {
           >
             <span className="fx3-bento-sheen" aria-hidden="true" />
             <span className="fx3-bento-icon" aria-hidden="true">{entry.icon}</span>
-            {entry.meta && <span className="fx3-bento-meta">{entry.meta}</span>}
+            {entry.meta && (
+              <span className="fx3-bento-meta">
+                {typeof entry.metaValue === 'number'
+                  ? <AnimatedNumber value={entry.metaValue} suffix={entry.metaSuffix ?? ''} />
+                  : entry.meta}
+              </span>
+            )}
             <span className="fx3-bento-texts">
               <span className="fx3-bento-title">{entry.title}</span>
               <span className="fx3-bento-subtitle">{entry.subtitle}</span>

@@ -39,7 +39,7 @@ async function cacheKey(secret: string, latitude: number, longitude: number): Pr
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(latitude.toFixed(1) + "," + longitude.toFixed(1)),
+    new TextEncoder().encode(latitude.toFixed(5) + "," + longitude.toFixed(5)),
   );
   return hex(new Uint8Array(signature));
 }
@@ -59,6 +59,17 @@ function keyFromMap(raw: string | undefined): string {
 
 function uniqueParts(values: Array<string | undefined>): string[] {
   return [...new Set(values.map(value => (value || "").trim()).filter(Boolean))];
+}
+
+// 与前端同一口径：坐标粗化到 500 米网格（工单 #11，2026-12-06）。
+function snapToGrid(latitude: number, longitude: number): { latitude: number; longitude: number } {
+  const latStep = 500 / 111320;
+  const cosLat = Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  const lonStep = 500 / (111320 * cosLat);
+  return {
+    latitude: Math.round(latitude / latStep) * latStep,
+    longitude: Math.round(longitude / lonStep) * lonStep,
+  };
 }
 
 Deno.serve(async (request: Request) => {
@@ -107,9 +118,8 @@ Deno.serve(async (request: Request) => {
     return json({ error: "定位数据无效，请手动填写城市或地区。" }, 400, origin);
   }
 
-  // Enforce coarse resolution again on the server. Exact GPS coordinates are never logged or stored.
-  const latitude = Math.round(rawLatitude * 10) / 10;
-  const longitude = Math.round(rawLongitude * 10) / 10;
+  // Enforce the 500 m grid again on the server. Exact GPS coordinates are never logged or stored.
+  const { latitude, longitude } = snapToGrid(rawLatitude, rawLongitude);
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
@@ -123,7 +133,7 @@ Deno.serve(async (request: Request) => {
       .gt("expires_at", new Date().toISOString())
       .maybeSingle();
     if (cached?.location_label) {
-      return json({ location: cached.location_label, precision: "city_region" }, 200, origin);
+      return json({ location: cached.location_label, precision: "district_region" }, 200, origin);
     }
 
     const { data: slotGranted, error: slotError } = await serviceClient.rpc("claim_location_geocode_slot");
@@ -141,18 +151,18 @@ Deno.serve(async (request: Request) => {
       return json({ error: "位置服务配置无效，请手动填写城市或地区。" }, 503, origin);
     }
     endpointUrl.searchParams.set("format", "jsonv2");
-    endpointUrl.searchParams.set("lat", latitude.toFixed(1));
-    endpointUrl.searchParams.set("lon", longitude.toFixed(1));
+    endpointUrl.searchParams.set("lat", latitude.toFixed(5));
+    endpointUrl.searchParams.set("lon", longitude.toFixed(5));
     endpointUrl.searchParams.set("addressdetails", "1");
     endpointUrl.searchParams.set("accept-language", "zh-CN");
 
-    // 粗化后的点在县城/山区可能落在没有县级地名的格子里：zoom 10 识别不到时
-    // 依次放宽到 8、5 再试；上游抖动（非 2xx/网络错误）同层级重试一次。
+    // 坐标已粗化到 500 米网格：先按区县级（zoom 14）识别，识别不到再
+    // 逐级放宽到 12、10；上游抖动（非 2xx/网络错误）同层级重试一次。
     // 每次上游调用间隔至少 1.1 秒，守住 Nominatim 每秒 1 次的使用政策。
     let parts: string[] = [];
     let upstreamFailed = false;
     let firstCall = true;
-    for (const zoom of ["10", "8", "5"]) {
+    for (const zoom of ["14", "12", "10"]) {
       endpointUrl.searchParams.set("zoom", zoom);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!firstCall) await new Promise(resolve => setTimeout(resolve, 1100));
@@ -172,16 +182,16 @@ Deno.serve(async (request: Request) => {
           }
           const result = await response.json();
           const address = result?.address && typeof result.address === "object" ? result.address : {};
-          // zoom 10 下 address.city 可能是街道级地名（如平昌的「同州街道」），
-          // 本站只保存县/市级地区：优先取 county 等县级字段，并滤掉街道级名称，
+          // zoom 14 下 address.city/suburb 可能是街道级地名（如平昌的「同州街道」），
+          // 本站只保存区县级地区：优先取 county/district 等区县字段，并滤掉街道级名称，
           // 否则拼出的标签会被前端的地区校验直接拒绝、整条定位链白走。
           const streetLike = (value: unknown) => typeof value === "string"
             && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
           const pick = (...values: unknown[]) => values.find(
             value => typeof value === "string" && value.trim().length > 0 && !streetLike(value)
           ) as string | undefined;
-          const local = pick(address.county, address.town, address.village, address.municipality,
-            address.city_district, address.district, address.city);
+          const local = pick(address.county, address.district, address.city_district,
+            address.town, address.village, address.municipality, address.city);
           const prefecture = pick(address.region, address.city);
           const state = pick(address.state, address.province, address.state_district);
           parts = uniqueParts([local, prefecture, state, address.country]);
@@ -206,7 +216,7 @@ Deno.serve(async (request: Request) => {
       expires_at: expiresAt,
     }, { onConflict: "location_key" });
 
-    return json({ location, precision: "city_region" }, 200, origin);
+    return json({ location, precision: "district_region" }, 200, origin);
   } catch {
     // Do not log request coordinates or upstream location payloads.
     return json({ error: "地区识别暂时不可用，请手动填写城市或地区。" }, 503, origin);

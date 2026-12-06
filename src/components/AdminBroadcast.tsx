@@ -833,7 +833,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {kind === 'location' && (
               <>
                 <p className="bc-note">
-                  同意后会弹出系统定位授权，只获取城市 / 地区（定位先粗化到约 10 公里），不会保存精确位置和街道地址。不同意也不会有任何影响。
+                  同意后会弹出系统定位授权，只获取城市 / 地区（只采用误差 1000 米以内的定位结果，坐标粗化到 500 米网格），不会保存精确位置和街道地址。不同意也不会有任何影响。
                 </p>
                 <div className="bc-actions">
                   <button type="button" className="bc-primary" onClick={() => setPreview(false)}>同意并分享所在地区</button>

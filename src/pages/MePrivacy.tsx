@@ -297,7 +297,7 @@ export default function MePrivacy() {
         )}
         {locationStatus && <p role="status" style={{ margin: '9px 0 0', fontSize: 12, lineHeight: 1.6 }}>{locationStatus}</p>}
         <p style={{ margin: '8px 0 0', color: 'var(--qz26-muted, #7b8794)', fontSize: 11, lineHeight: 1.5 }}>
-          设备定位会先粗略到约 10 公里级别，再由地区识别服务转换为城市 / 地区；网络位置识别按上网地址估算城市，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
+          设备定位只采用误差 1000 米以内的结果，坐标粗化到 500 米网格后由地区识别服务转换为区县级地区；网络位置识别按上网地址估算城市，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
         </p>
       </div>
       <div className="qz-settings-subsection" style={{ marginTop: 16 }}>

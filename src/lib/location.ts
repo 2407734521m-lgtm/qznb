@@ -3,6 +3,22 @@ import { isInApp } from './installedApp';
 
 const LOCATION_MAX_LENGTH = 80;
 
+// 工单 #11（2026-12-06）：定位误差不超过 1000 米。采样时只接受误差
+// 1000 米以内的定位结果；坐标发去识别前粗化到 500 米网格，只保留
+// 大致区域，具体位置不保存（保存的仍然只是区县级地区文字）。
+const MAX_ACCURACY_METERS = 1000;
+const GRID_METERS = 500;
+
+function snapToGrid(latitude: number, longitude: number): { latitude: number; longitude: number } {
+  const latStep = GRID_METERS / 111320;
+  const cosLat = Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  const lonStep = GRID_METERS / (111320 * cosLat);
+  return {
+    latitude: Math.round(latitude / latStep) * latStep,
+    longitude: Math.round(longitude / lonStep) * lonStep,
+  };
+}
+
 export function normalizeSharedRegion(value: string): string {
   const cleaned = value.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (cleaned.length < 2 || cleaned.length > LOCATION_MAX_LENGTH) {
@@ -21,6 +37,7 @@ export type LocationFailureKind =
   | 'denied' // 系统/浏览器明确拒绝了定位授权
   | 'unavailable' // 设备暂时定不到位（定位开关关、信号差、WebView 不支持等）
   | 'timeout' // 等太久没定到位
+  | 'inaccurate' // 定到位了但误差超过 1000 米，不采用
   | 'unsupported' // 环境没有定位能力
   | 'identify' // 拿到坐标但识别不出城市/地区
   | 'network'; // 网络位置识别也失败
@@ -50,47 +67,56 @@ async function geolocationPermissionState(): Promise<'granted' | 'denied' | 'pro
   }
 }
 
-function positionOnce(options: PositionOptions): Promise<{ latitude: number; longitude: number }> {
-  return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude }),
-      error => reject(error),
-      options
-    );
-  });
-}
+type PositionFix = { latitude: number; longitude: number; accuracy: number };
 
-function positionWatch(timeoutMs: number): Promise<{ latitude: number; longitude: number }> {
-  // watchPosition 会持续等信号变好再回第一笔结果，室内冷启动时常常
-  // 比一次性 getCurrentPosition 更容易定到位；拿到第一笔就停。
+function samplePosition(budgetMs: number): Promise<PositionFix> {
+  // 持续采样直到精度达标：只接受误差 1000 米以内的结果。第一笔结果
+  // 往往是基站粗定位、误差几公里，GPS 信号跟上后会迅速变准，所以
+  // 达标后也先采样一小段时间再采用，误差已经很小（≤50 米）则直接采用。
+  // maximumAge 用 0：不吃缓存的旧位置，避免把人定到之前去过的地方。
   return new Promise((resolve, reject) => {
     let settled = false;
-    const watchId = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        navigator.geolocation.clearWatch(watchId);
-        resolve({ latitude: coords.latitude, longitude: coords.longitude });
-      },
-      error => {
-        if (settled) return;
-        // 权限被拒立刻收工；暂时定不到位先继续等，超时再放弃。
-        if (error.code === error.PERMISSION_DENIED) {
-          settled = true;
-          window.clearTimeout(timer);
-          navigator.geolocation.clearWatch(watchId);
-          reject(error);
-        }
-      },
-      { enableHighAccuracy: true, maximumAge: 60 * 1000 }
-    );
-    const timer = window.setTimeout(() => {
+    let best: PositionFix | null = null;
+    const startedAt = Date.now();
+    const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      window.clearTimeout(timer);
       navigator.geolocation.clearWatch(watchId);
-      reject({ code: 3, TIMEOUT: 3, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2 } as GeolocationPositionError);
-    }, timeoutMs);
+      fn();
+    };
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        const fix: PositionFix = {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy,
+        };
+        if (!best || fix.accuracy < best.accuracy) best = fix;
+        const elapsed = Date.now() - startedAt;
+        if (best.accuracy <= 50 || (best.accuracy <= MAX_ACCURACY_METERS && elapsed >= 2500)) {
+          const chosen = best;
+          finish(() => resolve(chosen));
+        }
+      },
+      error => {
+        // 权限被拒立刻收工；暂时定不到位先继续等，超时统一处理。
+        if (error.code === error.PERMISSION_DENIED) finish(() => reject(error));
+      },
+      { enableHighAccuracy: true, maximumAge: 0 }
+    );
+    const timer = window.setTimeout(() => {
+      finish(() => {
+        if (best && best.accuracy <= MAX_ACCURACY_METERS) {
+          resolve(best);
+        } else if (best) {
+          reject(new LocationError('inaccurate',
+            `定位精度不够：当前误差约 ${Math.round(best.accuracy)} 米，本站只采用误差 ${MAX_ACCURACY_METERS} 米以内的结果。可以到窗边或室外重试，或改用下面的网络位置识别，也可以手动填写城市/地区。`));
+        } else {
+          reject({ code: 3, TIMEOUT: 3, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2 } as GeolocationPositionError);
+        }
+      });
+    }, budgetMs);
   });
 }
 
@@ -106,25 +132,20 @@ async function getDeviceCoordinates(): Promise<{ latitude: number; longitude: nu
     throw new LocationError('denied', deniedMessage());
   }
   try {
-    // 高精度优先：低精度走网络定位，在没有谷歌定位服务的安卓机上经常直接失败；
-    // 高精度会用 GPS/基站/Wi-Fi 一起定，室内慢一点但成功率明显更高。
-    return await positionOnce({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60 * 1000 });
+    // 高精度持续采样 22 秒：GPS 冷启动需要时间，达标（误差 ≤1000 米）
+    // 就提前结束；超时仍不达标按精度不够处理，不拿粗结果凑数。
+    const fix = await samplePosition(22000);
+    return { latitude: fix.latitude, longitude: fix.longitude };
   } catch (error) {
+    if (error instanceof LocationError) throw error;
     const code = (error as GeolocationPositionError)?.code;
     if (code === 1) throw new LocationError('denied', deniedMessage());
-    // 超时或暂时定不到位：换持续定位再等一轮，GPS 冷启动需要时间。
-    try {
-      return await positionWatch(15000);
-    } catch (watchError) {
-      const watchCode = (watchError as GeolocationPositionError)?.code;
-      if (watchCode === 1) throw new LocationError('denied', deniedMessage());
-      if (watchCode === 3 || code === 3) {
-        throw new LocationError('timeout', '获取位置超时：室内或信号弱时定位会很慢。可以到窗边重试，或改用下面的网络位置识别，也可以手动填写城市/地区。');
-      }
-      throw new LocationError('unavailable', isInApp()
-        ? '暂时无法获取位置，请确认手机定位开关已打开、应用定位权限已允许；也可以改用下面的网络位置识别，或手动填写城市/地区。'
-        : '暂时无法获取位置，请确认手机定位开关已打开、浏览器定位权限已允许；也可以改用下面的网络位置识别，或手动填写城市/地区。');
+    if (code === 3) {
+      throw new LocationError('timeout', '获取位置超时：室内或信号弱时定位会很慢。可以到窗边重试，或改用下面的网络位置识别，也可以手动填写城市/地区。');
     }
+    throw new LocationError('unavailable', isInApp()
+      ? '暂时无法获取位置，请确认手机定位开关已打开、应用定位权限已允许；也可以改用下面的网络位置识别，或手动填写城市/地区。'
+      : '暂时无法获取位置，请确认手机定位开关已打开、浏览器定位权限已允许；也可以改用下面的网络位置识别，或手动填写城市/地区。');
   }
 }
 
@@ -161,33 +182,35 @@ async function fetchJson(url: string, timeoutMs = 10000): Promise<any> {
 
 // BigDataCloud 免费客户端识别：免密钥、支持跨域、中文地名；
 // 带坐标时按坐标识别，不带坐标时按上网 IP 识别，返回结构一致。
-// 只在成员本人点了同意之后才调用，坐标在调用前已经粗略到约 10 公里。
+// 只在成员本人点了同意之后才调用，坐标在调用前已经粗化到 500 米网格。
 function parseBigDataCloud(result: any): string {
-  return joinRegionParts([
-    result?.locality,
-    result?.city,
-    result?.principalSubdivision,
-    result?.countryName,
-  ]);
+  // 坐标变细后 locality 可能是街道级地名，本站只保存区县级地区，
+  // 先滤掉街道级名称再拼，否则会被地区校验拒绝、整条通道白走。
+  const streetLike = (value: unknown) => typeof value === 'string'
+    && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
+  const parts = [result?.locality, result?.city, result?.principalSubdivision, result?.countryName]
+    .filter(value => !streetLike(value));
+  return joinRegionParts(parts);
 }
 
 async function reverseGeocodeBigDataCloud(latitude: number, longitude: number): Promise<string> {
   const url = new URL('https://api.bigdatacloud.net/data/reverse-geocode-client');
-  url.searchParams.set('latitude', latitude.toFixed(1));
-  url.searchParams.set('longitude', longitude.toFixed(1));
+  url.searchParams.set('latitude', latitude.toFixed(5));
+  url.searchParams.set('longitude', longitude.toFixed(5));
   url.searchParams.set('localityLanguage', 'zh');
   return parseBigDataCloud(await fetchJson(url.toString()));
 }
 
 async function reverseGeocodeNominatim(latitude: number, longitude: number): Promise<string> {
   // 最后兜底：直连 OpenStreetMap 识别。国内直连这个域名经常很慢甚至打不开，
-  // 所以只排在服务端与 BigDataCloud 都失败之后。坐标已粗略到约 10 公里。
-  for (const zoom of ['10', '8']) {
+  // 所以只排在服务端与 BigDataCloud 都失败之后。坐标已粗化到 500 米网格，
+  // 先按区县级（zoom 14）识别，识别不到再逐级放宽。
+  for (const zoom of ['14', '12', '10']) {
     try {
       const url = new URL('https://nominatim.openstreetmap.org/reverse');
       url.searchParams.set('format', 'jsonv2');
-      url.searchParams.set('lat', latitude.toFixed(1));
-      url.searchParams.set('lon', longitude.toFixed(1));
+      url.searchParams.set('lat', latitude.toFixed(5));
+      url.searchParams.set('lon', longitude.toFixed(5));
       url.searchParams.set('zoom', zoom);
       url.searchParams.set('addressdetails', '1');
       url.searchParams.set('accept-language', 'zh-CN');
@@ -200,8 +223,8 @@ async function reverseGeocodeNominatim(latitude: number, longitude: number): Pro
       const pick = (...values: unknown[]) => values.find(
         value => typeof value === 'string' && value.trim().length > 0 && !streetLike(value)
       ) as string | undefined;
-      const local = pick(address.county, address.town, address.village, address.municipality,
-        address.city_district, address.district, address.city);
+      const local = pick(address.county, address.district, address.city_district,
+        address.town, address.village, address.municipality, address.city);
       const prefecture = pick(address.region, address.city);
       const state = pick(address.state, address.province, address.state_district);
       return joinRegionParts([local, prefecture, state, address.country]);
@@ -212,14 +235,14 @@ async function reverseGeocodeNominatim(latitude: number, longitude: number): Pro
 
 /**
  * Requests a one-time device location only after the user explicitly chooses to share.
- * Coordinates are rounded to roughly 10 km before leaving the browser; only the
- * returned city/region label is used by the caller and persisted to member_presence.
+ * Only fixes accurate to within 1000 m are accepted; coordinates are snapped to a
+ * 500 m grid before leaving the browser, and only the returned district/region
+ * label is used by the caller and persisted to member_presence.
  * Throws LocationError so the caller can offer the network-based fallback.
  */
 export async function resolveApproximateRegion(): Promise<string> {
   const coordinates = await getDeviceCoordinates();
-  const latitude = Math.round(coordinates.latitude * 10) / 10;
-  const longitude = Math.round(coordinates.longitude * 10) / 10;
+  const { latitude, longitude } = snapToGrid(coordinates.latitude, coordinates.longitude);
   const { data, error } = await supabase.functions.invoke<{ location?: string; error?: string }>('location-reverse-geocode', {
     body: { latitude, longitude },
   });

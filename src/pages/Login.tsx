@@ -19,7 +19,7 @@ import DecryptedText from '../components/fx/DecryptedText';
 import './Login.polish.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
-import Aurora from '../components/fx/Aurora';
+import Vortex, { vortexActiveFor } from '../components/fx/Vortex';
 import Beams from '../components/fx/Beams';
 import Stepper from '../components/fx3/Stepper';
 import { forgotStep, registrationStep } from '../components/fx3/fx3Helpers';
@@ -421,9 +421,9 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
     <>
       {bg && <div className="login-bg" ref={bgPreviewRef} style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
       {!bg && <div className="login-flow" aria-hidden="true" />}
-      {/* 效果批次2：无自定义背景时极光作主氛围；光束只作顶部细光，极光主导不打架 */}
-      {!bg && <Aurora variant="login" />}
-      <Beams />
+      {/* 效果第二轮批次4 P7：漩涡星云为首屏唯一重效果，替换原极光+光束双背景（二选一）；
+          登录卡为全屏纸面，漩涡层嵌卡内（见卡内 CRTWarp 之后）；有自定义壁纸时保留光束 */}
+      {bg && <Beams />}
       <div className="login-wrap">
         <motion.div className="login-card page fx4-electric-host"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
@@ -431,6 +431,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           {/* fx4 批次5（292）：CRT 扭曲背景层——扭曲网格+扫描线+轻微色散作纸面纹理，
               垫在 203 边框层与卡内容之下，登录逻辑零改动 */}
           <CRTWarp />
+          {/* 效果第二轮批次4 P7：漩涡星云（卡内 z0，CRT 纹理之上、边框与表单之下；无壁纸时挂） */}
+          {vortexActiveFor(Boolean(bg)) && <Vortex />}
           {/* fx4 批次4（203）：登录卡边框电流光效——多段电荷沿周界流动 + 偶发火花，
               一屏一处；卡内代码槽/光晕/复选与登录校验逻辑零改动 */}
           <ElectricBorder />

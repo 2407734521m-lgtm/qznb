@@ -10,6 +10,7 @@ import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import AppealButton from '../components/AppealButton';
 import Magnet from '../components/fx/Magnet';
 import PixelReveal from '../components/fx/PixelReveal';
+import WarpBackground from '../components/fx/WarpBackground';
 import Stepper from '../components/fx3/Stepper';
 import StatefulButton, { useButtonStateMachine } from '../components/fx3/StatefulButton';
 import { capsuleCreateStep } from '../components/fx3/fx3Helpers';
@@ -231,7 +232,8 @@ export default function Capsule() {
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
-      <div className="hero"><h1>时光胶囊</h1><p>写 给 未 来 的 信</p></div>
+      {/* 效果第二轮批次4 P4：时空隧道垫页眉（星点层在标题之下） */}
+      <div className="hero fx2-warp-host"><WarpBackground /><div className="fx2-warp-content"><h1>时光胶囊</h1><p>写 给 未 来 的 信</p></div></div>
       <div className="card">
         <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>埋下新的胶囊</h3>
         {/* fx3 162 Stepper：创建表单是单页四段，步骤条按已填字段推进，只做进度呈现 */}

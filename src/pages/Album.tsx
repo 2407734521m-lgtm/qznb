@@ -10,6 +10,7 @@ import { GridSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import { AlbumFolderCard } from '../components/fx/Folder';
 import CircularGallery from '../components/fx/CircularGallery';
+import ParallaxScroll from '../components/fx/ParallaxScroll';
 import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
@@ -98,6 +99,8 @@ export default function Album() {
   // fx4 批次5 · 240 穹顶画廊：与手风琴同源（visibleRows + signedCovers），不新增请求；
   // 渲染封顶与球面排布在组件内按 fx4StageHelpers 处理。
   const domeItems = accordionItems;
+  // 效果第二轮批次4 P6：视差长廊与手风琴同源（visibleRows + signedCovers），不新增请求。
+  const parallaxItems = visibleRows.map(a => ({ id: a.id, title: a.title, coverUrl: coverOf(a) }));
   const openAlbum = (id: number) => nav(`/albums/${id}`);
 
   async function create() {
@@ -153,6 +156,10 @@ export default function Album() {
       {/* fx4 批次3 · 252 手风琴画廊：独立分屏区（文件夹卡网格下方、照片墙上方），不与 145/314/184 叠加 */}
       {!loading && !loadError && accordionItems.length > 1 && (
         <AccordionGallery items={accordionItems} onOpen={openAlbum} />
+      )}
+      {/* 效果第二轮批次4 P6：视差长廊（手风琴下方、照片墙上方的新区；封面不足 6 张组件自隐） */}
+      {!loading && !loadError && (
+        <ParallaxScroll items={parallaxItems} onOpen={openAlbum} />
       )}
       {!loading && !loadError && wallItems.length > 0 && (
         <BlurFade>

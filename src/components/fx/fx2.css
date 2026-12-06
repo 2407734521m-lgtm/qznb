@@ -955,3 +955,145 @@ html.fx-scrolling .fx2-gallery-ring {
   transform-origin: top center;
   will-change: transform;
 }
+
+/* ================= fx2 batch4 ================= */
+/* 批次 4（背景滚动 + 重收尾）：30 虹彩薄膜 / 33 波浪线场 / 35 涟漪网格 /
+   40 时空隧道 / 73 视差长廊 / 80 漩涡星云（71 追踪光束与 fx3 FxTimeline 重复选一跳过）。
+   全部真动态：canvas 门控绘制（IO/滚动/切后台暂停），reduced-motion 弱动态不静止。 */
+
+/* ---- P1 Iridescence：Home 首屏虹彩层（替换 Aurora faint，二选一） ---- */
+.fx2-iridescence {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.vh-head-wrap .fx2-iridescence { opacity: .9; }
+
+/* ---- P2 Waves：SongWall 页眉带 ---- */
+.fx2-waves-host {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 0 18px 18px;
+}
+.fx2-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fx2-waves-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- P3 RippleGrid：Discover 成员墙区点阵层（光束 z0 与内容 z1 之间） ---- */
+.fx2-ripple-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---- P4 WarpBackground：Capsule 页眉隧道层 ---- */
+.fx2-warp-host {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 0 18px 18px;
+}
+.fx2-warp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fx2-warp-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- P6 ParallaxScroll：Album 视差长廊 ---- */
+.fx2-parallax {
+  margin: 18px 0 6px;
+}
+.fx2-parallax-head h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 650;
+  color: #20242a;
+}
+.fx2-parallax-head p {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #737b86;
+}
+.fx2-parallax-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  height: 460px;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 12px;
+  background: linear-gradient(180deg, #f6f7f8, #eef1f4);
+  border: 1px solid #e7eaee;
+}
+.fx2-parallax-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  will-change: transform;
+}
+.fx2-parallax-card {
+  position: relative;
+  border: 0;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #dfe4ea;
+  flex: none;
+}
+.fx2-parallax-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx2-parallax-card span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-align: left;
+  background: linear-gradient(180deg, transparent, rgba(24, 28, 36, .55));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx2-parallax-card:active { transform: scale(.98); }
+@media (max-width: 560px) {
+  .fx2-parallax-cols { height: 400px; gap: 8px; padding: 10px; }
+  .fx2-parallax-col { gap: 8px; }
+}
+
+/* ---- P7 Vortex：Login 首屏星云层（唯一重效果，垫在卡之下） ---- */
+.fx2-vortex {
+  /* 登录卡为全屏纸面：固定背景层会被纸面盖住（fx4 CRTWarp 同因），
+     漩涡嵌卡内 z0——CRT 纹理之上、电流边框（z1）与卡内容（z2）之下 */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}

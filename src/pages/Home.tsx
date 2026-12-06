@@ -13,7 +13,7 @@ import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
 import DotGrid from '../components/fx/DotGrid';
 import Meteors from '../components/fx/Meteors';
-import Aurora from '../components/fx/Aurora';
+import Iridescence from '../components/fx/Iridescence';
 import NumberTicker from '../components/fx/NumberTicker';
 import ShimmerButton from '../components/fx/ShimmerButton';
 import ShinyText from '../components/fx/ShinyText';
@@ -475,8 +475,8 @@ export default function Home() {
         </div>
       )}
       <div className="vh-head-wrap">
-        {/* 效果批次2：极淡极光色晕垫底，与点阵/流星共存时不抢标题 */}
-        <Aurora variant="faint" />
+        {/* 效果第二轮批次4 P1：虹彩薄膜替换原极光静态色晕（二选一，不叠两层动态背景） */}
+        <Iridescence />
         <DotGrid />
         <Meteors />
         {/* fx4 批次4（302）：hero 标题电流描边扫过 + 微火花（入场一遍 + 低频循环）；

@@ -14,6 +14,7 @@ import { pickGreetings, toGreetingCard } from '../components/fx3/fx3GreetingsHel
 import ClientTweetCard from '../components/fx4/ClientTweetCard';
 import PaperCrumple from '../components/fx4/PaperCrumple';
 import GooeyInput from '../components/fx4/GooeyInput';
+import SlicedWaves from '../components/fx4/SlicedWaves';
 import { crumpleWaitMs } from '../components/fx4/fx4ShredHelpers';
 
 /** 留言祝福墙：给全班或某位同学留祝福 */
@@ -104,8 +105,14 @@ export default function Greetings() {
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
-      {/* fx3 批次1：111 FallingText 坠落字作页标题 */}
-      <h2 style={{ margin: '4px 0 12px', fontSize: 20 }}><FallingText text="留言祝福墙" /></h2>
+      {/* fx4 批次5（298）：切片波浪标题带——波浪水平切片错位流动，标题在其上；
+          fx3 批次1：111 FallingText 坠落字作页标题（文案不变） */}
+      <div className="fx4-sliced-host">
+        <SlicedWaves />
+        <div className="fx4-sliced-content">
+          <h2 style={{ fontSize: 20 }}><FallingText text="留言祝福墙" /></h2>
+        </div>
+      </div>
       {/* fx3 批次3：153 AnimatedTestimonials 页面上部大卡轮播（离屏暂停） */}
       {!loading && showcaseCards.length > 0 && <AnimatedTestimonials items={showcaseCards} />}
       <div className="card">

@@ -10,6 +10,7 @@ import PasswordField from '../components/PasswordField';
 import FloatField from '../components/FloatField';
 import CodeSlots from '../components/fx4/CodeSlots';
 import ElectricBorder from '../components/fx4/ElectricBorder';
+import CRTWarp from '../components/fx4/CRTWarp';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
@@ -416,6 +417,9 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         <motion.div className="login-card page fx4-electric-host"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+          {/* fx4 批次5（292）：CRT 扭曲背景层——扭曲网格+扫描线+轻微色散作纸面纹理，
+              垫在 203 边框层与卡内容之下，登录逻辑零改动 */}
+          <CRTWarp />
           {/* fx4 批次4（203）：登录卡边框电流光效——多段电荷沿周界流动 + 偶发火花，
               一屏一处；卡内代码槽/光晕/复选与登录校验逻辑零改动 */}
           <ElectricBorder />

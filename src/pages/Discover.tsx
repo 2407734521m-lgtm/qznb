@@ -12,6 +12,7 @@ import FocusCards from '../components/fx3/FocusCards';
 import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
 import TransitionPanel from '../components/fx4/TransitionPanel';
+import BackgroundBeamsWithCollision from '../components/fx4/BackgroundBeamsWithCollision';
 import VanishSearchInput from '../components/fx4/VanishSearchInput';
 import ClassMap from '../components/fx3/ClassMap';
 import type { MapMemberInput } from '../components/fx3/fx3MapHelpers';
@@ -191,10 +192,16 @@ export default function Discover() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
     <div>
-      {/* fx3 127 BlurFade：成员墙入场（动态卡片在 PostList 内逐条入场，相册入场由下方 369 过渡面板承担） */}
-      <BlurFade>
-        <MemberWall members={focusMembers} />
-      </BlurFade>
+      {/* fx4 批次5（352）：成员列表页眉背景层——碰撞光束垫在成员墙之下，不遮挡操作 */}
+      <div className="fx4-beams-host">
+        <BackgroundBeamsWithCollision />
+        <div className="fx4-beams-content">
+          {/* fx3 127 BlurFade：成员墙入场（动态卡片在 PostList 内逐条入场，相册入场由下方 369 过渡面板承担） */}
+          <BlurFade>
+            <MemberWall members={focusMembers} />
+          </BlurFade>
+        </div>
+      </div>
       {/* fx3 批次4：158 班级地图（点阵地图 + 平昌主标记 + 成员点簇，成员墙下方） */}
       {membersLoaded && mapMembers.length > 0 && (
         <ClassMap members={mapMembers} capped={members.length >= MEMBER_DIRECTORY_LIMIT} />

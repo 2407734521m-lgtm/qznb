@@ -13,6 +13,7 @@ import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
 import FolderFloat from '../components/fx4/FolderFloat';
 import AccordionGallery from '../components/fx4/AccordionGallery';
+import DomeGallery from '../components/fx4/DomeGallery';
 import BranchedMenu from '../components/fx4/BranchedMenu';
 import LetterPullup from '../components/fx4/LetterPullup';
 import TextEffect from '../components/fx4/TextEffect';
@@ -83,6 +84,9 @@ export default function Album() {
   const wallItems = rows.map(a => ({ id: a.id, title: a.title, coverUrl: coverOf(a), count: a.n ?? 0 }));
   // fx4 批次3 · 252 手风琴画廊：跟随当前筛选（visibleRows 派生自 rows），封面复用 signedCovers。
   const accordionItems = visibleRows.map(a => ({ id: a.id, title: a.title, category: a.category, coverUrl: coverOf(a), count: a.n ?? 0 }));
+  // fx4 批次5 · 240 穹顶画廊：与手风琴同源（visibleRows + signedCovers），不新增请求；
+  // 渲染封顶与球面排布在组件内按 fx4StageHelpers 处理。
+  const domeItems = accordionItems;
   const openAlbum = (id: number) => nav(`/albums/${id}`);
 
   async function create() {
@@ -127,6 +131,11 @@ export default function Album() {
           </FolderFloat>
         ))}
       </div>
+      {/* fx4 批次5 · 240 穹顶画廊：文件夹卡网格下方、手风琴上方的新区；
+          252 手风琴与 184 照片墙保留不动，三者分工见各组件注释 */}
+      {!loading && !loadError && domeItems.length >= 3 && (
+        <DomeGallery items={domeItems} onOpen={openAlbum} />
+      )}
       {/* fx4 批次3 · 252 手风琴画廊：独立分屏区（文件夹卡网格下方、照片墙上方），不与 145/314/184 叠加 */}
       {!loading && !loadError && accordionItems.length > 1 && (
         <AccordionGallery items={accordionItems} onOpen={openAlbum} />

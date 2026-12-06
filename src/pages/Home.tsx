@@ -24,6 +24,7 @@ import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/Sti
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import FamilyButton from '../components/fx4/FamilyButton';
+import MacbookScroll from '../components/fx4/MacbookScroll';
 import InView from '../components/fx4/InView';
 import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
 import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
@@ -698,6 +699,10 @@ export default function Home() {
           </Link>
         </InView>
       </section>
+
+      {/* fx4 批次5（357）：首页底部笔记本滚动展示——粘性段内样机随滚动展开，
+          屏幕界面为纯 CSS 的 Class Memory 示意；只加新段落，既有结构与逻辑不动 */}
+      <MacbookScroll />
 
       {annPop && (
         <div className="vh-modal-backdrop" onClick={() => setAnnPop(null)}>

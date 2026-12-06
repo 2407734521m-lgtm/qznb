@@ -21,11 +21,14 @@ export default function FlipCard({
   backText,
   backSource,
   backName,
+  backDecor,
 }: {
   front: ReactNode;
   backText: string;
   backSource: FlipBackSource;
   backName: string;
+  /** fx4 批次5（211）：背面装饰层渲染口，入参为当前是否背面朝上；翻面逻辑不变 */
+  backDecor?: (flipped: boolean) => ReactNode;
 }) {
   const reduce = useReducedMotion();
   const [flipped, setFlipped] = useState(false);
@@ -63,6 +66,7 @@ export default function FlipCard({
           <div className="fx4-flip-hint">{flipHintLabel(false, backSource)}</div>
         </div>
         <div className="fx4-flip-face fx4-flip-back" aria-hidden={flipFaceAriaHidden(flipped, 'back')}>
+          {backDecor?.(flipped)}
           <div className="fx4-flip-back-mark" aria-hidden="true">✦</div>
           <div className="fx4-flip-back-text">{backText}</div>
           <div className="fx4-flip-back-name">— {backName}</div>

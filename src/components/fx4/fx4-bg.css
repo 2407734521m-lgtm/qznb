@@ -1,0 +1,109 @@
+/* fx4 批次5 背景组：292 CRTWarp / 298 SlicedWaves / 350 BackgroundLines。
+   方向 A 清透冷色：白底、浅灰、冷蓝为主、莓红 #B44355 克制点缀。
+   292/298 为 canvas 本体绘制（帧率与分辨率在 JS 封顶），350 只动
+   stroke-dashoffset（线条本体流动，批次5 注明可接受）；无 backdrop-blur；
+   离屏 / 切后台 / 滚动中暂停（.is-paused / .fx-scrolling）。 */
+
+/* ---------- 292 CRTWarp 登录纸面背景层 ---------- */
+/* 登录卡现为全屏白纸面（styles-dock-rdev），固定背景层会被纸面盖住；
+   CRT 作为纸面背景层嵌在卡内：z0 在 203 电流边框（z1）与卡内容（z2）之下，
+   内容在其上不受影响，网格/扫描线只在纸面空处显形。 */
+.fx4-crt-warp {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.fx4-crt-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- 298 SlicedWaves 寄语标题带 ---------- */
+.fx4-sliced-host {
+  position: relative;
+  min-height: 120px;
+  margin: 4px 0 12px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #e7edf5;
+  background: #f4f8fd;
+}
+.fx4-sliced-waves {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fx4-sliced-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fx4-sliced-content {
+  position: relative;
+  z-index: 1;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+.fx4-sliced-content h2 {
+  margin: 0;
+}
+
+/* ---------- 350 BackgroundLines 时间线页背景 ---------- */
+.fx4-bg-lines-host {
+  position: relative;
+}
+.fx4-bg-lines-host > *:not(.fx4-bg-lines) {
+  position: relative;
+  z-index: 1;
+}
+.fx4-bg-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx4-bg-lines-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 线条本体流动：dashoffset 走完一个「段+间隔」周期后无缝循环，
+   周期长度由组件注入 --fx4-line-dash-end（与 dasharray 严格对齐）。 */
+.fx4-bg-line {
+  fill: none;
+  stroke-linecap: round;
+  animation-name: fx4-bg-flow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: running;
+}
+@keyframes fx4-bg-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: var(--fx4-line-dash-end, -60); }
+}
+.fx4-bg-lines.is-paused .fx4-bg-line {
+  animation-play-state: paused;
+}
+.fx-scrolling .fx4-bg-line {
+  animation-play-state: paused;
+}
+/* 减弱动效：时长已由组件按 helpers 放慢（1.8 倍），此处只重申动画名与
+   循环，抵消全局 reduced-motion 的整卡关闭——线条放慢流动，不静止。 */
+@media (prefers-reduced-motion: reduce) {
+  .fx4-bg-lines .fx4-bg-line {
+    animation-name: fx4-bg-flow !important;
+    animation-timing-function: linear !important;
+    animation-iteration-count: infinite !important;
+  }
+  .fx4-bg-lines.is-paused .fx4-bg-line {
+    animation-play-state: paused !important;
+  }
+}

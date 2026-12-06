@@ -16,6 +16,7 @@ import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
 import Aurora from '../components/fx/Aurora';
 import Beams from '../components/fx/Beams';
+import ElasticSlider from '../components/fx/ElasticSlider';
 
 const BG_KEY = 'ca_login_bg_v2';
 const DEFAULT_BG = '';
@@ -101,6 +102,16 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   const [blur, setBlur] = useState(3); const [dark, setDark] = useState(45);
   const [showBg, setShowBg] = useState(false);
   const bgRef = useRef<HTMLInputElement>(null);
+  // ElasticSlider 预览直写背景 filter，提交时才 setBlur/setDark。
+  const bgPreviewRef = useRef<HTMLDivElement>(null);
+  const bgValsRef = useRef({ blur, dark });
+  bgValsRef.current = { blur, dark };
+  const applyBgPreview = () => {
+    const el = bgPreviewRef.current;
+    if (!el) return;
+    const { blur: b, dark: d } = bgValsRef.current;
+    el.style.filter = `blur(${b}px) brightness(${100 - d}%)`;
+  };
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => { try { localStorage.setItem(BG_KEY, bg); } catch {} }, [bg]);
@@ -401,7 +412,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
 
   return (
     <>
-      {bg && <div className="login-bg" style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
+      {bg && <div className="login-bg" ref={bgPreviewRef} style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
       {!bg && <div className="login-flow" aria-hidden="true" />}
       {/* 效果批次2：无自定义背景时极光作主氛围；光束只作顶部细光，极光主导不打架 */}
       {!bg && <Aurora variant="login" />}
@@ -589,8 +600,12 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
                   r.readAsDataURL(f);
                 }} />
               </div>
-              <div className="row"><span style={{ width: 52 }}>模糊</span><input type="range" min={0} max={24} value={blur} onChange={e => setBlur(+e.target.value)} /></div>
-              <div className="row"><span style={{ width: 52 }}>暗度</span><input type="range" min={0} max={90} value={dark} onChange={e => setDark(+e.target.value)} /></div>
+              <div className="row"><span style={{ width: 52 }}>模糊</span><ElasticSlider min={0} max={24} value={blur} ariaLabel="背景模糊" style={{ flex: 1 }}
+                onPreview={value => { bgValsRef.current.blur = value; applyBgPreview(); }}
+                onCommit={value => setBlur(value)} /></div>
+              <div className="row"><span style={{ width: 52 }}>暗度</span><ElasticSlider min={0} max={90} value={dark} ariaLabel="背景暗度" style={{ flex: 1 }}
+                onPreview={value => { bgValsRef.current.dark = value; applyBgPreview(); }}
+                onCommit={value => setDark(value)} /></div>
             </div>)}
           </div>
           </div>

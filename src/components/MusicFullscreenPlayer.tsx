@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { motion } from 'framer-motion';
+import ElasticSlider from './fx/ElasticSlider';
 import './MusicFullscreenPlayer.css';
 
 type MusicTrack = {
@@ -59,9 +60,10 @@ function ControlIcon({ name }: { name: 'back10' | 'previous' | 'play' | 'pause' 
 
 export default function MusicFullscreenPlayer({ track, connected, sendCommand, onMinimize, onOpenMusic }: Props) {
   const [smoothTime, setSmoothTime] = useState(track.currentTime);
-  const [seekDraft, setSeekDraft] = useState<number | null>(null);
+  // 拖动草稿只存 ref（ElasticSlider 预览零重渲染）；提交/取消时才动 state。
   const seekDraftRef = useRef<number | null>(null);
   const shownTimeRef = useRef(track.currentTime);
+  const timeLabelRef = useRef<HTMLSpanElement>(null);
   const anchorRef = useRef({ time: track.currentTime, at: Date.now() });
   const duration = Math.max(0, track.duration);
 
@@ -71,13 +73,14 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
   }, [track.currentTime, track.title, track.artist]);
 
   useEffect(() => {
-    if (!track.isPlaying || seekDraft !== null || duration <= 0) return;
+    if (!track.isPlaying || duration <= 0) return;
     const timer = window.setInterval(() => {
+      if (seekDraftRef.current !== null) return;
       const elapsed = (Date.now() - anchorRef.current.at) / 1000;
       setSmoothTime(Math.min(duration, anchorRef.current.time + elapsed));
     }, 80);
     return () => window.clearInterval(timer);
-  }, [track.isPlaying, seekDraft, duration]);
+  }, [track.isPlaying, duration]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -87,9 +90,8 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onMinimize]);
 
-  const shownTime = seekDraft ?? smoothTime;
+  const shownTime = smoothTime;
   shownTimeRef.current = shownTime;
-  const progress = duration > 0 ? Math.min(100, Math.max(0, (shownTime / duration) * 100)) : 0;
 
   const seekBy = (seconds: number) => {
     if (!connected || duration <= 0) return;
@@ -99,16 +101,15 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
     sendCommand('seek', next);
   };
 
+  // ElasticSlider 预览（rAF 节流）：只写草稿 ref，时间标签与填充由滑杆直写 DOM。
   const updateSeekDraft = (value: number) => {
     seekDraftRef.current = value;
-    setSeekDraft(value);
   };
 
   const commitSeek = () => {
     const value = seekDraftRef.current;
     if (value === null) return;
     seekDraftRef.current = null;
-    setSeekDraft(null);
     anchorRef.current = { time: value, at: Date.now() };
     setSmoothTime(value);
     sendCommand('seek', value);
@@ -116,7 +117,6 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
 
   const cancelSeek = () => {
     seekDraftRef.current = null;
-    setSeekDraft(null);
   };
 
   const closeFromBackdrop = (event: MouseEvent<HTMLDivElement>) => {
@@ -162,21 +162,19 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
         </div>
 
         <div className="qz-music-fullscreen-progress">
-          <span>{formatTime(shownTime)}</span>
-          <input
-            type="range"
+          <span ref={timeLabelRef}>{formatTime(shownTime)}</span>
+          <ElasticSlider
             min={0}
             max={Math.max(1, duration)}
             step={1}
             value={Math.min(duration || 0, shownTime)}
-            style={{ '--qz-fullscreen-progress': progress + '%' } as CSSProperties}
-            onChange={event => updateSeekDraft(Number(event.target.value))}
-            onPointerUp={commitSeek}
-            onPointerCancel={cancelSeek}
-            onKeyUp={commitSeek}
-            onBlur={commitSeek}
-            aria-label="歌曲播放进度"
-            aria-valuetext={`${formatTime(shownTime)} / ${formatTime(duration)}`}
+            onPreview={updateSeekDraft}
+            onCommit={commitSeek}
+            onCancel={cancelSeek}
+            ariaLabel="歌曲播放进度"
+            valueText={value => `${formatTime(value)} / ${formatTime(duration)}`}
+            labelRef={timeLabelRef}
+            formatLabel={value => formatTime(value)}
             disabled={!connected || duration <= 0}
           />
           <span>{formatTime(duration)}</span>

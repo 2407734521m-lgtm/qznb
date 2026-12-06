@@ -1,12 +1,26 @@
 import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import bgUrl from '../assets/bg.jpg';
+import ElasticSlider from './fx/ElasticSlider';
 import { getWallpaper, setWallpaper, markOnboarded, GRADIENTS, type Wallpaper } from '../lib/wallpaper';
 
 // 登录后全屏过渡：选壁纸 + 调参数（实时预览）
 export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) {
   const [w, setW] = useState<Wallpaper>(getWallpaper);
   const fileRef = useRef<HTMLInputElement>(null);
+  // ElasticSlider 预览直写预览区 filter 与数值标签，提交时才 setW。
+  const previewRef = useRef<HTMLDivElement>(null);
+  const blurLabelRef = useRef<HTMLSpanElement>(null);
+  const darkLabelRef = useRef<HTMLSpanElement>(null);
+  const previewValsRef = useRef({ blur: w.blur, dark: w.dark });
+  previewValsRef.current = { blur: w.blur, dark: w.dark };
+
+  const applyPreviewFilter = () => {
+    const el = previewRef.current;
+    if (!el) return;
+    const { blur, dark } = previewValsRef.current;
+    el.style.filter = `blur(${blur}px) brightness(${100 - dark}%)`;
+  };
 
   const previewBg: React.CSSProperties = w.kind === 'grad'
     ? { background: w.src }
@@ -46,7 +60,7 @@ export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) 
       style={{ position: 'fixed', inset: 0, zIndex: 200, overflow: 'hidden' }}
     >
       {/* 实时预览背景 */}
-      <div style={{
+      <div ref={previewRef} style={{
         position: 'absolute', inset: 0, ...previewBg,
         backgroundSize: 'cover', backgroundPosition: 'center',
         filter: `blur(${w.blur}px) brightness(${100 - w.dark}%)`, transform: 'scale(1.12)',
@@ -81,11 +95,17 @@ export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) 
 
         <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
           <div className="row"><span style={{ width: 44, fontSize: 13 }}>模糊</span>
-            <input type="range" min={0} max={24} value={w.blur} onChange={e => setW({ ...w, blur: +e.target.value })} style={{ flex: 1 }} />
-            <span className="mut" style={{ width: 30, textAlign: 'right', fontSize: 12 }}>{w.blur}</span></div>
+            <ElasticSlider min={0} max={24} value={w.blur} ariaLabel="壁纸模糊" style={{ flex: 1 }}
+              labelRef={blurLabelRef} formatLabel={value => String(value)}
+              onPreview={value => { previewValsRef.current.blur = value; applyPreviewFilter(); }}
+              onCommit={value => setW(old => ({ ...old, blur: value }))} />
+            <span ref={blurLabelRef} className="mut" style={{ width: 30, textAlign: 'right', fontSize: 12 }}>{w.blur}</span></div>
           <div className="row"><span style={{ width: 44, fontSize: 13 }}>暗度</span>
-            <input type="range" min={0} max={85} value={w.dark} onChange={e => setW({ ...w, dark: +e.target.value })} style={{ flex: 1 }} />
-            <span className="mut" style={{ width: 30, textAlign: 'right', fontSize: 12 }}>{w.dark}</span></div>
+            <ElasticSlider min={0} max={85} value={w.dark} ariaLabel="壁纸暗度" style={{ flex: 1 }}
+              labelRef={darkLabelRef} formatLabel={value => String(value)}
+              onPreview={value => { previewValsRef.current.dark = value; applyPreviewFilter(); }}
+              onCommit={value => setW(old => ({ ...old, dark: value }))} />
+            <span ref={darkLabelRef} className="mut" style={{ width: 30, textAlign: 'right', fontSize: 12 }}>{w.dark}</span></div>
         </div>
 
         <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>

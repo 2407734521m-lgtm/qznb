@@ -2,6 +2,7 @@ import { errorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PrimeAskCard, { CameraIcon, CameraPrimePreview } from '../components/PrimeAskCard';
+import ElasticSlider from '../components/fx/ElasticSlider';
 import '../styles-particle-flower.css';
 
 type Point = { x: number; y: number; z: number };
@@ -477,6 +478,10 @@ export default function ParticleFlower() {
   const particleSizeRef = useRef(1);
   const [glowIntensity, setGlowIntensity] = useState(1);
   const glowIntensityRef = useRef(1);
+  // ElasticSlider 数值标签（拖动中直写 DOM，零重渲染）
+  const countOutRef = useRef<HTMLOutputElement>(null);
+  const sizeOutRef = useRef<HTMLOutputElement>(null);
+  const glowOutRef = useRef<HTMLOutputElement>(null);
   const [hasHand, setHasHand] = useState(false);
   const lastHudRef = useRef(0);
 
@@ -1557,26 +1562,31 @@ export default function ParticleFlower() {
           </div>
           <div className="bloom-settings-grid">
             <label className="bloom-setting">
-              <span><b>粒子密度</b><output>{particleCount.toLocaleString()}</output></span>
-              <input aria-label="粒子密度" type="range" min="800" max="6000" step="200" value={particleCount} onChange={event=>{
-                const next=Number(event.target.value);particleCountRef.current=next;setParticleCount(next);setQualityPreset('custom');
-                if(particleRebuildTimerRef.current)window.clearTimeout(particleRebuildTimerRef.current);
-                particleRebuildTimerRef.current=window.setTimeout(()=>{particlesRef.current=makeParticles(next)},160);
-              }}/>
+              <span><b>粒子密度</b><output ref={countOutRef}>{particleCount.toLocaleString()}</output></span>
+              <ElasticSlider ariaLabel="粒子密度" min={800} max={6000} step={200} value={particleCount}
+                labelRef={countOutRef} formatLabel={value => value.toLocaleString()}
+                onPreview={next => {
+                  particleCountRef.current = next;
+                  if (particleRebuildTimerRef.current) window.clearTimeout(particleRebuildTimerRef.current);
+                  particleRebuildTimerRef.current = window.setTimeout(() => { particlesRef.current = makeParticles(next); }, 160);
+                }}
+                onCommit={next => { setParticleCount(next); setQualityPreset('custom'); }} />
               <small>同时影响花冠与书写粒子的密度</small>
             </label>
             <label className="bloom-setting">
-              <span><b>粒子大小</b><output>{particleSize.toFixed(1)}×</output></span>
-              <input aria-label="粒子大小" type="range" min="0.5" max="2.0" step="0.1" value={particleSize} onChange={event=>{
-                const next=Number(event.target.value);particleSizeRef.current=next;setParticleSize(next);setQualityPreset('custom');
-              }}/>
+              <span><b>粒子大小</b><output ref={sizeOutRef}>{`${particleSize.toFixed(1)}×`}</output></span>
+              <ElasticSlider ariaLabel="粒子大小" min={0.5} max={2.0} step={0.1} value={particleSize}
+                labelRef={sizeOutRef} formatLabel={value => `${value.toFixed(1)}×`}
+                onPreview={next => { particleSizeRef.current = next; }}
+                onCommit={next => { setParticleSize(next); setQualityPreset('custom'); }} />
               <small>控制光点颗粒感和扩散范围</small>
             </label>
             <label className="bloom-setting">
-              <span><b>光晕强度</b><output>{glowIntensity.toFixed(1)}×</output></span>
-              <input aria-label="光晕强度" type="range" min="0.4" max="1.6" step="0.1" value={glowIntensity} onChange={event=>{
-                const next=Number(event.target.value);glowIntensityRef.current=next;setGlowIntensity(next);setQualityPreset('custom');
-              }}/>
+              <span><b>光晕强度</b><output ref={glowOutRef}>{`${glowIntensity.toFixed(1)}×`}</output></span>
+              <ElasticSlider ariaLabel="光晕强度" min={0.4} max={1.6} step={0.1} value={glowIntensity}
+                labelRef={glowOutRef} formatLabel={value => `${value.toFixed(1)}×`}
+                onPreview={next => { glowIntensityRef.current = next; }}
+                onCommit={next => { setGlowIntensity(next); setQualityPreset('custom'); }} />
               <small>调整柔光、亮点与层次感</small>
             </label>
           </div>

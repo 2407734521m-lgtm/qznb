@@ -221,15 +221,22 @@ Deno.serve(async (request: Request) => {
       // 与前端直连通道同一口径（滤街道级、只拼区县级地区），
       // 避免服务端通道整条不可用时只能靠前端兜底。
       try {
-        const bdcUrl = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
+        // api.bigdatacloud.net 会 307 跳到 api-bdc.io，服务端直连后者更稳；
+        // 带上本站 Referer/Origin，与前端直连通道同一副面孔。
+        const bdcUrl = new URL("https://api-bdc.io/data/reverse-geocode-client");
         bdcUrl.searchParams.set("latitude", latitude.toFixed(2));
         bdcUrl.searchParams.set("longitude", longitude.toFixed(2));
         bdcUrl.searchParams.set("localityLanguage", "zh");
         const bdcResponse = await fetchWithTimeout(bdcUrl, {
-          headers: { "Accept": "application/json" },
+          headers: {
+            "Accept": "application/json",
+            "Referer": "https://qianzhi.pw/",
+            "Origin": "https://qianzhi.pw",
+          },
         }, 10000);
         if (!bdcResponse.ok) {
-          console.error("bigdatacloud upstream status", bdcResponse.status);
+          const detail = (await bdcResponse.text().catch(() => "")).replace(/\d/g, "#").slice(0, 160);
+          console.error("bigdatacloud upstream status", bdcResponse.status, detail);
           upstreamFailed = true;
         } else {
           const bdc = await bdcResponse.json();

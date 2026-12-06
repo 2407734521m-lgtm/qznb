@@ -3295,7 +3295,7 @@ export default function Chat() {
                 <button type="button" className="im-profile-action" disabled={!peer || callBusy}
                   onClick={() => {
                     setShowDetails(false);
-                    if (peer && cid) startCall({ id: peer.id, name }, Number(cid));
+                    if (peer && cid) startCall({ id: peer.id, name, avatarUrl: peerAvatarUrl }, Number(cid));
                   }}>
                   <span className="im-profile-action-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

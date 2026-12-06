@@ -1,0 +1,55 @@
+/* fx4 批次3 · 263 TextRevealCard 显字卡：表白正文默认模糊遮罩，点按逐字显现。
+   动画只动 transform / opacity / filter；容器单层 filter 做整体去模糊，
+   单字只动 opacity/transform 逐字 stagger（不逐字挂 filter，省合成层）。 */
+
+/* 整段正文做成按钮：键盘可达（回车/空格切换），视觉上仍是普通段落 */
+.fx4-reveal {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx4-reveal:focus-visible {
+  outline: 2px solid rgba(180, 67, 85, .55);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* 正文容器：pre-wrap 保住原换行；filter 过渡时长由组件按字数注入 */
+.fx4-reveal-text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition-property: filter;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+  will-change: filter;
+}
+
+/* 单字：未显字时低不透明 + 轻下沉，显字时按延迟逐字亮起（延迟由组件注入） */
+.fx4-reveal-char {
+  transition-property: opacity, transform;
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 底部提示小字：莓红点缀，告诉用户这段字可以点 */
+.fx4-reveal-hint {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 67, 85, .28);
+  background: rgba(180, 67, 85, .06);
+  color: #B44355;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.fx4-reveal:active .fx4-reveal-hint { transform: scale(.96); }

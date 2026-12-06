@@ -13,6 +13,7 @@ import MyFeedCard from '../components/MyFeedCard';
 import { fetchMyFeed, feedItemTarget, type FeedItem, type FeedPostItem } from '../lib/myFeed';
 import AppealButton from '../components/AppealButton';
 import GameBadge from '../components/GameBadge';
+import BubbleMenu, { type BubbleMenuItem } from '../components/fx4/BubbleMenu';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -67,6 +68,8 @@ export default function MeHub() {
   const [feedLoading, setFeedLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
   const [pending, setPending] = useState<{ greetings: number; notices: number } | null>(null);
+  // fx4 235 BubbleMenu：快捷气泡开关，子气泡与下方网格共用 ME_QUICK_ENTRIES 与同一导航。
+  const [bubbleOpen, setBubbleOpen] = useState(false);
   const feedImageUrls = useSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
   const avUrl = useSignedUrl('avatars', avatar);
   const activeRestrictions = accountStatus?.restrictions ?? [];
@@ -352,7 +355,25 @@ export default function MeHub() {
       </section>
 
       <section className="me-hub-quick" aria-label="快捷入口">
-        <header className="me-hub-quick-head"><h2>快捷入口</h2></header>
+        <header className="me-hub-quick-head">
+          <h2>快捷入口</h2>
+          {/* fx4 235：气泡是快捷层，原网格列表保留；子气泡点按走与网格完全相同的导航。 */}
+          <BubbleMenu
+            open={bubbleOpen}
+            panelId="me-hub-bubble-menu"
+            onToggle={() => setBubbleOpen(value => !value)}
+            items={ME_QUICK_ENTRIES.map((entry): BubbleMenuItem => ({
+              id: entry.label,
+              label: entry.label,
+              icon: <SettingIcon name={entry.icon} size={22} />,
+            }))}
+            onSelect={item => {
+              const entry = ME_QUICK_ENTRIES.find(candidate => candidate.label === item.id);
+              setBubbleOpen(false);
+              if (entry) nav(entry.href(me));
+            }}
+          />
+        </header>
         <div className="me-hub-quick-grid">
           {ME_QUICK_ENTRIES.map((entry) => (
             <button key={entry.label} type="button" className="me-hub-quick-item" onClick={() => nav(entry.href(me))}>

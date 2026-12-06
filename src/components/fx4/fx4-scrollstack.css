@@ -1,0 +1,64 @@
+/* 第四轮批次3：249 ScrollStack 滚动叠卡（日常页卡片区）。
+   审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 只作层叠边缘点缀。
+   只动 transform / opacity；无 backdrop-blur；滚动驱动、离屏无持续动画。 */
+
+.fx4-scrollstack {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 哨兵：高度为 0 的普通流式标记，文档位置稳定，供被盖进度测量。 */
+.fx4-scrollstack-sentinel {
+  height: 0;
+}
+
+/* 粘性层：容器的直接子层（父层足够高才能粘住），顶边逐张下移一条 peek
+   （--fx4-stack-top 由组件按序号注入），后卡 zIndex 更高、滚动时顶上来盖住前卡。 */
+.fx4-scrollstack-item {
+  position: sticky;
+  top: var(--fx4-stack-top, 56px);
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+/* 卡面层：被盖进度驱动 scale / y / opacity，变换原点贴顶边。 */
+.fx4-scrollstack-card {
+  transform-origin: center top;
+  will-change: transform, opacity;
+}
+
+/* 卡面层叠影：被盖住时靠影子分层，不用模糊滤镜堆叠。 */
+.fx4-scrollstack-card > * {
+  box-shadow: 0 10px 28px rgba(31, 42, 58, 0.10), 0 2px 8px rgba(31, 42, 58, 0.06);
+}
+
+/* 卡间距由粘性层 margin 统一负责，卡自身 margin 清零避免双倍间距（与虚拟行同口径）。
+   叠卡模式下卡面必须不透明：主题 --qz-surface 带透感，被盖卡的文字会透过上层卡
+   叠影重叠；强制实色白底让上层卡干净遮住下层，只留 peek 边。 */
+.fx4-scrollstack-card .post {
+  margin-bottom: 0 !important;
+  background: #ffffff !important;
+}
+
+/* 展开态（评论打开 / 编辑中 / 卡高超视口）：退出粘性，回到普通流式，
+   保证长内容完整可读、不被后卡盖住。 */
+.fx4-scrollstack-item.is-flow {
+  position: relative;
+  top: auto;
+}
+
+.fx4-scrollstack-item.is-flow .fx4-scrollstack-card {
+  will-change: auto;
+}
+
+.fx4-scrollstack-item.is-flow .fx4-scrollstack-card > * {
+  box-shadow: none;
+}
+
+/* 列表尾部滚动余量：让最后几张卡也能完成粘住与被盖的完整行程。 */
+.fx4-scrollstack-tail {
+  height: 38vh;
+  min-height: 160px;
+}

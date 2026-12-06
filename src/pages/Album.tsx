@@ -12,6 +12,8 @@ import AppleCardsCarousel from '../components/fx3/AppleCardsCarousel';
 import DraggableCardWall from '../components/fx3/DraggableCard';
 import BlurFade from '../components/fx3/BlurFade';
 import FolderFloat from '../components/fx4/FolderFloat';
+import AccordionGallery from '../components/fx4/AccordionGallery';
+import BranchedMenu from '../components/fx4/BranchedMenu';
 import LetterPullup from '../components/fx4/LetterPullup';
 import TextEffect from '../components/fx4/TextEffect';
 import { heroSubtitleBaseMs, splitGraphemes } from '../components/fx4/fx4TextHelpers';
@@ -67,6 +69,11 @@ export default function Album() {
 
   const categoryOptions = ['全部', ...Array.from(new Set(rows.map(row => row.category).filter(Boolean)))];
   const visibleRows = categoryFilter === '全部' ? rows : rows.filter(row => row.category === categoryFilter);
+  // fx4 批次3 · 313 分支菜单计数：由已有 rows 统计，不新增请求、不编造分类。
+  const categoryCounts = categoryOptions.slice(1).map(category => ({
+    category,
+    count: rows.filter(row => row.category === category).length,
+  }));
   // fx3 批次3：轮播（145）与照片墙（184）复用已有 rows 与签名封面，不新增请求。
   const coverOf = (a: A) => {
     const key = a.cover_url ?? a.first_photo;
@@ -74,6 +81,8 @@ export default function Album() {
   };
   const carouselItems = rows.map(a => ({ id: a.id, title: a.title, category: a.category, coverUrl: coverOf(a), count: a.n ?? 0 }));
   const wallItems = rows.map(a => ({ id: a.id, title: a.title, coverUrl: coverOf(a), count: a.n ?? 0 }));
+  // fx4 批次3 · 252 手风琴画廊：跟随当前筛选（visibleRows 派生自 rows），封面复用 signedCovers。
+  const accordionItems = visibleRows.map(a => ({ id: a.id, title: a.title, category: a.category, coverUrl: coverOf(a), count: a.n ?? 0 }));
   const openAlbum = (id: number) => nav(`/albums/${id}`);
 
   async function create() {
@@ -106,11 +115,9 @@ export default function Album() {
         {err && <p className="err">{err}</p>}
         <button className="pri" onClick={create}>创建相册</button>
       </div>}
-      <div className="album-categories" role="group" aria-label="相册分类">
-        {categoryOptions.map(category => <button type="button" key={category}
-          className={categoryFilter === category ? 'on' : ''}
-          onClick={() => setCategoryFilter(category)}>{category}</button>)}
-      </div>
+      {/* fx4 批次3 · 313 分支菜单：筛选口径与原 chips 一致，只换分支呈现与展开动画 */}
+      <BranchedMenu categories={categoryCounts} totalCount={rows.length}
+        activeFilter={categoryFilter} onSelect={setCategoryFilter} />
       <div className="af-album-masonry">
         {visibleRows.map((a, i) => (
           /* fx4 批次1：314 浮动文件夹造型（导航与封面逻辑原样，入场节奏沿用原 0.05s 步进） */
@@ -120,6 +127,10 @@ export default function Album() {
           </FolderFloat>
         ))}
       </div>
+      {/* fx4 批次3 · 252 手风琴画廊：独立分屏区（文件夹卡网格下方、照片墙上方），不与 145/314/184 叠加 */}
+      {!loading && !loadError && accordionItems.length > 1 && (
+        <AccordionGallery items={accordionItems} onOpen={openAlbum} />
+      )}
       {!loading && !loadError && wallItems.length > 0 && (
         <BlurFade>
           <DraggableCardWall items={wallItems} onOpen={openAlbum} />

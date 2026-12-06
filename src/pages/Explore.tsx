@@ -9,6 +9,7 @@ import DiscoverSwipeCard, {
   type DiscoverSwipeCardData,
   type DiscoverSwipeDecision,
 } from '../components/DiscoverSwipeCard';
+import StaggeredMenu, { StaggeredMenuToggle, type StaggeredMenuItem } from '../components/fx4/StaggeredMenu';
 import './Explore.css';
 import bloomPhoto from '../assets/discover/card-bloom.jpg';
 import fatePhoto from '../assets/discover/card-fate.jpg';
@@ -252,6 +253,8 @@ export default function Explore() {
   const [recentIds, setRecentIds] = useState<string[]>(() => readStoredIds(RECENT_STORAGE_KEY));
   const [index, setIndex] = useState(0);
   const [history, setHistory] = useState<DecisionHistory[]>([]);
+  // fx4 250 StaggeredMenu：入口菜单开关，条目与打开逻辑全部复用下方既有数据与 openCard。
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const visibleCards = useMemo(() => {
     const cardsById = new Map(discoverCards.map(card => [card.id, card]));
@@ -321,6 +324,28 @@ export default function Explore() {
     if (card.app) logAppClick(card.app, 'entry_click', 'explore');
   }
 
+  // fx4 250：菜单条目就是上方 discoverCards（与卡片堆同一份入口数据），
+  // 跟随搜索词过滤；点按按 id 回到原卡片走 openCard，导航与统计口径不变。
+  const menuItems = useMemo<StaggeredMenuItem[]>(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return discoverCards
+      .filter(card => !needle || (card.title + ' ' + card.description).toLocaleLowerCase().includes(needle))
+      .map(card => ({
+        id: card.id,
+        title: card.title,
+        category: card.category,
+        description: card.description,
+        to: card.to,
+        external: card.external,
+      }));
+  }, [query]);
+
+  function openMenuItem(item: StaggeredMenuItem) {
+    const card = discoverCards.find(entry => entry.id === item.id);
+    if (card) openCard(card);
+    setMenuOpen(false);
+  }
+
   function resetDeck() {
     setIndex(0);
     setHistory([]);
@@ -375,9 +400,22 @@ export default function Explore() {
               >
                 最近浏览
               </button>
+              <StaggeredMenuToggle
+                open={menuOpen}
+                controlsId="discover-staggered-menu"
+                onToggle={() => setMenuOpen(value => !value)}
+              />
             </div>
           </div>
         </div>
+
+        <StaggeredMenu
+          open={menuOpen}
+          items={menuItems}
+          panelId="discover-staggered-menu"
+          onOpen={openMenuItem}
+          onClose={() => setMenuOpen(false)}
+        />
 
         <div className="discover-deck-heading">
           <span>{mode === 'saved' ? '我的收藏' : mode === 'recent' ? '最近浏览' : '左右滑动选择'}</span>

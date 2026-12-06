@@ -12,6 +12,7 @@ import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import MorphingDialog from '../components/fx3/MorphingDialog';
 import FlipCard from '../components/fx4/FlipCard';
+import HeroVideoDialog from '../components/fx4/HeroVideoDialog';
 import { flipBackText } from '../components/fx4/fx4CardHelpers';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
@@ -535,7 +536,8 @@ export default function Member() {
       {videoUrl && (
         <motion.section className="mp-card mp-video-card" {...itemProps(3)}>
           <div className="mp-k">自我介绍视频</div>
-          <video src={videoUrl} controls playsInline className="mp-video" />
+          {/* fx4 批次3：258 HeroVideoDialog——点封面变形展开弹窗播放（URL 获取与播放逻辑不变） */}
+          <HeroVideoDialog videoUrl={videoUrl} memberName={name} />
         </motion.section>
       )}
       {!isMe && uid && m && (

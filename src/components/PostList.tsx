@@ -31,6 +31,7 @@ import LikeBurst from './fx/LikeBurst';
 import { useSpotlight } from './fx/Spotlight';
 import ShinyText from './fx/ShinyText';
 import { TweetCard, TweetCommentButton, TweetHeader, TweetLikeButton } from './fx4/TweetCard';
+import ScrollStack, { ScrollStackItem } from './fx4/ScrollStack';
 import AnimatedCircularProgress from './fx/AnimatedCircularProgress';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
@@ -185,7 +186,7 @@ function PostListSidePanels({ section, loadedCount, myCount, totalLikes }: {
   );
 }
 
-export default function PostList({ section, searchQuery = '', embedded = false, focusPostId = null, openComposer = false }: { section: PostSection; searchQuery?: string; embedded?: boolean; focusPostId?: number | null; openComposer?: boolean }) {
+export default function PostList({ section, searchQuery = '', embedded = false, focusPostId = null, openComposer = false, scrollStack = false }: { section: PostSection; searchQuery?: string; embedded?: boolean; focusPostId?: number | null; openComposer?: boolean; scrollStack?: boolean }) {
   const nav = useNavigate();
   const me = useAuth().session!.user.id; const reduce = useReducedMotion();
   // 效果批次2：帖子卡光晕（桌面跟随、触屏点按亮一下；数据逻辑零改动）
@@ -673,12 +674,17 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     focusedPostRef.current = focusPostId;
     setHighlightedPostId(focusPostId);
     setOpenCmt(current => ({ ...current, [focusPostId]: true }));
-    postVirtualizer.scrollToIndex(focusIndex, { align: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    // fx4 249 叠卡模式：卡片全量在流式文档里，定位改走 scrollIntoView（见下方挂载后分支）。
+    if (!scrollStack) {
+      postVirtualizer.scrollToIndex(focusIndex, { align: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
     let frame = 0;
     let attempts = 0;
     const focusWhenMounted = () => {
       const target = document.getElementById(`${section}-post-${focusPostId}`);
       if (target) {
+        // 叠卡模式下目标卡因评论展开已退出粘性，此时再居中滚动位置才准。
+        if (scrollStack) target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         target.focus({ preventScroll: true });
         return;
       }
@@ -696,7 +702,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [focusPostId, visiblePosts, reduce, postVirtualizer, hasMore, loadingMore, initialLoading]);
+  }, [focusPostId, visiblePosts, reduce, postVirtualizer, hasMore, loadingMore, initialLoading, scrollStack, section]);
   // 精选卡堆（fx3 151）：只从已加载帖子与点赞数派生，不新增请求；
   // 搜索中与嵌入模式不展示，避免打扰检索与表白墙内嵌排布。
   const featuredStackItems = useMemo<CardStackItem[]>(() => {
@@ -727,11 +733,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     if (focusIndex < 0) return;
     setHighlightedPostId(postId);
     setOpenCmt(current => ({ ...current, [postId]: true }));
-    postVirtualizer.scrollToIndex(focusIndex, { align: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    if (!scrollStack) {
+      postVirtualizer.scrollToIndex(focusIndex, { align: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
     let attempts = 0;
     const focusWhenMounted = () => {
       const target = document.getElementById(`${section}-post-${postId}`);
       if (target) {
+        if (scrollStack) target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         target.focus({ preventScroll: true });
         return;
       }
@@ -744,7 +753,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     window.setTimeout(() => {
       setHighlightedPostId(current => current === postId ? null : current);
     }, 2400);
-  }, [visiblePosts, postVirtualizer, reduce, section]);
+  }, [visiblePosts, postVirtualizer, reduce, section, scrollStack]);
 
   // 右栏“本页”统计：只由已加载的数据派生，不新增请求。
   const myPostCount = visiblePosts.filter(post => post.author_id === me).length;
@@ -766,137 +775,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openComposer]);
 
-  return (
-    <div className={isFeed ? 'page feed-page postlist-longform' : 'page postlist-longform'}>
-      <PostListShell
-        embedded={embedded}
-        side={<PostListSidePanels section={section} loadedCount={visiblePosts.length} myCount={myPostCount} totalLikes={totalLikes} />}
-      >
-      {isFeed ? <>
-        <header className="community-page-heading">
-          <div>
-            <h1>动态</h1>
-          </div>
-        </header>
-        <div className="feed-filters" role="group" aria-label="动态筛选">
-          <button type="button" className={feedScope === 'all' ? 'on' : ''} onClick={() => setFeedScope('all')}>全部动态</button>
-          <button type="button" className={feedScope === 'friends' ? 'on' : ''} onClick={() => setFeedScope('friends')}>好友动态</button>
-          {searchQuery.trim() && <span className="feed-search-note">搜索：{searchQuery}<button type="button" onClick={() => nav('/feed', { replace: true })}>清除搜索</button></span>}
-        </div>
-      </> : <>
-        <div className="hero">
-          <h1>{embedded ? '帖子' : '日常'}</h1>
-          <p>{embedded ? '分享想法 · 记录日常' : '记 录 生 活 · 分 享 点 滴'}</p>
-        </div>
-        {searchQuery.trim() && <div className="feed-search-banner">搜索日常：{searchQuery}<button type="button" onClick={() => nav('/daily', { replace: true })}>清除搜索</button></div>}
-      </>}
-      <div className="composer" ref={composerBlockRef}>
-        <textarea ref={composerRef} value={text} onChange={e => setText(e.target.value)} placeholder={isFeed ? '写下此刻的想法，分享给大家…' : (embedded ? '分享点什么…' : '分享今天的小日常…')} rows={3} maxLength={2000} />
-        {isFeed && <div className="impression-composer-actions">
-          <button type="button" className={impressionEnabled ? 'impression-toggle is-active' : 'impression-toggle'}
-            aria-expanded={impressionEnabled} aria-controls="impression-poll-builder"
-            onClick={() => setImpressionEnabled(value => !value)} disabled={busy}>
-            {impressionEnabled ? '收起印象投票' : '＋ 发起印象投票'}
-          </button>
-          <span>让大家匿名选一选对你的印象</span>
-        </div>}
-        {isFeed && impressionEnabled && <section className="impression-builder" id="impression-poll-builder">
-          <div className="impression-builder__heading">
-            <strong>印象投票</strong>
-            <span>匿名参与 · 只展示票数</span>
-          </div>
-          <label className="impression-field">
-            <span className="impression-field__label">你想问什么？ <small>{impressionQuestion.length}/120</small></span>
-            <input value={impressionQuestion} onChange={event => setImpressionQuestion(event.target.value)}
-              placeholder="例如：你觉得我给人的第一印象是？" maxLength={120} />
-          </label>
-          <div className="impression-presets" aria-label="问题模板">
-            <span>快速套用</span>
-            <button type="button" onClick={() => { setImpressionQuestion('你觉得我给人的第一印象是？'); setImpressionOptions(['阳光开朗', '安静慢热', '幽默有趣', '认真靠谱']); }}>第一印象</button>
-            <button type="button" onClick={() => { setImpressionQuestion('你觉得我的性格更接近哪一种？'); setImpressionOptions(['活泼外向', '温柔细腻', '理性冷静', '慢热随和']); }}>性格类型</button>
-            <button type="button" onClick={() => { setImpressionQuestion('你最常用哪个词形容我？'); setImpressionOptions(['真诚', '有趣', '靠谱', '有想法']); }}>关键词</button>
-          </div>
-          <div className="impression-fields-heading">
-            <span>让别人选择的选项</span>
-            <small>{impressionOptions.length}/8</small>
-          </div>
-          <div className="impression-option-editor">
-            {impressionOptions.map((option, index) => <div className="impression-option-editor__row" key={index}>
-              <span>{index + 1}</span>
-              <input value={option} onChange={event => setImpressionOptions(current => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
-                placeholder={`选项 ${index + 1}`} maxLength={40} aria-label={`投票选项 ${index + 1}`} />
-              <button type="button" aria-label={`删除选项 ${index + 1}`} disabled={impressionOptions.length <= 2}
-                onClick={() => setImpressionOptions(current => current.filter((_, itemIndex) => itemIndex !== index))}>×</button>
-            </div>)}
-          </div>
-          {impressionOptions.length < 8 && <button type="button" className="impression-add-option"
-            onClick={() => setImpressionOptions(current => [...current, ''])}>＋ 添加选项</button>}
-          <p className="impression-privacy-note">每人只能投一票，可修改自己的选择。其他人看不到是谁投的，只能看到各选项票数。</p>
-        </section>}
-        <div className="row">
-          <button className="ghost" onClick={() => fref.current?.click()}>{img ? (isFeed ? '重新选图' : '已选图片 ✓') : '＋ 图片 / 视频'}</button>
-          <input ref={fref} type="file" accept="image/*,video/*" hidden onChange={e => setImg(e.target.files?.[0] ?? null)} />
-          <div className="sp" style={{ flex: 1 }} />
-          <StatefulButton state={publishBtn.state} style={{ width: 'auto', padding: '10px 28px' }} disabled={busy} onClick={publish}
-            loadingLabel="发布中…" successLabel="已发布" errorLabel="发布失败">
-            发布
-          </StatefulButton>
-        </div>
-        {isFeed && img && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#5b6472' }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>已选：{img.name}（{(img.size / 1024).toFixed(0)} KB）</span>
-            <button type="button" className="ghost" style={{ padding: '2px 10px', flexShrink: 0 }} disabled={busy} onClick={() => setImg(null)}>删除</button>
-          </div>
-        )}
-        {busy && upPct !== null && (
-          <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <AnimatedCircularProgress value={upPct} max={100} size={44} label="图片上传进度" centerText={`${upPct}%`} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <SmoothProgress value={upPct} label={`图片上传中 ${upPct}%`} />
-            </div>
-          </div>
-        )}
-        {err && <p className="err">{err}</p>}
-      </div>
-
-      {featuredStackItems.length >= 2 && (
-        <div ref={stackBlockRef}>
-          <CardStack
-            items={featuredStackItems}
-            title={isFeed ? '精选动态' : '精选日常'}
-            onOpen={focusPostFromStack}
-          />
-        </div>
-      )}
-
-      {visiblePosts.length > 0 && (
-        <div
-          ref={postListRef}
-          className="postlist-virtual"
-          style={{ height: postVirtualizer.getTotalSize(), position: 'relative' }}
-        >
-          {postVirtualizer.getVirtualItems().map(virtualPost => {
-            const i = virtualPost.index;
-            const p = visiblePosts[i];
-            if (!p) return null;
-            const a = profiles[p.author_id];
-            const list = cmts[p.id] ?? [];
-            const open = !!openCmt[p.id];
-            const poll = impressionPolls[p.id];
-            return (
-              <div
-                key={virtualPost.key}
-                ref={postVirtualizer.measureElement}
-                data-index={virtualPost.index}
-                className="postlist-virtual-row"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${virtualPost.start - postListOffset}px)`,
-                }}
-              >
+  // fx4 249：卡片内容抽成共用渲染函数，虚拟列表与日常滚动叠卡两种排布共用同一份卡片 JSX，
+  // 内容与交互（点赞/评论/编辑/举报/投票）两处完全一致，只换外层排布。
+  const renderPostCard = (p: Post, i: number) => {
+    const a = profiles[p.author_id];
+    const list = cmts[p.id] ?? [];
+    const open = !!openCmt[p.id];
+    const poll = impressionPolls[p.id];
+    return (
                 <BlurFade delay={blurFadeDelay(i)}>
                 {/* fx4 259 TweetCard：推文风卡外壳（光晕/边框光/光束与原内联写法一致），虚拟行测量不动 */}
                 <TweetCard
@@ -1035,11 +921,156 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
             </div>}
                 </TweetCard>
                 </BlurFade>
+    );
+  };
+
+  return (
+    <div className={isFeed ? 'page feed-page postlist-longform' : 'page postlist-longform'}>
+      <PostListShell
+        embedded={embedded}
+        side={<PostListSidePanels section={section} loadedCount={visiblePosts.length} myCount={myPostCount} totalLikes={totalLikes} />}
+      >
+      {isFeed ? <>
+        <header className="community-page-heading">
+          <div>
+            <h1>动态</h1>
+          </div>
+        </header>
+        <div className="feed-filters" role="group" aria-label="动态筛选">
+          <button type="button" className={feedScope === 'all' ? 'on' : ''} onClick={() => setFeedScope('all')}>全部动态</button>
+          <button type="button" className={feedScope === 'friends' ? 'on' : ''} onClick={() => setFeedScope('friends')}>好友动态</button>
+          {searchQuery.trim() && <span className="feed-search-note">搜索：{searchQuery}<button type="button" onClick={() => nav('/feed', { replace: true })}>清除搜索</button></span>}
+        </div>
+      </> : <>
+        <div className="hero">
+          <h1>{embedded ? '帖子' : '日常'}</h1>
+          <p>{embedded ? '分享想法 · 记录日常' : '记 录 生 活 · 分 享 点 滴'}</p>
+        </div>
+        {searchQuery.trim() && <div className="feed-search-banner">搜索日常：{searchQuery}<button type="button" onClick={() => nav('/daily', { replace: true })}>清除搜索</button></div>}
+      </>}
+      <div className="composer" ref={composerBlockRef}>
+        <textarea ref={composerRef} value={text} onChange={e => setText(e.target.value)} placeholder={isFeed ? '写下此刻的想法，分享给大家…' : (embedded ? '分享点什么…' : '分享今天的小日常…')} rows={3} maxLength={2000} />
+        {isFeed && <div className="impression-composer-actions">
+          <button type="button" className={impressionEnabled ? 'impression-toggle is-active' : 'impression-toggle'}
+            aria-expanded={impressionEnabled} aria-controls="impression-poll-builder"
+            onClick={() => setImpressionEnabled(value => !value)} disabled={busy}>
+            {impressionEnabled ? '收起印象投票' : '＋ 发起印象投票'}
+          </button>
+          <span>让大家匿名选一选对你的印象</span>
+        </div>}
+        {isFeed && impressionEnabled && <section className="impression-builder" id="impression-poll-builder">
+          <div className="impression-builder__heading">
+            <strong>印象投票</strong>
+            <span>匿名参与 · 只展示票数</span>
+          </div>
+          <label className="impression-field">
+            <span className="impression-field__label">你想问什么？ <small>{impressionQuestion.length}/120</small></span>
+            <input value={impressionQuestion} onChange={event => setImpressionQuestion(event.target.value)}
+              placeholder="例如：你觉得我给人的第一印象是？" maxLength={120} />
+          </label>
+          <div className="impression-presets" aria-label="问题模板">
+            <span>快速套用</span>
+            <button type="button" onClick={() => { setImpressionQuestion('你觉得我给人的第一印象是？'); setImpressionOptions(['阳光开朗', '安静慢热', '幽默有趣', '认真靠谱']); }}>第一印象</button>
+            <button type="button" onClick={() => { setImpressionQuestion('你觉得我的性格更接近哪一种？'); setImpressionOptions(['活泼外向', '温柔细腻', '理性冷静', '慢热随和']); }}>性格类型</button>
+            <button type="button" onClick={() => { setImpressionQuestion('你最常用哪个词形容我？'); setImpressionOptions(['真诚', '有趣', '靠谱', '有想法']); }}>关键词</button>
+          </div>
+          <div className="impression-fields-heading">
+            <span>让别人选择的选项</span>
+            <small>{impressionOptions.length}/8</small>
+          </div>
+          <div className="impression-option-editor">
+            {impressionOptions.map((option, index) => <div className="impression-option-editor__row" key={index}>
+              <span>{index + 1}</span>
+              <input value={option} onChange={event => setImpressionOptions(current => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
+                placeholder={`选项 ${index + 1}`} maxLength={40} aria-label={`投票选项 ${index + 1}`} />
+              <button type="button" aria-label={`删除选项 ${index + 1}`} disabled={impressionOptions.length <= 2}
+                onClick={() => setImpressionOptions(current => current.filter((_, itemIndex) => itemIndex !== index))}>×</button>
+            </div>)}
+          </div>
+          {impressionOptions.length < 8 && <button type="button" className="impression-add-option"
+            onClick={() => setImpressionOptions(current => [...current, ''])}>＋ 添加选项</button>}
+          <p className="impression-privacy-note">每人只能投一票，可修改自己的选择。其他人看不到是谁投的，只能看到各选项票数。</p>
+        </section>}
+        <div className="row">
+          <button className="ghost" onClick={() => fref.current?.click()}>{img ? (isFeed ? '重新选图' : '已选图片 ✓') : '＋ 图片 / 视频'}</button>
+          <input ref={fref} type="file" accept="image/*,video/*" hidden onChange={e => setImg(e.target.files?.[0] ?? null)} />
+          <div className="sp" style={{ flex: 1 }} />
+          <StatefulButton state={publishBtn.state} style={{ width: 'auto', padding: '10px 28px' }} disabled={busy} onClick={publish}
+            loadingLabel="发布中…" successLabel="已发布" errorLabel="发布失败">
+            发布
+          </StatefulButton>
+        </div>
+        {isFeed && img && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#5b6472' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>已选：{img.name}（{(img.size / 1024).toFixed(0)} KB）</span>
+            <button type="button" className="ghost" style={{ padding: '2px 10px', flexShrink: 0 }} disabled={busy} onClick={() => setImg(null)}>删除</button>
+          </div>
+        )}
+        {busy && upPct !== null && (
+          <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AnimatedCircularProgress value={upPct} max={100} size={44} label="图片上传进度" centerText={`${upPct}%`} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <SmoothProgress value={upPct} label={`图片上传中 ${upPct}%`} />
+            </div>
+          </div>
+        )}
+        {err && <p className="err">{err}</p>}
+      </div>
+
+      {featuredStackItems.length >= 2 && (
+        <div ref={stackBlockRef}>
+          <CardStack
+            items={featuredStackItems}
+            title={isFeed ? '精选动态' : '精选日常'}
+            onOpen={focusPostFromStack}
+          />
+        </div>
+      )}
+
+      {visiblePosts.length > 0 && (scrollStack ? (
+        <div ref={postListRef}>
+          <ScrollStack>
+            {visiblePosts.map((p, i) => (
+              <ScrollStackItem
+                key={p.id}
+                index={i}
+                expanded={!!openCmt[p.id] || editPostId === p.id}
+              >
+                {renderPostCard(p, i)}
+              </ScrollStackItem>
+            ))}
+          </ScrollStack>
+        </div>
+      ) : (
+        <div
+          ref={postListRef}
+          className="postlist-virtual"
+          style={{ height: postVirtualizer.getTotalSize(), position: 'relative' }}
+        >
+          {postVirtualizer.getVirtualItems().map(virtualPost => {
+            const i = virtualPost.index;
+            const p = visiblePosts[i];
+            if (!p) return null;
+            return (
+              <div
+                key={virtualPost.key}
+                ref={postVirtualizer.measureElement}
+                data-index={virtualPost.index}
+                className="postlist-virtual-row"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: `translateY(${virtualPost.start - postListOffset}px)`,
+                }}
+              >
+                {renderPostCard(p, i)}
               </div>
             );
           })}
         </div>
-      )}
+      ))}
       {!initialLoading && hasMore && (
         <div style={{ textAlign: 'center', margin: '16px 0 8px' }}>
           <button type="button" className="ghost" disabled={loadingMore} onClick={() => void loadMore()}

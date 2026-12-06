@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import AppealButton from '../components/AppealButton';
+import DepthCarousel from '../components/fx4/DepthCarousel';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null; hidden_at?: string | null; hidden_reason?: string | null };
@@ -319,6 +320,13 @@ export default function AlbumDetail() {
         )}
         {err && <p className="err">{err}</p>}
       </div>
+      {/* fx4 批次3 · 254 纵深轮播：照片区上方 3D 预览，复用 photos+photoUrls，点中心走既有查看器 */}
+      {photos.length > 1 && (
+        <DepthCarousel
+          items={photos.map(p => ({ id: p.id, url: photoUrls[p.photo_url] ?? null, caption: p.caption }))}
+          onOpen={photoId => { const target = photos.find(p => p.id === photoId); if (target) setView(target); }}
+        />
+      )}
       <div className="af-masonry">
         {photos.map(p => (
           <div key={p.id} style={{ position: 'relative' }}>

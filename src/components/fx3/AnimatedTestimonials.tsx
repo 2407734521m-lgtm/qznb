@@ -2,6 +2,7 @@ import './fx3-greetings.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { EASE } from '../../lib/motion';
+import GlareLayer from '../fx4/GlareCard';
 import {
   autoplayDelayMs,
   isAutoplayAllowed,
@@ -169,6 +170,8 @@ export default function AnimatedTestimonials({ items }: { items: GreetingCardDat
                 {current.dateLabel && <span className="fx3-testimonials-date" style={{ display: 'block' }}>{current.dateLabel}</span>}
               </span>
             </div>
+            {/* fx4 批次3：264 GlareCard 眩光层（指针跟随/触屏扫过，只动 transform/opacity，轮播逻辑不变） */}
+            <GlareLayer />
           </motion.article>
         </AnimatePresence>
       </div>

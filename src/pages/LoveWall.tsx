@@ -17,6 +17,7 @@ import OptionSheet from '../components/OptionSheet';
 import AppealButton from '../components/AppealButton';
 import Daily from './Daily';
 import { loveCategoryColor } from '../lib/loveCategories';
+import Particles from '../components/fx/Particles';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -467,6 +468,10 @@ export default function LoveWall() {
     whiteSpace: 'nowrap',
   });
   return <main style={{ maxWidth: 760, margin: '0 auto', padding: '12px 0 110px', color: '#202124' }}>
+    {/* 效果批次2：顶部粒子星尘（canvas，离屏/滚动暂停），内容层垫高不挡文字 */}
+    <div style={{ position: 'relative' }}>
+    <Particles className="fx-particles-tall" />
+    <div style={{ position: 'relative', zIndex: 1 }}>
     <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '6px 2px 16px' }}>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontSize: 26, lineHeight: 1.2, margin: '7px 0 0', letterSpacing: '-.5px' }}>
@@ -478,6 +483,8 @@ export default function LoveWall() {
         <button type="button" role="tab" aria-selected={activeTab === 'posts'} onClick={() => switchTab('posts')} aria-controls="love-wall-content" style={tabStyle(activeTab === 'posts')}>帖子</button>
       </div>
     </header>
+    </div>
+    </div>
     <section id="love-wall-content" role="tabpanel" aria-label={activeTab === 'posts' ? '普通帖子' : '表白墙投稿'}>
     {activeTab === 'posts' ? <Daily embedded /> : <>
       <p style={{ color: '#606673', lineHeight: 1.7, fontSize: 13, margin: '0 0 4px' }}>把喜欢、感谢和没来得及说的话，留在这里。</p>

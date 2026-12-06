@@ -24,6 +24,7 @@ import ShimmerButton from './fx/ShimmerButton';
 import ScrollReveal from './fx/ScrollReveal';
 import LikeBurst from './fx/LikeBurst';
 import BorderBeam from './fx/BorderBeam';
+import { useSpotlight, SpotlightLayer } from './fx/Spotlight';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
 import AppealButton from './AppealButton';
@@ -180,6 +181,8 @@ function PostListSidePanels({ section, loadedCount, myCount, totalLikes }: {
 export default function PostList({ section, searchQuery = '', embedded = false, focusPostId = null, openComposer = false }: { section: PostSection; searchQuery?: string; embedded?: boolean; focusPostId?: number | null; openComposer?: boolean }) {
   const nav = useNavigate();
   const me = useAuth().session!.user.id; const reduce = useReducedMotion();
+  // 效果批次2：帖子卡光晕（桌面跟随、触屏点按亮一下；数据逻辑零改动）
+  const spotlight = useSpotlight();
   const isFeed = section === 'feed';
   const [posts, setPosts] = useState<Post[]>([]);
   // 首屏骨架只显示一次：搜索换词会重复拉取，那时列表留在原地不闪骨架。
@@ -819,7 +822,13 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   initial={false}
                   aria-posinset={i + 1}
                   aria-setsize={visiblePosts.length}
+                  onPointerMove={spotlight.onPointerMove}
+                  onPointerDown={spotlight.onPointerDown}
+                  onPointerUp={spotlight.onPointerUp}
+                  onPointerCancel={spotlight.onPointerCancel}
+                  onPointerLeave={spotlight.onPointerLeave}
                 >
+                <SpotlightLayer tone={((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) ? 'berry' : 'warm'} />
                 {((p.pinned_at && p.moderation_status !== 'hidden') || p.is_featured) && (
                   <BorderBeam duration={9} color="rgba(180, 67, 85, .5)" />
                 )}

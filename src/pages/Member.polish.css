@@ -26,6 +26,8 @@
 }
 
 /* ---------- Hero ---------- */
+/* 效果批次2：倾斜卡光晕层定位上下文 */
+.member-profile-page .mp-hero { position: relative; }
 .member-profile-page .mp-hero {
   padding: 28px 18px 20px;
   border-radius: 26px;

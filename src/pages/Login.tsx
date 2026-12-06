@@ -13,6 +13,8 @@ import { alertDialog } from '../lib/dialog';
 import './Login.polish.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
+import Aurora from '../components/fx/Aurora';
+import Beams from '../components/fx/Beams';
 
 const BG_KEY = 'ca_login_bg_v2';
 const DEFAULT_BG = '';
@@ -400,6 +402,9 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
     <>
       {bg && <div className="login-bg" style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
       {!bg && <div className="login-flow" aria-hidden="true" />}
+      {/* 效果批次2：无自定义背景时极光作主氛围；光束只作顶部细光，极光主导不打架 */}
+      {!bg && <Aurora variant="login" />}
+      <Beams />
       <div className="login-wrap">
         <motion.div className="login-card page"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}

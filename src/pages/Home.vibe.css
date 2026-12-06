@@ -1346,11 +1346,31 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 .vh-wall-empty-rich p { margin: 0; }
 
+/* 效果批次2 便当格：大小格错落、首格大；入口/计数/路由/颜色不变，只改排布 */
 .vh-explore-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
+.vh-explore-album { grid-column: span 2; }
+.vh-explore-music { grid-column: span 2; }
+.vh-explore-discover { grid-column: span 2; }
+.vh-explore-grid:has(.vh-explore-event) .vh-explore-discover { grid-column: span 1; }
+.vh-explore-album {
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  align-content: center;
+}
+.vh-explore-album .vh-explore-icon {
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  margin-bottom: 0;
+}
+.vh-explore-album .vh-explore-icon svg { width: 24px; height: 24px; }
+.vh-explore-album strong { font-size: 16px; }
 
 .vh-explore-item {
   --vh-tile-bg: #F3F4F6;
@@ -1403,6 +1423,13 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 .vh-explore-item:active { transform: scale(0.98); }
 
+@media (max-width: 640px) {
+  .vh-explore-grid { grid-template-columns: repeat(2, 1fr); }
+  .vh-explore-album { grid-column: span 2; }
+  .vh-explore-music { grid-column: span 1; }
+  .vh-explore-discover { grid-column: span 1; }
+  .vh-explore-grid:has(.vh-explore-event) .vh-explore-discover { grid-column: span 2; }
+}
 @media (max-width: 380px) {
   .vh-explore-grid { grid-template-columns: repeat(2, 1fr); }
 }
@@ -1513,6 +1540,8 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   overflow: hidden;
   border-radius: 0 0 18px 18px;
 }
+/* 效果批次2：头部极光压淡，不抢标题 */
+.vh-head-wrap .fx-aurora { opacity: .42; }
 .vh-head-wrap .vh-intro {
   position: relative;
   z-index: 1;

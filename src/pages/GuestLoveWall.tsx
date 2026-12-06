@@ -4,6 +4,7 @@ import { getSignedUrls } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { loveCategoryColor } from '../lib/loveCategories';
+import Particles from '../components/fx/Particles';
 import './Guest.cruip.css';
 
 type GuestPost = {
@@ -83,13 +84,17 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
 
   return (
     <main style={{ maxWidth: 760, margin: '0 auto', padding: '10px 0 110px', color: '#1f2a3a' }}>
-      <header className="guest-cruip-section-head">
-        <span className="guest-eyebrow">PUBLIC · LITTLE FEELINGS</span>
-        <h1>表白墙</h1>
-        <p>
-          这里展示已经审核公开的心意。游客可以浏览，互动需要正式账号。
-        </p>
-      </header>
+      {/* 效果批次2：与登录版表白墙共用顶部粒子星尘 */}
+      <div style={{ position: 'relative' }}>
+        <Particles />
+        <header className="guest-cruip-section-head" style={{ position: 'relative', zIndex: 1 }}>
+          <span className="guest-eyebrow">PUBLIC · LITTLE FEELINGS</span>
+          <h1>表白墙</h1>
+          <p>
+            这里展示已经审核公开的心意。游客可以浏览，互动需要正式账号。
+          </p>
+        </header>
+      </div>
 
       <div className="guest-cruip-notice-strip">
         <span>只展示审核通过的公开投稿</span>

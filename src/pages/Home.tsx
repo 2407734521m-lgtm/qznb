@@ -13,6 +13,7 @@ import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
 import DotGrid from '../components/fx/DotGrid';
 import Meteors from '../components/fx/Meteors';
+import Aurora from '../components/fx/Aurora';
 import NumberTicker from '../components/fx/NumberTicker';
 import ShimmerButton from '../components/fx/ShimmerButton';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
@@ -361,6 +362,8 @@ export default function Home() {
         </div>
       )}
       <div className="vh-head-wrap">
+        {/* 效果批次2：极淡极光色晕垫底，与点阵/流星共存时不抢标题 */}
+        <Aurora variant="faint" />
         <DotGrid />
         <Meteors />
         <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle

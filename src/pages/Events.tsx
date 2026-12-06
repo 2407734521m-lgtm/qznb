@@ -3,6 +3,11 @@ import { supabase } from '../lib/supabase';
 import BackButton from '../components/BackButton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import HyperText from '../components/fx/HyperText';
+import PulsatingButton from '../components/fx/PulsatingButton';
+import MovingBorder from '../components/fx/MovingBorder';
+import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
+import { useSpotlight } from '../components/fx/Spotlight';
 
 /** 班级活动：查看 + 报名（数据走 list_events_with_signups，只回人数与本人状态） */
 export default function Events() {
@@ -11,6 +16,7 @@ export default function Events() {
   const showSkeleton = useDelayedLoading(loading);
   const [loadError, setLoadError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const spotlight = useSpotlight();
 
   async function load() {
     const { data, error } = await supabase.rpc('list_events_with_signups');
@@ -47,14 +53,21 @@ export default function Events() {
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
-      <div className="hero"><h1>班级活动</h1><p>聚 会 · 出 游 · 纪 念 日</p></div>
+      <div className="hero"><h1><HyperText text="班级活动" /></h1><p>聚 会 · 出 游 · 纪 念 日</p></div>
       {list.map(e => {
         const joined = e.my_status === 'registered';
         const checkedIn = joined && !!e.my_checked_in_at;
         const ended = !!e.event_at && new Date(e.event_at).getTime() < Date.now();
         const busy = busyId === e.id;
         return (
-          <div key={e.id} className="card">
+          <div key={e.id} className="card" style={{ position: 'relative' }}
+            onPointerMove={spotlight.onPointerMove}
+            onPointerDown={spotlight.onPointerDown}
+            onPointerUp={spotlight.onPointerUp}
+            onPointerCancel={spotlight.onPointerCancel}
+            onPointerLeave={spotlight.onPointerLeave}>
+            {!ended && <MovingBorder duration={7} />}
+            <GlowingBorderLayer tone="berry" />
             <div style={{ fontSize: 16, fontWeight: 700 }}>{e.title}</div>
             {e.description && <p style={{ fontSize: 13.5, color: 'var(--mut)', margin: '6px 0' }}>{e.description}</p>}
             <div style={{ fontSize: 12.5, color: 'var(--mut)' }}>
@@ -72,16 +85,21 @@ export default function Events() {
               <button className="ghost" disabled style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#f3f5f8', color: '#8a97a8' }}>
                 已结束
               </button>
-            ) : (
+            ) : joined ? (
               <button
-                className={joined ? 'ghost' : 'pri'}
+                className="ghost"
                 disabled={busy}
-                style={joined
-                  ? { width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#fff', color: '#43536a' }
-                  : { width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8 }}
+                style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#fff', color: '#43536a' }}
                 onClick={() => toggle(e)}>
-                {busy ? '处理中…' : joined ? '取消报名' : '报名参加'}
+                {busy ? '处理中…' : '取消报名'}
               </button>
+            ) : (
+              <PulsatingButton
+                disabled={busy}
+                style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8 }}
+                onClick={() => toggle(e)}>
+                {busy ? '处理中…' : '报名参加'}
+              </PulsatingButton>
             )}
           </div>
         );

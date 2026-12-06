@@ -1555,3 +1555,26 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 .vh-compose-row > .vh-compose-shimmer { flex: 1; }
 .vh-wall-list > .fx-animated-item { display: flex; min-width: 0; }
 .vh-wall-list > .fx-animated-item > .vh-wall-card { flex: 1; min-width: 0; }
+
+/* 效果第二轮批次1：口号聚焦行 / 班级现在叠圈行 / 滚动速度字分隔带 */
+.vh-focus-line {
+  margin: 12px 2px 2px;
+  font-size: 13px;
+  color: #6d7782;
+  letter-spacing: .02em;
+}
+.vh-now-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.vh-now-row .vh-stats-line { margin: 0; }
+.vh-velocity-band {
+  margin: 26px -4px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #a7b0ba;
+  letter-spacing: .14em;
+}

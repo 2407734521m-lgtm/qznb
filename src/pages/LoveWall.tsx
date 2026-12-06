@@ -18,6 +18,7 @@ import AppealButton from '../components/AppealButton';
 import Daily from './Daily';
 import { loveCategoryColor } from '../lib/loveCategories';
 import Particles from '../components/fx/Particles';
+import PulsatingButton from '../components/fx/PulsatingButton';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -597,10 +598,11 @@ export default function LoveWall() {
     </div>
 
     {/* 唯一的发布入口：悬浮按钮（避开底部 Dock） */}
-    <button onClick={() => { void openCompose(); }} aria-label="写表白"
-      style={{ position: 'fixed', right: 18, bottom: 'calc(92px + env(safe-area-inset-bottom))', zIndex: 60, border: 0, borderRadius: 999, padding: '13px 20px', background: '#B44355', color: '#fff', fontWeight: 600, fontSize: 14, boxShadow: '0 8px 20px rgba(60,30,35,.22)', cursor: 'pointer' }}>
+    <PulsatingButton onClick={() => { void openCompose(); }} aria-label="写表白"
+      pulseColor="rgba(180, 67, 85, .5)"
+      style={{ position: 'fixed', right: 18, bottom: 'calc(92px + env(safe-area-inset-bottom))', zIndex: 60, padding: '13px 20px', background: '#B44355', fontWeight: 600, fontSize: 14, boxShadow: '0 8px 20px rgba(60,30,35,.22)' }}>
       写表白
-    </button>
+    </PulsatingButton>
 
     {/* 发布面板：底部弹层，字段与原来的投稿表单一致 */}
     {composing && (
@@ -665,7 +667,7 @@ export default function LoveWall() {
           </div>
           <div style={{ margin: '6px 0 12px', fontSize: 12, color: '#606673', lineHeight: 1.6 }}>开关默认按个人中心的隐私设置（表白墙隐藏姓名），每次发帖都能单独改；只影响新帖子。</div>
           {formErr && <p role="status" style={{ color: '#b3261e', fontSize: 12, lineHeight: 1.6 }}>{formErr}</p>}
-          <button onClick={publish} disabled={busy} style={{ ...primary, width: '100%' }}>{busy ? '提交中…' : '发布'}</button>
+          <PulsatingButton onClick={publish} disabled={busy} style={{ width: '100%', padding: '11px 18px' }}>{busy ? '提交中…' : '发布'}</PulsatingButton>
         </section>
       </div>
     )}

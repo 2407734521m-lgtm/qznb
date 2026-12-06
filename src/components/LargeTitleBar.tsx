@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type RefObject } from 'react';
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import SplitText from './fx/SplitText';
+import ShinyText from './fx/ShinyText';
 import './LargeTitleBar.css';
 
 /**
@@ -18,7 +19,7 @@ import './LargeTitleBar.css';
 const COLLAPSE = 110;
 const clamp01 = (v: number, a: number, b: number) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 
-export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassName, headerClassName, scrollContainerRef, action, splitTitle }: {
+export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassName, headerClassName, scrollContainerRef, action, splitTitle, subtitleShine }: {
   title: string;
   subtitle?: string;
   eyebrow?: string;
@@ -28,6 +29,8 @@ export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassNa
   action?: ReactNode;
   /** 大标题逐字入场（fx SplitText），默认关；吸顶小标题始终静态 */
   splitTitle?: boolean;
+  /** 副标题银箔扫光（fx ShinyText），默认关 */
+  subtitleShine?: boolean;
 }) {
   const reduce = useReducedMotion();
   const { scrollY } = useScroll(scrollContainerRef ? { container: scrollContainerRef } : undefined);
@@ -52,7 +55,7 @@ export default function LargeTitleBar({ title, subtitle, eyebrow, eyebrowClassNa
           <motion.div className="ltb-large" style={{ y: bigTitleY, scale: bigTitleScale }}>
             {eyebrow ? <span className={eyebrowClassName ?? 'ltb-eyebrow'}>{eyebrow}</span> : null}
             <h1>{splitTitle ? <SplitText text={title} /> : title}</h1>
-            {subtitle ? <motion.p style={{ opacity: subtitleOpacity }}>{subtitle}</motion.p> : null}
+            {subtitle ? <motion.p style={{ opacity: subtitleOpacity }}>{subtitleShine ? <ShinyText text={subtitle} color="#8c96a4" shine="#eef1f6" /> : subtitle}</motion.p> : null}
           </motion.div>
           {action ? <span className="ltb-action">{action}</span> : null}
         </div>

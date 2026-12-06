@@ -5,6 +5,7 @@ import Album from './Album';
 import PullToRefresh from '../components/PullToRefresh';
 import { invalidateFeedFirstPageCache } from '../components/PostList';
 import Marquee from '../components/fx/Marquee';
+import ScrollVelocity from '../components/fx/ScrollVelocity';
 import { supabase } from '../lib/supabase';
 import { useSignedUrls } from '../lib/media';
 import './Discover.css';
@@ -71,6 +72,8 @@ export default function Discover() {
     <PullToRefresh onRefresh={handleRefresh}>
     <div>
       <MemberMarquee />
+      {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
+      <ScrollVelocity className="disc-velocity" text="DISCOVER · 动态与相册" baseVelocity={36} />
       <div className="seg" style={{ margin: '2px 0 2px' }}>
         <button type="button" className={tab === 'feed' ? 'on' : ''} onClick={() => setTab('feed')}>动态</button>
         <button type="button" className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}>相册</button>

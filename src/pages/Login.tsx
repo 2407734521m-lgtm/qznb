@@ -10,6 +10,7 @@ import PasswordField from '../components/PasswordField';
 import CodeInput from '../components/CodeInput';
 import FloatField from '../components/FloatField';
 import { alertDialog } from '../lib/dialog';
+import DecryptedText from '../components/fx/DecryptedText';
 import './Login.polish.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
@@ -410,7 +411,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
           <div className="qz-login-card-content">
-          <h1>{brandTitle}</h1>
+          <h1><DecryptedText text={brandTitle} /></h1>
           {brandSubtitle ? <p className="sub">{brandSubtitle}</p> : null}
 
           {verifyEmail ? (<>

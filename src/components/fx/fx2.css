@@ -1,0 +1,230 @@
+/* 效果第二轮批次1（fx2）：解密显字/乱码定格/词语聚焦/滚动速度字/脉冲按钮/
+   头像叠圈/环形进度/移动边框/描边辉光。只动 transform/opacity（词语聚焦小 blur 除外），
+   无新增 backdrop-filter；持续动画滚动时暂停（.fx-scrolling 由 scrollPause.ts 维护）。 */
+
+/* ---- 解密显字 / 乱码定格：幽灵层撑布局，实显层绝对定位叠加，防抖动 ---- */
+.fx2-scramble {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.fx2-scramble-ghost { visibility: hidden; }
+.fx2-scramble-live {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+
+/* ---- 词语聚焦：当前词清晰，其余轻微模糊降透明（仅轮换词数个元素） ---- */
+.fx2-focus {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .45em;
+}
+.fx2-focus-word {
+  opacity: .42;
+  filter: blur(1.2px);
+  transition: opacity .45s ease, filter .45s ease, color .45s ease;
+}
+.fx2-focus-word-on {
+  opacity: 1;
+  filter: blur(0);
+  color: var(--fx2-focus-color, #B44355);
+  font-weight: 700;
+}
+.fx2-focus-sep { opacity: .3; }
+
+/* ---- 滚动速度字：横向无缝带，位移由组件 rAF 直写 transform ---- */
+.fx2-velocity {
+  overflow: hidden;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.fx2-velocity-track {
+  display: inline-flex;
+  will-change: transform;
+}
+.fx2-velocity-copy {
+  display: inline-block;
+  padding-right: .6em;
+  letter-spacing: .14em;
+}
+
+/* ---- 脉冲按钮：扩散环只动 transform/opacity，离屏/滚动/禁用时暂停 ---- */
+.fx2-pulse-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--fx2-pulse-radius, 999px);
+  background: var(--fx2-pulse-bg, linear-gradient(135deg, #de8f3e, #bf671f));
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.fx2-pulse-btn:active { transform: scale(.98); }
+.fx2-pulse-btn:disabled { opacity: .55; cursor: not-allowed; }
+.fx2-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--fx2-pulse-ring, rgba(222, 143, 62, .55));
+  pointer-events: none;
+  opacity: 0;
+  animation: fx2-pulse-expand 2.2s cubic-bezier(.16, 1, .3, 1) infinite;
+  animation-play-state: paused;
+}
+.fx2-pulse-ring-b { animation-delay: 1.1s; }
+.fx2-pulse-btn-active .fx2-pulse-ring { animation-play-state: running; }
+.fx2-pulse-btn:disabled .fx2-pulse-ring { animation: none; opacity: 0; }
+@keyframes fx2-pulse-expand {
+  0% { opacity: .55; transform: scale(1); }
+  70% { opacity: 0; transform: scale(1.14, 1.32); }
+  100% { opacity: 0; transform: scale(1.14, 1.32); }
+}
+.fx2-pulse-label { position: relative; z-index: 1; }
+
+/* ---- 头像叠圈 ---- */
+.fx2-avatars {
+  display: inline-flex;
+  align-items: center;
+}
+.fx2-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  overflow: hidden;
+  flex: none;
+  font-weight: 700;
+  color: #fff;
+}
+.fx2-avatar + .fx2-avatar { margin-left: -9px; }
+.fx2-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.fx2-avatar-more { background: #eef1f4; color: #5b6a7a; }
+
+/* ---- 环形进度 ---- */
+.fx2-ring-progress {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.fx2-ring-progress svg { display: block; transform: rotate(-90deg); }
+.fx2-ring-track { fill: none; stroke: var(--fx2-ring-track, rgba(120, 140, 160, .18)); }
+.fx2-ring-bar {
+  fill: none;
+  stroke: var(--fx2-ring-color, #B44355);
+  stroke-linecap: round;
+  transition: stroke-dashoffset .9s cubic-bezier(.22, 1, .36, 1);
+}
+.fx2-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+}
+
+/* ---- 移动边框：亮段沿边框绕行（@property 角度，离屏暂停） ---- */
+.fx2-moving-border {
+  --fx2-mb-duration: 6s;
+  --fx2-mb-color: rgba(180, 67, 85, .65);
+  --fx2-mb-width: 1.5px;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.fx2-moving-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--fx2-mb-width);
+  background: conic-gradient(
+    from var(--fx2-mb-angle, 0deg),
+    transparent 0deg,
+    var(--fx2-mb-color) 42deg,
+    transparent 96deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: fx2-mb-spin var(--fx2-mb-duration) linear infinite;
+  animation-play-state: paused;
+}
+.fx2-moving-border-active::before { animation-play-state: running; }
+@property --fx2-mb-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes fx2-mb-spin {
+  to { --fx2-mb-angle: 360deg; }
+}
+
+/* ---- 描边辉光：只亮边框一圈，位置复用 Spotlight 的 --fx-spot-x/y ---- */
+.fx2-glow-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.5px;
+  background: radial-gradient(
+    190px circle at var(--fx-spot-x, 50%) var(--fx-spot-y, 50%),
+    var(--fx2-glow-color, rgba(222, 143, 62, .75)),
+    transparent 68%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  /* 闲置时 visibility:hidden 跳过绘制，列表滚动不为每张卡付 mask 绘制成本 */
+  visibility: hidden;
+  transition: opacity .3s ease, visibility 0s .3s;
+}
+.fx2-glow-border-berry { --fx2-glow-color: rgba(180, 67, 85, .8); }
+.fx-spot-on .fx2-glow-border {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .3s ease, visibility 0s;
+}
+
+/* 滚动中暂停持续型动画，停稳后恢复 */
+.fx-scrolling .fx2-pulse-btn .fx2-pulse-ring,
+.fx-scrolling .fx2-moving-border::before {
+  animation-play-state: paused !important;
+}
+/* 滚动中一并暂停银箔扫光的 background-position 动画，避免列表滚动时逐帧重绘文字 */
+.fx-scrolling .fx-shiny {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx2-focus-word { filter: none; opacity: 1; transition: none; }
+  .fx2-pulse-ring { animation: none; opacity: 0; }
+  .fx2-ring-bar { transition: none; }
+  .fx2-moving-border { display: none; }
+  .fx2-glow-border { display: none; }
+}

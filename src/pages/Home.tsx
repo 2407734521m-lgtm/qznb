@@ -16,6 +16,11 @@ import Meteors from '../components/fx/Meteors';
 import Aurora from '../components/fx/Aurora';
 import NumberTicker from '../components/fx/NumberTicker';
 import ShimmerButton from '../components/fx/ShimmerButton';
+import ShinyText from '../components/fx/ShinyText';
+import DecryptedText from '../components/fx/DecryptedText';
+import TrueFocus from '../components/fx/TrueFocus';
+import ScrollVelocity from '../components/fx/ScrollVelocity';
+import AvatarCircles from '../components/fx/AvatarCircles';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
 import { isInApp } from '../lib/installedApp';
@@ -309,6 +314,12 @@ export default function Home() {
     : filter === 'feed'
       ? feedShown.map((feed): WallItem => ({ kind: 'feed', id: feed.id, created_at: feed.created_at, feed }))
       : merged;
+  // 头像叠圈数据：复用本页已拉的 member_directory 名字/头像映射，不新增查询。
+  const circleMembers = Object.entries(names).map(([id, name]) => ({
+    id,
+    name,
+    avatarUrl: avatars[id] ? avatarUrls[avatars[id]] : null,
+  }));
   const hasMore = filter === 'love'
     ? lovePosts.length > loveVisible
     : filter === 'feed'
@@ -366,7 +377,7 @@ export default function Home() {
         <Aurora variant="faint" />
         <DotGrid />
         <Meteors />
-        <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle
+        <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle subtitleShine
           action={(
             <button type="button" className="vh-search-btn" aria-label="搜索全站内容"
               onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>
@@ -374,6 +385,11 @@ export default function Home() {
             </button>
           )} />
       </div>
+
+      {/* 效果第二轮批次1：口号词语聚焦（当前词清晰、其余轻微模糊，离屏/滚动暂停） */}
+      <p className="vh-focus-line">
+        <TrueFocus words={['记录日常', '写下心意', '听见歌声', '留住青春']} />
+      </p>
 
       {ownPosts === 0 && !welcomeOff && (
         <div className="vh-welcome">
@@ -406,8 +422,8 @@ export default function Home() {
             items={notices.map((n, i) => (
               <button className={`vh-notice${i === 0 ? ' vh-notice-first' : ''}`} key={n.id} onClick={() => setAnnPop(n)}>
                 {i === 0 && <BorderBeam duration={9} color="rgba(180, 67, 85, .55)" />}
-                <span className="vh-notice-tag">{i === 0 ? '最新公告' : '站内消息'}</span>
-                <strong>{n.title || '公告'}</strong>
+                <span className="vh-notice-tag">{i === 0 ? <ShinyText text="最新公告" color="#96713D" shine="#e8d5a8" /> : '站内消息'}</span>
+                <strong><DecryptedText text={n.title || '公告'} /></strong>
                 <p>{(n.content || '').slice(0, 160)}</p>
                 <time>{timeAgo(n.created_at)}</time>
               </button>
@@ -424,10 +440,15 @@ export default function Home() {
           <div><h2>帖子墙</h2><p>表白与动态，按时间排在一起</p></div>
         </div>
         {stats && (
-          <p className="vh-stats-line">
-            已有 <NumberTicker value={stats.members_joined} /> 位同学加入 · 最近 7 天新发 <NumberTicker value={stats.posts_7d} /> 条
-            {stats.active_members_7d > 0 ? <> · <NumberTicker value={stats.active_members_7d} /> 位同学在分享</> : null}
-          </p>
+          <div className="vh-now-row">
+            {circleMembers.length >= 2 && (
+              <AvatarCircles people={circleMembers} max={5} total={stats.members_joined} label={`已有 ${stats.members_joined} 位同学加入`} />
+            )}
+            <p className="vh-stats-line">
+              已有 <NumberTicker value={stats.members_joined} /> 位同学加入 · 最近 7 天新发 <NumberTicker value={stats.posts_7d} /> 条
+              {stats.active_members_7d > 0 ? <> · <NumberTicker value={stats.active_members_7d} /> 位同学在分享</> : null}
+            </p>
+          </div>
         )}
         <div className="vh-wall-filters" role="group" aria-label="筛选帖子">
           {FILTERS.map(([key, label]) => (
@@ -487,8 +508,8 @@ export default function Home() {
                 <Link className="vh-wall-mainlink" to={`/feed?post=${item.feed.id}`} aria-label="查看这条动态" onClick={saveHomeScroll}>
                   <span className="vh-wall-tags">
                     <span className="vh-cat-tag vh-cat-feed">动态</span>
-                    {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag vh-cat-pinned">置顶</span>}
-                    {item.feed.is_featured && <span className="vh-cat-tag vh-cat-featured">精选</span>}
+                    {item.feed.pinned_at && item.feed.moderation_status !== 'hidden' && <span className="vh-cat-tag vh-cat-pinned"><ShinyText text="置顶" color="#47845A" shine="#cdeeda" /></span>}
+                    {item.feed.is_featured && <span className="vh-cat-tag vh-cat-featured"><ShinyText text="精选" color="#9B773D" shine="#f6e7bd" /></span>}
                   </span>
                   <p className="vh-wall-content">{item.feed.content || '分享了一条动态'}</p>
                   {item.feed.image_url && feedImageUrls[item.feed.image_url] && (
@@ -514,6 +535,9 @@ export default function Home() {
           </div>
         )}
       </motion.section>
+
+      {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
+      <ScrollVelocity className="vh-velocity-band" text="CLASS MEMORY · 我们的青春档案" />
 
       <motion.section
         initial={!reduceMotion && { opacity: 0, y: 18 }}

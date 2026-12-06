@@ -1,0 +1,25 @@
+/* 462 LetterPhysics 字母物理：只动 transform/opacity/filter，无 backdrop-blur。
+   逐字 span 由组件逐帧直写 transform（弹簧+推挤+软碰撞模拟），
+   本文件只负责布局形态：容器相对定位（作 offsetParent 量原位）、逐字 inline-block。 */
+
+.fx5-letter-physics {
+  position: relative;
+  /* 纵向滚动照常，横向拖动推挤字母 */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 英文小字行：行内块，字距与字号沿用页面 .fate-book-kicker */
+.fx5-letter-physics--kicker {
+  display: inline-block;
+}
+
+.fx5-letter-physics__letter {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.fx5-letter-physics__space {
+  display: inline-block;
+}

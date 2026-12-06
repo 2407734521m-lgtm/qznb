@@ -1,0 +1,19 @@
+/* fx5 455 KineticTypography 动感排版：只动 transform/opacity，无 backdrop-blur。
+   逐字 inline-block 以底部为变换原点，拉伸/倾斜像排版在呼吸；
+   分隔点用莓红静态点缀（强调色 5% 口径）。 */
+.fx5-kinetic {
+  display: inline-block;
+  touch-action: pan-y;
+}
+
+.fx5-kinetic-char {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+.fx5-kinetic-sep {
+  /* 透明度由 JS 逐帧直写，故莓红用带 alpha 的颜色做静态点缀 */
+  color: rgba(180, 67, 85, 0.55);
+  padding: 0 0.18em;
+}

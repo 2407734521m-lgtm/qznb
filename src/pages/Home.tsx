@@ -18,8 +18,8 @@ import NumberTicker from '../components/fx/NumberTicker';
 import ShimmerButton from '../components/fx/ShimmerButton';
 import ShinyText from '../components/fx/ShinyText';
 import DecryptedText from '../components/fx/DecryptedText';
-import TrueFocus from '../components/fx/TrueFocus';
-import TextGenerateEffect from '../components/fx3/TextGenerateEffect';
+import KineticTypography from '../components/fx5/KineticTypography';
+import TextMorphPro from '../components/fx5/TextMorphPro';
 import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/StickyScrollReveal';
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
@@ -489,16 +489,18 @@ export default function Home() {
           )} />
       </div>
 
-      {/* 效果第二轮批次1：口号词语聚焦（当前词清晰、其余轻微模糊，离屏/滚动暂停） */}
+      {/* fx5（455）：hero 中文标语行换动感排版——逐字随滚动/指针拉伸倾斜呼吸，
+          英文标题 302 电流描边不动；文案沿用原四词口号 */}
       <p className="vh-focus-line">
-        <TrueFocus words={['记录日常', '写下心意', '听见歌声', '留住青春']} />
+        <KineticTypography text="记录日常·写下心意·听见歌声·留住青春" />
       </p>
 
       {ownPosts === 0 && !welcomeOff && (
         <div className="vh-welcome">
           <button type="button" className="vh-welcome-close" aria-label="关闭欢迎提示" onClick={dismissWelcome}>✕</button>
-          {/* fx3 批次1：125 TextGenerateEffect 逐词生成欢迎语（短句限定） */}
-          <strong><TextGenerateEffect text="欢迎来到 Class Memory" /></strong>
+          {/* fx5（465）：欢迎语换文字变形 Pro——多句站内文案轮换变形，
+              首次入场等价保留 125 逐字生成感（模糊展开+拉伸），文案均为站内既有说法 */}
+          <strong><TextMorphPro phrases={['欢迎来到 Class Memory', '这里是咱们班的社区', '记录日常，写下心意', '记录班级的每一天']} /></strong>
           <p>这里是咱们班的社区：发动态记录日常、去表白墙写心里话、相册里看大家的照片。先发第一条，让大家认识你。</p>
           <div className="vh-welcome-actions">
             <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>

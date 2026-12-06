@@ -1,0 +1,30 @@
+/* fx5 465 TextMorphPro 文字变形 Pro：只动 transform/opacity/filter，
+   无 backdrop-blur。逐字 inline-block 以底部为原点拉伸变形；
+   舞台预留一行高，轮换时不顶动下方文案。 */
+.fx5-morph {
+  display: inline-block;
+  min-height: 1.45em;
+}
+
+.fx5-morph-stage {
+  display: inline-block;
+}
+
+.fx5-morph-char {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity, filter;
+}
+
+/* 读屏静态全文：视觉隐藏但读屏可达 */
+.fx5-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

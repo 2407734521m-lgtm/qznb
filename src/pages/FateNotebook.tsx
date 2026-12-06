@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
+import LetterPhysics from '../components/fx5/LetterPhysics';
 import SunMoonToggle from '../components/fx4/SunMoonToggle';
 import ThemeRevealOverlay, { useThemeReveal } from '../components/fx4/ThemeReveal';
 import { themeRevealRadiusPx } from '../components/fx4/fx4DialHelpers';
@@ -119,8 +120,9 @@ export default function FateNotebook() {
           </svg>
         </div>
         <div className="fate-book-title-wrap">
-          <span className="fate-book-kicker">A LITTLE GAME OF DESTINY</span>
-          <h1 id="fate-title">命运笔记</h1>
+          {/* fx5 462：标题区字母物理（弹簧锚定+推挤+软碰撞+呼吸漂移），与 284 开关 / 334 扩散层独立共存 */}
+          <LetterPhysics text="A LITTLE GAME OF DESTINY" variant="kicker" className="fate-book-kicker" />
+          <LetterPhysics as="h1" id="fate-title" text="命运笔记" variant="title" />
           <p>写下一个名字，翻开一页随机的命运小剧场。</p>
         </div>
         <div className="fate-book-rule" />

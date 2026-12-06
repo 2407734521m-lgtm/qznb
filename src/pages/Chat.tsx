@@ -489,9 +489,9 @@ export default function Chat() {
     setShowMessageSearch(false);
     setMessageSearchLoading(false);
   };
-  async function runMessageSearch(query: string) {
+  async function runMessageSearch(query: string, presetRequestId?: number) {
     if (!cid) return;
-    const requestId = ++messageSearchRequestIdRef.current;
+    const requestId = presetRequestId ?? ++messageSearchRequestIdRef.current;
     setMessageSearchLoading(true);
     setMessageSearchError(false);
     const { data, error } = await supabase.rpc('search_conversation_messages', {
@@ -525,7 +525,12 @@ export default function Chat() {
       setMessageSearchError(false);
       return;
     }
-    const timer = window.setTimeout(() => { void runMessageSearch(query); }, 300);
+    // 输入一变就进「搜索中」并让旧请求失效，防抖只延迟发请求，
+    // 避免防抖窗口里闪现「没有找到相关消息」。
+    const requestId = ++messageSearchRequestIdRef.current;
+    setMessageSearchLoading(true);
+    setMessageSearchError(false);
+    const timer = window.setTimeout(() => { void runMessageSearch(query, requestId); }, 300);
     return () => window.clearTimeout(timer);
   }, [messageSearchQuery, showMessageSearch, cid]);
   const searchSenderName = (senderId: string) => {
@@ -3081,7 +3086,14 @@ export default function Chat() {
                 ref={messageSearchInputRef}
                 className="im-message-search-input"
                 value={messageSearchQuery}
-                onChange={event => setMessageSearchQuery(event.target.value)}
+                onChange={event => {
+                  const nextQuery = event.target.value;
+                  setMessageSearchQuery(nextQuery);
+                  if (nextQuery.trim()) {
+                    setMessageSearchLoading(true);
+                    setMessageSearchError(false);
+                  }
+                }}
                 placeholder="搜索当前会话中的消息"
                 aria-label="搜索关键词"
               />

@@ -690,6 +690,12 @@ export default function InvisibleInk({ children }: { children: ReactNode }) {
       style={{
         position: 'relative',
         display: 'inline-block',
+        // 未揭示时提示是绝对定位 nowrap 居中，根元素按隐藏内容定宽会在
+        // 短内容时把提示两侧裁掉（2026-12-06 录屏 07:45 那条只剩「滑动擦」）；
+        // 未揭示时给最小宽 150px 让提示完整可见，揭示后去掉不影响排版。
+        // 用 vw 而非 %：气泡是 shrink-to-fit 定宽，百分比在内在尺寸计算时
+        // 按 0 处理、最小宽会失效（harness 实测 inkW 仍为内容宽 42px）。
+        minWidth: revealed ? undefined : 'min(150px, 70vw)',
         maxWidth: '100%',
         overflow: 'hidden',
         verticalAlign: 'baseline',

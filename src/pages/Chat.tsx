@@ -220,6 +220,13 @@ function MessageContent({ body, onMentionClick, messageId, autoPlayMedia = false
     </div>
   ) : <div className="fx-skel-wrap" role="status" aria-label="文件加载中"><div className="fx-skel" style={{ width: 200, height: 44, maxWidth: '68vw', borderRadius: 12 }} /></div>;
   if (audioPath) return url ? <ChatAudioWaveform url={url} messageId={messageId} autoPlay={autoPlayMedia} onEnded={onMediaEnded} onAutoplayBlocked={onMediaAutoplayBlocked} /> : <div className="fx-skel-wrap" role="status" aria-label="语音加载中"><div className="fx-skel" style={{ width: 240, height: 60, maxWidth: '68vw', borderRadius: 12 }} /></div>;
+  // 空内容守卫（2026-12-06）：剥掉效果标记/富文本标记后为空、又没有媒体的
+  // 消息会渲染成只剩内边距的空白蓝气泡；给一行弱化占位文案，气泡不再空白。
+  const hasMedia = Boolean(imagePath || audioPath || videoPath || filePath);
+  const plainContent = stripRichText(contentBody).trim();
+  if (!hasMedia && (contentBody.startsWith('[[') || !plainContent)) {
+    return <span className="im-empty-msg">这条消息没有内容</span>;
+  }
   if (isSingleEmoji(body)) return <span className="im-single-emoji">{renderRichText(renderBody, { onMentionClick })}</span>;
   return <>{renderRichText(renderBody, { onMentionClick })}</>;
 }
@@ -245,6 +252,10 @@ function dayLabelWithTime(date: Date, time: string) {
 
 function canShowInlineMeta(body: string, hasReply: boolean) {
   const content = stripChatBubbleEffect(body).trim();
+  // 隐形墨水未揭示时气泡内已有「滑动擦除 · 点按显示」提示，时间再塞进
+  // 气泡内会与提示挤在一起被裁（2026-12-06 录屏 07:45 那条）；隐形消息
+  // 的时间一律走气泡下方页脚。
+  if (getChatBubbleEffect(body) === 'invisible-ink') return false;
   return Boolean(content)
     && !hasReply
     && !content.startsWith('[[im-image:')
@@ -704,6 +715,12 @@ export default function Chat() {
       return bubbleHeight + quoteHeight + dayPillHeight + rowSpacing + senderNameHeight;
     },
     overscan: 4,
+    // 顶栏/输入区重叠修复（2026-12-06）：scrollToIndex(align:'end') 默认把
+    // 最后一行底边贴齐 feed 下边缘，feed 的 padding-bottom 被绕过，最后一条
+    // 直接贴上输入胶囊；给虚拟列表留滚动内边距，滚到底时最后一行与输入区
+    // 之间保留 20px、第一行与顶栏之间保留 16px。
+    scrollPaddingStart: 16,
+    scrollPaddingEnd: 20,
     // 行必须按消息 id 取 key，不能用默认的下标：消失动画直接写在行节点上
     // （height:0 / overflow:hidden），下标 key 会让下一条消息复用这条
     // 已收起的节点、被裁成看不见；id key 让消失行直接卸载、样式跟着走。
@@ -1484,6 +1501,17 @@ export default function Chat() {
       setHeaderCompact(true);
     }
   }, [keyboardOpen, inputFocused]);
+
+  // 顶栏展开/收缩会改变 feed 高度（flex-basis 过渡 240ms）：展开时 feed 变矮，
+  // 贴底状态下最后一行会被 feed 下边缘切掉贴上输入胶囊。键盘开合本身已有
+  // visualViewport effect 补位，这里只补顶栏高度过渡结束后的贴底补位。
+  useEffect(() => {
+    if (!stickToBottomRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (stickToBottomRef.current) scrollToBottomRef.current?.('auto');
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [headerCompact]);
 
   // 只有条数变多且不是首次加载时，才把最后一条记为“新消息”做淡入动画。
   useEffect(() => {

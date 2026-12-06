@@ -1,0 +1,187 @@
+/* fx4 批次4 电流组：203 ElectricBorder / 302 ElectricLogo / 303 DitherVeil。
+   方向 A 清透冷色：冷蓝电流为主、莓红 #B44355 克制点缀。
+   动画只动 transform / opacity / filter（203 描边 dashoffset 沿 368 既有口径）；
+   无 backdrop-blur；离屏与滚动中暂停（.is-live / .fx-scrolling）。 */
+
+/* ---------- 203 ElectricBorder 电流边框 ---------- */
+.fx4-electric-host {
+  position: relative;
+}
+.fx4-electric-host > .qz-login-card-content {
+  position: relative;
+  z-index: 2;
+}
+.fx4-electric-border {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.fx4-electric-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fx4-electric-rect {
+  fill: none;
+  stroke-linecap: round;
+  animation-name: fx4-electric-run;
+  animation-duration: var(--fx4-electric-duration, 7000ms);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+.fx4-electric-border.is-live .fx4-electric-rect {
+  animation-play-state: running;
+}
+/* 整圈微闪烁：电流不稳的呼吸感，只动 opacity */
+.fx4-electric-border.is-live .fx4-electric-svg {
+  animation: fx4-electric-flicker 3.7s ease-in-out infinite;
+}
+.fx-scrolling .fx4-electric-rect,
+.fx-scrolling .fx4-electric-spark,
+.fx-scrolling .fx4-electric-border.is-live .fx4-electric-svg {
+  animation-play-state: paused;
+}
+.fx4-electric-rect-glow {
+  stroke: rgba(86, 130, 196, .16);
+  stroke-width: 5;
+}
+.fx4-electric-rect-charge-a {
+  stroke: rgba(96, 145, 214, .75);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 3px rgba(96, 145, 214, .5));
+}
+.fx4-electric-rect-charge-b {
+  stroke: rgba(122, 165, 224, .6);
+  stroke-width: 1.8;
+}
+.fx4-electric-rect-charge-c {
+  stroke: rgba(160, 192, 235, .55);
+  stroke-width: 1.5;
+}
+.fx4-electric-rect-accent {
+  stroke: rgba(180, 67, 85, .8);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 3px rgba(180, 67, 85, .45));
+}
+@keyframes fx4-electric-run {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
+}
+@keyframes fx4-electric-flicker {
+  0%, 100% { opacity: 1; }
+  42% { opacity: .86; }
+  47% { opacity: 1; }
+  71% { opacity: .92; }
+}
+/* 火花点：平时熄灭，周期内短暂闪现并微微放大（transform-box 让缩放绕自身中心） */
+.fx4-electric-spark {
+  fill: #bcd4f2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: fx4-electric-spark;
+  animation-duration: var(--fx4-spark-cycle, 8400ms);
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+.fx4-electric-spark.is-berry {
+  fill: #e8a7b1;
+}
+.fx4-electric-border.is-live .fx4-electric-spark {
+  animation-play-state: running;
+}
+@keyframes fx4-electric-spark {
+  0%, 100% { opacity: 0; transform: scale(.4); }
+  1.2% { opacity: .95; transform: scale(1.25); }
+  3% { opacity: 0; transform: scale(.6); }
+  4.2% { opacity: .55; transform: scale(1); }
+  6% { opacity: 0; transform: scale(.5); }
+}
+
+/* ---------- 302 ElectricLogo 电流标志 ---------- */
+.fx4-electric-logo-host {
+  position: relative;
+}
+.fx4-electric-logo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.fx4-electric-logo-slice {
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(100deg, #5b84c4 0%, #8fb4e6 45%, #d7e6fa 62%, #c06a7a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 5px rgba(96, 145, 214, .45));
+  opacity: 0;
+  animation-name: fx4-logo-sweep;
+  animation-duration: var(--fx4-logo-period, 9000ms);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+.fx4-electric-logo.is-live .fx4-electric-logo-slice {
+  animation-play-state: running;
+}
+.fx-scrolling .fx4-electric-logo-slice,
+.fx-scrolling .fx4-electric-logo-spark {
+  animation-play-state: paused;
+}
+/* 每片只在周期开头亮一瞬：逐片接力即电流扫过字形，其余时间熄灭等下一轮 */
+@keyframes fx4-logo-sweep {
+  0% { opacity: 0; }
+  1.5% { opacity: 1; }
+  4% { opacity: .25; }
+  6.5% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.fx4-electric-logo-spark {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #a9c6ee;
+  box-shadow: 0 0 4px rgba(96, 145, 214, .8);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.5);
+  animation-name: fx4-logo-spark;
+  animation-duration: var(--fx4-logo-period, 9000ms);
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+.fx4-electric-logo.is-live .fx4-electric-logo-spark {
+  animation-play-state: running;
+}
+@keyframes fx4-logo-spark {
+  0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
+  1% { opacity: .9; transform: translate(-50%, -50%) scale(1.3); }
+  2.6% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
+}
+
+/* ---------- 303 DitherVeil 抖动幕 ---------- */
+.fx4-dither-host > *:not(.fx4-dither-veil) {
+  position: relative;
+  z-index: 1;
+}
+.fx4-dither-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx4-dither-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}

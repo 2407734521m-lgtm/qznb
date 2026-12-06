@@ -466,7 +466,9 @@ export default function Home() {
         <Aurora variant="faint" />
         <DotGrid />
         <Meteors />
-        <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle subtitleShine
+        {/* fx4 批次4（302）：hero 标题电流描边扫过 + 微火花（入场一遍 + 低频循环）；
+            标题文案、157 跑马灯、155 粘性段保留 */}
+        <LargeTitleBar title={title} subtitle={subtitle} headerClassName="vh-intro" splitTitle subtitleShine electricTitle
           action={(
             <button type="button" className="vh-search-btn" aria-label="搜索全站内容"
               onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search'))}>

@@ -9,6 +9,7 @@ import VisitCounter from '../components/VisitCounter';
 import PasswordField from '../components/PasswordField';
 import FloatField from '../components/FloatField';
 import CodeSlots from '../components/fx4/CodeSlots';
+import ElectricBorder from '../components/fx4/ElectricBorder';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
@@ -412,9 +413,12 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       {!bg && <Aurora variant="login" />}
       <Beams />
       <div className="login-wrap">
-        <motion.div className="login-card page"
+        <motion.div className="login-card page fx4-electric-host"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+          {/* fx4 批次4（203）：登录卡边框电流光效——多段电荷沿周界流动 + 偶发火花，
+              一屏一处；卡内代码槽/光晕/复选与登录校验逻辑零改动 */}
+          <ElectricBorder />
           <div className="qz-login-card-content">
           <h1><DecryptedText text={brandTitle} /></h1>
           {brandSubtitle ? <p className="sub">{brandSubtitle}</p> : null}

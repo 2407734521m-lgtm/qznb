@@ -1,0 +1,36 @@
+/* ThemeReveal 主题切换过渡层（334）：遮罩只动 clip-path/opacity。
+   遮罩底色与命运笔记书体两套氛围同源（夜：深色书体 / 昼：清透浅色），
+   翻转藏在遮罩下完成，淡出后露出真实新氛围。 */
+
+/* 334 需要页面容器作定位参照；页眉（含 284 开关）压在遮罩之上保持可见可点 */
+.fate-page {
+  position: relative;
+}
+
+.fate-page-heading {
+  position: relative;
+  z-index: 6;
+}
+
+.fx4-tr-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 28px;
+  will-change: clip-path, opacity;
+}
+
+.fx4-tr-veil.is-night {
+  background:
+    radial-gradient(circle at var(--fx4-tr-x, 50%) var(--fx4-tr-y, 0%), rgba(180, 67, 85, .16), transparent 42%),
+    radial-gradient(ellipse at 50% -12%, rgba(255, 255, 255, .12), transparent 48%),
+    linear-gradient(145deg, #17191F 0%, #20232C 53%, #292B36 100%);
+}
+
+.fx4-tr-veil.is-day {
+  background:
+    radial-gradient(circle at var(--fx4-tr-x, 50%) var(--fx4-tr-y, 0%), rgba(180, 67, 85, .14), transparent 42%),
+    radial-gradient(ellipse at 50% -12%, rgba(180, 67, 85, .07), transparent 48%),
+    linear-gradient(145deg, #FFFFFF 0%, #F4F6F9 53%, #F8ECEF 100%);
+}

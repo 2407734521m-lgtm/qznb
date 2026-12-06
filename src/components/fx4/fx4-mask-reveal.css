@@ -1,0 +1,41 @@
+/* MaskReveal 遮罩显影（361）：只动 mask-position/transform/opacity。
+   遮罩为 260% 宽的渐变（实心段 + 软边），mask-position 从 100% 扫到 0%
+   实现左→右显影；扫完撤罩（is-done）恢复卡片阴影。 */
+
+.fx4-mr {
+  -webkit-mask-image: var(--fx4-mr-gradient);
+  mask-image: var(--fx4-mr-gradient);
+  -webkit-mask-size: 260% 100%;
+  mask-size: 260% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  transition:
+    -webkit-mask-position var(--fx4-mr-sweep-ms, 780ms) cubic-bezier(.22, 1, .36, 1) var(--fx4-mr-delay-ms, 0ms),
+    mask-position var(--fx4-mr-sweep-ms, 780ms) cubic-bezier(.22, 1, .36, 1) var(--fx4-mr-delay-ms, 0ms),
+    transform var(--fx4-mr-sweep-ms, 780ms) cubic-bezier(.22, 1, .36, 1) var(--fx4-mr-delay-ms, 0ms),
+    opacity var(--fx4-mr-sweep-ms, 780ms) ease var(--fx4-mr-delay-ms, 0ms);
+  will-change: mask-position, transform;
+}
+
+.fx4-mr.is-armed {
+  -webkit-mask-position: 100% 0;
+  mask-position: 100% 0;
+  transform: translateY(var(--fx4-mr-rise, 12px));
+  opacity: .35;
+}
+
+.fx4-mr.is-revealing {
+  -webkit-mask-position: 0% 0;
+  mask-position: 0% 0;
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.fx4-mr.is-done {
+  -webkit-mask-image: none;
+  mask-image: none;
+  transform: none;
+  opacity: 1;
+  transition: none;
+  will-change: auto;
+}

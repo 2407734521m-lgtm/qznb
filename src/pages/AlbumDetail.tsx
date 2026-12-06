@@ -21,6 +21,7 @@ import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import AppealButton from '../components/AppealButton';
 import DepthCarousel from '../components/fx4/DepthCarousel';
+import PixelTransition from '../components/fx4/PixelTransition';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null; hidden_at?: string | null; hidden_reason?: string | null };
@@ -114,6 +115,8 @@ export default function AlbumDetail() {
   const photoUrls = useSignedUrls('media', photos.map(p => p.photo_url));
   const coverUrl = useSignedUrl('media', album?.cover_url ?? null);
   const [view, setView] = useState<P | null>(null);
+  // fx4 批次4 · 214：记录最近切换方向供像素波前定向（不改变切换/循环语义）
+  const [viewDir, setViewDir] = useState<1 | -1>(1);
   const [cap, setCap] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [editAlbumOpen, setEditAlbumOpen] = useState(false);
@@ -126,6 +129,7 @@ export default function AlbumDetail() {
   const viewIndex = view ? photos.findIndex(photo => photo.id === view.id) : -1;
   function goView(delta: number) {
     if (!photos.length || viewIndex < 0) return;
+    setViewDir(delta >= 0 ? 1 : -1);
     setView(photos[(viewIndex + delta + photos.length) % photos.length]);
   }
   useEffect(() => {
@@ -359,9 +363,15 @@ export default function AlbumDetail() {
             {photos.length > 1 && viewIndex >= 0 && (
               <span className="af-viewer-count">{viewIndex + 1} / {photos.length}</span>
             )}
-            {viewUrl && <motion.img key={view.id} className="af-viewer-img" src={viewUrl} alt={view.caption ?? ''}
-              initial={reduce ? {} : { scale: 0.94 }} animate={{ scale: 1 }}
-              transition={{ duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }} />}
+            {/* fx4 批次4 · 214 PixelTransition：切图像素逐格显影（≤450ms）；
+                外层保留原打开缩放，254/左右切换/键盘/Esc 逻辑零改动 */}
+            {viewUrl && (
+              <motion.div style={{ display: 'inline-block', maxWidth: '100%' }}
+                initial={reduce ? {} : { scale: 0.94 }} animate={{ scale: 1 }}
+                transition={{ duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}>
+                <PixelTransition src={viewUrl} photoId={view.id} alt={view.caption ?? ''} direction={viewDir} />
+              </motion.div>
+            )}
             {photos.length > 1 && (
               <>
                 <button type="button" className="af-viewer-nav af-viewer-prev" aria-label="上一张"

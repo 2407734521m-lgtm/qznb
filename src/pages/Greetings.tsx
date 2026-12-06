@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { fetchAllMembers, fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
@@ -11,10 +12,14 @@ import AnimatedTestimonials from '../components/fx3/AnimatedTestimonials';
 import InfiniteMovingCards from '../components/fx3/InfiniteMovingCards';
 import { pickGreetings, toGreetingCard } from '../components/fx3/fx3GreetingsHelpers';
 import ClientTweetCard from '../components/fx4/ClientTweetCard';
+import PaperCrumple from '../components/fx4/PaperCrumple';
+import GooeyInput from '../components/fx4/GooeyInput';
+import { crumpleWaitMs } from '../components/fx4/fx4ShredHelpers';
 
 /** 留言祝福墙：给全班或某位同学留祝福 */
 export default function Greetings() {
   const me = useAuth().session!.user.id;
+  const reduce = useReducedMotion() ?? false;
   const [list, setList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedLoading(loading);
@@ -24,6 +29,10 @@ export default function Greetings() {
   const [target, setTarget] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  // fx4 311 纸团揉皱：删除请求成功后置位播揉纸动画，播完走既有移除路径（load 重拉）。
+  const [crumplingId, setCrumplingId] = useState<number | null>(null);
+  // fx4 355 果冻输入：发送成功时递增，触发输入框回弹（发送逻辑零改动）。
+  const [submitPulse, setSubmitPulse] = useState(0);
 
   async function load() {
     const { data } = await supabase.from('greetings')
@@ -56,6 +65,7 @@ export default function Greetings() {
     if (error) { setMsg('发送失败：' + error.message); }
     else {
       setText(''); setTarget(''); setMsg('已送出祝福');
+      setSubmitPulse(value => value + 1);
       // 通知由数据库触发器在留言成功后创建，避免客户端伪造他人通知。
       load();
     }
@@ -63,9 +73,18 @@ export default function Greetings() {
   }
 
   async function del(id: number) {
+    // fx4 311：揉纸动画进行中不并发第二个删除。
+    if (crumplingId !== null) return;
     if (!(await confirmDialog('删除这条留言？', { danger: true, confirmText: '确认删除' }))) return;
     const { error } = await supabase.from('greetings').delete().eq('id', id);
-    if (!error) load(); else setMsg('删除失败：' + error.message);
+    // 删除失败：不播揉纸，卡片原样显示，走既有错误提示（不先删后报）。
+    if (error) { setMsg('删除失败：' + error.message); return; }
+    // fx4 311 纸团揉皱：请求已成功才揉纸滚走（动画不阻塞删除请求），
+    // 期间卡片仍在双列流内占位，播完走既有移除路径（load 重拉）。
+    setCrumplingId(id);
+    await new Promise<void>(resolve => { window.setTimeout(resolve, crumpleWaitMs(reduce)); });
+    await load();
+    setCrumplingId(null);
   }
 
   async function report(g: any) {
@@ -90,8 +109,11 @@ export default function Greetings() {
       {/* fx3 批次3：153 AnimatedTestimonials 页面上部大卡轮播（离屏暂停） */}
       {!loading && showcaseCards.length > 0 && <AnimatedTestimonials items={showcaseCards} />}
       <div className="card">
-        <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500}
-          placeholder="写下毕业寄语或祝福…" style={{ width: '100%', boxSizing: 'border-box' }} />
+        {/* fx4 355 GooeyInput：寄语输入框果冻弹性（聚焦放大/输入形变/提交回弹，只动 transform） */}
+        <GooeyInput bounceKey={submitPulse}>
+          <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500}
+            placeholder="写下毕业寄语或祝福…" style={{ width: '100%', boxSizing: 'border-box' }} />
+        </GooeyInput>
         <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <OptionSheet title="选择祝福对象" value={target} onChange={setTarget}
             buttonText={target === '' ? '给全班' : `给 ${members.find(m => m.id === target)?.display_name || members.find(m => m.id === target)?.username || ''}`}
@@ -119,18 +141,20 @@ export default function Greetings() {
           {list.map((g, index) => {
             const card = greetingCards[index];
             return (
-              <ClientTweetCard
-                key={g.id}
-                index={index}
-                content={g.content}
-                authorName={card.authorName}
-                targetName={card.targetName}
-                dateLabel={card.dateLabel}
-                initial={card.initial}
-              >
-                {g.author_id === me && <button className="mini ghost" onClick={() => del(g.id)}>删除</button>}
-                {g.author_id !== me && <button className="mini ghost" onClick={() => report(g)}>举报</button>}
-              </ClientTweetCard>
+              // fx4 311 PaperCrumple：删自己寄语成功后揉成纸团滚走（344 卡与删除/举报原样保留）
+              <PaperCrumple key={g.id} active={crumplingId === g.id}>
+                <ClientTweetCard
+                  index={index}
+                  content={g.content}
+                  authorName={card.authorName}
+                  targetName={card.targetName}
+                  dateLabel={card.dateLabel}
+                  initial={card.initial}
+                >
+                  {g.author_id === me && <button className="mini ghost" onClick={() => del(g.id)}>删除</button>}
+                  {g.author_id !== me && <button className="mini ghost" onClick={() => report(g)}>举报</button>}
+                </ClientTweetCard>
+              </PaperCrumple>
             );
           })}
         </div>

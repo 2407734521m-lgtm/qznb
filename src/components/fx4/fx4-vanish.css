@@ -1,0 +1,203 @@
+/* VanishSearchInput 消散搜索输入（358）：只动 transform/opacity/filter。
+   A 方向清透冷色：白底、浅灰边、莓红 #B44355 聚焦与提交点缀。 */
+
+.fx4-vn {
+  margin: 10px 0 2px;
+}
+
+.fx4-vn-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 4px 4px 13px;
+  border: 1px solid #E3E8EE;
+  border-radius: 999px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(32, 42, 61, .05);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.fx4-vn-box.is-focused {
+  border-color: rgba(180, 67, 85, .55);
+  box-shadow: 0 0 0 3px rgba(180, 67, 85, .1), 0 4px 16px rgba(32, 42, 61, .05);
+}
+
+.fx4-vn-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #9AA3B0;
+}
+
+.fx4-vn-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.fx4-vn-box.is-focused .fx4-vn-icon {
+  color: #B44355;
+}
+
+.fx4-vn-field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.fx4-vn-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #283342;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 6px 0;
+  caret-color: #B44355;
+}
+
+/* 提交消散期间：真文字藏起，由逐字消散层代替呈现 */
+.fx4-vn-box.is-vanishing .fx4-vn-input {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.fx4-vn-ph,
+.fx4-vn-vanish {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.fx4-vn-ph {
+  color: #9AA3B0;
+  transition: opacity var(--fx4-vn-fade-ms, 240ms) ease, transform var(--fx4-vn-fade-ms, 240ms) ease;
+}
+
+.fx4-vn-ph.is-leaving {
+  opacity: 0;
+  transform: translateY(calc(-50% - 4px));
+}
+
+.fx4-vn-ph-char {
+  display: inline-block;
+  animation: fx4-vn-ph-in 320ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.fx4-vn-ph.is-dissolving .fx4-vn-ph-char {
+  animation: fx4-vn-dissolve var(--fx4-vn-char-ms, 340ms) ease both;
+}
+
+.fx4-vn-vanish {
+  color: #283342;
+}
+
+.fx4-vn-vanish-char {
+  display: inline-block;
+  animation: fx4-vn-dissolve var(--fx4-vn-char-ms, 340ms) ease both;
+}
+
+@keyframes fx4-vn-ph-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes fx4-vn-dissolve {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--fx4-vn-rise, 10px))) scale(1.06);
+    filter: blur(var(--fx4-vn-blur, 6px));
+  }
+}
+
+.fx4-vn-submit {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #B44355, #9C3648);
+  color: #FFFFFF;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
+}
+
+.fx4-vn-submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.fx4-vn-submit:active:not(:disabled) {
+  transform: scale(.95);
+}
+
+.fx4-vn-submit:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.fx4-vn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 4px 6px 4px 11px;
+  border: 1px solid rgba(180, 67, 85, .22);
+  border-radius: 999px;
+  background: #F8ECEF;
+  color: #8A3342;
+  font-size: 12px;
+  animation: fx4-vn-ph-in 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.fx4-vn-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx4-vn-chip-clear {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(180, 67, 85, .12);
+  color: #8A3342;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}

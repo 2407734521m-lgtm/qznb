@@ -1,0 +1,179 @@
+/* CometDial 彗星拨盘（269）：拨盘面/指针/彗星只动 transform，
+   指标弧切换只动 opacity。落点为成长页深色主卡，配色按深色面取
+   （七日 #DE8F3E 沿用原环色、荣誉浅莓 #E88CA0）。 */
+
+.fx4-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.fx4-dial-face-wrap {
+  position: relative;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+
+.fx4-dial-face-wrap:focus-visible {
+  box-shadow: 0 0 0 3px rgba(180, 67, 85, .45);
+}
+
+.fx4-dial-face-wrap.is-dragging {
+  cursor: grabbing;
+}
+
+.fx4-dial-face-wrap svg {
+  display: block;
+}
+
+.fx4-dial-track {
+  fill: none;
+  stroke: rgba(34, 48, 62, .14);
+  stroke-width: 7;
+}
+
+.fx4-dial-arc {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.fx4-dial-arc.is-active {
+  opacity: 1;
+}
+
+.fx4-dial-face {
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform var(--fx4-dial-snap-ms, 340ms) cubic-bezier(.34, 1.3, .64, 1);
+  will-change: transform;
+}
+
+.fx4-dial-face-wrap.is-dragging .fx4-dial-face {
+  transition: none;
+}
+
+.fx4-dial-tick {
+  stroke: rgba(34, 48, 62, .2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.fx4-dial-sector {
+  stroke-width: 1.8;
+  transition: opacity 240ms ease;
+}
+
+.fx4-dial-hand {
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform var(--fx4-dial-snap-ms, 340ms) cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+
+.fx4-dial-hand-line {
+  stroke: rgba(34, 48, 62, .3);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 3;
+}
+
+.fx4-dial-comet {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: fx4-dial-orbit var(--fx4-dial-orbit-ms, 5200ms) linear infinite;
+  will-change: transform;
+}
+
+.fx4-dial.is-paused .fx4-dial-comet,
+.fx-scrolling .fx4-dial-comet {
+  animation-play-state: paused;
+}
+
+@keyframes fx4-dial-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.fx4-dial-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.fx4-dial-center-value {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #22303E;
+  animation: fx4-dial-pop 300ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.fx4-dial-center-label {
+  font-size: 10px;
+  color: rgba(34, 48, 62, .62);
+  letter-spacing: .06em;
+}
+
+@keyframes fx4-dial-pop {
+  from {
+    opacity: 0;
+    transform: scale(.88) translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.fx4-dial-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.fx4-dial-chip {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid rgba(34, 48, 62, .2);
+  border-radius: 999px;
+  background: rgba(34, 48, 62, .05);
+  color: rgba(34, 48, 62, .78);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 150ms ease, opacity 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.fx4-dial-chip:active {
+  transform: scale(.95);
+}
+
+.fx4-dial-chip.is-active {
+  border-color: var(--fx4-dial-color, #DE8F3E);
+  background: rgba(222, 143, 62, .14);
+  color: #22303E;
+}
+
+.fx4-dial-note {
+  margin: 0;
+  max-width: 210px;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(34, 48, 62, .6);
+}

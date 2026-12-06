@@ -60,7 +60,7 @@ for (const file of [
 
 assert.match(login, /PasswordField disabled=\{codeSent \|\| busy\} value=\{pw\}/,
   'password must not change while signup is pending or after its verification code has been sent');
-assert.match(login, /type="checkbox" disabled=\{codeSent \|\| busy\} checked=\{policyAccepted\}/,
+assert.match(login, /(?:type="checkbox"|CheckboxBounce[^>]*?) disabled=\{codeSent \|\| busy\} checked=\{policyAccepted\}/,
   'policy acceptance must not change while signup is pending or after account creation');
 assert.match(login, /<input disabled=\{busy\} value=\{email\}/,
   'registration email must not change while signup is in flight');

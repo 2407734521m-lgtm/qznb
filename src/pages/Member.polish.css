@@ -450,3 +450,69 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- fx2 批次 2 C 组：P5 轨道环绕 + P7 ProfileCard 分层 ----------
+   分层约定：倾斜只作用 .mp-hero-inner（内层容器）；轨道层 .mp-orbit-layer
+   是其兄弟节点（绝对定位、pointer-events:none），批次 3 的 72
+   ContainerScroll 将来作用外层滚动容器，三者互不写同一 transform。
+   轨道几何：现行 hero 是横排版式（quiet 覆盖层 !important：内距 20px、
+   头像 86px 左置），轨道圆心锚在头像中心（20+43=63px）；轨道层置于
+   内层容器之下（z-index 0 < 1），轨道头像从名字/按钮文字下层绕过，
+   不压字、不挡点按。 */
+.member-profile-page .mp-hero {
+  /* 轨道头像绕头像左缘时会探出卡片，裁到卡片圆角内 */
+  overflow: hidden;
+}
+.member-profile-page .mp-hero-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: 18px;
+}
+.member-profile-page .mp-orbit-layer {
+  position: absolute;
+  left: 63px;
+  top: 63px;
+  z-index: 0;
+  width: 180px;
+  height: 180px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.member-profile-page .mp-orbit-layer .fx2-orbit-ring-1 { --fx2-orbit-r: 56px; --fx2-orbit-chip: 22px; }
+.member-profile-page .mp-orbit-layer .fx2-orbit-ring-2 { --fx2-orbit-r: 72px; --fx2-orbit-chip: 24px; }
+/* 全息光泽层：冷色系彩虹微光（方向 A 收敛版，低透明度），
+   background-position 由 TiltCard 的 holoPosition MotionValue 驱动；
+   径向 mask 让边缘淡出，不在内层容器边缘留硬边。与白色弱光晕
+   （.tilt-glare，z-index 1）分层叠加，本层在其上。 */
+.member-profile-page .fx2-profile-holo {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: linear-gradient(115deg,
+    rgba(126, 196, 220, .16) 0%,
+    rgba(148, 170, 235, .13) 22%,
+    rgba(180, 67, 85, .08) 45%,
+    rgba(126, 220, 205, .12) 68%,
+    rgba(126, 196, 220, .16) 100%);
+  background-size: 220% 220%;
+  -webkit-mask-image: radial-gradient(120% 120% at 50% 38%, #000 52%, transparent 100%);
+  mask-image: radial-gradient(120% 120% at 50% 38%, #000 52%, transparent 100%);
+}
+@media (max-width: 480px) {
+  /* ≤480px：hero 内距 15px、头像 72px，圆心 15+36=51px */
+  .member-profile-page .mp-orbit-layer {
+    left: 51px;
+    top: 51px;
+    width: 160px;
+    height: 160px;
+  }
+  .member-profile-page .mp-orbit-layer .fx2-orbit-ring-1 { --fx2-orbit-r: 48px; --fx2-orbit-chip: 20px; }
+  .member-profile-page .mp-orbit-layer .fx2-orbit-ring-2 { --fx2-orbit-r: 58px; --fx2-orbit-chip: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .member-profile-page .fx2-profile-holo {
+    display: none;
+  }
+}

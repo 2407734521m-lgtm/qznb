@@ -280,9 +280,15 @@ const MusicExpandedControls = () => {
         <button type="button" onClick={() => sendCommand('previous')} disabled={!connected || !track.canPrevious} aria-label="上一首">
           <MusicIcon name="previous" size={18} />
         </button>
-        <button type="button" className="qz-island-play" onClick={() => (queueEnded ? replayQueue() : sendCommand('toggle'))} disabled={!connected || (!queueEnded && !track.canToggle)} aria-label={queueEnded ? '重播这首歌' : track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
-          <MusicIcon name={track.isPlaying ? 'pause' : 'play'} size={26} />
-        </button>
+        {queueEnded ? (
+          <button type="button" className="qz-island-play" onClick={replayQueue} disabled={!connected} aria-label="重播这首歌">
+            <MusicIcon name="play" size={26} />
+          </button>
+        ) : (
+          <button type="button" className="qz-island-play" onClick={() => sendCommand('toggle')} disabled={!connected || !track.canToggle} aria-label={track.isPlaying ? '暂停音乐' : '继续播放音乐'}>
+            <MusicIcon name={track.isPlaying ? 'pause' : 'play'} size={26} />
+          </button>
+        )}
         <button type="button" onClick={() => sendCommand('next')} disabled={!connected || !track.canNext} aria-label="下一首">
           <MusicIcon name="next" size={18} />
         </button>

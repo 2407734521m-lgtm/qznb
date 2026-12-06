@@ -654,8 +654,6 @@ function ChatInner() {
   const typingActiveRef = useRef(false);
   const [replyTarget, setReplyTarget] = useState<ChatMessage | null>(null);
   const [reactions, setReactions] = useState<ChatReaction[]>([]);
-  const reactionsRef = useRef(reactions);
-  reactionsRef.current = reactions;
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
   const [otherLastReadMessageId, setOtherLastReadMessageId] = useState<number | null>(null);
@@ -730,7 +728,7 @@ function ChatInner() {
       const message = msgs[index];
       if (!message) return 76;
       const previousMessage = index > 0 ? msgs[index - 1] : null;
-      if (parseChatDateOnlyLabel(message.body, message.created_at)) return 54;
+      if (parseChatDateOnlyLabel(message.body, message.created_at)) return 42;
       if (message.deleted_at) return 54;
       const hasDayPill = !previousMessage
         || new Date(message.created_at).toDateString() !== new Date(previousMessage.created_at).toDateString();
@@ -748,13 +746,9 @@ function ChatInner() {
       if (body.startsWith('[[im-audio:')) return 76 + dayPillHeight + rowSpacing + senderNameHeight;
       const plainText = stripRichText(body).replace(/\s+/g, ' ').trim();
       const estimatedLines = Math.max(1, Math.ceil(Array.from(plainText).length / 25));
-      const bubbleHeight = isSingleEmoji(body) ? 52 : Math.max(42, estimatedLines * 23 + 18);
+      const bubbleHeight = Math.max(42, estimatedLines * 23 + 18);
       const quoteHeight = message.reply_to_id ? 42 : 0;
-      const forwardedHeight = message.forwarded_from_name ? 18 : 0;
-      const editedHeight = message.edited_at ? 14 : 0;
-      const reactionHeight = reactionsRef.current.some(item => item.message_id === message.id) ? 24 : 0;
-      const inkHeight = getChatBubbleEffect(message.body) === 'invisible-ink' ? 15 : 0;
-      return bubbleHeight + quoteHeight + forwardedHeight + editedHeight + reactionHeight + inkHeight + dayPillHeight + rowSpacing + senderNameHeight;
+      return bubbleHeight + quoteHeight + dayPillHeight + rowSpacing + senderNameHeight;
     },
     overscan: 4,
     // 顶栏/输入区重叠修复（2026-12-06）：scrollToIndex(align:'end') 默认把
@@ -813,9 +807,6 @@ function ChatInner() {
   const scrollToBottomRef = useRef<((behavior?: ScrollBehavior) => void) | null>(null);
   // A2/A3/A4：分页游标、增量水位、未读新消息计数与顶栏收缩状态。
   const [pendingNewCount, setPendingNewCount] = useState(0);
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
-  const composerRef = useRef<HTMLFormElement | null>(null);
-  const contextSheetRef = useRef<HTMLElement | null>(null);
   // 点2：角标计数统一入口，Ref 守卫避免 onScroll 高频重复清零。
   const pendingNewCountRef = useRef(0);
   const updatePendingNewCount = useCallback((updater: (current: number) => number) => {
@@ -831,12 +822,9 @@ function ChatInner() {
   const [headerCompact, setHeaderCompact] = useState(false);
   const [reducedTransparency, setReducedTransparency] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-transparency: reduce)').matches);
   const inputGlassRef = useRef<LiquidGlassHandle | null>(null);
-  const capsuleGlassRef = useRef<LiquidGlassHandle | null>(null);
   const glassBackdropRef = useRef<HTMLDivElement | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
-  const hasMoreOlderRef = useRef(hasMoreOlder);
-  hasMoreOlderRef.current = hasMoreOlder;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const [wallpaperTone, setWallpaperTone] = useState<'light' | 'dark'>('light');
@@ -854,8 +842,6 @@ function ChatInner() {
   const headerExpandTimerRef = useRef<number | null>(null);
   const headerLastToggleAtRef = useRef(0);
   const [capsuleMounted, setCapsuleMounted] = useState(false);
-  const [floatingDate, setFloatingDate] = useState<{ label: string; show: boolean }>({ label: '', show: false });
-  const floatingDateRef = useRef<{ label: string; show: boolean }>({ label: '', show: false });
   const groupAvatarUrls = useSignedUrls('avatars', groupMembers.map(member => member.avatar_path));
   const groupAvatarUrlById = useMemo(() => {
     const map = new Map<string, string>();
@@ -1444,7 +1430,7 @@ function ChatInner() {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cid]);
+  }, [cid, isGroup]);
 
   useEffect(() => {
     let active = true;
@@ -1562,20 +1548,6 @@ function ChatInner() {
   }, [virtualizer, clearPendingNewCount]);
   scrollToBottomRef.current = scrollToBottom;
 
-  // 输入区长高（多行/格式栏）时贴底补滚 + 回底钮避让变量（体检 3-A/3-B）。
-  useEffect(() => {
-    const composer = composerRef.current;
-    if (!composer) return;
-    const observer = new ResizeObserver(() => {
-      pageRef.current?.style.setProperty('--im-composer-h', `${composer.offsetHeight}px`);
-      if (stickToBottomRef.current) {
-        requestAnimationFrame(() => scrollToBottomRef.current?.('auto'));
-      }
-    });
-    observer.observe(composer);
-    return () => observer.disconnect();
-  }, []);
-
   useEffect(() => {
     const last = msgs[msgs.length - 1] ?? null;
     const lastId = last?.id ?? null;
@@ -1606,10 +1578,11 @@ function ChatInner() {
   // 胶囊层双层交叉淡化：收缩时挂载，展开时先淡出 240ms 再卸载，
   // 展开层常驻淡入，避免节点重挂载造成的重影/瞬变。
   useEffect(() => {
-    // 首次收缩后常驻挂载：展开时靠 --leaving 淡出隐藏，不再卸载，
-    // 避免反复新建 LiquidGlass 泄漏 WebGL context（审计 Y4）。
-    if (headerCompact) setCapsuleMounted(true);
-  }, [headerCompact]);
+    if (headerCompact) { setCapsuleMounted(true); return; }
+    if (!capsuleMounted) return;
+    const timer = window.setTimeout(() => setCapsuleMounted(false), 240);
+    return () => window.clearTimeout(timer);
+  }, [headerCompact, capsuleMounted]);
 
   // 键盘弹起或输入聚焦时顶栏强制收缩（B4）。
   useEffect(() => {
@@ -1660,7 +1633,6 @@ function ChatInner() {
     const onScroll = () => {
       const distanceFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
       stickToBottomRef.current = distanceFromBottom <= 96;
-      setShowScrollBottom(distanceFromBottom > 240);
       if (stickToBottomRef.current) {
         clearPendingNewCount();
         markReadSoon();
@@ -1709,18 +1681,6 @@ function ChatInner() {
       } else if (headerExpandTimerRef.current !== null) {
         window.clearTimeout(headerExpandTimerRef.current);
         headerExpandTimerRef.current = null;
-      }
-      // 悬浮日期牌：离底较远时在顶栏下方显示当前顶部消息的日期，
-      // 贴底时隐藏（底部已有行内药丸）。只在变化时 setState。
-      {
-        const firstItem = virtualizer.getVirtualItems()[0];
-        const topMsg = firstItem ? msgsRef.current[firstItem.index] : undefined;
-        const label = topMsg ? dayLabelOnly(new Date(topMsg.created_at)) : '';
-        const show = distanceFromBottom > 160 && label !== '';
-        if (floatingDateRef.current.label !== label || floatingDateRef.current.show !== show) {
-          floatingDateRef.current = { label, show };
-          setFloatingDate({ label, show });
-        }
       }
       if (feed.scrollTop < 240) void loadOlder();
     };
@@ -2071,16 +2031,13 @@ function ChatInner() {
     }
   }
 
-  async function persistMediaMessage(body: string, effect: ChatBubbleEffect | null, cleanupPaths: string[] = []) {
+  async function persistMediaMessage(body: string, effect: ChatBubbleEffect | null) {
     if (!cid) throw new Error('聊天已关闭，无法发送媒体。');
     const decoratedBody = withChatBubbleEffect(body, effect);
     const { data: inserted, error: sendError } = await supabase.from('messages').insert({
       conversation_id: Number(cid), sender_id: me, body: decoratedBody, reply_to_id: replyTarget?.id ?? null,
     }).select('id').single();
-    if (sendError) {
-      if (cleanupPaths.length) void supabase.storage.from('chat-media').remove(cleanupPaths);
-      throw sendError;
-    }
+    if (sendError) throw sendError;
     setReplyTarget(null);
     setPendingAttachmentEffect(null);
     setShowStickers(false);
@@ -2101,7 +2058,7 @@ function ChatInner() {
       const compact = await downscaleImage(file, 1440, 0.82);
       setUpPct(0);
       const path = await uploadMediaWithProgress('chat-media', compact, Number(cid) + '/' + me, pct => setUpPct(pct));
-      await persistMediaMessage('[[im-image:' + path + ']]', pendingAttachmentEffect, [path]);
+      await persistMediaMessage('[[im-image:' + path + ']]', pendingAttachmentEffect);
     } catch (e) {
       console.error('chat image upload failed', e);
       setError('图片发送失败。请确认聊天媒体存储策略已启用，然后重试。');
@@ -2135,7 +2092,7 @@ function ChatInner() {
             lastModified: file.lastModified,
           });
       const path = await uploadMediaWithProgress('chat-media', uploadFile, Number(cid) + '/' + me, pct => setUpPct(pct));
-      await persistMediaMessage('[[im-image:' + path + ']]', pendingAttachmentEffect, [path]);
+      await persistMediaMessage('[[im-image:' + path + ']]', pendingAttachmentEffect);
     } catch (e) {
       console.error('chat GIF upload failed', e);
       setError('GIF 动图发送失败，请重试。');
@@ -2157,7 +2114,7 @@ function ChatInner() {
       const path = await uploadMediaWithProgress('chat-media', file, Number(cid) + '/' + me, pct => setUpPct(pct));
       const safeName = file.name.replace(/[|\]]/g, '_').slice(0, 80) || '文件';
       const body = '[[im-file:' + path + '|' + safeName + '|' + file.size + ']]';
-      await persistMediaMessage(body, pendingAttachmentEffect, [path]);
+      await persistMediaMessage(body, pendingAttachmentEffect);
     } catch (e) {
       console.error('chat file upload failed', e);
       setError('文件发送失败，请重试。');
@@ -2188,7 +2145,7 @@ function ChatInner() {
       } catch (posterError) {
         console.info('video poster generation skipped', posterError);
       }
-      await persistMediaMessage('[[im-video:' + path + (posterPath ? '|' + posterPath : '') + ']]', pendingAttachmentEffect, posterPath ? [path, posterPath] : [path]);
+      await persistMediaMessage('[[im-video:' + path + (posterPath ? '|' + posterPath : '') + ']]', pendingAttachmentEffect);
     } catch (e) {
       console.error('chat video upload failed', e);
       setError('视频发送失败，请检查视频格式、大小和聊天媒体存储策略后重试。');
@@ -2332,7 +2289,7 @@ function ChatInner() {
         Number(cid) + '/' + me,
         pct => setUpPct(pct),
       );
-      await persistMediaMessage('[[im-audio:' + path + ']]', pendingAttachmentEffect, [path]);
+      await persistMediaMessage('[[im-audio:' + path + ']]', pendingAttachmentEffect);
       setVoiceDraft(null);
       setRecordSeconds(0);
     } catch (e) {
@@ -3046,8 +3003,8 @@ function ChatInner() {
       return true;
     };
     if (locate()) return;
-    for (let round = 0; round < 60; round += 1) {
-      if (!hasMoreOlderRef.current) break;
+    for (let round = 0; round < 30; round += 1) {
+      if (!hasMoreOlder) break;
       await loadOlder();
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
       if (locate()) return;
@@ -3056,28 +3013,6 @@ function ChatInner() {
     }
     toast.info('原消息不在已加载范围内，可能已被撤回或太久远。');
   }
-
-  // 菜单实测钳制：估高不准时把最后一项推出视口裁掉（体检 4-A），挂载后实测钳回。
-  useEffect(() => {
-    if (actionFor === null || !tapbackAnchor) return;
-    const raf = requestAnimationFrame(() => {
-      const sheet = contextSheetRef.current;
-      if (!sheet) return;
-      const rect = sheet.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const vw = window.innerWidth;
-      let { menuTop, menuLeft } = tapbackAnchor;
-      if (rect.bottom > vh - 12) menuTop -= rect.bottom - (vh - 12);
-      if (rect.top < 12) menuTop += 12 - rect.top;
-      if (rect.right > vw - 12) menuLeft -= rect.right - (vw - 12);
-      if (rect.left < 12) menuLeft += 12 - rect.left;
-      if (menuTop !== tapbackAnchor.menuTop || menuLeft !== tapbackAnchor.menuLeft) {
-        setTapbackAnchor({ ...tapbackAnchor, menuTop, menuLeft });
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actionFor]);
 
   // B9：长按菜单打开期间，旋转/键盘变化时按消息元素重算坐标。
   useEffect(() => {
@@ -3190,13 +3125,7 @@ function ChatInner() {
     return null;
   }, [msgs, me]);
   const typingNames = Object.values(typingMembers);
-  const groupMemberById = useMemo(() => new Map(groupMembers.map(member => [member.id, member])), [groupMembers]);
   const typingLabel = formatChatTypingLabel(typingNames, isGroup);
-  useEffect(() => {
-    if (typingLabel && stickToBottomRef.current) {
-      requestAnimationFrame(() => scrollToBottomRef.current?.('auto'));
-    }
-  }, [typingLabel]);
   const typingDisplayLabel = isGroup ? typingLabel : (typingLabel ? `${name} 正在输入…` : '');
   const forwardSourceMessage = forwardingMessageId === null ? null : msgsById.get(forwardingMessageId) ?? null;
   const normalizedForwardSearch = forwardSearch.trim().toLocaleLowerCase();
@@ -3306,7 +3235,6 @@ function ChatInner() {
     if (!useLiquidGlass) return;
     const timer = setTimeout(() => {
       void inputGlassRef.current?.refreshBackdrop();
-      void capsuleGlassRef.current?.refreshBackdrop();
     }, 500);
     return () => clearTimeout(timer);
   }, [useLiquidGlass, hasMessages, chatWallpaper, headerCompact]);
@@ -3342,43 +3270,8 @@ function ChatInner() {
           </span>
           {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
           </span>
-          {capsuleMounted && (useLiquidGlass ? (
-            <span className={'im-stack-layer im-stack-capsule' + (headerCompact ? '' : ' im-stack-capsule--leaving')}>
-            <LiquidGlass
-              ref={capsuleGlassRef}
-              className="im-capsule-glass"
-              renderer="webgl"
-              autodetectquality
-              maxScale={1.35}
-              reveal="immediate"
-              radius={28}
-              blur={6}
-              dispersion={70}
-              aberrationIntensity={0.3}
-              saturation={180}
-              border={0.09}
-              glassColor={liquidGlassColor}
-              backdropRef={glassBackdropRef}
-            >
-              <span className="im-capsule-inner">
-          <span className="im-avatar">
-            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
-          </span>
-          <span className="im-contact-name-pill">
-            <span className="im-title">{name}</span>
-            {conversationMuted && (
-              <svg className="im-contact-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label="消息免打扰">
-                <path d="M18 9a6 6 0 0 0-11.8-1.5M5 17h14l-1.5-2v-4a5.5 5.5 0 0 0-.7-2.7M10 21h4M3 3l18 18" />
-              </svg>
-            )}
-            <span className="im-contact-chevron" aria-hidden="true">›</span>
-          </span>
-          {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
-              </span>
-            </LiquidGlass>
-            </span>
-          ) : (
-            <span className={'im-stack-layer im-stack-capsule im-capsule-css' + (headerCompact ? '' : ' im-stack-capsule--leaving')}>
+          {capsuleMounted && (
+            <span className={'im-stack-layer im-stack-capsule im-capsule-bare' + (headerCompact ? '' : ' im-stack-capsule--leaving')}>
           <span className="im-avatar">
             {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
           </span>
@@ -3393,7 +3286,7 @@ function ChatInner() {
           </span>
           {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
             </span>
-          ))}
+          )}
         </button>
         <button type="button" className="im-icon im-video-call im-voice-call" aria-label={isGroup ? '加入群语音' : '语音通话'} title={isGroup ? '加入群语音' : '语音通话'}
           disabled={isGroup ? (groupCallBusy && currentConversationId !== Number(cid)) : (!peer || callBusy)}
@@ -3407,7 +3300,6 @@ function ChatInner() {
           </svg>
         </button>
       </header>
-      <div className={'im-floating-date' + (floatingDate.show ? ' im-floating-date--show' : '')} aria-hidden="true">{floatingDate.label}</div>
       {showMessageSearch && (
         <div className="im-message-search" role="dialog" aria-modal="true" aria-label="查找聊天记录">
           <div className="im-message-search-bar">
@@ -3443,7 +3335,6 @@ function ChatInner() {
             <div className="im-search-empty">没有找到相关消息</div>
           ) : (
             <div className="im-search-results">
-              {messageSearchResults.length >= 30 && <div className="im-search-empty">只显示最近 30 条，换个关键词可以缩小范围</div>}
               {messageSearchResults.map(result => {
                 const created = new Date(result.created_at);
                 const timeText = Number.isNaN(created.getTime()) ? '' : `${created.getMonth() + 1}月${created.getDate()}日 ${messageTimeLabel(result.created_at)}`;
@@ -3894,11 +3785,10 @@ function ChatInner() {
                 <div className="im-day im-day-system" role="separator">{dateOnlyLabel}</div>
               ) : (<>
               {dateSeparatorLabel && <div className="im-day">{dateSeparatorLabel}</div>}
-              <div className={'im-row ' + (mine ? 'mine ' : '') + (mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts ? 'im-row-has-receipt ' : '') + (samePrevious ? 'im-row-grouped-prev ' : '') + (sameNext ? 'im-row-grouped-next ' : '') + (swappedIdsRef.current.has(m.id) ? 'im-row-static' : '') + (vanishingIds.has(m.id) ? 'im-row-vanishing ' : '')}
-                onContextMenu={event => { const bubble = event.currentTarget.querySelector<HTMLElement>('.im-bubble'); if (bubble && !bubble.contains(event.target as Node)) { event.preventDefault(); openMessageActions(m.id, bubble); } }}>
+              <div className={'im-row ' + (mine ? 'mine ' : '') + (mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts ? 'im-row-has-receipt ' : '') + (samePrevious ? 'im-row-grouped-prev ' : '') + (sameNext ? 'im-row-grouped-next ' : '') + (swappedIdsRef.current.has(m.id) ? 'im-row-static' : '') + (vanishingIds.has(m.id) ? 'im-row-vanishing ' : '')}>
                 <div className={'im-message-column ' + (mine ? 'mine' : 'theirs')}>
-                  {isGroup && !mine && !samePrevious && <span className="chatcn-group-sender-name">{groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群成员'}</span>}
-                  {isGroup && !mine && <span className="im-group-avatar" aria-hidden="true">{!samePrevious && (groupAvatarUrlById.get(m.sender_id) ? <img src={groupAvatarUrlById.get(m.sender_id)} alt="" /> : (groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群').trim().charAt(0))}</span>}
+                  {isGroup && !mine && !samePrevious && <span className="chatcn-group-sender-name">{groupMembers.find(member => member.id === m.sender_id)?.display_name ?? groupMembers.find(member => member.id === m.sender_id)?.username ?? '群成员'}</span>}
+                  {isGroup && !mine && <span className="im-group-avatar" aria-hidden="true">{!samePrevious && (groupAvatarUrlById.get(m.sender_id) ? <img src={groupAvatarUrlById.get(m.sender_id)} alt="" /> : (groupMembers.find(member => member.id === m.sender_id)?.display_name ?? groupMembers.find(member => member.id === m.sender_id)?.username ?? '群').trim().charAt(0))}</span>}
                   <div className={'im-bubble ' + (mine ? 'mine' : 'theirs') + (samePrevious ? ' im-bubble-grouped-prev' : '') + (sameNext ? ' im-bubble-grouped-next' : '')}
                     data-im-effect={getChatBubbleEffect(m.body) ?? undefined}
                     data-message-id={m.id}
@@ -3982,11 +3872,11 @@ function ChatInner() {
         </div>}
         <div ref={bottomRef} />
       </main>
-      {(pendingNewCount > 0 || showScrollBottom) && (
-        <button type="button" className="im-new-msg-btn" aria-label={pendingNewCount > 0 ? `有 ${pendingNewCount} 条新消息，点按回到底部` : '回到底部'}
+      {pendingNewCount > 0 && (
+        <button type="button" className="im-new-msg-btn" aria-label={`有 ${pendingNewCount} 条新消息，点按回到底部`}
           onClick={() => scrollToBottom('smooth')}>
           <span aria-hidden="true">↓</span>
-          {pendingNewCount > 0 && <span className="im-new-msg-count">{pendingNewCount > 99 ? '99+' : pendingNewCount}</span>}
+          <span className="im-new-msg-count">{pendingNewCount > 99 ? '99+' : pendingNewCount}</span>
         </button>
       )}
       {actionFor !== null && (() => {
@@ -4025,7 +3915,7 @@ function ChatInner() {
               );
             })}
           </div>}
-          <section ref={contextSheetRef} className="im-context-sheet" role="dialog" aria-modal="true" aria-label="消息操作"
+          <section className="im-context-sheet" role="dialog" aria-modal="true" aria-label="消息操作"
             style={tapbackAnchor ? { left: tapbackAnchor.menuLeft, top: tapbackAnchor.menuTop } : undefined}
             onClick={event => event.stopPropagation()}>
             <div className="im-context-grabber" />
@@ -4247,7 +4137,7 @@ function ChatInner() {
           )}
         </div>
       )}
-      <form ref={composerRef} className="im-composer" onSubmit={e => { e.preventDefault(); send(); }}>
+      <form className="im-composer" onSubmit={e => { e.preventDefault(); send(); }}>
         <input ref={imageRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => sendImage(e.target.files?.[0])} />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => sendImage(e.target.files?.[0])} />
         <input ref={fileRef} type="file" hidden onChange={e => sendFile(e.target.files?.[0])} />

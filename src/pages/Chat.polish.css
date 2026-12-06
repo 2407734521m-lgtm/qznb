@@ -6740,3 +6740,23 @@
     background: linear-gradient(to bottom, rgba(20, 26, 34, .55) 0%, rgba(20, 26, 34, .2) 45%, rgba(20, 26, 34, 0) 100%) !important;
   }
 }
+
+/* --- 10. 展开副标题对比加强（2026-12-06 #938 复验残留）---------------
+   复验实测：展开态「私信信息/经本站服务器转发」压在滚过的蓝气泡上亮度
+   对比约 1.6:1，偏淡；衬底中心仅暗约 7 个亮度单位，光晕偏弱。衬底
+   加深一档（浅 .24→.34、深 .20→.30，仍是径向羽化不成框），副标题与
+   加密行投影双层加强（深色调深影、浅色调白晕），蓝气泡上保可读。 */
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack::before {
+  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 84%) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-head:not(.im-head--compact) .im-contact-stack::before {
+  background: radial-gradient(ellipse 88% 96% at 50% 44%, rgba(8, 12, 18, .30), rgba(8, 12, 18, 0) 84%) !important;
+}
+.im-page.im-page .im-head:not(.im-head--compact) .im-encryption-meta,
+.im-page.im-page .im-head:not(.im-head--compact) .im-sub {
+  text-shadow: 0 1px 6px rgba(8, 12, 18, .45), 0 0 2px rgba(8, 12, 18, .35) !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-encryption-meta,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-head:not(.im-head--compact) .im-sub {
+  text-shadow: 0 1px 8px rgba(255, 255, 255, .75), 0 0 3px rgba(255, 255, 255, .65) !important;
+}

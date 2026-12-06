@@ -719,7 +719,7 @@ export default function Chat() {
     // 最后一行底边贴齐 feed 下边缘，feed 的 padding-bottom 被绕过，最后一条
     // 直接贴上输入胶囊；给虚拟列表留滚动内边距，滚到底时最后一行与输入区
     // 之间保留 20px、第一行与顶栏之间保留 16px。
-    scrollPaddingStart: 16,
+    scrollPaddingStart: 198,
     scrollPaddingEnd: 20,
     // 行必须按消息 id 取 key，不能用默认的下标：消失动画直接写在行节点上
     // （height:0 / overflow:hidden），下标 key 会让下一条消息复用这条
@@ -802,6 +802,8 @@ export default function Chat() {
   const markReadTimerRef = useRef<number | null>(null);
   const draftTimerRef = useRef<number | null>(null);
   const headerCompactRef = useRef(false);
+  const headerExpandTimerRef = useRef<number | null>(null);
+  const headerLastToggleAtRef = useRef(0);
   const groupAvatarUrls = useSignedUrls('avatars', groupMembers.map(member => member.avatar_path));
   const groupAvatarUrlById = useMemo(() => {
     const map = new Map<string, string>();
@@ -1498,20 +1500,13 @@ export default function Chat() {
   useEffect(() => {
     if (keyboardOpen || inputFocused) {
       headerCompactRef.current = true;
+      headerLastToggleAtRef.current = Date.now();
       setHeaderCompact(true);
     }
   }, [keyboardOpen, inputFocused]);
 
-  // 顶栏展开/收缩会改变 feed 高度（flex-basis 过渡 240ms）：展开时 feed 变矮，
-  // 贴底状态下最后一行会被 feed 下边缘切掉贴上输入胶囊。键盘开合本身已有
-  // visualViewport effect 补位，这里只补顶栏高度过渡结束后的贴底补位。
-  useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    const timer = window.setTimeout(() => {
-      if (stickToBottomRef.current) scrollToBottomRef.current?.('auto');
-    }, 260);
-    return () => window.clearTimeout(timer);
-  }, [headerCompact]);
+  // 顶栏已改悬浮（absolute），展开/收缩只动自身高度、不再挤压 feed，
+  // 贴底补位由 totalSize effect 与 visualViewport effect 负责，这里不再补。
 
   // 只有条数变多且不是首次加载时，才把最后一条记为“新消息”做淡入动画。
   useEffect(() => {
@@ -1541,11 +1536,35 @@ export default function Chat() {
         clearPendingNewCount();
         markReadSoon();
       }
-      // B4 顶栏收缩滞回：离底 >32px 收、<12px 展开，中间保持，避免抖动。
-      if (distanceFromBottom > 32) {
-        if (!headerCompactRef.current) { headerCompactRef.current = true; setHeaderCompact(true); }
+      // B4 顶栏收缩滞回：离底 >48px 收；贴底（<12px）稳定 140ms 后才展开；
+      // 每次切换后 280ms 冷却期内不响应反向切换。顶栏悬浮后高度变化不再
+      // 改变 feed 几何，这套滞回只防惯性滚动在阈值附近来回翻。
+      const now = Date.now();
+      const cooling = now - headerLastToggleAtRef.current < 280;
+      if (distanceFromBottom > 48) {
+        if (headerExpandTimerRef.current !== null) { window.clearTimeout(headerExpandTimerRef.current); headerExpandTimerRef.current = null; }
+        if (!cooling && !headerCompactRef.current) {
+          headerCompactRef.current = true;
+          headerLastToggleAtRef.current = now;
+          setHeaderCompact(true);
+        }
       } else if (distanceFromBottom < 12 && !keyboardOpen && !inputFocused) {
-        if (headerCompactRef.current) { headerCompactRef.current = false; setHeaderCompact(false); }
+        if (headerCompactRef.current && headerExpandTimerRef.current === null) {
+          headerExpandTimerRef.current = window.setTimeout(() => {
+            headerExpandTimerRef.current = null;
+            const el = feedRef.current;
+            if (!el) return;
+            const d = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (d < 16 && headerCompactRef.current) {
+              headerCompactRef.current = false;
+              headerLastToggleAtRef.current = Date.now();
+              setHeaderCompact(false);
+            }
+          }, 140);
+        }
+      } else if (headerExpandTimerRef.current !== null) {
+        window.clearTimeout(headerExpandTimerRef.current);
+        headerExpandTimerRef.current = null;
       }
       if (feed.scrollTop < 240) void loadOlder();
     };

@@ -1,7 +1,11 @@
 import { LiquidGlass, type LiquidGlassHandle } from 'simple-liquid-glass';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, memo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import MessageList from '@chatscope/chat-ui-kit-react/dist/es/MessageList';
+import Message from '@chatscope/chat-ui-kit-react/dist/es/Message';
+import MessageGroup from '@chatscope/chat-ui-kit-react/dist/es/MessageGroup';
+import MessageSeparator from '@chatscope/chat-ui-kit-react/dist/es/MessageSeparator';
+import TypingIndicator from '@chatscope/chat-ui-kit-react/dist/es/TypingIndicator';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
@@ -38,6 +42,7 @@ import { findNextChatMediaMessageId } from '../lib/chatPlayback';
 import { formatVoiceDuration, getVoiceCancelProgress, MAX_VOICE_RECORDING_SECONDS, resolveVoiceRecordingFormat } from '../lib/chatVoiceRecording';
 import { parseChatDateOnlyLabel } from '../lib/chatDateSeparator';
 import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentation';
+import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
 import './Chat.polish.css';
 
 type ChatReaction = { message_id: number; profile_id: string; reaction: string; created_at: string };
@@ -366,6 +371,8 @@ function ChatInner() {
   const [name, setName] = useState(loc.state?.name ?? '聊天');
   const [peer, setPeer] = useState<ChatPeer | null>(null);
   const [isGroup, setIsGroup] = useState(Boolean(loc.state?.isGroup));
+  // 回执计算在异步回调里读 isGroup，闭包会拿到旧值；ref 与状态同步更新。
+  const isGroupRef = useRef(Boolean(loc.state?.isGroup));
   const [groupMembers, setGroupMembers] = useState<Array<{ id: string; username: string; display_name: string | null; avatar_path: string | null; role: string; joined_at: string }>>([]);
   const [myGroupRole, setMyGroupRole] = useState('member');
   const [groupActionBusy, setGroupActionBusy] = useState(false);
@@ -599,13 +606,12 @@ function ChatInner() {
   const [showCustomDuration, setShowCustomDuration] = useState(false);
   const [modeSaving, setModeSaving] = useState(false);
   // 消失动画（Telegram 式）：消息到期先淡出缩小，再把整行高度收到 0，
-  // 下面的消息顺着 ResizeObserver 的测量更新滑上来；减动效时直接移除。
-  // 两个时长要和下面 <style> 里的 .im-row-vanishing 过渡（.26s）保持一致。
+  // 下面的消息随正常流回流滑上来；减动效时直接移除。
+  // 两个时长要和 Chat.polish.css 里的 .im-msg-vanishing 过渡（.26s）保持一致。
   const VANISH_FADE_MS = 260;
   const VANISH_COLLAPSE_MS = 220;
   const [vanishingIds, setVanishingIds] = useState<ReadonlySet<number>>(new Set());
   const vanishingIdsRef = useRef<ReadonlySet<number>>(new Set());
-  const rowElsRef = useRef(new Map<number, HTMLElement>());
   const [showProfileMore, setShowProfileMore] = useState(false);
   const sharedMediaRef = useRef<HTMLElement | null>(null);
   const [showStickers, setShowStickers] = useState(false);
@@ -660,13 +666,11 @@ function ChatInner() {
   const [editingText, setEditingText] = useState('');
   const [otherLastReadMessageId, setOtherLastReadMessageId] = useState<number | null>(null);
   const [groupReadMemberCount, setGroupReadMemberCount] = useState(0);
-  const bottomRef = useRef<HTMLDivElement>(null);
   const firstRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
   const loadSequenceRef = useRef(0);
-  const rowRefCallbacksRef = useRef(new Map<number, (element: HTMLDivElement | null) => void>());
   const backgroundPath = chatBackground.startsWith('image:') ? chatBackground.slice(6) : null;
   const peerAvatarUrl = useSignedUrl('avatars', peer?.avatar_path);
   const myAvatarUrl = useSignedUrl('avatars', myAvatarPath);
@@ -702,97 +706,32 @@ function ChatInner() {
   }), [msgs]);
   const sharedMediaCount = sharedImageMessages.length + sharedFileMessages.length + sharedAudioMessages.length + sharedVideoMessages.length + sharedLinkItems.length;
 
-  // 第 2 阶段虚拟化：只渲染可视区的消息行（变高行用 measureElement 动态测量）。
-  // 滚动容器就是 .im-feed；outbox（秒发本地条目）数量极小，仍直接渲染在列表之后。
+  // chatscope 渲染骨架（2026-12-06 重做）：MessageList 正常流排版，
+  // 不再用虚拟列表估算行高（估错即气泡重叠，是本次重做的根因）。
+  // 滚动容器是 MessageList 内部的 PerfectScrollbar 元素（带
+  // data-cs-message-list），feedRef 指向它供顶栏收缩/贴底判定读取。
   const feedRef = useRef<HTMLElement | null>(null);
-  // scrollPaddingStart 跟随 CSS --im-head-h（含 safe-area），写死 198 时
-  // 刘海屏上 scrollToIndex 落点会被悬浮顶栏盖住（审计 Y2）。
-  const [headScrollPad, setHeadScrollPad] = useState(198);
+  const listWrapRef = useRef<HTMLDivElement | null>(null);
+  // MessageList 的命令式句柄只有 scrollToBottom；其类型声明把 ref 写成
+  // HTMLDivElement，这里按句柄真实形状收窄后在挂载处断言。
+  const messageListRef = useRef<{ scrollToBottom: (behavior?: ScrollBehavior) => void } | null>(null);
   useEffect(() => {
-    const measure = () => {
-      const page = document.querySelector<HTMLElement>('.im-page');
-      if (!page) return;
-      const raw = getComputedStyle(page).getPropertyValue('--im-head-h');
-      const px = Number.parseFloat(raw);
-      if (Number.isFinite(px) && px > 0) setHeadScrollPad(Math.round(px) + 16);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    feedRef.current = listWrapRef.current?.querySelector<HTMLElement>('[data-cs-message-list]') ?? null;
   }, []);
-  const virtualizer = useVirtualizer({
-    count: msgs.length,
-    getScrollElement: () => feedRef.current,
-    // 按消息内容估算行高（实测仍由 measureElement 纠正）：恒定 76 会让
-    // 长消息在未实测时与相邻行重叠成横条。日期药丸只在跨天/首条时出现，
-    // 与 dateLabel 口径一致；分组间距与行内 padding（组内 3 / 组间 12）对齐。
-    estimateSize: (index: number) => {
-      const message = msgs[index];
-      if (!message) return 76;
-      const previousMessage = index > 0 ? msgs[index - 1] : null;
-      if (parseChatDateOnlyLabel(message.body, message.created_at)) return 54;
-      if (message.deleted_at) return 54;
-      const hasDayPill = !previousMessage
-        || new Date(message.created_at).toDateString() !== new Date(previousMessage.created_at).toDateString();
-      const dayPillHeight = hasDayPill ? 34 : 0;
-      const grouped = Boolean(previousMessage)
-        && previousMessage!.sender_id === message.sender_id
-        && !hasDayPill
-        && new Date(message.created_at).getTime() - new Date(previousMessage!.created_at).getTime() <= 300000;
-      const rowSpacing = grouped ? 3 : 12;
-      const senderNameHeight = isGroup && message.sender_id !== me && !grouped ? 18 : 0;
-      const body = stripChatBubbleEffect(message.body ?? '');
-      if (body.startsWith('[[im-image:')) return 260 + dayPillHeight + rowSpacing + senderNameHeight;
-      if (body.startsWith('[[im-video:')) return 240 + dayPillHeight + rowSpacing + senderNameHeight;
-      if (body.startsWith('[[im-file:')) return 92 + dayPillHeight + rowSpacing + senderNameHeight;
-      if (body.startsWith('[[im-audio:')) return 76 + dayPillHeight + rowSpacing + senderNameHeight;
-      const plainText = stripRichText(body).replace(/\s+/g, ' ').trim();
-      const estimatedLines = Math.max(1, Math.ceil(Array.from(plainText).length / 25));
-      const bubbleHeight = isSingleEmoji(body) ? 52 : Math.max(42, estimatedLines * 23 + 18);
-      const quoteHeight = message.reply_to_id ? 42 : 0;
-      const forwardedHeight = message.forwarded_from_name ? 18 : 0;
-      const editedHeight = message.edited_at ? 14 : 0;
-      const reactionHeight = reactionsRef.current.some(item => item.message_id === message.id) ? 24 : 0;
-      const inkHeight = getChatBubbleEffect(message.body) === 'invisible-ink' ? 15 : 0;
-      return bubbleHeight + quoteHeight + forwardedHeight + editedHeight + reactionHeight + inkHeight + dayPillHeight + rowSpacing + senderNameHeight;
-    },
-    overscan: 4,
-    // 顶栏/输入区重叠修复（2026-12-06）：scrollToIndex(align:'end') 默认把
-    // 最后一行底边贴齐 feed 下边缘，feed 的 padding-bottom 被绕过，最后一条
-    // 直接贴上输入胶囊；给虚拟列表留滚动内边距，滚到底时最后一行与输入区
-    // 之间保留 20px、第一行与顶栏之间保留 16px。
-    scrollPaddingStart: headScrollPad,
-    // 30 而非 20：最后一行含「已送达」页脚，20 时页脚落在输入区 36px
-    // 渐隐层内被遮半截（2026-12-06 线上实查）；30 让页脚基本退出渐隐区。
-    scrollPaddingEnd: 30,
-    // 行必须按消息 id 取 key，不能用默认的下标：消失动画直接写在行节点上
-    // （height:0 / overflow:hidden），下标 key 会让下一条消息复用这条
-    // 已收起的节点、被裁成看不见；id key 让消失行直接卸载、样式跟着走。
-    getItemKey: (index) => msgs[index].id,
-  });
-  // 主线同步：行 ref 回调按消息 id 缓存，避免每次渲染解绑/重绑导致反复测量。
-  const getRowRef = useCallback((messageId: number) => {
-    let callback = rowRefCallbacksRef.current.get(messageId);
-    if (!callback) {
-      callback = element => {
-        if (element) {
-          virtualizer.measureElement(element);
-          rowElsRef.current.set(messageId, element);
-        } else {
-          rowElsRef.current.delete(messageId);
-        }
-      };
-      rowRefCallbacksRef.current.set(messageId, callback);
-    }
-    return callback;
-  }, [virtualizer]);
+  // 按消息 id 定位行节点（Message 的 section 带 data-message-id）：
+  // 消失动画、菜单坐标重算、引用跳转都走这里，不再维护行 ref 表。
+  const findMessageEl = useCallback((messageId: number) => (
+    listWrapRef.current?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`) ?? null
+  ), []);
+  const findBubbleEl = useCallback((messageId: number) => (
+    findMessageEl(messageId)?.querySelector<HTMLElement>('.im-bubble') ?? null
+  ), [findMessageEl]);
   // 新消息只保留一个透明度淡入（不做位移/缩放，避免影响行高测量与滚动锚点）。
   const prevMsgsLenRef = useRef(0);
   const [freshId, setFreshId] = useState<number | null>(null);
 
   useEffect(() => {
     prevMsgsLenRef.current = 0;
-    rowRefCallbacksRef.current.clear();
     const activeTouch = messageTouchRef.current;
     if (activeTouch) {
       activeTouch.element.classList.remove('im-swipe-active');
@@ -881,7 +820,6 @@ function ChatInner() {
   // 消息是否移除只看这条消息自己的 expires_at，不依赖会话当前开关状态。
   // 关闭自动消失后，已经开始倒计时的消息仍会按原定时间消失。
   function finishVanish(ids: number[]) {
-    const rowEls = rowElsRef.current;
     const expiredIds = new Set(
       msgsRef.current
         .filter(message => ids.includes(message.id) && isExpiredMessage(message))
@@ -890,8 +828,15 @@ function ChatInner() {
 
     ids.forEach(id => {
       if (expiredIds.has(id)) return;
-      const el = rowEls.get(id);
-      if (el) { el.style.height = ''; el.style.overflow = ''; }
+      const el = findMessageEl(id);
+      if (el) {
+        el.style.height = '';
+        el.style.overflow = '';
+        el.style.marginTop = '';
+        el.style.marginBottom = '';
+        el.style.paddingTop = '';
+        el.style.paddingBottom = '';
+      }
     });
 
     if (expiredIds.size > 0) {
@@ -918,22 +863,38 @@ function ChatInner() {
     const collapseMs = reduceMotion ? 0 : VANISH_COLLAPSE_MS;
     window.setTimeout(() => {
       const els = ids
-        .map(id => rowElsRef.current.get(id))
+        .map(id => findMessageEl(id))
         .filter((el): el is HTMLElement => Boolean(el));
       if (collapseMs === 0) {
         finishVanish(ids);
         return;
       }
-      // 收起高度：直接写行高，虚拟列表靠 ResizeObserver 跟着更新位置，
-      // 下面的消息顺滑上滑；内容已淡出，收起时只剩空白高度在缩。
-      const startHeights = new Map(els.map(el => [el, el.offsetHeight]));
+      // 收起高度：正常流里直接写行高+上下边距，下面的消息随回流顺滑
+      // 上滑；内容已淡出，收起时只剩空白高度在缩。
+      const startBoxes = new Map(els.map(el => {
+        const style = getComputedStyle(el);
+        return [el, {
+          height: el.offsetHeight,
+          marginTop: Number.parseFloat(style.marginTop) || 0,
+          marginBottom: Number.parseFloat(style.marginBottom) || 0,
+          paddingTop: Number.parseFloat(style.paddingTop) || 0,
+          paddingBottom: Number.parseFloat(style.paddingBottom) || 0,
+        }];
+      }));
       els.forEach(el => { el.style.overflow = 'hidden'; });
       const start = performance.now();
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / collapseMs);
         const eased = 1 - Math.pow(1 - progress, 3);
         els.forEach(el => {
-          el.style.height = Math.max(0, (startHeights.get(el) ?? 0) * (1 - eased)) + 'px';
+          const box = startBoxes.get(el);
+          if (!box) return;
+          const rest = 1 - eased;
+          el.style.height = Math.max(0, box.height * rest) + 'px';
+          el.style.marginTop = Math.max(0, box.marginTop * rest) + 'px';
+          el.style.marginBottom = Math.max(0, box.marginBottom * rest) + 'px';
+          el.style.paddingTop = Math.max(0, box.paddingTop * rest) + 'px';
+          el.style.paddingBottom = Math.max(0, box.paddingBottom * rest) + 'px';
         });
         if (progress < 1) {
           requestAnimationFrame(tick);
@@ -1153,15 +1114,23 @@ function ChatInner() {
 
   function recomputeReceipts(members: Array<{ profile_id: string; last_receipt_message_id: number | null }>) {
     membersRef.current = members;
+    const group = isGroupRef.current;
     const otherMembers = members.filter(member => member.profile_id !== me);
-    const otherMember = isGroup ? null : otherMembers[0];
+    const otherMember = group ? null : otherMembers[0];
     setOtherLastReadMessageId(otherMember?.last_receipt_message_id ?? null);
     const latestOutgoingId = [...msgsRef.current].reverse().find(message => message.sender_id === me)?.id ?? null;
-    const readMemberCount = isGroup && latestOutgoingId !== null
+    const readMemberCount = group && latestOutgoingId !== null
       ? otherMembers.filter(member => Number(member.last_receipt_message_id ?? 0) >= latestOutgoingId).length
       : 0;
     setGroupReadMemberCount(readMemberCount);
   }
+  // 群聊判定（isGroup）与回执成员表是两条异步线：loadMeta 可能赶在
+  // isGroup 落定前用单聊口径算回执，群已读人数会停在 0。isGroup
+  // 落定后按已缓存的成员表重算一次，不等下一次成员事件。
+  useEffect(() => {
+    if (membersRef.current.length) recomputeReceipts(membersRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGroup]);
 
   function markReadSoon() {
     if (!cid || document.visibilityState !== 'visible') return;
@@ -1225,17 +1194,11 @@ function ChatInner() {
 
   async function loadOlder() {
     const cursor = oldestCursorRef.current;
-    if (!cid || !cursor || loadingOlderRef.current || !hasMoreOlder) return;
+    // 首屏滚底完成前不拉更早页：MessageList 挂载时 scrollTop=0 会
+    // 触发 onYReachStart，无守卫会白拉一页并扰动首屏落位。
+    if (!cid || !cursor || loadingOlderRef.current || !hasMoreOlderRef.current || firstRef.current) return;
     loadingOlderRef.current = true;
     setLoadingOlder(true);
-    const feed = feedRef.current;
-    const prevScrollTop = feed?.scrollTop ?? 0;
-    const prevScrollHeight = feed?.scrollHeight ?? 0;
-    // 点2 锚点：合并前记下当前可视首条消息 id 与其相对偏移，合并后按 id 恢复。
-    const anchorOffsetNow = virtualizer.scrollOffset ?? prevScrollTop;
-    const anchorItem = virtualizer.getVirtualItems().find(item => item.end > anchorOffsetNow);
-    const anchorMessageId = anchorItem ? (msgsRef.current[anchorItem.index]?.id ?? null) : null;
-    const anchorDelta = anchorItem ? anchorItem.start - anchorOffsetNow : 0;
     try {
       const { data, error: loadError } = await supabase.from('messages').select('*')
         .eq('conversation_id', Number(cid))
@@ -1247,26 +1210,11 @@ function ChatInner() {
       const rows = [...(data as ChatMessage[])].reverse();
       setHasMoreOlder(rows.length === PAGE_SIZE);
       if (!rows.length) return;
+      // 保锚点（点2）：MessageList 在末条元素不变时按距底距离补偿
+      // scrollTop，prepend 后可视消息原地不动，不再手动恢复锚点。
       mergeMessages(rows);
       await fetchReactionsFor(rows.map(message => message.id));
       await drainPendingReactions(rows.map(message => message.id));
-      // 保锚点（点2）：按消息 id 恢复可视位置；虚拟行高实测落地后再微调偏移。
-      requestAnimationFrame(() => {
-        virtualizer.measure();
-        const newIndex = anchorMessageId === null
-          ? -1
-          : msgsRef.current.findIndex(message => message.id === anchorMessageId);
-        if (newIndex < 0) {
-          const el = feedRef.current;
-          if (el) el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight);
-          return;
-        }
-        virtualizer.scrollToIndex(newIndex, { align: 'start', behavior: 'auto' });
-        requestAnimationFrame(() => {
-          const restored = virtualizer.getVirtualItems().find(item => item.index === newIndex);
-          if (restored) virtualizer.scrollToOffset(restored.start - anchorDelta, { behavior: 'auto' });
-        });
-      });
     } finally {
       loadingOlderRef.current = false;
       setLoadingOlder(false);
@@ -1355,6 +1303,7 @@ function ChatInner() {
       const group = !groupError && Array.isArray(groupRows) ? groupRows[0] : null;
       if (group) {
         if (!peerLookupActive) return;
+        isGroupRef.current = true;
         setIsGroup(true);
         setName(group.group_name ?? loc.state?.name ?? '群聊');
         setGroupRenameValue(group.group_name ?? '');
@@ -1363,6 +1312,7 @@ function ChatInner() {
         setPeer(null);
         return;
       }
+      isGroupRef.current = false;
       setIsGroup(false);
       const { data: members } = await supabase.from('conversation_members').select('profile_id').eq('conversation_id', Number(cid));
       const other = ((members ?? []) as Array<{ profile_id: string }>).map(x => x.profile_id).find(x => x !== me);
@@ -1539,24 +1489,54 @@ function ChatInner() {
   // 由黑色圆形↓钮提示，不再把人拽走。
   const prevLastIdRef = useRef<number | null>(null);
   const prevOutboxLenRef = useRef(0);
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
-    if (msgsRef.current.length > 0) {
-      virtualizer.scrollToIndex(msgsRef.current.length - 1, { align: 'end', behavior });
-      // outbox 气泡在虚拟容器之后、不计入总高，只对齐最后一条服务器消息会让
-      // 刚发的气泡下半截沉到输入区下（审计 Y3）；补滚到真实底部。
-      if (outboxRef.current.length > 0) {
-        requestAnimationFrame(() => {
-          const feed = feedRef.current;
-          if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior });
-        });
-      }
-    } else {
-      bottomRef.current?.scrollIntoView({ behavior });
+  // PerfectScrollbar 容器上原生 smooth scrollBy/scrollIntoView 不动
+  // （实测），平滑滚动改 rAF 手动推进 scrollTop，用户触摸/滚轮立即取消。
+  const scrollAnimRef = useRef<number | null>(null);
+  const animateFeedScroll = useCallback((targetTop: number, behavior: ScrollBehavior) => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    if (scrollAnimRef.current !== null) cancelAnimationFrame(scrollAnimRef.current);
+    const maxTop = Math.max(0, feed.scrollHeight - feed.clientHeight);
+    const target = Math.min(Math.max(0, targetTop), maxTop);
+    if (behavior !== 'smooth' || reduceMotion) {
+      feed.scrollTop = target;
+      scrollAnimRef.current = null;
+      return;
     }
+    const startTop = feed.scrollTop;
+    const distance = target - startTop;
+    if (Math.abs(distance) < 2) {
+      feed.scrollTop = target;
+      scrollAnimRef.current = null;
+      return;
+    }
+    const cancel = () => {
+      if (scrollAnimRef.current !== null) cancelAnimationFrame(scrollAnimRef.current);
+      scrollAnimRef.current = null;
+    };
+    feed.addEventListener('touchstart', cancel, { once: true, passive: true });
+    feed.addEventListener('wheel', cancel, { once: true, passive: true });
+    const duration = 280;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      feed.scrollTop = startTop + distance * eased;
+      scrollAnimRef.current = progress < 1 ? requestAnimationFrame(tick) : null;
+    };
+    scrollAnimRef.current = requestAnimationFrame(tick);
+  }, [reduceMotion]);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    // outbox 气泡同在列表内，滚到真实底部一次到位，不再需要虚拟
+    // 列表时代的二次补滚（审计 Y3 等价行为）。
+    const feed = feedRef.current;
+    if (feed) animateFeedScroll(feed.scrollHeight, behavior);
+    else messageListRef.current?.scrollToBottom('auto');
     clearPendingNewCount();
     stickToBottomRef.current = true;
     markReadSoon();
-  }, [virtualizer, clearPendingNewCount]);
+  }, [animateFeedScroll, clearPendingNewCount]);
   scrollToBottomRef.current = scrollToBottom;
 
   // 输入区长高（多行/格式栏）时贴底补滚 + 回底钮避让变量（体检 3-A/3-B）。
@@ -1581,7 +1561,7 @@ function ChatInner() {
     const ownSent = outbox.length > prevOutboxLenRef.current;
     if (firstRef.current) {
       if (msgs.length > 0) {
-        virtualizer.scrollToIndex(msgs.length - 1, { align: 'end', behavior: 'auto' });
+        messageListRef.current?.scrollToBottom('auto');
         firstRef.current = false;
       }
     } else if (ownSent) {
@@ -1598,7 +1578,7 @@ function ChatInner() {
     prevLastIdRef.current = lastId;
     prevOutboxLenRef.current = outbox.length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msgs, outbox.length, virtualizer]);
+  }, [msgs, outbox.length]);
 
   // 胶囊层双层交叉淡化：收缩时挂载，展开时先淡出 240ms 再卸载，
   // 展开层常驻淡入，避免节点重挂载造成的重影/瞬变。
@@ -1630,8 +1610,8 @@ function ChatInner() {
     }
   }, [keyboardOpen, inputFocused]);
 
-  // 顶栏已改悬浮（absolute），展开/收缩只动自身高度、不再挤压 feed，
-  // 贴底补位由 totalSize effect 与 visualViewport effect 负责，这里不再补。
+  // 顶栏在流内（重做后）：展开/收缩改变列表高度，贴底补位由
+  // MessageList 的 resize 补偿与 visualViewport effect 负责，这里不再补。
 
   // 只有条数变多且不是首次加载时，才把最后一条记为“新消息”做淡入动画。
   useEffect(() => {
@@ -1648,12 +1628,13 @@ function ChatInner() {
     prevMsgsLenRef.current = msgs.length;
   }, [msgs, me]);
 
-  // 底部粘滞：已在底部时，行高实测落地（图片加载、文字换行）导致总高度变化，
-  // 跟着把视图补到底部；用户上翻读历史时不动，避免把人拽回底部。
-  const totalSize = virtualizer.getTotalSize();
+  // 滚动监听挂在 MessageList 的滚动容器上：贴底判定（≤96px）、回底钮、
+  // 顶栏收缩滞回、上翻加载更早消息。内容高度变化时的贴底补位由
+  // MessageList 自身的 sticky 补偿负责，上翻读历史不拽底。
   useEffect(() => {
-    const feed = feedRef.current;
+    const feed = listWrapRef.current?.querySelector<HTMLElement>('[data-cs-message-list]');
     if (!feed) return;
+    feedRef.current = feed;
     const onScroll = () => {
       const distanceFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
       stickToBottomRef.current = distanceFromBottom <= 96;
@@ -1663,8 +1644,9 @@ function ChatInner() {
         markReadSoon();
       }
       // B4 顶栏收缩滞回：离底 >48px 收；贴底（<12px）稳定 140ms 后才展开；
-      // 每次切换后 280ms 冷却期内不响应反向切换。顶栏悬浮后高度变化不再
-      // 改变 feed 几何，这套滞回只防惯性滚动在阈值附近来回翻。
+      // 每次切换后 280ms 冷却期内不响应反向切换。顶栏在流内、高度变化会
+      // 改变列表高度，MessageList 的 resize 补偿保住距底距离不翻转，
+      // 这套滞回再防惯性滚动在阈值附近来回翻。
       const now = Date.now();
       const cooling = now - headerLastToggleAtRef.current < 280;
       if (distanceFromBottom > 48) {
@@ -1712,17 +1694,13 @@ function ChatInner() {
     feed.addEventListener('scroll', onScroll, { passive: true });
     return () => feed.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardOpen, inputFocused, hasMoreOlder]);
-  useEffect(() => {
-    if (msgs.length > 0 && stickToBottomRef.current) {
-      virtualizer.scrollToIndex(msgs.length - 1, { align: 'end', behavior: 'auto' });
-    }
-    // 只在总高度实测变化时补位；不依赖 msgs，避免与上面的回到底部重复触发。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalSize]);
+  }, [keyboardOpen, inputFocused]);
 
   // 服务器副本已随 load() 回来、且本地条目已翻成「已发送」时，本地条目退场，
   // 位置由服务器行接替；接替行记入 swappedIds 不再重播入场动画，避免跳一下。
+  // 依赖必须含 outbox：服务器行可能赶在 phase 翻成 sent 之前就已进 msgs
+  //（Realtime 回声快、或另一条发送的增量顺带带回），只看 msgs 会错过退场
+  // 时机、本地条目与服务器行同屏重复。
   useEffect(() => {
     setOutbox(prev => {
       const done = prev.filter(e => e.phase === 'sent' && e.realId !== null && msgs.some(m => m.id === e.realId));
@@ -1730,7 +1708,7 @@ function ChatInner() {
       done.forEach(e => { if (e.realId !== null) swappedIdsRef.current.add(e.realId); });
       return prev.filter(e => !done.includes(e));
     });
-  }, [msgs]);
+  }, [msgs, outbox]);
 
   function notifyTyping(value: string) {
     const channel = typingChannelRef.current;
@@ -1771,11 +1749,14 @@ function ChatInner() {
         ? rect.top - 62
         : Math.min(viewportHeight - 58, rect.bottom + 10);
       const menuWidth = Math.min(244, viewportWidth - 24);
-      // 按动作数估高（撤回消息只有取消钮、自己 6 钮、对方 4 钮），
-      // 写死 224 会让菜单与气泡间距错位（审计 Y8）。
+      // 动作区是纵向列表（每行 39px + 1px 间隔，卡片上下内边距共
+      // 12px）：6 项高 251px、4 项 171px、撤回消息仅取消 51px。
+      // 整卡高度按内容自适应（CSS 已去掉内部滚动上限），估高必须
+      // 与实测一致，否则菜单压在反应 dock 上（FAIL 1 结构修法）；
+      // 挂载后仍有实测钳制兜底（审计 Y8/4-A）。
       const targetMsg = msgsRef.current.find(item => item.id === messageId);
       const actionCount = !targetMsg || targetMsg.deleted_at ? 1 : (targetMsg.sender_id === me ? 6 : 4);
-      const menuHeight = actionCount * 44 + 16;
+      const menuHeight = 12 + actionCount * 40;
       const menuBelowTop = dockTop >= rect.bottom ? dockTop + 58 : rect.bottom + 12;
       const menuTop = menuBelowTop + menuHeight <= viewportHeight - 12
         ? menuBelowTop
@@ -3023,9 +3004,13 @@ function ChatInner() {
   // B6 引用点跳：定位原消息并高亮 1.2s；不在已加载范围时逐页补载到该消息。
   async function jumpToMessage(targetId: number) {
     const locate = () => {
-      const index = msgsRef.current.findIndex(message => message.id === targetId);
-      if (index < 0) return false;
-      virtualizer.scrollToIndex(index, { align: 'center', behavior: 'smooth' });
+      const el = findMessageEl(targetId);
+      const feed = feedRef.current;
+      if (!el || !feed) return false;
+      const elRect = el.getBoundingClientRect();
+      const feedRect = feed.getBoundingClientRect();
+      const target = feed.scrollTop + (elRect.top - feedRect.top) - (feed.clientHeight - elRect.height) / 2;
+      animateFeedScroll(target, reduceMotion ? 'auto' : 'smooth');
       setHighlightId(targetId);
       window.setTimeout(() => setHighlightId(current => (current === targetId ? null : current)), 1200);
       return true;
@@ -3052,6 +3037,18 @@ function ChatInner() {
       const vh = window.innerHeight;
       const vw = window.innerWidth;
       let { menuTop, menuLeft } = tapbackAnchor;
+      // 菜单不得压住反应 dock：纵向重叠时整卡挪到 dock 的另一侧。
+      const dock = document.querySelector('.im-tapback-dock');
+      if (dock) {
+        const dockRect = dock.getBoundingClientRect();
+        const overlapsDock = rect.bottom > dockRect.top - 8 && rect.top < dockRect.bottom + 8
+          && rect.right > dockRect.left && rect.left < dockRect.right;
+        if (overlapsDock) {
+          menuTop = rect.top < dockRect.top
+            ? dockRect.top - 8 - rect.height
+            : dockRect.bottom + 8;
+        }
+      }
       if (rect.bottom > vh - 12) menuTop -= rect.bottom - (vh - 12);
       if (rect.top < 12) menuTop += 12 - rect.top;
       if (rect.right > vw - 12) menuLeft -= rect.right - (vw - 12);
@@ -3068,7 +3065,7 @@ function ChatInner() {
   useEffect(() => {
     if (actionFor === null) return;
     const recompute = () => {
-      const el = rowElsRef.current.get(actionFor)?.querySelector<HTMLElement>('.im-bubble');
+      const el = findBubbleEl(actionFor);
       if (el) openMessageActions(actionFor, el);
     };
     window.addEventListener('resize', recompute);
@@ -3094,9 +3091,15 @@ function ChatInner() {
       return;
     }
     setAutoPlayMediaId(nextMessageId);
-    const nextIndex = currentMessages.findIndex(message => message.id === nextMessageId);
-    if (nextIndex >= 0) virtualizer.scrollToIndex(nextIndex, { align: 'center' });
-  }, [virtualizer]);
+    const el = findMessageEl(nextMessageId);
+    const feed = feedRef.current;
+    if (el && feed) {
+      const elRect = el.getBoundingClientRect();
+      const feedRect = feed.getBoundingClientRect();
+      const target = feed.scrollTop + (elRect.top - feedRect.top) - (feed.clientHeight - elRect.height) / 2;
+      animateFeedScroll(target, reduceMotion ? 'auto' : 'smooth');
+    }
+  }, [findMessageEl, animateFeedScroll, reduceMotion]);
 
   const handleMediaAutoplayBlocked = useCallback((messageId: number) => {
     setAutoPlayMediaId(current => current === messageId ? null : current);
@@ -3294,6 +3297,134 @@ function ChatInner() {
     }, 500);
     return () => clearTimeout(timer);
   }, [useLiquidGlass, hasMessages, chatWallpaper, headerCompact]);
+
+  // chatscope 渲染：按 5 分钟连组规则把消息攒成 MessageGroup，
+  // 日期分隔与纯日期系统行用 MessageSeparator；气泡本体仍是本站
+  // .im-bubble（反应/引用/隐形墨水/媒体全在 CustomContent 里）。
+  const buildMessageListItems = () => {
+    const items: React.ReactNode[] = [];
+    let group: { key: string; direction: 'outgoing' | 'incoming'; nodes: React.ReactNode[] } | null = null;
+    const flushGroup = () => {
+      if (!group) return;
+      const current = group;
+      items.push(
+        <MessageGroup key={current.key} direction={current.direction}>
+          <MessageGroup.Messages>{current.nodes}</MessageGroup.Messages>
+        </MessageGroup>,
+      );
+      group = null;
+    };
+    msgs.forEach((m, i) => {
+      const parent = m.reply_to_id ? msgsById.get(m.reply_to_id) ?? null : null;
+      const groups = reactionsByMessage.get(m.id) ?? [];
+      const mine = m.sender_id === me;
+      const previousMessage = msgs[i - 1];
+      const nextMessage = msgs[i + 1];
+      // 主线同步：纯日期消息按系统分隔行渲染，不参与气泡连组。
+      const previousIsDateOnly = previousMessage
+        ? parseChatDateOnlyLabel(previousMessage.body, previousMessage.created_at) !== null
+        : false;
+      const nextIsDateOnly = nextMessage
+        ? parseChatDateOnlyLabel(nextMessage.body, nextMessage.created_at) !== null
+        : false;
+      const samePrevious = Boolean(previousMessage
+        && !previousIsDateOnly
+        && previousMessage.sender_id === m.sender_id
+        && !dateLabel(m.created_at, previousMessage.created_at)
+        && new Date(m.created_at).getTime() - new Date(previousMessage.created_at).getTime() <= 300000);
+      const sameNext = Boolean(nextMessage
+        && !nextIsDateOnly
+        && nextMessage.sender_id === m.sender_id
+        && !dateLabel(nextMessage.created_at, m.created_at)
+        && new Date(nextMessage.created_at).getTime() - new Date(m.created_at).getTime() <= 300000);
+      const deleted = Boolean(m.deleted_at);
+      // 正在消失的消息即使已被清理打上 deleted_at，也继续显示原文，不中途变成“撤回”。
+      const displayBody = deleted && !vanishingIds.has(m.id) ? (mine ? '你撤回了一条消息' : '对方撤回了一条消息') : m.body;
+      const dateOnlyLabel = !deleted && editingId !== m.id
+        ? parseChatDateOnlyLabel(m.body, m.created_at)
+        : null;
+      if (dateOnlyLabel) {
+        flushGroup();
+        items.push(<MessageSeparator key={'day-' + m.id} className="im-day im-day-system">{dateOnlyLabel}</MessageSeparator>);
+        return;
+      }
+      // 日期分隔行已带时间时，气泡内不再重复显示。
+      const dateSeparatorLabel = dateLabel(m.created_at, msgs[i - 1]?.created_at);
+      if (dateSeparatorLabel) {
+        flushGroup();
+        items.push(<MessageSeparator key={'sep-' + m.id} className="im-day">{dateSeparatorLabel}</MessageSeparator>);
+      }
+      const showTime = !samePrevious && !dateSeparatorLabel;
+      const inlineMeta = editingId !== m.id && showTime && canShowInlineMeta(displayBody, Boolean(m.reply_to_id));
+      const receiptLabel = mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts
+        ? (isGroup
+          ? (groupReadMemberCount > 0 ? `已读 ${groupReadMemberCount} 人` : '已送达')
+          : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id ? '已读' : '已送达'))
+        : '';
+      const position = samePrevious && sameNext ? 'normal' : samePrevious ? 'last' : sameNext ? 'first' : 'single';
+      const senderName = mine ? '我' : isGroup
+        ? (groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群成员')
+        : name;
+      const node = (
+        <Message
+          key={m.id}
+          model={{ direction: mine ? 'outgoing' : 'incoming', position, sender: senderName, sentTime: messageTimeLabel(m.created_at) }}
+          className={'im-msg' + (freshId === m.id ? ' im-msg-fresh' : '') + (highlightId === m.id ? ' im-msg-highlight' : '') + (swappedIdsRef.current.has(m.id) ? ' im-msg-static' : '') + (vanishingIds.has(m.id) ? ' im-msg-vanishing' : '')}
+          data-message-id={m.id}
+          onAnimationEnd={() => { if (freshId === m.id) setFreshId(null); }}
+          onContextMenu={event => { const bubble = event.currentTarget.querySelector<HTMLElement>('.im-bubble'); if (bubble && !bubble.contains(event.target as Node)) { event.preventDefault(); openMessageActions(m.id, bubble); } }}
+        >
+          <Message.CustomContent>
+            <div className={'im-message-column ' + (mine ? 'mine' : 'theirs')}>
+              {isGroup && !mine && !samePrevious && <span className="chatcn-group-sender-name">{groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群成员'}</span>}
+              {isGroup && !mine && <span className="im-group-avatar" aria-hidden="true">{!samePrevious && (groupAvatarUrlById.get(m.sender_id) ? <img src={groupAvatarUrlById.get(m.sender_id)} alt="" /> : (groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群').trim().charAt(0))}</span>}
+              <div className={'im-bubble ' + (mine ? 'mine' : 'theirs') + (samePrevious ? ' im-bubble-grouped-prev' : '') + (sameNext ? ' im-bubble-grouped-next' : '')}
+                data-im-effect={getChatBubbleEffect(m.body) ?? undefined}
+                data-message-id={m.id}
+                onTouchStart={event => startMessagePress(m.id, event.currentTarget, event, mine)}
+                onTouchMove={moveMessagePress}
+                onTouchEnd={event => finishMessagePress(event, m, true)}
+                onTouchCancel={event => finishMessagePress(event, m, false)}
+                onContextMenu={event => { event.preventDefault(); openMessageActions(m.id, event.currentTarget); }}>
+                {!deleted && m.forwarded_from_name && <div className="im-forwarded-label"><span aria-hidden="true">↗</span> 转发自 {m.forwarded_from_name}</div>}
+                {m.reply_to_id && <button type="button" className="im-reply-quote im-reply-quote-btn" aria-label="定位到原消息" onClick={event => { event.stopPropagation(); void jumpToMessage(m.reply_to_id as number); }}>回复：{messageSummary(parent)}</button>}
+                {editingId === m.id ? (
+                  <>
+                    <textarea className="im-edit-box" value={editingText} maxLength={2000} onChange={event => setEditingText(event.target.value)} aria-label="编辑消息" />
+                    <div className="im-edit-actions">
+                      <button type="button" className="im-action-btn" onClick={() => saveEdit(m.id)}>保存</button>
+                      <button type="button" className="im-action-btn" onClick={() => { setEditingId(null); setEditingText(''); }}>取消</button>
+                    </div>
+                  </>
+                ) : (
+                  <MessageContent onMentionClick={openMemberPage} body={displayBody} messageId={m.id} autoPlayMedia={autoPlayMediaId === m.id} onMediaEnded={handleMediaEnded} onMediaAutoplayBlocked={handleMediaAutoplayBlocked} />
+                )}
+                {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{receiptLabel ? ' · ' + receiptLabel : ''}</span>}
+                {m.edited_at && !deleted && <div className="im-edited-mark">已编辑</div>}
+                {groups.length > 0 && <div className="im-reaction-groups">
+                  {groups.map(groupItem => {
+                    const mineReacted = groupItem.items.some(item => item.profile_id === me);
+                    return <button key={groupItem.reaction} type="button" className={'im-reaction-chip' + (mineReacted ? ' mine' : '')} onClick={() => toggleReaction(m.id, groupItem.reaction)}>{groupItem.reaction} {groupItem.items.length}</button>;
+                  })}
+                </div>}
+              </div>
+              {!inlineMeta && (showTime || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
+                {showTime && <span>{messageTimeLabel(m.created_at)}</span>}
+                {receiptLabel && <span>{receiptLabel}</span>}
+              </div>}
+            </div>
+          </Message.CustomContent>
+        </Message>
+      );
+      if (!group || !samePrevious) {
+        flushGroup();
+        group = { key: 'g-' + m.id, direction: mine ? 'outgoing' : 'incoming', nodes: [] };
+      }
+      group.nodes.push(node);
+    });
+    flushGroup();
+    return items;
+  };
 
   return (
     <div ref={pageRef} className={'im-page' + (useLiquidGlass ? ' im-glass-on' : '') + (headerCompact ? ' im-page--compact' : '')} data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
@@ -3773,163 +3904,73 @@ function ChatInner() {
           消失的私信已开启：{disappearingMode === 'after_read' ? '对方看完 30 秒后消息消失' : `消息在发送 ${formatDisappearingDuration(disappearingSeconds ?? 0)} 后消失`}
         </div>
       )}
-      <main ref={feedRef} className="im-feed">
-        {loadingOlder && <div className="im-loading-older" role="status">正在加载更早的消息…</div>}
-        {msgs.length === 0 && outbox.length === 0 ? (
-          showMsgsSkeleton ? (
-            <div role="status" aria-label="消息加载中" style={{ padding: '18px 14px' }}>
-              {[0, 1, 2].map(i => (
-                <div key={i} className="fx-skel-wrap" style={{ marginBottom: 12, display: 'flex', justifyContent: i % 2 ? 'flex-end' : 'flex-start' }}>
-                  <div className="fx-skel" style={{ width: (58 - i * 8) + '%', height: 40, borderRadius: 18 }} />
-                </div>
-              ))}
+      <div ref={listWrapRef} className="im-list-wrap">
+        <MessageList
+          ref={messageListRef as React.Ref<HTMLDivElement>}
+          className="im-feed-list"
+          autoScrollToBottom
+          autoScrollToBottomOnMount
+          scrollBehavior="auto"
+          loadingMore={loadingOlder}
+          loadingMorePosition="top"
+          onYReachStart={() => { void loadOlder(); }}
+        >
+          {msgs.length === 0 && outbox.length === 0 ? (showMsgsSkeleton ? (
+            <div className="im-feed-empty" aria-hidden="true">
+              <div className="im-feed-skeleton-line short" />
+              <div className="im-feed-skeleton-line" />
+              <div className="im-feed-skeleton-line short" />
             </div>
           ) : loadingMsgs ? null : (
-            <div className="im-empty"><div style={{fontWeight:750,color:'#f5fbff',fontSize:16}}>新的开始</div><p style={{fontSize:13,lineHeight:1.7}}>发出第一条消息，开启你们的对话吧。</p></div>
-          )
-        ) : (<>
-          {msgs.length > 0 && <div style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
-            {virtualizer.getVirtualItems().map(virtualRow => {
-              const m = msgs[virtualRow.index];
-              const i = virtualRow.index;
-          const parent = m.reply_to_id ? msgsById.get(m.reply_to_id) ?? null : null;
-          const groups = reactionsByMessage.get(m.id) ?? [];
-          const mine = m.sender_id === me;
-          const previousMessage = msgs[i - 1];
-          const nextMessage = msgs[i + 1];
-          // 主线同步：纯日期消息按系统分隔行渲染，不参与气泡连组。
-          const previousIsDateOnly = previousMessage
-            ? parseChatDateOnlyLabel(previousMessage.body, previousMessage.created_at) !== null
-            : false;
-          const nextIsDateOnly = nextMessage
-            ? parseChatDateOnlyLabel(nextMessage.body, nextMessage.created_at) !== null
-            : false;
-          const samePrevious = Boolean(previousMessage
-            && !previousIsDateOnly
-            && previousMessage.sender_id === m.sender_id
-            && !dateLabel(m.created_at, previousMessage.created_at)
-            && new Date(m.created_at).getTime() - new Date(previousMessage.created_at).getTime() <= 300000);
-          const sameNext = Boolean(nextMessage
-            && !nextIsDateOnly
-            && nextMessage.sender_id === m.sender_id
-            && !dateLabel(nextMessage.created_at, m.created_at)
-            && new Date(nextMessage.created_at).getTime() - new Date(m.created_at).getTime() <= 300000);
-          const deleted = Boolean(m.deleted_at);
-          const editBody = stripChatBubbleEffect(m.body);
-          const canEdit = mine && !deleted && !editBody.startsWith('[[im-image:') && !editBody.startsWith('[[im-audio:') && !editBody.startsWith('[[im-video:') && !editBody.startsWith('[[im-file:');
-          // 正在消失的消息即使已被清理打上 deleted_at，也继续显示原文，不中途变成“撤回”。
-          const displayBody = deleted && !vanishingIds.has(m.id) ? (mine ? '你撤回了一条消息' : '对方撤回了一条消息') : m.body;
-          const dateOnlyLabel = !deleted && editingId !== m.id
-            ? parseChatDateOnlyLabel(m.body, m.created_at)
-            : null;
-          // 日期分隔行已带时间时，气泡内不再重复显示。
-          const dateSeparatorLabel = dateOnlyLabel
-            ? ''
-            : dateLabel(m.created_at, msgs[i - 1]?.created_at);
-          const showTime = !samePrevious && !dateSeparatorLabel;
-          const inlineMeta = editingId !== m.id && showTime && canShowInlineMeta(displayBody, Boolean(m.reply_to_id));
-          const receiptLabel = mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts
-            ? (isGroup
-              ? (groupReadMemberCount > 0 ? `已读 ${groupReadMemberCount} 人` : '已送达')
-              : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id ? '已读' : '已送达'))
-            : '';
-          return (
-            <div key={virtualRow.key} data-index={virtualRow.index} ref={getRowRef(m.id)}
-              className={'im-vrow' + (freshId === m.id ? ' im-vrow-fresh' : '') + (highlightId === m.id ? ' im-vrow-highlight' : '')}
-              onAnimationEnd={() => { if (freshId === m.id) setFreshId(null); }}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)`, padding: `${samePrevious ? 1.5 : 6}px 0 ${sameNext ? 1.5 : 6}px 0`, boxSizing: 'border-box' }}>
-              {dateOnlyLabel ? (
-                <div className="im-day im-day-system" role="separator">{dateOnlyLabel}</div>
-              ) : (<>
-              {dateSeparatorLabel && <div className="im-day">{dateSeparatorLabel}</div>}
-              <div className={'im-row ' + (mine ? 'mine ' : '') + (mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts ? 'im-row-has-receipt ' : '') + (samePrevious ? 'im-row-grouped-prev ' : '') + (sameNext ? 'im-row-grouped-next ' : '') + (swappedIdsRef.current.has(m.id) ? 'im-row-static' : '') + (vanishingIds.has(m.id) ? 'im-row-vanishing ' : '')}
-                onContextMenu={event => { const bubble = event.currentTarget.querySelector<HTMLElement>('.im-bubble'); if (bubble && !bubble.contains(event.target as Node)) { event.preventDefault(); openMessageActions(m.id, bubble); } }}>
-                <div className={'im-message-column ' + (mine ? 'mine' : 'theirs')}>
-                  {isGroup && !mine && !samePrevious && <span className="chatcn-group-sender-name">{groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群成员'}</span>}
-                  {isGroup && !mine && <span className="im-group-avatar" aria-hidden="true">{!samePrevious && (groupAvatarUrlById.get(m.sender_id) ? <img src={groupAvatarUrlById.get(m.sender_id)} alt="" /> : (groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群').trim().charAt(0))}</span>}
-                  <div className={'im-bubble ' + (mine ? 'mine' : 'theirs') + (samePrevious ? ' im-bubble-grouped-prev' : '') + (sameNext ? ' im-bubble-grouped-next' : '')}
-                    data-im-effect={getChatBubbleEffect(m.body) ?? undefined}
-                    data-message-id={m.id}
-                    onTouchStart={event => startMessagePress(m.id, event.currentTarget, event, mine)}
-                    onTouchMove={moveMessagePress}
-                    onTouchEnd={event => finishMessagePress(event, m, true)}
-                    onTouchCancel={event => finishMessagePress(event, m, false)}
-                    onContextMenu={event => { event.preventDefault(); openMessageActions(m.id, event.currentTarget); }}>
-                    {!deleted && m.forwarded_from_name && <div className="im-forwarded-label"><span aria-hidden="true">↗</span> 转发自 {m.forwarded_from_name}</div>}
-                    {m.reply_to_id && <button type="button" className="im-reply-quote im-reply-quote-btn" aria-label="定位到原消息" onClick={event => { event.stopPropagation(); void jumpToMessage(m.reply_to_id as number); }}>回复：{messageSummary(parent)}</button>}
-                    {editingId === m.id ? (
-                      <>
-                        <textarea className="im-edit-box" value={editingText} maxLength={2000} onChange={event => setEditingText(event.target.value)} aria-label="编辑消息" />
-                        <div className="im-edit-actions">
-                          <button type="button" className="im-action-btn" onClick={() => saveEdit(m.id)}>保存</button>
-                          <button type="button" className="im-action-btn" onClick={() => { setEditingId(null); setEditingText(''); }}>取消</button>
-                        </div>
-                      </>
-                    ) : (
-                      <MessageContent onMentionClick={openMemberPage} body={displayBody} messageId={m.id} autoPlayMedia={autoPlayMediaId === m.id} onMediaEnded={handleMediaEnded} onMediaAutoplayBlocked={handleMediaAutoplayBlocked} />
-                    )}
-                    {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{receiptLabel ? ' · ' + receiptLabel : ''}</span>}
-                    {m.edited_at && !deleted && <div className="im-edited-mark">已编辑</div>}
-                    {groups.length > 0 && <div className="im-reaction-groups">
-                      {groups.map(group => {
-                        const mineReacted = group.items.some(item => item.profile_id === me);
-                        return <button key={group.reaction} type="button" className={'im-reaction-chip' + (mineReacted ? ' mine' : '')} onClick={() => toggleReaction(m.id, group.reaction)}>{group.reaction} {group.items.length}</button>;
-                      })}
-                    </div>}
-                  </div>
-                  {!inlineMeta && (showTime || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
-                    {showTime && <span>{messageTimeLabel(m.created_at)}</span>}
-                    {receiptLabel && <span>{receiptLabel}</span>}
-                  </div>}
-                </div>
-              </div>
-              </>)}
+            <div className="im-feed-empty">
+              <p className="im-feed-empty-title">还没有消息</p>
+              <p className="im-feed-empty-hint">在下方输入框打个招呼吧</p>
             </div>
-          );
-            })}
-          </div>}
-          <AnimatePresence initial={false}>
-          {outbox.map(e => {
-          const inlineMeta = canShowInlineMeta(e.body, e.replyToId !== null);
-          const phaseLabel = e.phase === 'sending' ? '发送中' : e.phase === 'failed' ? '发送失败' : '已送达';
-          return (
-          <motion.div key={e.tempKey}
-            initial={reduceMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
-            transition={reduceMotion ? { duration: 0.01 } : { duration: 0.15, ease: [0.22, 1, 0.36, 1] }}>
-            <div className="im-row mine im-row-out">
-              <div className="im-out-col im-message-column mine">
-                <div className={'im-bubble mine' + (e.phase === 'failed' ? ' im-bubble-failed' : '')}
-                  data-im-effect={getChatBubbleEffect(e.body) ?? undefined}
-                  data-message-id={e.tempKey}>
-                  {e.replyToId !== null && <div className="im-reply-quote">回复：{e.replySummary ?? ''}</div>}
-                  <MessageContent onMentionClick={openMemberPage} body={e.body} />
-                  {inlineMeta && <span className="im-inline-meta mine">{messageTimeLabel(e.createdAtMs)} · {phaseLabel}</span>}
-                </div>
-                {!inlineMeta && <div className="im-message-footer mine">
-                  <span>{messageTimeLabel(e.createdAtMs)}</span>
-                  <span className="im-outbox-phase">
-                    <span className={'im-send-status' + (e.phase === 'sent' ? ' sent' : '')} aria-hidden="true">
-                      {e.phase === 'sending' ? <ClockIcon /> : e.phase === 'sent' ? <SentIcon /> : '!'}
-                    </span>
-                    {phaseLabel}
-                  </span>
-                </div>}
-                {e.phase === 'failed' && <button type="button" className="im-retry" onClick={() => retryEntry(e.tempKey)}><span className="im-retry-dot">↻</span>点击重试</button>}
-              </div>
-            </div>
-          </motion.div>
-          );
-        })}
-        </AnimatePresence>
-        </>)}
-        {typingLabel && <div className="im-typing" role="status" aria-live="polite">
-          <span className="im-typing-dots"><i /><i /><i /></span>
-          <span>{typingDisplayLabel}</span>
-        </div>}
-        <div ref={bottomRef} />
-      </main>
+          )) : (
+            <>
+              {buildMessageListItems()}
+              {outbox.length > 0 && (
+                <MessageGroup direction="outgoing">
+                  <MessageGroup.Messages>
+                    {outbox.map((entry, entryIndex) => {
+                      const entryParent = entry.replyToId ? msgsById.get(entry.replyToId) ?? null : null;
+                      const entryPosition = outbox.length === 1 ? 'single' : entryIndex === 0 ? 'first' : entryIndex === outbox.length - 1 ? 'last' : 'normal';
+                      return (
+                        <Message
+                          key={entry.tempKey}
+                          model={{ direction: 'outgoing', position: entryPosition, sender: '我', sentTime: messageTimeLabel(new Date(entry.createdAtMs).toISOString()) }}
+                          className="im-msg im-outbox-msg"
+                          data-message-id={entry.tempKey}
+                        >
+                          <Message.CustomContent>
+                            <div className="im-message-column mine">
+                              <div className={'im-bubble mine' + (entry.phase === 'failed' ? ' im-bubble-failed' : '')} data-im-effect={getChatBubbleEffect(entry.body) ?? undefined}>
+                                {entry.replyToId && <div className="im-reply-quote">回复：{messageSummary(entryParent)}</div>}
+                                <MessageContent onMentionClick={openMemberPage} body={entry.body} messageId={0} autoPlayMedia={false} onMediaEnded={handleMediaEnded} onMediaAutoplayBlocked={handleMediaAutoplayBlocked} />
+                                <span className="im-inline-meta mine">{messageTimeLabel(new Date(entry.createdAtMs).toISOString())}</span>
+                              </div>
+                              <div className="im-message-footer mine im-outbox-status">
+                                {entry.phase === 'failed' ? (
+                                  <button type="button" className="im-retry-btn" onClick={() => void dispatch(entry)}>发送失败，点击重试</button>
+                                ) : entry.phase === 'sent' ? (
+                                  <span className="im-outbox-sent"><SentIcon />已送达</span>
+                                ) : (
+                                  <span className="im-outbox-sending"><ClockIcon />发送中</span>
+                                )}
+                              </div>
+                            </div>
+                          </Message.CustomContent>
+                        </Message>
+                      );
+                    })}
+                  </MessageGroup.Messages>
+                </MessageGroup>
+              )}
+            </>
+          )}
+          {typingLabel && <TypingIndicator className="im-typing-indicator" content={typingDisplayLabel} />}
+        </MessageList>
+      </div>
       {(pendingNewCount > 0 || showScrollBottom) && (
         <button type="button" className="im-new-msg-btn" aria-label={pendingNewCount > 0 ? `有 ${pendingNewCount} 条新消息，点按回到底部` : '回到底部'}
           onClick={() => scrollToBottom('smooth')}>

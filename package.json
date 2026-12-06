@@ -21,6 +21,8 @@
     "test:recruit-security-sql": "node scripts/test-recruit-security-sql.mjs"
   },
   "dependencies": {
+    "@chatscope/chat-ui-kit-react": "^2.1.1",
+    "@chatscope/chat-ui-kit-styles": "^1.4.0",
     "@supabase/supabase-js": "^2.119.0",
     "@tanstack/react-virtual": "^3.14.26",
     "@use-gesture/react": "^10.3.1",

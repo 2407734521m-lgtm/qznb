@@ -387,9 +387,9 @@ export default function ScreenEffectCanvas({ kind, progress, replay, anchor, anc
     /** Where the effect radiates from when the host passes no anchor. */
     const measureAnchor = (frameRect: DOMRect): Anchor => {
       const named = anchorMessageId
-        ? document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(anchorMessageId)}"]`)
+        ? document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${CSS.escape(anchorMessageId)}"]`)
         : null;
-      const outgoing = document.querySelectorAll<HTMLElement>('.im-page .im-row-out .im-bubble');
+      const outgoing = document.querySelectorAll<HTMLElement>('.im-page .im-message-column.mine .im-bubble');
       const rect = (named ?? outgoing[outgoing.length - 1])?.getBoundingClientRect();
       if (rect && rect.width > 0 && rect.height > 0) {
         return { x: rect.left - frameRect.left, y: rect.top - frameRect.top, width: rect.width, height: rect.height };

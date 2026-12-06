@@ -1,5 +1,5 @@
 import { LiquidGlass, type LiquidGlassHandle } from 'simple-liquid-glass';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, memo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -159,7 +159,7 @@ function fileExtLabel(name: string) {
 // 隐形消息与富文本：||...|| 仍走自写 InvisibleInk（iMessage 式滑动擦除），
 // 其余格式（**加粗** __斜体__ `等宽` ~~删除线~~ ++下划线++ [链接](url) @[提及](id)
 // 行首 "> " 引用）都在 src/lib/richText.tsx 里解析与剥离；未配对的标记原样显示。
-function MessageContent({ body, onMentionClick, messageId, autoPlayMedia = false, onMediaEnded, onMediaAutoplayBlocked }: { body: string; onMentionClick?: (profileId: string) => void; messageId?: number; autoPlayMedia?: boolean; onMediaEnded?: (messageId: number) => void; onMediaAutoplayBlocked?: (messageId: number) => void }) {
+const MessageContent = memo(function MessageContent({ body, onMentionClick, messageId, autoPlayMedia = false, onMediaEnded, onMediaAutoplayBlocked }: { body: string; onMentionClick?: (profileId: string) => void; messageId?: number; autoPlayMedia?: boolean; onMediaEnded?: (messageId: number) => void; onMediaAutoplayBlocked?: (messageId: number) => void }) {
   const bubbleEffect = getChatBubbleEffect(body);
   const contentBody = stripChatBubbleEffect(body);
   const normalizedContentBody = normalizeStandaloneNumericUnderline(contentBody);
@@ -224,12 +224,12 @@ function MessageContent({ body, onMentionClick, messageId, autoPlayMedia = false
   // 消息会渲染成只剩内边距的空白蓝气泡；给一行弱化占位文案，气泡不再空白。
   const hasMedia = Boolean(imagePath || audioPath || videoPath || filePath);
   const plainContent = stripRichText(contentBody).trim();
-  if (!hasMedia && (contentBody.startsWith('[[') || !plainContent)) {
+  if (!hasMedia && (!plainContent || contentBody.startsWith('[[im-'))) {
     return <span className="im-empty-msg">这条消息没有内容</span>;
   }
   if (isSingleEmoji(body)) return <span className="im-single-emoji">{renderRichText(renderBody, { onMentionClick })}</span>;
   return <>{renderRichText(renderBody, { onMentionClick })}</>;
-}
+});
 
 function messageTimeLabel(value: string | number) {
   const date = new Date(value);
@@ -338,13 +338,19 @@ function isExpiredMessage(message: ChatMessage): boolean {
 }
 
 export default function Chat() {
+  const { cid } = useParams();
+  // cid 变化时整页重挂载：防止草稿/消息/outbox/引用串到另一个会话（审计 R1）。
+  return <ChatInner key={cid ?? ''} />;
+}
+
+function ChatInner() {
   const reduceMotion = Boolean(useReducedMotion());
   const { cid } = useParams();
   const me = useAuth().session!.user.id;
   const userPreferences = useUserPreferences(me);
   const nav = useNavigate();
   // @提及点开进对方主页（群聊点成员、1:1 点对方都一样）。
-  const openMemberPage = (profileId: string) => nav('/members/' + profileId);
+  const openMemberPage = useCallback((profileId: string) => nav('/members/' + profileId), [nav]);
   const loc = useLocation() as { state?: { name?: string; isGroup?: boolean } };
   const [name, setName] = useState(loc.state?.name ?? '聊天');
   const [peer, setPeer] = useState<ChatPeer | null>(null);
@@ -416,6 +422,8 @@ export default function Chat() {
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkText, setLinkText] = useState('');
   const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
+  const outboxRef = useRef(outbox);
+  outboxRef.current = outbox;
   const outboxSeqRef = useRef(0);
   const swappedIdsRef = useRef<Set<number>>(new Set());
   const [uploading, setUploading] = useState(false);
@@ -554,6 +562,8 @@ export default function Chat() {
     return name;
   };
   const searchSummary = (body: string, query: string) => {
+    // 隐形墨水在搜索摘要里只露占位符，原文不进摘要（审计 R3）。
+    if (getChatBubbleEffect(body) === 'invisible-ink') return '•••';
     const plain = stripRichText(stripChatBubbleEffect(body)).replace(/\s+/g, ' ').trim();
     const keyword = query.trim().toLocaleLowerCase();
     const index = keyword ? plain.toLocaleLowerCase().indexOf(keyword) : -1;
@@ -682,6 +692,21 @@ export default function Chat() {
   // 第 2 阶段虚拟化：只渲染可视区的消息行（变高行用 measureElement 动态测量）。
   // 滚动容器就是 .im-feed；outbox（秒发本地条目）数量极小，仍直接渲染在列表之后。
   const feedRef = useRef<HTMLElement | null>(null);
+  // scrollPaddingStart 跟随 CSS --im-head-h（含 safe-area），写死 198 时
+  // 刘海屏上 scrollToIndex 落点会被悬浮顶栏盖住（审计 Y2）。
+  const [headScrollPad, setHeadScrollPad] = useState(198);
+  useEffect(() => {
+    const measure = () => {
+      const page = document.querySelector<HTMLElement>('.im-page');
+      if (!page) return;
+      const raw = getComputedStyle(page).getPropertyValue('--im-head-h');
+      const px = Number.parseFloat(raw);
+      if (Number.isFinite(px) && px > 0) setHeadScrollPad(Math.round(px) + 16);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
   const virtualizer = useVirtualizer({
     count: msgs.length,
     getScrollElement: () => feedRef.current,
@@ -719,7 +744,7 @@ export default function Chat() {
     // 最后一行底边贴齐 feed 下边缘，feed 的 padding-bottom 被绕过，最后一条
     // 直接贴上输入胶囊；给虚拟列表留滚动内边距，滚到底时最后一行与输入区
     // 之间保留 20px、第一行与顶栏之间保留 16px。
-    scrollPaddingStart: 198,
+    scrollPaddingStart: headScrollPad,
     // 30 而非 20：最后一行含「已送达」页脚，20 时页脚落在输入区 36px
     // 渐隐层内被遮半截（2026-12-06 线上实查）；30 让页脚基本退出渐隐区。
     scrollPaddingEnd: 30,
@@ -1289,6 +1314,9 @@ export default function Chat() {
     const row = payload.new as ChatMessage | null;
     if (!row || typeof row.id !== 'number') return;
     const isNew = !msgsRef.current.some(message => message.id === row.id);
+    // 窗口外旧消息的 UPDATE（编辑/撤回）不合并：否则会把最旧游标挪走、
+    // 在历史里留下一段永远加载不到的缺口（审计 R2）。新消息走 INSERT/增量拉取。
+    if (payload.eventType === 'UPDATE' && isNew) return;
     mergeMessages([row]);
     // 点3：角标只由 msgs effect 计数，handler 不再直接 +1，避免双计。
     if (payload.eventType === 'INSERT' && isNew && row.sender_id !== me && stickToBottomRef.current) {
@@ -1492,6 +1520,14 @@ export default function Chat() {
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     if (msgsRef.current.length > 0) {
       virtualizer.scrollToIndex(msgsRef.current.length - 1, { align: 'end', behavior });
+      // outbox 气泡在虚拟容器之后、不计入总高，只对齐最后一条服务器消息会让
+      // 刚发的气泡下半截沉到输入区下（审计 Y3）；补滚到真实底部。
+      if (outboxRef.current.length > 0) {
+        requestAnimationFrame(() => {
+          const feed = feedRef.current;
+          if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior });
+        });
+      }
     } else {
       bottomRef.current?.scrollIntoView({ behavior });
     }
@@ -1534,6 +1570,19 @@ export default function Chat() {
       headerCompactRef.current = true;
       headerLastToggleAtRef.current = Date.now();
       setHeaderCompact(true);
+    } else {
+      // 键盘收起后主动复评一次：贴底则展开。只等 scroll 事件时，Android
+      // 下滑收键盘不失焦、贴底 scrollToIndex 又可能不发 scroll 事件，
+      // 顶栏会停在收缩态（审计 Y1）。
+      const feed = feedRef.current;
+      if (feed) {
+        const d = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+        if (d < 12 && headerCompactRef.current) {
+          headerCompactRef.current = false;
+          headerLastToggleAtRef.current = Date.now();
+          setHeaderCompact(false);
+        }
+      }
     }
   }, [keyboardOpen, inputFocused]);
 
@@ -1575,6 +1624,21 @@ export default function Chat() {
       const cooling = now - headerLastToggleAtRef.current < 280;
       if (distanceFromBottom > 48) {
         if (headerExpandTimerRef.current !== null) { window.clearTimeout(headerExpandTimerRef.current); headerExpandTimerRef.current = null; }
+        if (cooling && !headerCompactRef.current && headerExpandTimerRef.current === null) {
+          // 冷却期吞掉的收缩在冷却结束后复评，避免惯性恰停在冷却内时
+          // 顶栏停在展开态（审计 Y12）。
+          headerExpandTimerRef.current = window.setTimeout(() => {
+            headerExpandTimerRef.current = null;
+            const el = feedRef.current;
+            if (!el || headerCompactRef.current) return;
+            const d = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (d > 48) {
+              headerCompactRef.current = true;
+              headerLastToggleAtRef.current = Date.now();
+              setHeaderCompact(true);
+            }
+          }, 300);
+        }
         if (!cooling && !headerCompactRef.current) {
           headerCompactRef.current = true;
           headerLastToggleAtRef.current = now;
@@ -1662,7 +1726,11 @@ export default function Chat() {
         ? rect.top - 62
         : Math.min(viewportHeight - 58, rect.bottom + 10);
       const menuWidth = Math.min(244, viewportWidth - 24);
-      const menuHeight = 224;
+      // 按动作数估高（撤回消息只有取消钮、自己 6 钮、对方 4 钮），
+      // 写死 224 会让菜单与气泡间距错位（审计 Y8）。
+      const targetMsg = msgsRef.current.find(item => item.id === messageId);
+      const actionCount = !targetMsg || targetMsg.deleted_at ? 1 : (targetMsg.sender_id === me ? 6 : 4);
+      const menuHeight = actionCount * 44 + 16;
       const menuBelowTop = dockTop >= rect.bottom ? dockTop + 58 : rect.bottom + 12;
       const menuTop = menuBelowTop + menuHeight <= viewportHeight - 12
         ? menuBelowTop
@@ -2946,6 +3014,8 @@ export default function Chat() {
     // Ignore delayed ended events from a player that has already been replaced by another.
     if (activeMediaIdRef.current !== null && activeMediaIdRef.current !== messageId) return;
     activeMediaIdRef.current = null;
+    // 用户已上翻读历史时不自动滚到下一条媒体（审计 O8）。
+    if (!stickToBottomRef.current) return;
 
     const currentMessages = msgsRef.current;
     const nextMessageId = findNextChatMediaMessageId(currentMessages, messageId);
@@ -2965,6 +3035,8 @@ export default function Chat() {
 
   function messageSummary(message?: ChatMessage | null) {
     if (!message || message.deleted_at) return '消息已撤回';
+    // 隐形墨水在引用条/复制/转发摘要里只露占位符（审计 R3）。
+    if (getChatBubbleEffect(message.body) === 'invisible-ink') return '•••';
     const body = stripChatBubbleEffect(message.body);
     if (body.startsWith('[[im-image:')) return '图片';
     if (body.startsWith('[[im-audio:')) return '语音';
@@ -3093,7 +3165,7 @@ export default function Chat() {
           total += (0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2]) / 255;
         }
         const luminance = total / (pixels.length / 4);
-        if (alive) setWallpaperTone(luminance > 0.65 ? 'light' : 'dark');
+        if (alive) setWallpaperTone(luminance * 0.84 > 0.65 ? 'light' : 'dark');
       } catch {
         if (alive) setWallpaperTone('light');
       }

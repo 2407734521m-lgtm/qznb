@@ -798,7 +798,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [navigate, rejectCall]);
 
   const callCardContent = (
-    <div className="qz-call-fullscreen">
+    <div className={'qz-call-fullscreen' + (displayAvatarUrl ? ' has-backdrop' : ' is-light')}>
+      {displayAvatarUrl && (
+        <>
+          <div
+            className="qz-call-backdrop"
+            aria-hidden="true"
+            style={{ backgroundImage: 'url("' + displayAvatarUrl + '")' }}
+          />
+          <div className="qz-call-scrim" aria-hidden="true" />
+        </>
+      )}
       <header className="qz-call-topbar">
         <span className="qz-call-topbar-label">语音通话</span>
         <button

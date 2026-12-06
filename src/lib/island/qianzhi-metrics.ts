@@ -35,6 +35,8 @@ export const qianzhiIslandMetrics = {
    * shorter cards (calls, alerts) still size to their own content.
    */
   expanded: { maxHeight: 248 },
+  /** C版 press swell: scaleX 1.015 / scaleY 1.025 at full press. */
+  press: { swell: 0.015, swellY: 0.025 },
 } satisfies IslandMetricsOverrides;
 
 

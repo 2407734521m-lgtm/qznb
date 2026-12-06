@@ -135,6 +135,25 @@ const orderedVisible = (snapshot: IslandSnapshot): readonly Activity[] => {
   return visible;
 };
 
+/** The swipe rotation the indicator dots draw: shown activities in display order. */
+export interface IslandCycleState {
+  ids: readonly string[];
+  currentId: string;
+}
+
+/**
+ * Rotation state for the indicator dots, or null when a swipe would do
+ * nothing (fewer than two shown activities, or a locked primary owns the
+ * capsule). Order matches `cycle()`'s walk: priority order, current first.
+ */
+export const deriveCycleState = (snapshot: IslandSnapshot): IslandCycleState | null => {
+  const pool = snapshot.activities.filter((a) => isShown(snapshot, a));
+  if (pool.length < 2 || pool.some((a) => LOCKED_PRIMARY_IDS.has(a.id))) return null;
+  const current = orderedVisible(snapshot)[0];
+  if (!current) return null;
+  return { ids: pool.map((a) => a.id), currentId: current.id };
+};
+
 export const deriveScene = (snapshot: IslandSnapshot): IslandScene => {
   const [first, visibleSecond] = orderedVisible(snapshot);
   // Route loading and minimized calls need the full capsule. A concurrent music/task activity
@@ -564,19 +583,24 @@ export const createIslandStore = (options: { clock: IslandClock; motion: () => I
       commit({ ...snapshot, expanded: null });
     },
     cycle(direction) {
-      // An expanded card owns its own horizontal drags (progress, volume), and a call or route
-      // loading owns the whole capsule, so a swipe leaves both alone.
-      if (snapshot.expanded) return;
+      // An alert-expanded card and a locked primary (call, route loading) own the whole
+      // capsule, so a swipe leaves both alone. A user-expanded card cycles too: the card
+      // collapses and the swipe's target takes the pill (the host keeps the card's own
+      // sliders out of the gesture, so a progress drag never reaches here).
+      if (snapshot.expanded?.reason === "alert") return;
       const pool = snapshot.activities.filter((a) => isShown(snapshot, a));
       if (pool.length < 2 || pool.some((a) => LOCKED_PRIMARY_IDS.has(a.id))) return;
       // Rotation order is the priority order the activities already run in, so repeated swipes
       // walk through every shown activity and wrap around instead of just toggling two.
+      // Consecutive swipes retarget immediately (no queue), so a fast A→B→C run lands on C:
+      // the engine re-aims its springs mid-flight instead of playing each hop out.
       const current = orderedVisible(snapshot)[0];
       const at = pool.findIndex((a) => a.id === current?.id);
       const next = direction === "next" ? (at + 1) % pool.length : (at - 1 + pool.length) % pool.length;
       const target = pool[next];
       if (!target || target.id === current?.id) return;
-      commit({ ...snapshot, manualPrimary: target.id });
+      if (snapshot.expanded) clearAlert();
+      commit({ ...snapshot, manualPrimary: target.id, expanded: null });
     },
     pressCallBanner() {
       const banner = snapshot.callBanner;

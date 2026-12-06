@@ -2,7 +2,22 @@ import { haptic } from '../lib/haptics';
 import { smallMusicCoverUrl } from '../lib/musicCover';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Island, useIslandActions, useIslandActivity, useIslandCallBanner, useIslandPresentation, useIslandReducedMotion } from '../lib/island';
+import {
+  Island,
+  collapseDragProgress,
+  createCollapseDragChannel,
+  dragVelocityX,
+  dragVelocityY,
+  resolveCollapseRelease,
+  useIslandActions,
+  useIslandActivity,
+  useIslandCallBanner,
+  useIslandCycleState,
+  useIslandPerfTier,
+  useIslandPresentation,
+  useIslandReducedMotion,
+  type DragSample,
+} from '../lib/island';
 import QianzhiIslandTaskDrawer from './QianzhiIslandTaskDrawer';
 
 type MusicCommand = 'toggle' | 'previous' | 'next' | 'seek' | 'volume' | 'mute';
@@ -192,6 +207,7 @@ const MusicExpandedTrailing = () => {
 
 const MusicExpandedControls = () => {
   const { track, connected, queueEnded, replayQueue, openMusic, sendCommand, seekDraft, setSeekDraft, commitSeekDraft, cancelSeekDraft } = useMusicIslandState();
+  const { params: perfParams } = useIslandPerfTier();
   const [smoothTime, setSmoothTime] = useState(track ? track.currentTime : 0);
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const anchorRef = useRef({ time: track ? track.currentTime : 0, at: Date.now() });
@@ -206,9 +222,9 @@ const MusicExpandedControls = () => {
     const timer = window.setInterval(() => {
       const elapsed = (Date.now() - anchorRef.current.at) / 1000;
       setSmoothTime(Math.min(track.duration, anchorRef.current.time + elapsed));
-    }, 200);
+    }, perfParams.progressIntervalMs);
     return () => window.clearInterval(timer);
-  }, [track ? track.isPlaying : false, seekDraft, track ? track.duration : 0]);
+  }, [track ? track.isPlaying : false, seekDraft, track ? track.duration : 0, perfParams.progressIntervalMs]);
   // 音量回声最多 700ms 才到：拖动时先按手指的位置显示并实时发给播放器，
   // 回声追上手指的位置后再回到桥推回来的值，避免滑块在两次回声之间来回跳。
   useEffect(() => {
@@ -339,6 +355,14 @@ type IslandDockGesture = {
   source: IslandDockSource;
   startX: number;
   startY: number;
+  /** Recent pointer samples for flick velocity (px/s) at release. */
+  samples: DragSample[];
+  /** The touch began on a slider or another no-swipe control: it owns the drag. */
+  startedOnControl: boolean;
+  /** The touch began inside scrollable content that is scrolled down: it owns vertical drags. */
+  startedOnScrollable: boolean;
+  /** The up-swipe collapse drag is following the finger. */
+  dragActive: boolean;
 };
 
 /** Prefer the peek handle; otherwise accept any real interactive target inside the island host. */
@@ -394,17 +418,20 @@ export const resolveIslandDockGesture = (
 export type IslandSwipeDirection = 'next' | 'previous';
 
 /**
- * A deliberate horizontal swipe on the pill: at least 40px and clearly sideways, so a tap,
- * a vertical dock swipe and a diagonal drag never count. Left goes to the next activity,
+ * A deliberate horizontal swipe on the pill (C版： 42px, or a flick at
+ * 500px/s once it has travelled 18px), clearly sideways so a tap, a vertical
+ * dock swipe and a diagonal drag never count. Left goes to the next activity,
  * right goes back to the previous one; with two activities either way just swaps them.
  */
 export const resolveIslandSwipeGesture = (
   deltaX: number,
   deltaY: number,
+  velocityX = 0,
 ): IslandSwipeDirection | null => {
-  if (Math.abs(deltaX) < 40) return null;
   if (Math.abs(deltaX) <= Math.abs(deltaY) * 1.5) return null;
-  return deltaX < 0 ? 'next' : 'previous';
+  if (Math.abs(deltaX) >= 42) return deltaX < 0 ? 'next' : 'previous';
+  if (Math.abs(deltaX) >= 18 && Math.abs(velocityX) >= 500) return velocityX < 0 ? 'next' : 'previous';
+  return null;
 };
 
 function NavigationActivityIndicator({ docked, fullscreenSuppressed }: { docked: boolean; fullscreenSuppressed: boolean }) {
@@ -474,6 +501,21 @@ function CallReminderBanner({ docked, fullscreenSuppressed }: { docked: boolean;
   );
 }
 
+/**
+ * Rotation dots under the pill (batch 2): one per shown activity, the
+ * current one widened and bright. Purely indicative — swiping moves them.
+ */
+function IslandActivityDots({ cycle, docked, fullscreenSuppressed, expanded }: { cycle: ReturnType<typeof useIslandCycleState>; docked: boolean; fullscreenSuppressed: boolean; expanded: boolean }) {
+  if (!cycle || docked || fullscreenSuppressed || expanded) return null;
+  return (
+    <div className="qz-island-dots" aria-hidden="true">
+      {cycle.ids.map(id => (
+        <span key={id} className={'qz-island-dot' + (id === cycle.currentId ? ' is-current' : '')} />
+      ))}
+    </div>
+  );
+}
+
 export const MusicIslandView = ({
   value,
   hostRef,
@@ -484,6 +526,12 @@ export const MusicIslandView = ({
   const [docked, setDocked] = useState(false);
   const [fullscreenSuppressed, setFullscreenSuppressed] = useState(false);
   const islandActions = useIslandActions();
+  const { tier: perfTier } = useIslandPerfTier();
+  const reduceMotion = useIslandReducedMotion();
+  const cycleState = useIslandCycleState();
+  // The up-swipe collapse drag channel: this view writes progress and the
+  // release decision, the surface morphs the shape and seeds the spring.
+  const collapseDragRef = useRef(createCollapseDragChannel());
   const gestureRef = useRef<IslandDockGesture | null>(null);
   const dockTimerRef = useRef<number | null>(null);
   const callArrivalTimerRef = useRef<number | null>(null);
@@ -556,12 +604,40 @@ export const MusicIslandView = ({
         dockTimerRef.current = null;
       }
 
+      // A drag that starts on a slider (progress, volume) or inside scrolled
+      // content belongs to that control: no collapse drag, no activity swipe.
+      const startedOnControl = target.closest('input[type="range"], [data-qz-island-no-swipe]') !== null;
+      let startedOnScrollable = false;
+      for (let node: Element | null = target; node && !node.classList.contains('qz-island-host'); node = node.parentElement) {
+        if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 4 && node.scrollTop > 0) {
+          const overflowY = window.getComputedStyle(node).overflowY;
+          if (overflowY === 'auto' || overflowY === 'scroll') {
+            startedOnScrollable = true;
+            break;
+          }
+        }
+      }
+
       gestureRef.current = {
         pointerId: event.pointerId,
         source,
         startX: event.clientX,
         startY: event.clientY,
+        samples: [{ x: event.clientX, y: event.clientY, t: performance.now() }],
+        startedOnControl,
+        startedOnScrollable,
+        dragActive: false,
       };
+    };
+
+    const cancelDrag = (gesture: IslandDockGesture) => {
+      if (!gesture.dragActive) return;
+      gesture.dragActive = false;
+      const channel = collapseDragRef.current;
+      channel.phase = 'released';
+      channel.commit = false;
+      channel.progressVelocity = 0;
+      channel.wake?.();
     };
 
     const finishGesture = (event: PointerEvent) => {
@@ -572,11 +648,35 @@ export const MusicIslandView = ({
       const deltaX = event.clientX - gesture.startX;
       const deltaY = event.clientY - gesture.startY;
       const alertActive = activityIdsRef.current.some(id => id.startsWith('qz-alert-'));
-      // A horizontal swipe on the pill switches between running activities (left: next,
-      // right: previous). It never docks, never dismisses an alert and never taps: the
-      // expanded card's own sliders keep their horizontal drags, so it stays off there.
-      const swipe = resolveIslandSwipeGesture(deltaX, deltaY);
-      if (swipe && gesture.source === 'island' && !isExpandedRef.current() && !dockedRef.current) {
+      const expanded = isExpandedRef.current();
+
+      // The collapse drag followed the finger: hand the release to the
+      // surface (it seeds the collapse spring with the finger's velocity, or
+      // springs back), then collapse the store when the swipe committed.
+      if (gesture.dragActive) {
+        gesture.dragActive = false;
+        const velocityY = dragVelocityY(gesture.samples);
+        const channel = collapseDragRef.current;
+        channel.progress = collapseDragProgress(deltaY);
+        channel.progressVelocity = -velocityY / 120;
+        channel.phase = 'released';
+        channel.commit = resolveCollapseRelease(deltaY, velocityY) === 'collapse';
+        channel.wake?.();
+        if (event.cancelable) event.preventDefault();
+        suppressIslandClickUntilRef.current = Date.now() + 550;
+        if (channel.commit) {
+          haptic('tick');
+          collapseRef.current();
+        }
+        return;
+      }
+
+      // A horizontal swipe switches between running activities (left: next,
+      // right: previous) — on the pill and, since batch 2, on the expanded
+      // card too (it collapses into the target). It never docks and never
+      // taps; sliders keep their drags, and an alert card keeps its own.
+      const swipe = resolveIslandSwipeGesture(deltaX, deltaY, dragVelocityX(gesture.samples));
+      if (swipe && gesture.source === 'island' && !dockedRef.current && !gesture.startedOnControl && !(expanded && alertActive)) {
         if (event.cancelable) event.preventDefault();
         suppressIslandClickUntilRef.current = Date.now() + 550;
         haptic('tick');
@@ -584,28 +684,21 @@ export const MusicIslandView = ({
         return;
       }
       const action = resolveIslandDockGesture(gesture.source, deltaX, deltaY, alertActive);
-      if (action === 'dock') {
+      if (action === 'dock' && expanded) {
+        // 定案 B: an up-swipe on the expanded card only collapses it; docking
+        // (hiding the whole island) stays a compact-pill gesture.
+        haptic('tick');
+        if (event.cancelable) event.preventDefault();
+        suppressIslandClickUntilRef.current = Date.now() + 550;
+        collapseRef.current();
+      } else if (action === 'dock') {
         haptic('tick');
         // Prevent the same swipe from becoming a button click (e.g. Hang up or Mute).
         if (event.cancelable) event.preventDefault();
         suppressIslandClickUntilRef.current = Date.now() + 550;
         if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
-
-        // Finish the island's own collapse morph before translating the whole host off-screen.
-        // Compact activities can dock immediately; expanded calls get time to settle first.
-        const waitForCollapse = isExpandedRef.current();
         collapseRef.current();
-        const dock = () => {
-          setDocked(true);
-          dockTimerRef.current = null;
-        };
-        if (waitForCollapse) {
-          // The fitted collapse tail has delayed width/height settle legs at +0.56–0.61s.
-          // Let the critical-damped tail reach sub-pixel error before clipping the host.
-          dockTimerRef.current = window.setTimeout(dock, 900);
-        } else {
-          dock();
-        }
+        setDocked(true);
       } else if (action === 'dismiss') {
         // A swipe up on a heads-up closes just that alert; music and other activities stay put.
         if (event.cancelable) event.preventDefault();
@@ -626,28 +719,73 @@ export const MusicIslandView = ({
       if (!gesture || gesture.pointerId !== event.pointerId) return;
       const deltaX = event.clientX - gesture.startX;
       const deltaY = event.clientY - gesture.startY;
+      gesture.samples.push({ x: event.clientX, y: event.clientY, t: performance.now() });
+      if (gesture.samples.length > 10) gesture.samples.splice(0, gesture.samples.length - 10);
+
+      // Up-swipe collapse drag (batch 2): on the expanded card, once the
+      // finger has moved up 6px and is travelling mostly vertically, the
+      // card morphs with it. Sliders and scrolled content keep their drags;
+      // an alert card keeps its dismiss swipe instead.
+      const alertActive = activityIdsRef.current.some(id => id.startsWith('qz-alert-'));
+      if (
+        !gesture.dragActive &&
+        gesture.source === 'island' &&
+        isExpandedRef.current() &&
+        !dockedRef.current &&
+        !alertActive &&
+        !gesture.startedOnControl &&
+        !gesture.startedOnScrollable &&
+        deltaY < -6 &&
+        Math.abs(deltaY) > Math.abs(deltaX)
+      ) {
+        gesture.dragActive = true;
+        collapseDragRef.current.phase = 'dragging';
+      }
+      if (gesture.dragActive) {
+        const channel = collapseDragRef.current;
+        channel.progress = collapseDragProgress(deltaY);
+        channel.wake?.();
+        if (event.cancelable) event.preventDefault();
+        return;
+      }
+
       if (Math.abs(deltaY) > 9 && Math.abs(deltaY) > Math.abs(deltaX) * 1.1 && event.cancelable) {
         event.preventDefault();
       }
-      // A sideways drag on the pill is an activity switch, not a page scroll. The expanded
-      // card is excluded: its progress and volume sliders own their horizontal drags.
-      if (gesture.source === 'island' && !isExpandedRef.current() && Math.abs(deltaX) > 9 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5 && event.cancelable) {
+      // A sideways drag is an activity switch, not a page scroll — on the
+      // pill and on the expanded card alike, except drags that began on a
+      // slider, which own their horizontal movement.
+      if (gesture.source === 'island' && !gesture.startedOnControl && Math.abs(deltaX) > 9 && Math.abs(deltaX) > Math.abs(deltaY) * 1.5 && event.cancelable) {
         event.preventDefault();
       }
     };
 
     const onPointerCancel = (event: PointerEvent) => {
-      if (gestureRef.current?.pointerId === event.pointerId) gestureRef.current = null;
+      const gesture = gestureRef.current;
+      if (gesture?.pointerId === event.pointerId) {
+        cancelDrag(gesture);
+        gestureRef.current = null;
+      }
     };
 
-    const onWindowBlur = () => { gestureRef.current = null; };
+    const onWindowBlur = () => {
+      if (gestureRef.current) cancelDrag(gestureRef.current);
+      gestureRef.current = null;
+    };
     const onRestoreRequest = () => {
       if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
       dockTimerRef.current = null;
       setDocked(false);
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') gestureRef.current = null;
+      if (document.visibilityState !== 'visible') {
+        if (gestureRef.current) cancelDrag(gestureRef.current);
+        gestureRef.current = null;
+      }
+      // Background: pause the island's CSS animations (equalizer bars) via a
+      // root attribute; rAF-driven shape motion stops with the page anyway.
+      if (document.visibilityState === 'hidden') document.documentElement.dataset.qzIslandHidden = 'true';
+      else delete document.documentElement.dataset.qzIslandHidden;
     };
     const suppressSwipedButtonClick = (event: MouseEvent) => {
       if (Date.now() > suppressIslandClickUntilRef.current) return;
@@ -704,6 +842,46 @@ export const MusicIslandView = ({
     }
   }, [value.track, value.activityIds, presentation, islandActions]);
 
+  // The performance tier rides on the root element so CSS can trim blur and
+  // pause animations per tier (the peek handle lives outside the host).
+  useEffect(() => {
+    document.documentElement.dataset.qzIslandPerf = perfTier;
+    return () => {
+      delete document.documentElement.dataset.qzIslandPerf;
+    };
+  }, [perfTier]);
+
+  // Back key collapses first (batch 2): while the card is expanded a
+  // same-URL history entry sits on top of the stack, so the first back
+  // press pops it and collapses the card instead of leaving the page. When
+  // the card closes any other way the entry is popped programmatically —
+  // same URL, so no hashchange and no navigation side effects.
+  const backSentinelRef = useRef(false);
+  useEffect(() => {
+    if (presentation !== 'expanded') return;
+    if (!backSentinelRef.current) {
+      window.history.pushState({ qzIslandSentinel: true }, '');
+      backSentinelRef.current = true;
+    }
+    const onPopState = () => {
+      if (!backSentinelRef.current) return;
+      backSentinelRef.current = false;
+      if (isExpandedRef.current()) collapseRef.current();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      // Pop our entry only while it is still on top; if the app navigated
+      // above it, leave it buried rather than yank the user back a page.
+      if (backSentinelRef.current && window.history.state?.qzIslandSentinel === true) {
+        backSentinelRef.current = false;
+        window.history.back();
+      } else {
+        backSentinelRef.current = false;
+      }
+    };
+  }, [presentation]);
+
   const restoreIsland = () => {
     if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
     dockTimerRef.current = null;
@@ -728,6 +906,9 @@ export const MusicIslandView = ({
             ref={hostRef}
             className={'qz-island-host' + (docked ? ' is-docked' : '') + (fullscreenSuppressed ? ' is-fullscreen-suppressed' : '')}
             data-docked={docked ? 'true' : 'false'}
+            data-qz-island-perf={perfTier}
+            data-qz-island-presentation={presentation}
+            data-qz-island-reduced={reduceMotion ? 'true' : undefined}
             aria-hidden={docked || fullscreenSuppressed || undefined}
           >
             <Island
@@ -735,8 +916,10 @@ export const MusicIslandView = ({
               placement="viewport"
               label="Class Memory 实时活动"
               keyline="off"
+              collapseDrag={collapseDragRef.current}
               style={{ top: 'var(--qz-island-anchor-top, max(env(safe-area-inset-top, 0px), 18px))', zIndex: 4001 }}
             />
+            <IslandActivityDots cycle={cycleState} docked={docked} fullscreenSuppressed={fullscreenSuppressed} expanded={presentation === 'expanded'} />
           </div>
         )}
         {docked && showIslandHost && (

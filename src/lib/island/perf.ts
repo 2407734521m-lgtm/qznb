@@ -19,6 +19,12 @@ export interface FrameRecorder {
   breakRun(): void;
   stats(): FrameStats;
   clear(): void;
+  /**
+   * Frame-interval p95 over the frames that started within the last `windowMs`
+   * before `nowMs` (wall ms, the same clock `record` was fed). `samples` is how
+   * many intervals the window held; callers ignore windows with too few.
+   */
+  recentIntervalP95(windowMs: number, nowMs: number): { p95: number; samples: number };
 }
 
 const summarize = (values: readonly number[]) => {
@@ -33,16 +39,22 @@ const summarize = (values: readonly number[]) => {
 
 export const createFrameRecorder = (limit = 2000): FrameRecorder => {
   let intervals: number[] = [];
+  /** Wall time each interval ended at (the later frame's start), parallel to `intervals`. */
+  let intervalEnds: number[] = [];
   let work: number[] = [];
   let last: number | null = null;
   return {
     record(startedAt, cost) {
-      if (last !== null) intervals.push(startedAt - last);
+      if (last !== null) {
+        intervals.push(startedAt - last);
+        intervalEnds.push(startedAt);
+      }
       last = startedAt;
       work.push(cost);
       if (work.length > limit) {
         work = work.slice(-limit);
         intervals = intervals.slice(-limit);
+        intervalEnds = intervalEnds.slice(-limit);
       }
     },
     breakRun() {
@@ -58,8 +70,19 @@ export const createFrameRecorder = (limit = 2000): FrameRecorder => {
     },
     clear() {
       intervals = [];
+      intervalEnds = [];
       work = [];
       last = null;
+    },
+    recentIntervalP95(windowMs, nowMs) {
+      const from = nowMs - windowMs;
+      const window: number[] = [];
+      for (let i = intervalEnds.length - 1; i >= 0; i--) {
+        if ((intervalEnds[i] ?? 0) < from) break;
+        window.push(intervals[i] ?? 0);
+      }
+      if (window.length === 0) return { p95: 0, samples: 0 };
+      return { p95: summarize(window).p95, samples: window.length };
     },
   };
 };

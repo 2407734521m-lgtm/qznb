@@ -22,16 +22,24 @@ describe('swipe up on the island', () => {
 describe('swipe left or right on the island', () => {
   it('goes to the next activity on a left swipe and back on a right swipe', () => {
     expect(resolveIslandSwipeGesture(-80, -5)).toBe('next');
-    expect(resolveIslandSwipeGesture(-40, 0)).toBe('next');
+    expect(resolveIslandSwipeGesture(-42, 0)).toBe('next');
     expect(resolveIslandSwipeGesture(80, 5)).toBe('previous');
-    expect(resolveIslandSwipeGesture(40, 0)).toBe('previous');
+    expect(resolveIslandSwipeGesture(42, 0)).toBe('previous');
+  });
+
+  it('accepts a fast flick once it has travelled 18px (C版 500px/s)', () => {
+    expect(resolveIslandSwipeGesture(-20, 0, -500)).toBe('next');
+    expect(resolveIslandSwipeGesture(18, 2, 720)).toBe('previous');
+    expect(resolveIslandSwipeGesture(-30, 0, -499)).toBeNull();
+    expect(resolveIslandSwipeGesture(-17, 0, -900)).toBeNull();
   });
 
   it('ignores short, vertical and diagonal drags', () => {
     expect(resolveIslandSwipeGesture(-20, 0)).toBeNull();
-    expect(resolveIslandSwipeGesture(39, 0)).toBeNull();
+    expect(resolveIslandSwipeGesture(41, 0)).toBeNull();
     expect(resolveIslandSwipeGesture(0, -60)).toBeNull();
     expect(resolveIslandSwipeGesture(80, -60)).toBeNull();
     expect(resolveIslandSwipeGesture(-80, 60)).toBeNull();
+    expect(resolveIslandSwipeGesture(-30, -25, -800)).toBeNull();
   });
 });

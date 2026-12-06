@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useIslandActions, useIslandActivityIds, useIslandReducedMotion } from '../lib/island';
+import { useIslandActions, useIslandActivityIds, useIslandPerfTier, useIslandReducedMotion } from '../lib/island';
 import { createMusicIslandActivity, MusicIslandView } from './QianzhiMusicIslandActivity';
 import MusicFullscreenPlayer from './MusicFullscreenPlayer';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -112,8 +112,9 @@ export function shouldWriteSpectrumBands(
   next: MusicSpectrumBands,
   now: number,
   lastWrittenAt: number,
+  minIntervalMs: number = MUSIC_SPECTRUM_WRITE_MIN_INTERVAL_MS,
 ): boolean {
-  if (now - lastWrittenAt >= MUSIC_SPECTRUM_WRITE_MIN_INTERVAL_MS) return true;
+  if (now - lastWrittenAt >= minIntervalMs) return true;
   if (!previous) return true;
   return (Object.keys(next) as (keyof MusicSpectrumBands)[]).some(
     (name) => Math.abs(next[name] - previous[name]) >= MUSIC_SPECTRUM_WRITE_CHANGE_THRESHOLD,
@@ -231,6 +232,11 @@ function MusicIsland() {
   const location = useLocation();
   const navigate = useNavigate();
   const reduceMotion = useIslandReducedMotion();
+  const { params: perfParams } = useIslandPerfTier();
+  const perfParamsRef = useRef(perfParams);
+  perfParamsRef.current = perfParams;
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
   const islandApi = useIslandActions();
   const activityIds = useIslandActivityIds();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -460,12 +466,22 @@ function MusicIsland() {
       if (!message || message.source !== 'qznb-music' || message.version !== 1) return;
 
       if (message.type === 'SPECTRUM') {
+        // Background pages animate nothing: the bridge stops pushing while
+        // hidden, and any straggler writes no styles.
+        if (document.hidden) return;
         const spectrum = message as MusicSpectrumMessage;
         const host = islandWrapRef.current;
         if (!host) return;
         const style = host.style;
         const root = equalizerRootRef.current ? document.documentElement : null;
-        const equalizerMode = resolveMusicEqualizerMode(spectrum);
+        // Performance tiers: P3 runs the preset bar animation instead of live
+        // spectrum writes; reduced motion keeps the bars at rest.
+        const perf = perfParamsRef.current;
+        const equalizerMode = reduceMotionRef.current
+          ? 'idle'
+          : perf.spectrumFallback && spectrum.playing
+            ? 'fallback'
+            : resolveMusicEqualizerMode(spectrum);
         // Messages arrive many times a second and the mode rarely changes: write it only on change.
         if (host.dataset.qzMusicEqMode !== equalizerMode) host.dataset.qzMusicEqMode = equalizerMode;
         if (root && root.dataset.qzMusicEqMode !== equalizerMode) root.dataset.qzMusicEqMode = equalizerMode;
@@ -492,7 +508,7 @@ function MusicIsland() {
         // the ones that would change nothing visible, so the island's morph
         // doesn't fight a style recalculation on every spectrum push.
         const now = Date.now();
-        if (!shouldWriteSpectrumBands(lastSpectrumBandsRef.current, nextBands, now, lastSpectrumWriteAtRef.current)) {
+        if (!shouldWriteSpectrumBands(lastSpectrumBandsRef.current, nextBands, now, lastSpectrumWriteAtRef.current, perf.spectrumIntervalMs)) {
           return;
         }
         lastSpectrumBandsRef.current = nextBands;

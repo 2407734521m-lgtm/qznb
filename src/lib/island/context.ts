@@ -6,6 +6,7 @@ import type { IslandClock } from "./clock";
 import { type IslandMetrics, type KeylineFadePoint, keylineFade } from "./metrics";
 import type { IslandMotion } from "./motion";
 import type { FrameRecorder } from "./perf";
+import { ISLAND_PERF_PARAMS, type IslandPerfParams, type IslandPerfTier } from "./perf-tier";
 import type { IslandStore } from "./store";
 import type { ReducedMotionSetting } from "./types";
 
@@ -15,9 +16,15 @@ export interface IslandContextValue {
   metrics: IslandMetrics;
   motion: IslandMotion;
   reducedMotion: ReducedMotionSetting;
-  /** Records frame timings when devtools are on. */
+  /** Records frame timings; feeds devtools and the performance-tier controller. */
   recorder: FrameRecorder | null;
+  /** Performance tier in force (measured, or pinned by the settings preference). */
+  perfTier: IslandPerfTier;
+  /** The tier's budgets: blur, spectrum cadence, overshoot, progress cadence. */
+  perfParams: IslandPerfParams;
 }
+
+export { ISLAND_PERF_PARAMS };
 
 export const IslandContext = createContext<IslandContextValue | null>(null);
 

@@ -333,7 +333,7 @@ export interface IslandMetricsShape {
     };
   };
   contentClip: { radius: number; chamfer: number };
-  press: { squish: number; swell: number; bubbleSwell?: number };
+  press: { squish: number; swell: number; bubbleSwell?: number; swellY?: number };
   bridge: { handleSize: number; spread: number; maxGap: number };
   content: { blur: number; scale: number; follow: number; followMin: number; followMax: number };
   sensor: { opacity: number };

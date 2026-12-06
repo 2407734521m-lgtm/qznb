@@ -46,6 +46,8 @@ export interface ShapeAnimation {
   shadow: AnimatedValue;
   /** How much a full `squish` grows the pill: the long-press swell or the controlled hold squish. */
   squishFactor: number;
+  /** The swell's vertical factor (`metrics.press.swellY`); defaults to `squishFactor`. */
+  squishFactorY: number;
   /** Height of the expanded shape at rest, which the shadow's strength is measured against. */
   restHeight: number;
   /**
@@ -86,6 +88,7 @@ export const createShapeAnimation = (target: ShapeTarget, metrics: IslandMetrics
   widen: new AnimatedValue(0, 0.001),
   shadow: new AnimatedValue(1, 0.001),
   squishFactor: metrics.press.swell,
+  squishFactorY: metrics.press.swellY ?? metrics.press.swell,
   restHeight: metrics.expanded.minHeight,
   neck: null,
   joinFrom: null,
@@ -107,6 +110,9 @@ export const pillPose = (shape: ShapeAnimation, t: number) => {
   const widen = sample(shape.widen);
   const g = 1 + squish.v * shape.squishFactor;
   const dg = squish.d * shape.squishFactor;
+  // The press swell grows a touch taller than wide (C版 scaleY 1.025 vs scaleX 1.015).
+  const gy = 1 + squish.v * shape.squishFactorY;
+  const dgy = squish.d * shape.squishFactorY;
   const cx = (left.v + right.v) / 2;
   const dcx = (left.d + right.d) / 2;
   const w = Math.max(0, right.v - left.v);
@@ -117,8 +123,8 @@ export const pillPose = (shape: ShapeAnimation, t: number) => {
   return {
     left: { value: cx - half, velocity: dcx - dHalf },
     right: { value: cx + half, velocity: dcx + dHalf },
-    height: { value: h * g, velocity: height.d * g + h * dg },
-    top: { value: top.v - (h * (g - 1)) / 2, velocity: top.d - (height.d * (g - 1) + h * dg) / 2 },
+    height: { value: h * gy, velocity: height.d * gy + h * dgy },
+    top: { value: top.v - (h * (gy - 1)) / 2, velocity: top.d - (height.d * (gy - 1) + h * dgy) / 2 },
   };
 };
 
@@ -209,7 +215,8 @@ export const frameAt = (shape: ShapeAnimation, t: number, stageWidth: number, me
   // The shadow follows the expansion, not the press swell: a swollen compact pill casts none
   // (judge round 2, finding 12), so the swell is divided back out.
   const capsuleHeight = metrics.compact.height;
-  const expansion = Math.min(1, Math.max(0, (h / g - capsuleHeight) / Math.max(1, shape.restHeight - capsuleHeight)));
+  const gy = 1 + shape.squish.valueAt(t) * shape.squishFactorY;
+  const expansion = Math.min(1, Math.max(0, (h / gy - capsuleHeight) / Math.max(1, shape.restHeight - capsuleHeight)));
 
   // The bubble swells about its own centre when it is the one pressed.
   const base = bubbleBase(shape, t, stageWidth);
@@ -282,7 +289,8 @@ export const frameAt = (shape: ShapeAnimation, t: number, stageWidth: number, me
     bubble: { x: bl, y: by, width: showBubble ? bw : 0, height: bh, span: bw, scale: gb },
     paths: { pill, bubble, bridge, clip, outline, bubbleClip },
     expansion,
-    shadow: Math.min(expansion, Math.max(0, shape.shadow.valueAt(t))),
+    // A press deepens the shadow a touch (C版 +0.08 at full swell), even on the compact pill.
+    shadow: Math.min(1, Math.max(Math.min(expansion, Math.max(0, shape.shadow.valueAt(t))), Math.min(1, Math.max(0, shape.squish.valueAt(t))) * 0.08)),
   };
 };
 

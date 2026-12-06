@@ -2206,6 +2206,18 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
             Gaussian); see `metrics.expanded.shadow`.
           */}
           <defs>
+            {/* Qianzhi glass material (fx batch 3): the shape fill is a dark
+                translucent gradient — top sheen into deep glass — instead of
+                flat black. Values mirror the shared island glass tokens in
+                src/components/fx/glass.css; the matching backdrop layer is
+                .qz-island-glass in MusicIsland.css. Geometry, springs and
+                hit areas are untouched. */}
+            <linearGradient id={`${filterId}-glass`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
+              <stop offset="0.16" stopColor="#232936" stopOpacity="0.60" />
+              <stop offset="0.52" stopColor="#0c0f16" stopOpacity="0.78" />
+              <stop offset="1" stopColor="#06070b" stopOpacity="0.88" />
+            </linearGradient>
             <filter
               id={filterId}
               filterUnits="userSpaceOnUse"
@@ -2263,9 +2275,9 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
             <path ref={kBridge} d={initialPaths.bridge} />
             <path ref={kBubble} d={initialPaths.bubble} />
           </g>
-          <path ref={svgPill} d={initialPaths.pill} fill="#000" />
-          <path ref={svgBridge} d={initialPaths.bridge} fill="#000" />
-          <path ref={svgBubble} d={initialPaths.bubble} fill="#000" />
+          <path ref={svgPill} d={initialPaths.pill} fill={`url(#${filterId}-glass)`} />
+          <path ref={svgBridge} d={initialPaths.bridge} fill={`url(#${filterId}-glass)`} />
+          <path ref={svgBubble} d={initialPaths.bubble} fill={`url(#${filterId}-glass)`} />
         </svg>
         {interaction ? (
           <button
@@ -2308,6 +2320,12 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
             clipPath: initialPaths.pill ? `path("${initialPaths.clip}")` : undefined,
           }}
         >
+          {/* Qianzhi glass backdrop (fx batch 3): blurred, saturated page
+              behind the translucent shape fill. It lives inside the clipped
+              content box so the blur follows the animated silhouette, and
+              sits under every content layer. Styling and fallbacks live in
+              .qz-island-glass (MusicIsland.css + fx/glass.css tokens). */}
+          <div aria-hidden="true" className="qz-island-glass" />
           {layers.map((layer) => (
             <IslandLayer
               key={layer.key}

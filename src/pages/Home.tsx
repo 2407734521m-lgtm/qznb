@@ -19,6 +19,7 @@ import ShimmerButton from '../components/fx/ShimmerButton';
 import ShinyText from '../components/fx/ShinyText';
 import DecryptedText from '../components/fx/DecryptedText';
 import TrueFocus from '../components/fx/TrueFocus';
+import TextGenerateEffect from '../components/fx3/TextGenerateEffect';
 import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
@@ -405,7 +406,8 @@ export default function Home() {
       {ownPosts === 0 && !welcomeOff && (
         <div className="vh-welcome">
           <button type="button" className="vh-welcome-close" aria-label="关闭欢迎提示" onClick={dismissWelcome}>✕</button>
-          <strong>欢迎来到 Class Memory</strong>
+          {/* fx3 批次1：125 TextGenerateEffect 逐词生成欢迎语（短句限定） */}
+          <strong><TextGenerateEffect text="欢迎来到 Class Memory" /></strong>
           <p>这里是咱们班的社区：发动态记录日常、去表白墙写心里话、相册里看大家的照片。先发第一条，让大家认识你。</p>
           <div className="vh-welcome-actions">
             <ShimmerButton className="vh-compose-shimmer" borderRadius="999px" style={WARM_SHIMMER_STYLE} onClick={() => nav('/feed?compose=1')}>发第一条动态</ShimmerButton>

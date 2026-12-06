@@ -1,0 +1,202 @@
+/* fx3 弹窗组样式（第三轮批次1）：167 Popover 气泡卡 + 169 AlertDialog 确认框升级。
+   动画只动 transform / opacity / filter；reduced-motion 只减弱幅度，不停用。 */
+
+/* ---------- 167 Popover 气泡卡 ---------- */
+
+.fx3-pop-trigger {
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.fx3-pop-trigger:active { transform: scale(.97); }
+.fx3-pop-trigger:focus-visible {
+  outline: 2px solid rgba(222, 143, 62, .55);
+  outline-offset: 2px;
+}
+
+.fx3-popover {
+  position: fixed;
+  z-index: 1100;
+  max-width: calc(100vw - 20px);
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--qz-surface, #ffffff);
+  border: 1px solid var(--qz-line, #e7eaee);
+  box-shadow: 0 16px 42px rgba(28, 39, 55, .16), 0 2px 8px rgba(28, 39, 55, .08);
+  color: var(--qz-ink, #202733);
+  outline: none;
+  will-change: transform, opacity;
+}
+/* 小箭头：旋转方块，横向对准触发点中心 */
+.fx3-popover::before {
+  content: "";
+  position: absolute;
+  left: var(--fx3-pop-arrow-x, 50%);
+  width: 12px;
+  height: 12px;
+  background: var(--qz-surface, #ffffff);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+.fx3-popover-bottom::before {
+  top: -6px;
+  border-top: 1px solid var(--qz-line, #e7eaee);
+  border-left: 1px solid var(--qz-line, #e7eaee);
+}
+.fx3-popover-top::before {
+  bottom: -6px;
+  border-bottom: 1px solid var(--qz-line, #e7eaee);
+  border-right: 1px solid var(--qz-line, #e7eaee);
+}
+
+/* 成员资料预览（Discover 成员区落点） */
+.fx3-member-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.fx3-member-preview-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.fx3-member-preview-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8ecef;
+  color: #B44355;
+  font-size: 19px;
+  font-weight: 700;
+}
+.fx3-member-preview-names { min-width: 0; }
+.fx3-member-preview-name {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-member-preview-username {
+  display: block;
+  font-size: 12.5px;
+  color: var(--qz-muted, #7a8894);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx3-member-preview-personality {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(222, 143, 62, .12);
+  color: #9a5b1e;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+.fx3-member-preview-signature {
+  margin: 9px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--qz-ink, #202733);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.fx3-member-preview-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 13px;
+  padding: 10px 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f9c784, #f09a52);
+  color: #5a3413;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: transform .15s ease, filter .15s ease;
+}
+.fx3-member-preview-link:active { transform: scale(.98); filter: brightness(.97); }
+
+/* ---------- 169 AlertDialog 确认框升级 ----------
+   全局 ios26 样式层对 .admin-dialog-primary 等用了 !important，
+   这里用更高特异性（.qz-ios26-dialog-card button.xxx）确保暖橙渐变真正生效。 */
+
+.fx3-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 13px;
+  border-radius: 15px;
+  background: rgba(180, 67, 85, .10);
+  color: #B44355;
+}
+.fx3-dialog-icon svg { width: 24px; height: 24px; }
+
+.qz-ios26-dialog-card button.fx3-dialog-btn {
+  flex: 1;
+  padding: 12px 0;
+  border-radius: 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14.5px;
+  transition: transform .15s ease, filter .15s ease, background-color .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.qz-ios26-dialog-card button.fx3-dialog-btn:active { transform: scale(.98); }
+.qz-ios26-dialog-card button.fx3-dialog-btn:focus-visible {
+  outline: 2px solid rgba(222, 143, 62, .6);
+  outline-offset: 2px;
+}
+
+/* 主按钮：浅暖橙渐变（不用近黑） */
+.qz-ios26-dialog-card button.fx3-dialog-btn-primary {
+  font-weight: 650;
+  color: #5a3413 !important;
+  background: linear-gradient(135deg, #f9c784, #f09a52) !important;
+  border: 1px solid rgba(217, 119, 42, .38) !important;
+  box-shadow: 0 6px 16px rgba(240, 154, 82, .30), inset 0 1px 0 rgba(255, 255, 255, .55) !important;
+}
+.qz-ios26-dialog-card button.fx3-dialog-btn-primary:active { filter: brightness(.97); }
+
+/* 危险主按钮：莓红系 */
+.qz-ios26-dialog-card button.fx3-dialog-btn-danger {
+  font-weight: 650;
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #c65a6e, #B44355) !important;
+  border: 1px solid rgba(180, 67, 85, .45) !important;
+  box-shadow: 0 6px 16px rgba(180, 67, 85, .28), inset 0 1px 0 rgba(255, 255, 255, .30) !important;
+}
+.qz-ios26-dialog-card button.fx3-dialog-btn-danger:active { filter: brightness(.96); }
+
+/* 取消按钮：描边 */
+.qz-ios26-dialog-card button.fx3-dialog-btn-cancel {
+  color: var(--qz-ink, #202733) !important;
+  background: rgba(255, 255, 255, .72) !important;
+  border: 1px solid var(--qz-line-strong, #d9dee5) !important;
+  box-shadow: none !important;
+}
+.qz-ios26-dialog-card button.fx3-dialog-btn-cancel:active { background: rgba(32, 39, 51, .05) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 只减弱按压幅度，不停用反馈 */
+  .fx3-pop-trigger:active,
+  .fx3-member-preview-link:active,
+  .qz-ios26-dialog-card button.fx3-dialog-btn:active { transform: scale(.995); }
+}

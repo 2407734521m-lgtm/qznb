@@ -7,7 +7,7 @@ import { confirmDialog } from '../lib/dialog';
 import { getSignedUrls, downscaleImage, uploadWithProgress } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import BlurImg from '../components/fx/BlurImg';
-import BlurText from '../components/fx/BlurText';
+import FallingText from '../components/fx3/FallingText';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
@@ -513,7 +513,8 @@ export default function LoveWall() {
     <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '6px 2px 16px' }}>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontSize: 26, lineHeight: 1.2, margin: '7px 0 0', letterSpacing: '-.5px' }}>
-          <BlurText key={activeTab} text={activeTab === 'confessions' ? '表白墙' : '帖子'} />
+          {/* fx3 批次1：111 FallingText 坠落字作页标题（原 BlurText 换此，同为逐字入场不叠加） */}
+          <FallingText key={activeTab} text={activeTab === 'confessions' ? '表白墙' : '帖子'} />
         </h1>
       </div>
       <div role="tablist" aria-label="切换内容" style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 4, borderRadius: 999, background: '#f1f3f6', border: '1px solid #e8ebf0', flexShrink: 0 }}>

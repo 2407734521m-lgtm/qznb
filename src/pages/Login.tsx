@@ -16,6 +16,8 @@ import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
 import Aurora from '../components/fx/Aurora';
 import Beams from '../components/fx/Beams';
+import Stepper from '../components/fx3/Stepper';
+import { forgotStep, registrationStep } from '../components/fx3/fx3Helpers';
 import ElasticSlider from '../components/fx/ElasticSlider';
 
 const BG_KEY = 'ca_login_bg_v2';
@@ -476,6 +478,13 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           </>) : mode === 'forgot' ? (<>
             <h1 style={{ fontSize: 22 }}>重置密码</h1>
             <p className="sub">找 回 密 码</p>
+            {/* fx3 162 Stepper：找回分两段（发码→填码重设），步骤条只做进度呈现 */}
+            <Stepper
+              steps={[{ label: '输入邮箱' }, { label: '填验证码' }, { label: '重设密码' }]}
+              current={forgotStep(forgotSent)}
+              ariaLabel="找回密码进度"
+              style={{ margin: '10px 0 14px' }}
+            />
             <p className="priv-note" style={{ margin: '0 0 4px' }}>输入注册时的 QQ 邮箱，我们会发一个 6 位重置验证码给你<br />不用点邮件里的链接，在下面填码、设新密码就行</p>
             <FloatField label="QQ 邮箱" value={email} error={terr('email', emailErr)}>
               <input disabled={codeSent} value={email} onChange={e => { setEmail(e.target.value); if (forgotSent) { setForgotSent(false); setForgotCode(''); setForgotTotpNeeded(false); setForgotTotpCode(''); } }} onBlur={touch('email')} placeholder="123456@qq.com" inputMode="email" aria-label="QQ 邮箱"
@@ -505,6 +514,13 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             {forgotSent && <button className="pri" disabled={busy} onClick={doForgotVerify}>{busy ? <><Spin />重设中…</> : '验证并重设密码'}</button>}
             <p className="login-switch"><button onClick={() => { setMode('login'); setErr(''); setForgotSent(false); }}>← 返回登录</button></p>
           </>) : (<>
+            {/* fx3 162 Stepper：注册分两段（填信息发码→填码验证），步骤条只做进度呈现 */}
+            <Stepper
+              steps={[{ label: '填写信息' }, { label: '邮箱验证' }, { label: '进入班级' }]}
+              current={registrationStep(codeSent)}
+              ariaLabel="注册进度"
+              style={{ margin: '2px 0 14px' }}
+            />
             <FloatField label="用户名" value={name} hint="班级里显示的名字，可重复" error={terr('name', name.trim().length >= 1 && name.trim().length <= 30 ? null : '用户名要 1～30 个字')}>
               <input disabled={codeSent || busy} value={name} onChange={e => setName(e.target.value)} onBlur={touch('name')} placeholder="班级里显示的名字，可重复" maxLength={30} aria-label="用户名" />
             </FloatField>

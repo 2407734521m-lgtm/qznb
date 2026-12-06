@@ -20,8 +20,10 @@ import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import BlurImg from './fx/BlurImg';
 import PostMedia from './PostMedia';
-import ShimmerButton from './fx/ShimmerButton';
-import ScrollReveal from './fx/ScrollReveal';
+import BlurFade from './fx3/BlurFade';
+import FxLoader from './fx3/FxLoader';
+import StatefulButton, { useButtonStateMachine } from './fx3/StatefulButton';
+import { blurFadeDelay } from './fx3/fx3Helpers';
 import LikeBurst from './fx/LikeBurst';
 import BorderBeam from './fx/BorderBeam';
 import { useSpotlight, SpotlightLayer } from './fx/Spotlight';
@@ -214,6 +216,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [votingPostId, setVotingPostId] = useState<number | null>(null);
   const [upPct, setUpPct] = useState<number | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  // 发布按钮状态机（fx3 171）：状态只做呈现反馈，发布逻辑仍走 publish() 原路径。
+  const publishBtn = useButtonStateMachine();
   const [isAdmin, setIsAdmin] = useState(false);
   const [editPostId, setEditPostId] = useState<number | null>(null);
   const [editPostText, setEditPostText] = useState('');
@@ -347,25 +351,29 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     const question = impressionQuestion.trim();
     const options = impressionOptions.map(option => option.trim());
     if (isFeed) {
-      if (!text.trim() && !img && !impressionEnabled) return setErr('写点什么再发布吧');
+      if (!text.trim() && !img && !impressionEnabled) { publishBtn.reject(); return setErr('写点什么再发布吧'); }
     } else if (!text.trim() && !img) {
+      publishBtn.reject();
       return toast.error('写点什么再发布吧');
     }
     if (impressionEnabled) {
-      if (question.length < 2 || question.length > 120) return setErr('投票问题请填写 2–120 个字。');
+      if (question.length < 2 || question.length > 120) { publishBtn.reject(); return setErr('投票问题请填写 2–120 个字。'); }
       if (options.length < 2 || options.length > 8 || options.some(option => !option || option.length > 40)) {
+        publishBtn.reject();
         return setErr('请填写 2–8 个选项，每项不超过 40 个字。');
       }
       if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
+        publishBtn.reject();
         return setErr('投票选项不能重复。');
       }
     }
     const blockMsg = await moderationBlockMessage(text.trim() || (impressionEnabled ? '来收集一下大家对我的印象吧。' : ''), 'post');
     if (blockMsg) {
+      publishBtn.reject();
       if (isFeed) toast.error(blockMsg); else setErr(blockMsg);
       return;
     }
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); publishBtn.submit();
     let uploadedPath: string | null = null;
     try {
       let image_url: string | null = null;
@@ -407,7 +415,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         void load();
       }
       toast.success('发布成功');
+      publishBtn.resolve();
     } catch (e) {
+      publishBtn.reject();
       const failure = errorMessage(e, '网络错误');
       if (isFeed) {
         if (uploadedPath) await removeOwnedMedia(uploadedPath, me);
@@ -773,8 +783,10 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           <button className="ghost" onClick={() => fref.current?.click()}>{img ? (isFeed ? '重新选图' : '已选图片 ✓') : '＋ 图片 / 视频'}</button>
           <input ref={fref} type="file" accept="image/*,video/*" hidden onChange={e => setImg(e.target.files?.[0] ?? null)} />
           <div className="sp" style={{ flex: 1 }} />
-          <ShimmerButton style={{ width: 'auto', padding: '10px 28px' }} disabled={busy} onClick={publish}>
-            {busy ? '发布中…' : '发布'}</ShimmerButton>
+          <StatefulButton state={publishBtn.state} style={{ width: 'auto', padding: '10px 28px' }} disabled={busy} onClick={publish}
+            loadingLabel="发布中…" successLabel="已发布" errorLabel="发布失败">
+            发布
+          </StatefulButton>
         </div>
         {isFeed && img && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#5b6472' }}>
@@ -821,7 +833,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   transform: `translateY(${virtualPost.start - postListOffset}px)`,
                 }}
               >
-                <ScrollReveal delay={Math.min(i * 0.04, 0.28)}>
+                <BlurFade delay={blurFadeDelay(i)}>
                 <motion.article id={`${section}-post-${p.id}`}
                   className={`post${highlightedPostId === p.id ? ' post--focused' : ''}`}
                   tabIndex={-1}
@@ -958,7 +970,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               </div>
             </div>}
                 </motion.article>
-                </ScrollReveal>
+                </BlurFade>
               </div>
             );
           })}
@@ -966,12 +978,21 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       )}
       {!initialLoading && hasMore && (
         <div style={{ textAlign: 'center', margin: '16px 0 8px' }}>
-          <button type="button" className="ghost" disabled={loadingMore} onClick={() => void loadMore()}>
-            {loadingMore ? '正在加载…' : '加载更多'}
+          <button type="button" className="ghost" disabled={loadingMore} onClick={() => void loadMore()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            {loadingMore ? <><FxLoader variant="dots" size="sm" decorative />正在加载…</> : '加载更多'}
           </button>
         </div>
       )}
-      {showSkeleton && <FeedSkeleton count={2} />}
+      {showSkeleton && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '14px 0 4px', color: 'var(--mut)', fontSize: 13 }}>
+            <FxLoader variant="bars" size="md" label="动态加载中" />
+            <span aria-hidden="true">正在加载动态…</span>
+          </div>
+          <FeedSkeleton count={2} />
+        </>
+      )}
       {isFeed && !initialLoading && visiblePosts.length === 0 && (
         searchQuery.trim()
           ? <PostListEmptyState compact title="没有找到匹配的动态" description="换个关键词，或清除搜索条件再试试。" />

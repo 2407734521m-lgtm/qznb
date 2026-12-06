@@ -6,6 +6,7 @@ import BackButton from '../components/BackButton';
 import OptionSheet from '../components/OptionSheet';
 import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import FallingText from '../components/fx3/FallingText';
 
 /** 留言祝福墙：给全班或某位同学留祝福 */
 export default function Greetings() {
@@ -75,7 +76,8 @@ export default function Greetings() {
   return (
     <div className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
-      <h2 style={{ margin: '4px 0 12px', fontSize: 20 }}>留言祝福墙</h2>
+      {/* fx3 批次1：111 FallingText 坠落字作页标题 */}
+      <h2 style={{ margin: '4px 0 12px', fontSize: 20 }}><FallingText text="留言祝福墙" /></h2>
       <div className="card">
         <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500}
           placeholder="写下毕业寄语或祝福…" style={{ width: '100%', boxSizing: 'border-box' }} />

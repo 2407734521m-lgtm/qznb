@@ -1,13 +1,17 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useScrollLock } from '../lib/useScrollLock';
 import alipayUrl from '../assets/alipay-sponsor.jpg';
 
 // 赞助弹窗：先看自愿赞助知情同意书，同意后才显示支付宝收款码
 export default function SponsorModal({ onClose }: { onClose: () => void }) {
   const [agreed, setAgreed] = useState(false);
+  // 与 FeedbackModal 同理：portal 到 body 防路由容器拽偏位置，打开时锁滚动。
+  useScrollLock(true);
 
-  return (
+  return createPortal((
     <div className="crop-mask" onClick={onClose}>
-      <div className="card" style={{ width: 'min(92vw, 420px)', margin: 0, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' }}
+      <div className="card" style={{ width: 'min(92vw, 420px)', margin: 0, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}
         onClick={e => e.stopPropagation()}>
         {!agreed ? (
           <>
@@ -36,5 +40,5 @@ export default function SponsorModal({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </div>
-  );
+  ), document.body);
 }

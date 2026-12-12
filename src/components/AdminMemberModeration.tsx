@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
+import { useScrollLock } from '../lib/useScrollLock';
 
 const ACTION_TYPE_OPTIONS = [
   { value: 'community_mute', label: '社区禁言 · 禁止动态、评论、留言等' },
@@ -98,6 +99,7 @@ function isActive(action: ModerationAction, now: number) {
 export default function AdminMemberModeration({
   memberId, memberName, onClose, setMsg,
 }: Props) {
+  useScrollLock(true);
   const [actions, setActions] = useState<ModerationAction[]>([]);
   const [actionType, setActionType] = useState<ActionType>('community_mute');
   const [duration, setDuration] = useState('24');
@@ -184,7 +186,7 @@ export default function AdminMemberModeration({
       style={{
         position: 'fixed', inset: 0, zIndex: 230, background: '#020711c9',
         display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-        paddingTop: 'max(16px, env(safe-area-inset-top))',
+        paddingTop: 'max(16px, env(safe-area-inset-top))', overscrollBehavior: 'contain',
       }}
     >
       <section

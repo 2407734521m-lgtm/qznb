@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useScrollLock } from './useScrollLock';
 import SlideToConfirm from '../components/SlideToConfirm';
 import { type TriggerPoint } from '../components/fx3/fx3Dialog2';
 import {
@@ -147,6 +148,7 @@ const overlayStyle: React.CSSProperties = {
   position: 'fixed', inset: 0, zIndex: 1000,
   background: 'rgba(4,6,12,.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
   display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
+  overscrollBehavior: 'contain',
 };
 const cardStyle: React.CSSProperties = {
   width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px',
@@ -202,6 +204,8 @@ function PromptBody({ req }: { req: PromptReq }) {
 
 export function DialogHost() {
   const req = useSyncExternalStore(subscribe, getSnapshot);
+  // 确认/输入弹窗打开时锁住背后页面滚动（html+body 双锁，见 useScrollLock）。
+  useScrollLock(req !== null);
   const reduceMotion = Boolean(useReducedMotion());
   // 138：常驻记录最近一次按下位置，供 captureTriggerPoint 取触发点（只读坐标，不拦截事件）。
   // 419：同一监听顺带记录按下命中的交互元素，供 captureMorphTrigger 量触发 rect。

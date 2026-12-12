@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 把秒数写成中文时长，最多两段（1 天 2 小时、90 秒写成 1 分 30 秒）。
 export function formatDisappearingDuration(totalSeconds: number): string {
@@ -33,6 +34,7 @@ export default function DisappearingCustomDialog({ open, initialSeconds, onClose
   onClose: () => void;
   onConfirm: (seconds: number) => void;
 }) {
+  useScrollLock(open);
   const [amount, setAmount] = useState('');
   const [unit, setUnit] = useState<Unit>('hours');
   const [error, setError] = useState('');
@@ -82,7 +84,7 @@ export default function DisappearingCustomDialog({ open, initialSeconds, onClose
         position: 'fixed', inset: 0, zIndex: 1200, padding: 18,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)', overscrollBehavior: 'contain',
       }}
     >
       <section

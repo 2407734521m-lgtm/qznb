@@ -130,6 +130,7 @@
   -webkit-backdrop-filter: blur(6px);
   padding: 16px;
   box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 .admin-shell-v3 .admin-modal-card {
   width: min(560px, 100%);

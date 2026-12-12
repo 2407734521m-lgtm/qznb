@@ -1,4 +1,5 @@
 import './AppAnnouncementDialog.css';
+import { useScrollLock } from '../lib/useScrollLock';
 
 export type AppAnnouncement = {
   id: number;
@@ -14,6 +15,7 @@ export default function AppAnnouncementDialog({
   announcement: AppAnnouncement;
   onDismiss: (id: number) => void;
 }) {
+  useScrollLock(true);
   return (
     <div className="qz-app-notice-overlay" role="presentation">
       <section className="qz-app-notice-card" role="dialog" aria-modal="true" aria-labelledby="qz-app-notice-title">

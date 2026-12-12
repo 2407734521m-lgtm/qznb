@@ -5,6 +5,7 @@ import Login from './Login';
 import GuestLoveWall from './GuestLoveWall';
 import VisitCounter from '../components/VisitCounter';
 import DitherVeil from '../components/fx4/DitherVeil';
+import { useScrollLock } from '../lib/useScrollLock';
 import GuestPosts from './GuestPosts';
 import './GuestBrowse.css';
 import './Guest.cruip.css';
@@ -185,6 +186,8 @@ export default function GuestBrowse({
   nickname, expiresAt, siteConfig, showLoveWall, showAnnouncements,
   loginOpen, loginEnabled, onOpenLogin, onCloseLogin, onExit,
 }: Props) {
+  // 游客登录框打开时锁住背后页面滚动（以前没锁，滑登录框会连带滑走页面）。
+  useScrollLock(loginOpen);
   function requestLogin() {
     onOpenLogin();
   }
@@ -256,6 +259,7 @@ export default function GuestBrowse({
         <div role="dialog" aria-modal="true" onClick={onCloseLogin} style={{
           position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center',
           justifyContent: 'center', padding: 20, background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(10px)',
+          overscrollBehavior: 'contain',
         }}>
           <section onClick={event => event.stopPropagation()} style={{ maxWidth: 360, width: '100%', background: '#fff', borderRadius: 20, padding: 22, textAlign: 'center' }}>
             <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>登录入口暂未开放</h2>
@@ -267,7 +271,7 @@ export default function GuestBrowse({
 
       {loginOpen && loginEnabled && (
         <div role="dialog" aria-modal="true" aria-label="登录或注册" onClick={onCloseLogin} style={{
-          position: 'fixed', inset: 0, zIndex: 1100, overflowY: 'auto',
+          position: 'fixed', inset: 0, zIndex: 1100, overflowY: 'auto', overscrollBehavior: 'contain',
           background: 'rgba(20,28,40,.72)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
         }}>
           <button type="button" onClick={onCloseLogin} aria-label="关闭登录窗口" style={{

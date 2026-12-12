@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
 import { LocationError, resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from '../lib/location';
 import './BroadcastPopup.css';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type BroadcastKind = 'popup' | 'location' | 'vote' | 'form' | 'signup' | 'refresh';
 type Broadcast = {
@@ -115,6 +116,8 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
   const [pokeTimes, setPokeTimes] = useState<number | null>(null);
   const currentRef = useRef<Broadcast | null>(null);
   currentRef.current = current;
+  // 位置征集等广播弹窗打开时锁住背后页面滚动（以前没锁，滑弹窗会连带滑走页面）。
+  useScrollLock(current !== null);
   // 本次会话已处理过的广播 id → 处理时刻；轮询据此跳过，避免关掉后立刻重弹。
   const actedRef = useRef<Map<number, number>>(new Map());
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeLinkUrl } from '../lib/richText';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 创建链接：给选中的文字贴一个网址（站内弹窗，不用原生 prompt）。
 // 没选中文字也能用：显示文字现填，贴到光标处；没写协议自动补 https://，
@@ -10,6 +11,7 @@ export default function LinkDialog({ open, linkText, onClose, onConfirm }: {
   onClose: () => void;
   onConfirm: (label: string, url: string) => void;
 }) {
+  useScrollLock(open);
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
@@ -40,7 +42,7 @@ export default function LinkDialog({ open, linkText, onClose, onConfirm }: {
         position: 'fixed', inset: 0, zIndex: 1200, padding: 18,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)', overscrollBehavior: 'contain',
       }}
     >
       <section

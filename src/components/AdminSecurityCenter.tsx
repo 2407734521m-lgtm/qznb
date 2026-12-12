@@ -6,6 +6,7 @@ import type { Database } from '../lib/database.types';
 import { alog, card, h3, mut, rowBtn, timeAgo } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type SensitiveWord = Database['public']['Tables']['sensitive_words']['Row'];
 type ModerationHit = Database['public']['Tables']['moderation_hits']['Row'];
@@ -86,6 +87,8 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
   const [wordBusyId, setWordBusyId] = useState<number | null>(null);
   const [hitBusyId, setHitBusyId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  // 添加敏感词小弹窗打开时锁住背后页面滚动（本页是后台页签，不是弹窗本身）。
+  useScrollLock(addOpen);
   const [newWord, setNewWord] = useState('');
   const [newLevel, setNewLevel] = useState('hide');
   const [adding, setAdding] = useState(false);
@@ -374,7 +377,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     </section>
 
     {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, overscrollBehavior: 'contain' }}
       onClick={() => setAddOpen(false)}>
       <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: 'var(--admin-surface, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', boxShadow: '0 12px 34px rgba(28,39,55,.12)' }}
         onClick={event => event.stopPropagation()}>

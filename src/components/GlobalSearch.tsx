@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
 import { useAuth } from '../auth';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type SearchResult = {
   kind: 'member' | 'post' | 'album' | 'notice';
@@ -28,6 +29,7 @@ function readHistory(historyKey: string): string[] {
 }
 
 export default function GlobalSearch({ open, onClose, initialQuery = '' }: { open: boolean; onClose: () => void; initialQuery?: string }) {
+  useScrollLock(open);
   const nav = useNavigate();
   const userId = useAuth().session?.user.id || 'guest';
   const historyKey = `qznb_search_history_v2:${userId}`;

@@ -1,6 +1,7 @@
 import { errorMessage } from '../lib/errorMessage';
 import { resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
 import { useEffect, useRef, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { trustedLoginAvailable } from '../lib/trustedLogin';
@@ -58,6 +59,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   const [mode, setMode] = useState<'login' | 'reg' | 'forgot'>('login');
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
+  // 隐私政策框打开时锁住背后页面滚动。
+  useScrollLock(showPrivacyPolicy);
   const PRIVACY_POLICY_VERSION = '2026-11-07-v3';
   const [ident, setIdent] = useState(''); // 登录标识
   const [pw, setPw] = useState('');
@@ -662,7 +665,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           </div>
         </motion.div>
       </div>
-      {showPrivacyPolicy && <div role="dialog" aria-modal="true" aria-labelledby="privacy-policy-title" onClick={() => setShowPrivacyPolicy(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, backdropFilter: 'blur(8px)' }}>
+      {showPrivacyPolicy && <div role="dialog" aria-modal="true" aria-labelledby="privacy-policy-title" onClick={() => setShowPrivacyPolicy(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, backdropFilter: 'blur(8px)', overscrollBehavior: 'contain' }}>
         <section onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 620, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', padding: 22, borderRadius: 18, color: '#f4f6ff', background: 'linear-gradient(160deg,#171d35,#0b1020)', border: '1px solid rgba(255,255,255,.16)', boxShadow: '0 24px 70px #000b' }}>
           <h2 id="privacy-policy-title" style={{ margin: '0 0 8px', fontSize: 22 }}>隐私政策与用户协议</h2>
           <p className="priv-note">版本：{PRIVACY_POLICY_VERSION} · 请认真阅读后再决定是否同意</p>

@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Cropper, { type Area } from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
 import ElasticSlider from './fx/ElasticSlider';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 头像裁剪（第 3 批功能件）：react-easy-crop（MIT，GitHub 项目，已用于壁纸裁剪）
 // 替代手搓的拖动/双指缩放；接口与输出不变——正方形裁剪、512x512 JPEG。
@@ -12,6 +14,8 @@ export default function AvatarCropper({ src, onDone, onCancel }:
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const croppedPixelsRef = useRef<Area | null>(null);
+  // 与 FeedbackModal 同理：portal 到 body 防路由容器拽偏位置，打开时锁滚动。
+  useScrollLock(true);
 
   async function confirm() {
     const area = croppedPixelsRef.current;
@@ -34,7 +38,7 @@ export default function AvatarCropper({ src, onDone, onCancel }:
     } finally { setBusy(false); }
   }
 
-  return (
+  return createPortal((
     <div className="crop-mask" onClick={onCancel}>
       <div className="crop-box" onClick={e => e.stopPropagation()}>
         <Cropper
@@ -64,5 +68,5 @@ export default function AvatarCropper({ src, onDone, onCancel }:
       </div>
       <p className="mut" style={{ fontSize: 12, margin: 0 }} onClick={e => e.stopPropagation()}>拖动照片调整位置，双指或滑杆缩放</p>
     </div>
-  );
+  ), document.body);
 }

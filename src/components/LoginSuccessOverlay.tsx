@@ -2,6 +2,7 @@ import { BRAND_NAME } from '../lib/brand';
 import BrandMark from './BrandMark';
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type LoginSuccessOverlayProps = {
   realName: string;
@@ -18,6 +19,7 @@ const AUTO_ENTER_MS = 1600;
  * The visual language follows the warm paper / ink / restrained clay palette.
  */
 export default function LoginSuccessOverlay({ realName, durationMs, onDone }: LoginSuccessOverlayProps) {
+  useScrollLock(true);
   const reduce = useReducedMotion();
   const [entering, setEntering] = useState(false);
   const timeoutRef = useRef<number | null>(null);
@@ -65,7 +67,7 @@ export default function LoginSuccessOverlay({ realName, durationMs, onDone }: Lo
       transition={{ duration: entering ? (reduce ? 0 : 0.78) : entranceDuration, ease: [0.22, 1, 0.36, 1] }}
       style={{
         position: 'fixed', inset: 0, zIndex: 1200, display: 'grid', placeItems: 'center',
-        overflow: 'hidden',
+        overflow: 'hidden', overscrollBehavior: 'contain',
         padding: 'calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px)',
         pointerEvents: 'auto', isolation: 'isolate', color: '#302d29',
         background: 'radial-gradient(ellipse at 50% 43%, rgba(174, 126, 96, .12), transparent 38%), radial-gradient(ellipse at 82% 16%, rgba(196, 177, 151, .13), transparent 42%), rgba(248, 246, 241, .97)',

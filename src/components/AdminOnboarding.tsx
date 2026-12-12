@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
 import { alog } from '../pages/admin/shared';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type Unconfirmed = {
   profile_id: string;
@@ -92,6 +93,8 @@ export default function AdminOnboarding({
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nudgeTarget, setNudgeTarget] = useState<{ id: string; name: string; kind: NudgeKind } | null>(null);
+  // 定向催回小弹窗打开时锁住背后页面滚动（本页是后台页签，不是弹窗本身）。
+  useScrollLock(nudgeTarget !== null);
   const [nudgeTitle, setNudgeTitle] = useState('');
   const [nudgeBody, setNudgeBody] = useState('');
   const [nudgeBusy, setNudgeBusy] = useState(false);
@@ -295,7 +298,7 @@ export default function AdminOnboarding({
         <div
           role="presentation"
           onClick={event => { if (event.target === event.currentTarget && !nudgeBusy) setNudgeTarget(null); }}
-          style={{ position: 'fixed', inset: 0, zIndex: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))', background: 'rgba(15, 23, 42, .48)' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))', background: 'rgba(15, 23, 42, .48)', overscrollBehavior: 'contain' }}
         >
           <section
             role="dialog" aria-modal="true" aria-labelledby="admin-onboarding-nudge-title" className="admin-modal-card"

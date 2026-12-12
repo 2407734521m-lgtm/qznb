@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import Cropper, { type Area } from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
 import bgUrl from '../assets/bg.jpg';
+import { useScrollLock } from '../lib/useScrollLock';
 import ElasticSlider from './fx/ElasticSlider';
 import { getWallpaper, setWallpaper, markOnboarded, GRADIENTS, type Wallpaper } from '../lib/wallpaper';
 import { analyzeWallpaper } from '../lib/wallpaperMaterial';
@@ -14,6 +15,7 @@ import { isDefaultWhiteWallpaper, smartDefaults, type WallpaperTokens } from '..
 // （拖动缩放、比例按视口宽高比夹取）再进预览；选新壁纸且没手动调过
 // 滑杆时按 tone 给 blur/dark 智能默认值。
 export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) {
+  useScrollLock(true);
   const [w, setW] = useState<Wallpaper>(getWallpaper);
   const [tokens, setTokens] = useState<WallpaperTokens | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,7 +132,7 @@ export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) 
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}
-      style={{ position: 'fixed', inset: 0, zIndex: 200, overflow: 'hidden' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 200, overflow: 'hidden', overscrollBehavior: 'contain' }}
     >
       {/* 实时预览背景 */}
       <div ref={previewRef} style={{

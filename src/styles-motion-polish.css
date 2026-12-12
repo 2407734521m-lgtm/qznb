@@ -126,7 +126,13 @@
 
 /* Site-wide motion accents inspired by Motion, React Bits and Aceternity.
    Keep effects transform/opacity based so mobile scrolling stays responsive. */
-.qz-route-transition{transform-origin:50% 20%;will-change:transform,opacity}
+/* 2026-12-12：只留 will-change:opacity。will-change:transform 会让路由容器
+   变成 fixed 后代的包含块（与 transform 同效），于是路由里的 fixed 弹窗
+   （反馈、赞助、裁剪、访客登录框、留言板底部栏等）改以整页为基准定位，
+   页面滚下去多远、弹窗就偏离可视区多远，用户得上下滑才能找到它
+   （Playwright 实测：滚 600px 后弹窗顶 -600、卡片偏出可视区）。
+   全屏页（粒子花等）早有 --fullscreen 分支只留 opacity，这里与之一致。 */
+.qz-route-transition{transform-origin:50% 20%;will-change:opacity}
 /* The particle-flower page uses a viewport-fixed canvas. Keep its route wrapper
    free of transform/will-change:transform so fixed descendants stay viewport-relative. */
 .qz-route-transition--fullscreen{transform:none!important;will-change:opacity}

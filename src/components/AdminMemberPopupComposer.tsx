@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useState } from 'react';
 import { confirmDialog } from '../lib/dialog';
+import { useScrollLock } from '../lib/useScrollLock';
 import { alog } from '../pages/admin/shared';
 import { supabase } from '../lib/supabase';
 
@@ -22,6 +23,7 @@ const overlay: React.CSSProperties = {
   justifyContent: 'center',
   padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
   background: 'rgba(15, 23, 42, .48)',
+  overscrollBehavior: 'contain',
 };
 
 const panel: React.CSSProperties = {
@@ -73,6 +75,7 @@ const expiryOptions = [
 ] as const;
 
 export default function AdminMemberPopupComposer({ recipient, createdBy, onClose, setMsg }: Props) {
+  useScrollLock(true);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [buttonLabel, setButtonLabel] = useState('知道了');

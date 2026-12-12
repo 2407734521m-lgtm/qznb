@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 反馈弹窗：登录页（未登录也能用）与站内共用
 export default function FeedbackModal({ kind, onClose }: { kind: 'login' | 'general'; onClose: () => void }) {
+  // 挂在 body 下（portal）：路由容器曾带 will-change:transform，
+  // fixed 弹窗会被它拽离可视区；portal 后只认视口。打开时锁住背后页面滚动。
+  useScrollLock(true);
   const session = useAuth().session;
   const draftKey = 'qz_feedback_draft_v1_' + kind;
   const draft = (() => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } })();
@@ -43,9 +48,9 @@ export default function FeedbackModal({ kind, onClose }: { kind: 'login' | 'gene
     setDone(true);
   }
 
-  return (
+  return createPortal((
     <div className="crop-mask" onClick={() => { if (done || (!name.trim() && !contact.trim() && !content.trim())) onClose(); }}>
-      <div className="card" style={{ width: 'min(92vw, 420px)', margin: 0, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' }}
+      <div className="card" style={{ width: 'min(92vw, 420px)', margin: 0, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', overscrollBehavior: 'contain' }}
         onClick={e => e.stopPropagation()}>
         {done ? (
           <>
@@ -73,5 +78,5 @@ export default function FeedbackModal({ kind, onClose }: { kind: 'login' | 'gene
         )}
       </div>
     </div>
-  );
+  ), document.body);
 }

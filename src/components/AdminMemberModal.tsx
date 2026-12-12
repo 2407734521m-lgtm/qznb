@@ -2,6 +2,7 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type Props = {
   memberId: string;
@@ -26,6 +27,7 @@ type Full = {
 
 /** 管理员点进成员的详情：看基础信息 + 高级修改 + 视频查看 */
 export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper }: Props) {
+  useScrollLock(true);
   const [f, setF] = useState<Full | null>(null);
   const [email, setEmail] = useState('');
   const [game, setGame] = useState('');
@@ -124,7 +126,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
   const vStatus = f?.intro_video_status || 'none';
 
   return (
-    <div className="admin-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, background: '#000a', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+    <div className="admin-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, background: '#000a', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overscrollBehavior: 'contain' }}>
       <div className="card admin-modal-card" onClick={e => e.stopPropagation()}
         style={{ width: '100%', maxWidth: 560, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', borderRadius: '18px 18px 0 0', margin: 0 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>

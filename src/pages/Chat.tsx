@@ -15,6 +15,7 @@ import VoiceGlow, { resolveVoiceGlow } from '../components/fx/VoiceGlow';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import { useCall } from '../lib/call';
+import { useScrollLock } from '../lib/useScrollLock';
 import { useGroupCall } from '../lib/groupCall';
 import { goBackOr } from '../components/BackButton';
 import { confirmDialog } from '../lib/dialog';
@@ -91,18 +92,16 @@ function MessageImagePreview({ url }: { url: string }) {
   const [opened, setOpened] = useState(false);
   const reduceMotion = Boolean(useReducedMotion());
 
+  // 图片预览打开时锁住背后页面滚动（以前只写 body 的 overflow，锁不住；见 useScrollLock）。
+  useScrollLock(opened);
+
   useEffect(() => {
     if (!opened) return;
-    const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpened(false);
     };
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', closeOnEscape);
-    };
+    return () => window.removeEventListener('keydown', closeOnEscape);
   }, [opened]);
 
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 站内日期/时间选择：替代浏览器原生 <input type="date"> / <input type="datetime-local">
 // （原生滚轮弹窗样式不受控、与站点风格不符）。点开是底部弹层滚轮（年/月/日[/时/分]），
@@ -105,6 +106,7 @@ export default function DateTimeField({ value, onChange, mode = 'datetime', min,
   style?: React.CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [draft, setDraft] = useState<Parts>(() => initialParts(value, mode, min));
 
   function openSheet() {
@@ -155,6 +157,7 @@ export default function DateTimeField({ value, onChange, mode = 'datetime', min,
           style={{
             position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)',
             display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+            overscrollBehavior: 'contain',
           }}
         >
           <style>{'.dtf-wheel::-webkit-scrollbar{display:none}@keyframes dtf-up{from{transform:translateY(28px);opacity:.5}to{transform:none;opacity:1}}'}</style>

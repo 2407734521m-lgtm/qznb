@@ -35,3 +35,22 @@ test('download page inline JavaScript remains syntactically valid', () => {
   assert.ok(scripts.length > 0, 'expected at least one inline script');
   scripts.forEach(source => assert.doesNotThrow(() => new vm.Script(source)));
 });
+
+test('lx-style dock shell: four tabs in app, scan tab absent on web', () => {
+  assert.match(html, /lx-dock/);
+  assert.match(html, /'lxView-' \+ name/);
+  assert.match(html, /appOnly: true/);
+  assert.match(html, /if \(tab\.appOnly && !inApp\) return;/);
+  assert.match(html, /lx-music-mobile/);
+});
+
+test('source filter, history segments and me settings are wired', () => {
+  assert.match(html, /lx-srcfilter/);
+  assert.match(html, /data-seg="download"/);
+  assert.match(html, /qz_musicdl_download_history_v1/);
+  assert.match(html, /qz_musicdl_preview_history_v1/);
+  assert.match(html, /qz_musicdl_quality/);
+  assert.match(html, /lx-preview-bar/);
+  assert.match(html, /\/my-playlists\?provider=/);
+  assert.match(html, /我的歌单/);
+});

@@ -244,6 +244,75 @@
   .provider-qr-card { max-width:360px; }
   #providerQrImg { width:min(236px,72vw); height:auto; aspect-ratio:1; padding:7px; margin:12px auto; border:1px solid #eaecf0; border-radius:16px; background:#fff; box-shadow:0 5px 18px rgba(16,24,40,.06); }
   .qr-status-pill { display:inline-flex; align-items:center; justify-content:center; min-height:32px; padding:6px 12px; margin:0 auto 10px; border-radius:999px; background:#f2f4f7; color:#475467; font-size:12.5px; line-height:1.5; }
+
+  /* 落雪风四栏壳：界面范式参考 GitHub lyswhut/lx-music-mobile（Apache-2.0）
+     与 MusicFree 底部 Tab/我的页结构思路（仅借思路，未抄代码），本站自研实现。 */
+  .wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .lx-view[hidden] { display:none !important; }
+  .lx-view { animation:lxIn .22s ease; }
+  @keyframes lxIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:reduce) { .lx-view { animation:none; } }
+  .lx-dock {
+    position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(12px + env(safe-area-inset-bottom)); z-index:40;
+    display:flex; gap:2px; padding:6px; border-radius:999px;
+    background:rgba(255,255,255,.82); backdrop-filter:blur(18px) saturate(1.4);
+    -webkit-backdrop-filter:blur(18px) saturate(1.4);
+    border:1px solid rgba(230,233,239,.9);
+    box-shadow:0 10px 32px rgba(16,24,40,.16);
+    max-width:calc(100vw - 24px);
+  }
+  .lx-dock button {
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+    min-width:64px; min-height:50px; padding:6px 10px 5px;
+    border:0; border-radius:999px; background:transparent; cursor:pointer;
+    color:#667085; font-size:11px; font-weight:650;
+    transition:background .18s ease,color .18s ease,transform .15s ease;
+  }
+  .lx-dock button svg { width:21px; height:21px; }
+  .lx-dock button:active { transform:scale(.94); }
+  .lx-dock button.active { background:#172033; color:#fff; }
+  @media (max-width:380px) { .lx-dock button { min-width:56px; padding-left:7px; padding-right:7px; } }
+  .lx-srcfilter { display:flex; gap:7px; overflow-x:auto; padding:12px 2px 2px; scrollbar-width:none; }
+  .lx-srcfilter::-webkit-scrollbar { display:none; }
+  .lx-srcfilter button {
+    flex:none; border:1px solid #eaecf0; background:#f8fafc; color:#475467;
+    border-radius:999px; padding:7px 13px; font-size:12px; font-weight:650; cursor:pointer;
+  }
+  .lx-srcfilter button.active { background:#172033; border-color:#172033; color:#fff; }
+  .lx-seg { display:flex; gap:4px; padding:4px; border-radius:999px; background:#eef1f5; margin-bottom:12px; }
+  .lx-seg button {
+    flex:1; border:0; border-radius:999px; background:transparent; cursor:pointer;
+    min-height:38px; font-size:13px; font-weight:650; color:#667085;
+  }
+  .lx-seg button.active { background:#fff; color:#101828; box-shadow:0 2px 8px rgba(16,24,40,.1); }
+  .lx-hist-item { display:flex; gap:10px; align-items:center; padding:11px 2px; border-top:1px solid #f0f2f5; }
+  .lx-hist-item:first-of-type { border-top:0; }
+  .lx-hist-main { flex:1; min-width:0; }
+  .lx-hist-name { font-size:13.5px; font-weight:600; color:#101828; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lx-hist-meta { font-size:11.5px; color:#667085; margin-top:2px; line-height:1.5; }
+  .lx-empty { color:#98a2b3; font-size:13px; text-align:center; padding:22px 0; }
+  .lx-hist-head { display:flex; align-items:center; justify-content:space-between; }
+  .lx-clear { border:0; background:transparent; color:#98a2b3; font-size:12px; padding:6px; cursor:pointer; }
+  .lx-me-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    border:0; border-top:1px solid #f0f2f5; background:transparent; cursor:pointer;
+    padding:13px 2px; font-size:14px; color:#101828; }
+  .lx-me-row:first-of-type { border-top:0; }
+  .lx-me-row small { display:block; color:#667085; font-size:11.5px; margin-top:2px; }
+  .lx-me-row .lx-arrow { margin-left:auto; color:#98a2b3; }
+  .lx-quality { display:flex; gap:7px; flex-wrap:wrap; margin-top:8px; }
+  .lx-quality button { border:1px solid #eaecf0; background:#f8fafc; color:#475467;
+    border-radius:999px; padding:7px 13px; font-size:12px; font-weight:650; cursor:pointer; }
+  .lx-quality button.active { background:#2459c5; border-color:#2459c5; color:#fff; }
+  /* 试听条常驻 Dock 上方 */
+  #previewPanel.lx-preview-bar {
+    position:fixed; left:50%; transform:translateX(-50%); z-index:39;
+    bottom:calc(84px + env(safe-area-inset-bottom));
+    width:min(688px,calc(100vw - 24px)); margin:0;
+    background:rgba(248,250,255,.94); backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    box-shadow:0 10px 30px rgba(16,24,40,.16);
+  }
 </style>
 </head>
 <body>
@@ -2407,6 +2476,525 @@
       checkLogin();
     });
   })();
+})();
+</script>
+<script>
+/* 落雪风四栏壳（搜歌/历史/扫描/我的）：界面范式参考 GitHub
+   lyswhut/lx-music-mobile（Apache-2.0，保留署名）与 MusicFree
+   底部 Tab/我的页结构思路（仅借思路，未抄代码），本站自研。
+   只搬运既有卡片进视图，不改既有功能逻辑与接口。 */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var wrap = document.querySelector('.wrap');
+  if (!wrap || !$('plTitle')) return;
+  var inApp = !!window.MusicDL;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (_) {} }
+  function lsKeys(prefix) {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) out.push(k);
+      }
+    } catch (_) {}
+    return out;
+  }
+  function lsList(k) {
+    try { var v = JSON.parse(lsGet(k) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (_) { return []; }
+  }
+
+  /* ---------- 视图与 Dock ---------- */
+  var searchCard = $('plTitle').closest('.card');
+  var views = {};
+  ['search', 'history', 'scan', 'me'].forEach(function (name) {
+    var sec = document.createElement('section');
+    sec.className = 'lx-view';
+    sec.id = 'lxView-' + name;
+    sec.hidden = true;
+    wrap.appendChild(sec);
+    views[name] = sec;
+  });
+  if (searchCard) views.search.appendChild(searchCard);
+  if ($('ncmCard')) views.scan.appendChild($('ncmCard'));
+  ['siteCard', 'loginCard', 'providersCard'].forEach(function (id) {
+    if ($(id)) views.me.appendChild($(id));
+  });
+  var notice = wrap.querySelector(':scope > .notice');
+  if (notice) views.me.appendChild(notice);
+
+  var ICONS = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+    scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg>',
+    me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'
+  };
+  var TABS = [
+    { name: 'search', label: '搜歌' },
+    { name: 'history', label: '历史' },
+    { name: 'scan', label: '扫描', appOnly: true },
+    { name: 'me', label: '我的' }
+  ];
+  var dock = document.createElement('nav');
+  dock.className = 'lx-dock';
+  dock.setAttribute('aria-label', '音乐下载导航');
+  var dockBtns = {};
+  TABS.forEach(function (tab) {
+    if (tab.appOnly && !inApp) return; /* 网页版不出现扫描栏，不做假按钮 */
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.view = tab.name;
+    b.innerHTML = ICONS[tab.name] + '<span>' + tab.label + '</span>';
+    b.addEventListener('click', function () { showView(tab.name); });
+    dock.appendChild(b);
+    dockBtns[tab.name] = b;
+  });
+  document.body.appendChild(dock);
+
+  var current = '';
+  function showView(name) {
+    if (name === 'scan' && !inApp) name = 'search';
+    if (!views[name]) name = 'search';
+    current = name;
+    Object.keys(views).forEach(function (k) { views[k].hidden = k !== name; });
+    Object.keys(dockBtns).forEach(function (k) {
+      dockBtns[k].classList.toggle('active', k === name);
+      dockBtns[k].setAttribute('aria-current', k === name ? 'page' : 'false');
+    });
+    lsSet('qz_musicdl_view', name);
+    if (name === 'history') renderHistory();
+    window.scrollTo({ top: 0 });
+  }
+
+  /* ---------- 试听条常驻 Dock 上方 ---------- */
+  var preview = $('previewPanel');
+  if (preview) {
+    preview.classList.add('lx-preview-bar');
+    document.body.appendChild(preview);
+  }
+
+  /* ---------- 来源筛选 ---------- */
+  var SOURCES = [
+    { key: 'all', label: '全部' },
+    { key: 'netease', label: '网易云' },
+    { key: 'kugou', label: '酷狗' },
+    { key: 'qq', label: 'QQ音乐' },
+    { key: 'qishui', label: '汽水' },
+    { key: 'bodian', label: '波点' }
+  ];
+  var activeSource = 'all';
+  var filterBar = document.createElement('div');
+  filterBar.className = 'lx-srcfilter';
+  filterBar.setAttribute('aria-label', '按来源筛选');
+  SOURCES.forEach(function (s) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s.label;
+    b.dataset.source = s.key;
+    if (s.key === 'all') b.classList.add('active');
+    b.addEventListener('click', function () {
+      activeSource = s.key;
+      filterBar.querySelectorAll('button').forEach(function (x) {
+        x.classList.toggle('active', x.dataset.source === activeSource);
+      });
+      applySourceFilter();
+    });
+    filterBar.appendChild(b);
+  });
+  var tracksBox = $('tracks');
+  if (tracksBox && tracksBox.parentNode) tracksBox.parentNode.insertBefore(filterBar, tracksBox);
+
+  function rowSource(row) {
+    var badge = row.querySelector('.src-badge');
+    if (badge) {
+      for (var i = 0; i < badge.classList.length; i++) {
+        var c = badge.classList[i];
+        if (c.indexOf('src-') === 0 && c !== 'src-badge') return c.slice(4);
+      }
+    }
+    return 'netease'; /* 歌单/收藏里的歌无来源徽标，均为网易云 */
+  }
+  function applySourceFilter() {
+    if (!tracksBox) return;
+    tracksBox.querySelectorAll('.track').forEach(function (row) {
+      row.style.display = (activeSource === 'all' || rowSource(row) === activeSource) ? '' : 'none';
+    });
+  }
+  if (tracksBox && window.MutationObserver) {
+    new MutationObserver(function () { applySourceFilter(); })
+      .observe(tracksBox, { childList: true });
+  }
+
+  /* ---------- 历史（搜索/下载/试听） ---------- */
+  var DL_KEY = 'qz_musicdl_download_history_v1';
+  var PV_KEY = 'qz_musicdl_preview_history_v1';
+  function pushHistory(key, item) {
+    var list = lsList(key).filter(function (x) { return x && x.name !== item.name; });
+    list.unshift(item);
+    lsSet(key, JSON.stringify(list.slice(0, 100)));
+  }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return '';
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+      ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  var histCard = document.createElement('div');
+  histCard.className = 'card';
+  histCard.innerHTML =
+    '<div class="lx-seg" role="tablist" aria-label="历史分类">' +
+    '<button type="button" data-seg="search" class="active">搜索</button>' +
+    '<button type="button" data-seg="download">下载</button>' +
+    '<button type="button" data-seg="preview">试听</button></div>' +
+    '<div class="lx-hist-head"><h2 id="lxHistTitle" style="margin:0;">搜索历史</h2>' +
+    '<button type="button" class="lx-clear" id="lxHistClear">清空</button></div>' +
+    '<div id="lxHistList"></div>' +
+    '<p class="mut" style="margin:10px 0 0;">历史保存在此设备；下载结果同时记入本站后台的音乐下载记录。</p>';
+  views.history.appendChild(histCard);
+  var histSeg = 'search';
+  histCard.querySelectorAll('[data-seg]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      histSeg = b.dataset.seg;
+      histCard.querySelectorAll('[data-seg]').forEach(function (x) {
+        x.classList.toggle('active', x.dataset.seg === histSeg);
+      });
+      renderHistory();
+    });
+  });
+  $('lxHistClear').addEventListener('click', function () {
+    if (histSeg === 'search') lsKeys('qz_music_search_history_v1').forEach(lsDel);
+    else if (histSeg === 'download') lsDel(DL_KEY);
+    else lsDel(PV_KEY);
+    renderHistory();
+    var sh = $('searchHistory');
+    if (sh && histSeg === 'search') sh.hidden = true;
+  });
+
+  function renderHistory() {
+    var box = $('lxHistList');
+    if (!box) return;
+    var titles = { search: '搜索历史', download: '下载历史', preview: '试听历史' };
+    $('lxHistTitle').textContent = titles[histSeg];
+    box.innerHTML = '';
+    if (histSeg === 'search') {
+      var words = [];
+      lsKeys('qz_music_search_history_v1').forEach(function (k) {
+        lsList(k).forEach(function (w) {
+          if (typeof w === 'string' && w.trim() && words.indexOf(w) < 0) words.push(w);
+        });
+      });
+      if (!words.length) { box.innerHTML = '<p class="lx-empty">还没有搜索记录</p>'; return; }
+      words.forEach(function (word) {
+        var item = document.createElement('div');
+        item.className = 'lx-hist-item';
+        item.innerHTML = '<div class="lx-hist-main"><div class="lx-hist-name">' + esc(word) +
+          '</div></div><button type="button" class="dlbtn">再搜一次</button>';
+        item.querySelector('button').addEventListener('click', function () {
+          showView('search');
+          if ($('kw')) $('kw').value = word;
+          if ($('searchBtn') && !$('searchBtn').disabled) $('searchBtn').click();
+        });
+        box.appendChild(item);
+      });
+      return;
+    }
+    var list = lsList(histSeg === 'download' ? DL_KEY : PV_KEY);
+    if (!list.length) {
+      box.innerHTML = '<p class="lx-empty">' +
+        (histSeg === 'download' ? '还没有下载记录' : '还没有试听记录') + '</p>';
+      return;
+    }
+    list.forEach(function (x) {
+      var item = document.createElement('div');
+      item.className = 'lx-hist-item';
+      var meta = [x.artist, x.source, fmtTime(x.at)].filter(Boolean).join(' · ');
+      if (histSeg === 'download') {
+        meta += ' · ' + (inApp ? 'App 内自选保存位置' : '浏览器默认下载目录');
+      }
+      item.innerHTML = '<div class="lx-hist-main"><div class="lx-hist-name">' + esc(x.name) +
+        '</div><div class="lx-hist-meta">' + esc(meta) + '</div></div>';
+      box.appendChild(item);
+    });
+  }
+
+  /* 记录下载/试听历史（只观察既有按钮与标题，不改原逻辑） */
+  document.addEventListener('click', function (e) {
+    var start = e.target.closest ? e.target.closest('#downloadOptionsStart') : null;
+    if (start) {
+      var name = ($('downloadOptionsName') || {}).textContent || '';
+      var meta = ($('downloadOptionsMeta') || {}).textContent || '';
+      if (name.trim()) {
+        pushHistory(DL_KEY, {
+          name: name.trim(), artist: meta.trim(), source: '网易云', at: Date.now()
+        });
+      }
+      return;
+    }
+    var pv = e.target.closest ? e.target.closest('[data-preview]') : null;
+    if (pv) {
+      var row = pv.closest('.track');
+      var nameEl = row ? row.querySelector('.tname') : null;
+      var metaEl = row ? row.querySelector('.tmeta') : null;
+      var badge = row ? row.querySelector('.src-badge') : null;
+      var title = nameEl ? nameEl.childNodes[0] : null;
+      if (title && title.textContent.trim()) {
+        pushHistory(PV_KEY, {
+          name: title.textContent.trim(),
+          artist: metaEl ? metaEl.textContent.split(' · ')[0] : '',
+          source: badge ? badge.textContent.split(' · ')[0] : '网易云',
+          at: Date.now()
+        });
+      }
+    }
+  }, true);
+
+  /* ---------- 我的：下载记录入口 + 设置 ---------- */
+  var meCard = document.createElement('div');
+  meCard.className = 'card';
+  meCard.innerHTML =
+    '<h2>记录与设置</h2>' +
+    '<button type="button" class="lx-me-row" id="lxGoDownloads"><span>下载记录' +
+    '<small>查看下载历史（歌名 / 来源 / 时间 / 保存位置）</small></span>' +
+    '<span class="lx-arrow">›</span></button>' +
+    '<div style="padding:13px 2px;border-top:1px solid #f0f2f5;">' +
+    '<div style="font-size:14px;">默认音质</div>' +
+    '<p class="mut" style="margin:3px 0 0;">下载完整版时优先的音质偏好（保存在此设备）；' +
+    '下载取源时按此音质请求；实际音质以来源返回的完整版地址为准，付费/VIP 歌不绕过。</p>' +
+    '<div class="lx-quality" id="lxQuality">' +
+    '<button type="button" data-q="standard">标准</button>' +
+    '<button type="button" data-q="higher">较高</button>' +
+    '<button type="button" data-q="exhigh">极高</button></div></div>' +
+    '<div style="padding:13px 2px;border-top:1px solid #f0f2f5;font-size:14px;">下载目录' +
+    '<p class="mut" style="margin:3px 0 0;">' +
+    (inApp ? 'App 内下载时可自行选择保存位置和文件名；扫描转换的文件保存在 Download/千栀音乐。'
+           : '浏览器打开时保存到浏览器默认下载目录；扫描转换仅在千栀音乐下载 App 内可用。') +
+    '</p></div>' +
+    '<div style="padding:13px 2px;border-top:1px solid #f0f2f5;font-size:14px;">关于' +
+    '<p class="mut" style="margin:3px 0 0;">千栀音乐下载 · 五平台聚合搜歌，歌曲后标来源；' +
+    '没绑自己的账号时用共享账号搜歌试听，下载只下免费完整版。界面范式参考落雪音乐移动版。</p></div>';
+  views.me.appendChild(meCard);
+  if (notice) views.me.appendChild(notice);
+  $('lxGoDownloads').addEventListener('click', function () {
+    histSeg = 'download';
+    histCard.querySelectorAll('[data-seg]').forEach(function (x) {
+      x.classList.toggle('active', x.dataset.seg === 'download');
+    });
+    showView('history');
+  });
+  var quality = lsGet('qz_musicdl_quality') || 'standard';
+  var qBox = $('lxQuality');
+  function paintQuality() {
+    qBox.querySelectorAll('button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.q === quality);
+    });
+  }
+  qBox.querySelectorAll('button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      quality = b.dataset.q;
+      lsSet('qz_musicdl_quality', quality);
+      paintQuality();
+    });
+  });
+  paintQuality();
+
+
+  /* 默认音质真接线：下载取源请求按所选音质改写 quality 参数 */
+  var origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = function (input, init) {
+      try {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.indexOf('/song/url') >= 0 && url.indexOf('quality=') >= 0) {
+          var q = lsGet('qz_musicdl_quality') || 'standard';
+          var next = url.replace(/quality=[^&]*/, 'quality=' + encodeURIComponent(q));
+          if (typeof input === 'string') input = next;
+          else input = new Request(next, input);
+        }
+      } catch (_) {}
+      return origFetch.call(this, input, init);
+    };
+  }
+
+
+  /* ---------- 我的歌单（五平台） ---------- */
+  var PL_DEFS = [
+    { provider: 'netease', label: '网易云音乐' },
+    { provider: 'kugou', label: '酷狗音乐' },
+    { provider: 'qq', label: 'QQ音乐' },
+    { provider: 'qishui', label: '汽水音乐' },
+    { provider: 'bodian', label: '波点音乐' }
+  ];
+  var plCard = document.createElement('div');
+  plCard.className = 'card';
+  plCard.innerHTML = '<h2>我的歌单</h2>' +
+    '<p class="mut" style="margin:0 0 4px;">登录各平台账号后，查看自己的歌单（我喜欢的 / 创建的 / 收藏的）。' +
+    '没登录的平台先在上方「我的音乐账号」扫码绑定。</p><div id="lxPlRows"></div>' +
+    '<div id="lxPlPanel"></div>';
+  views.me.insertBefore(plCard, meCard);
+
+  function siteToken() {
+    try {
+      var s = JSON.parse(lsGet('qz_site_session_v1') || 'null');
+      return s && s.access_token ? s.access_token : '';
+    } catch (_) { return ''; }
+  }
+  function dlGet(path) {
+    return fetch('/api/dl' + path, {
+      headers: { 'Authorization': 'Bearer ' + siteToken() },
+      credentials: 'same-origin'
+    }).then(function (r) { return r.json().catch(function () { return {}; }); });
+  }
+  function plPanel(html) { $('lxPlPanel').innerHTML = html; }
+  var KIND_LABEL = { liked: '我喜欢的', created: '我创建的', collected: '我收藏的' };
+
+  function renderPlRows(boundById) {
+    var box = $('lxPlRows');
+    box.innerHTML = '';
+    PL_DEFS.forEach(function (def) {
+      var bound = boundById && boundById[def.provider];
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'lx-me-row';
+      row.innerHTML = '<span>' + esc(def.label) + '歌单<small>' +
+        (bound ? '已绑定' + (bound.nickname ? ' · ' + esc(bound.nickname) : '') + '，点开看歌单'
+               : '未绑定，点开先去扫码绑定') +
+        '</small></span><span class="lx-arrow">›</span>';
+      row.addEventListener('click', function () { openProviderPlaylists(def, bound); });
+      box.appendChild(row);
+    });
+  }
+  function loadPlStatus() {
+    if (!siteToken()) { renderPlRows(null); return; }
+    dlGet('/providers/status').then(function (d) {
+      var byId = {};
+      (d.providers || []).forEach(function (p) {
+        if (p && p.provider && p.bound) byId[p.provider === 'qqmusic' ? 'qq' : p.provider] = p;
+      });
+      renderPlRows(byId);
+    }).catch(function () { renderPlRows(null); });
+  }
+  loadPlStatus();
+
+  function openProviderPlaylists(def, bound) {
+    if (def.provider === 'netease') {
+      showView('search');
+      if ($('favBtn') && !$('favBtn').disabled) $('favBtn').click();
+      else if ($('listMeta')) $('listMeta').textContent = '网易云歌单要先扫码登录网易云（在「我的」页上方登录卡）。';
+      return;
+    }
+    if (!bound) {
+      plPanel('<p class="mut" style="margin:10px 0 0;">还没绑定' + esc(def.label) +
+        '。在上方「我的音乐账号」里点「扫码绑定」，绑好再回来点这里看歌单。</p>');
+      var pc = $('providersCard');
+      if (pc) pc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    plPanel('<p class="mut" style="margin:10px 0 0;">正在读取' + esc(def.label) + '歌单…</p>');
+    dlGet('/my-playlists?provider=' + encodeURIComponent(def.provider)).then(function (d) {
+      if (!d || d.ok !== true || !Array.isArray(d.playlists)) {
+        plPanel('<p class="mut" style="margin:10px 0 0;">' +
+          esc((d && d.message) || '歌单读取失败，请稍后再试。') + '</p>');
+        return;
+      }
+      if (!d.playlists.length) {
+        plPanel('<p class="mut" style="margin:10px 0 0;">这个账号还没有歌单。</p>');
+        return;
+      }
+      var html = (d.note ? '<p class="mut" style="margin:10px 0 0;">' + esc(d.note) + '</p>' : '');
+      plPanel(html);
+      d.playlists.forEach(function (p) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'plist';
+        b.innerHTML = '<span style="flex:1;min-width:0;text-align:left;">' + esc(p.name) +
+          '<span class="src-badge src-' + esc(def.provider) + '">' + esc(p.sourceLabel || def.label) + '</span><br><small>' +
+          esc(KIND_LABEL[p.kind] || '歌单') + ' · ' + (p.trackCount || 0) + ' 首</small></span><span>›</span>';
+        b.addEventListener('click', function () { openPlaylistTracks(def, p); });
+        $('lxPlPanel').appendChild(b);
+      });
+    }).catch(function () {
+      plPanel('<p class="mut" style="margin:10px 0 0;">歌单读取失败，检查网络后重试。</p>');
+    });
+  }
+
+  function openPlaylistTracks(def, playlist) {
+    plPanel('<p class="mut" style="margin:10px 0 0;">正在读取「' + esc(playlist.name) + '」…</p>');
+    dlGet('/my-playlist-tracks?provider=' + encodeURIComponent(def.provider) +
+      '&id=' + encodeURIComponent(playlist.id)).then(function (d) {
+      if (!d || d.ok !== true || !Array.isArray(d.songs)) {
+        plPanel('<p class="mut" style="margin:10px 0 0;">' +
+          esc((d && d.message) || '歌单歌曲读取失败，请稍后再试。') + '</p>');
+        return;
+      }
+      plPanel('<p class="mut" style="margin:10px 0 4px;">「' + esc(playlist.name) + '」共 ' +
+        d.songs.length + ' 首 · 来源 ' + esc(def.label) +
+        '（此来源可试听，下载完整版请选网易云来源）</p>');
+      d.songs.forEach(function (t) {
+        var item = document.createElement('div');
+        item.className = 'lx-hist-item';
+        item.innerHTML = '<div class="lx-hist-main"><div class="lx-hist-name">' + esc(t.name) +
+          '<span class="src-badge src-' + esc(t.source || def.provider) + '">' +
+          esc(t.sourceLabel || def.label) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' +
+          (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') +
+          '</div><div class="lx-hist-meta">' + esc(t.artist || '') + '</div></div>' +
+          '<button type="button" class="dlbtn">试听</button>';
+        item.querySelector('button').addEventListener('click', function () {
+          playPlaylistPreview(def, t, item);
+        });
+        $('lxPlPanel').appendChild(item);
+      });
+    }).catch(function () {
+      plPanel('<p class="mut" style="margin:10px 0 0;">歌单歌曲读取失败，检查网络后重试。</p>');
+    });
+  }
+
+  var plPreviewTimer = null;
+  function playPlaylistPreview(def, t, item) {
+    var audio = $('previewAudio');
+    var panel = $('previewPanel');
+    if (!audio || !panel) return;
+    panel.hidden = false;
+    $('previewTitle').textContent = t.name + ' · ' + (t.artist || '');
+    $('previewCountdown').textContent = '正在准备试听…';
+    fetch('/api/dl/preview', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + siteToken(), 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ provider: def.provider, id: t.id, hash: t.hash || '' })
+    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (d) {
+        if (!d || d.ok !== true || !d.url) {
+          $('previewCountdown').textContent = (d && d.message) || '这首歌暂时拿不到试听地址。';
+          return;
+        }
+        audio.src = d.url;
+        $('previewCountdown').textContent = d.trial ? '试听片段 · 最多 30 秒' : '最多试听 30 秒';
+        audio.play().catch(function () {
+          $('previewCountdown').textContent = '点播放器上的播放键开始试听。';
+        });
+        if (plPreviewTimer) clearTimeout(plPreviewTimer);
+        plPreviewTimer = setTimeout(function () { audio.pause(); }, 30000);
+        pushHistory(PV_KEY, { name: t.name, artist: t.artist || '', source: def.label, at: Date.now() });
+      }).catch(function () {
+        $('previewCountdown').textContent = '试听失败，检查网络后重试。';
+      });
+  }
+
+  /* ---------- 初始视图：没登录本站先到「我的」登录 ---------- */
+  var savedView = lsGet('qz_musicdl_view');
+  var hasSite = !!lsGet('qz_site_session_v1');
+  showView(hasSite && savedView ? savedView : (hasSite ? 'search' : 'me'));
 })();
 </script>
 </body>

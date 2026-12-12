@@ -28,7 +28,8 @@ import '../styles-admin-reference-motion.css'; // 全站动效层：切页过渡
 import '../styles-admin-reference-mobile.css'; // 手机端清理 + 按钮统一：390px 顶栏去重、主键统一琥珀药丸、标题防切，必须最最后引入
 import '../styles-admin-overview-grove.css';
 import '../styles-admin-grove.css'; // 总览 Grove 改版：只覆盖总览页，必须最后引入
-import '../styles-admin-ops-studio.css'; // 运营指挥台与全后台偏好：最终覆盖层
+import '../styles-admin-ops-studio.css'; // 运营指挥台与全后台偏好
+import '../styles-admin-organize.css'; // 后台导航整理与界面统一：最终覆盖层
 import AdminWorkspace, { ADMIN_EXTERNAL_LINKS } from '../components/AdminWorkspace';
 import AdminGuestAccess from '../components/AdminGuestAccess';
 import AdminSystemCenter from '../components/AdminSystemCenter';

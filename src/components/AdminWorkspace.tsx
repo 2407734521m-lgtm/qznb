@@ -7,6 +7,7 @@ import {
   updateAdminPreferences,
   type AdminPreferences,
 } from '../lib/adminPreferences';
+import { ADMIN_NAV_GROUPS, ADMIN_TAB_SHORT_LABELS, adminGroupFor } from '../lib/adminNavigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 type AdminTab = [string, string, boolean];
@@ -31,13 +32,7 @@ export const ADMIN_EXTERNAL_LINKS: Record<string, string> = {
   cardsAdmin: 'https://cards.qianzhi.pw/admin',
 };
 
-const NAV_GROUPS = [
-  { label: '工作台', ids: ['overview', 'opsStudio', 'analytics'] },
-  { label: '成员与权限', ids: ['accounts', 'invite', 'approvals', 'mySecurity'] },
-  { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit', 'cardsAdmin'] },
-  { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'feedback', 'zhiOrders', 'coupleQuiz'] },
-  { label: '系统管理', ids: ['backups', 'release', 'appCenter', 'appClickStats', 'logs', 'security', 'system', 'guestAccess', 'settings', 'test'] },
-] as const;
+const NAV_GROUPS = ADMIN_NAV_GROUPS;
 
 const ICON_PATHS: Record<string, string> = {
   overview: 'M3 3h7v7H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 14h7v7H3z',
@@ -95,46 +90,46 @@ function AdminIcon({ name, size = 18 }: { name: string; size?: number }) {
 }
 
 function groupFor(id: string) {
-  return NAV_GROUPS.find(group => (group.ids as readonly string[]).includes(id))?.label ?? '管理功能';
+  return adminGroupFor(id);
 }
 
 function descriptionFor(id: string) {
   const descriptions: Record<string, string> = {
-    overview: '查看站点运行概况、待处理事项与最近活动。',
+    overview: '先看今天要处理什么，再进对应队列。',
     opsStudio: '134 个运营工具：巡检、优先级、简报、导出、健康、安全与班级活动。',
-    analytics: '汇总成员活跃、内容增长与站点运行指标。',
+    analytics: '看趋势和增长；即时待办去「待处理」或指挥台。',
     accounts: '管理成员账号、角色、状态与使用权限。',
     invite: '管理邀请入口与注册邀请码。',
-    mySecurity: '修改登录账号名、登录密码与二级密码。',
+    mySecurity: '只管你自己的账号：登录名、主站密码、后台独立密码与二级密码。',
     approvals: '集中处理需要超级管理员审批的申请。',
-    moderate: '处理举报、违规内容与社区审核任务。',
-    reviewCenter: '集中处理歌声墙、表白墙、游戏段位、举报与反馈的待审核事项。',
+    moderate: '帖子、评论、举报与回收站的专项处理；统一队列先去「待处理」。',
+    reviewCenter: '所有待审队列的统一入口；需要细查时再进表白、歌声等专项页。',
     contentManager: '管理相册照片、时间线、心愿与时光胶囊：隐藏、恢复、删除与撤销删除。',
     musicDownloads: '查看成员下载音乐的记录。',
-    notifications: '查看全站通知与发送通知活动。',
+    notifications: '查看站内通知记录与已读状态；发送广播和弹窗去「沟通中心」。',
     loveWall: '管理表白墙内容与发布状态。',
     songWall: '管理匿名歌声投稿与审核状态。',
     authorizedRequests: '查看并处理经过授权的申请队列。',
     board: '发布和维护站点公告与首页内容。',
     events: '管理社区活动与活动参与情况。',
     game: '维护游戏段位资料和相关审核。',
-    communication: '统一管理弹窗广播、成员定向消息、预约发布与触达记录。',
+    communication: '发送弹窗广播、定向消息与预约发布；通知记录查询在「通知中心」。',
     bulkEmail: '管理面向成员的邮件通知。',
 
     feedback: '查看成员反馈、建议与问题报告。',
     zhiOrders: '给栀提交改站工单：先提交、再确认，确认后才执行。',
     coupleQuiz: '查看「小陈想问」的答题记录：每道题的答案与停留时间，含未答完进度。',
     backups: '查看备份任务与恢复点。',
-    release: '查看网站与项目的版本发布和更新记录。',
-    appCenter: '发布移动端软件版本和专属公告，查看网页版与移动端成员。',
-    appClickStats: '查看谁点了哪个单独软件、点了多少次。',
+    release: '查看网站部署历史与当前构建；App 发版去「应用管理」。',
+    appCenter: '发布 App 版本、强制更新与软件公告；点击数据在「软件点击统计」。',
+    appClickStats: '只看软件点击数据；发布新版去「应用管理」。',
     recruit: '管理瑞氏集团招聘职位与应聘申请，审核通过后发送录用通知邮件。',
     cardsAdmin: '圣诞贺卡站后台：查看信件、打开记录与点击统计（新窗口打开）。',
     logs: '审查重要管理操作和系统日志。',
-    security: '检查登录安全、会话与风险记录。',
-    system: '查看系统诊断、维护与运行状态。',
-    guestAccess: '控制游客入口、浏览时长、开放计划与公开内容。',
-    settings: '配置全站管理设置。',
+    security: '全站防护：敏感词、限流、命中记录与异常成员提醒。',
+    system: '系统监控：数据库、在线连接、备份与邮件等运行状态。',
+    guestAccess: '只管游客：入口、浏览时长、开放计划与公开范围。',
+    settings: '全站开关与维护模式；游客细则在「游客管理」。',
     test: '执行管理端测试与回归检查。',
   };
   return descriptions[id] ?? `管理 ${BRAND_NAME} 站点的相关功能。`;
@@ -230,6 +225,7 @@ export default function AdminWorkspace({
 
   const groups = useMemo(() => NAV_GROUPS.map(group => ({
     label: group.label,
+    description: group.description,
     items: group.ids
       .map(id => tabs.find(item => item[0] === id))
       .filter((item): item is AdminTab => Boolean(item))
@@ -247,8 +243,8 @@ export default function AdminWorkspace({
     const favorites = favoriteIds.map(id => byId.get(id)).filter((item): item is {id:string;label:string;href:string|undefined} => Boolean(item));
     const recent = recentIds.filter(id => !favoriteIds.includes(id)).map(id => byId.get(id)).filter((item): item is {id:string;label:string;href:string|undefined} => Boolean(item));
     return [
-      ...(favorites.length ? [{ label: '常用功能', items: favorites }] : []),
-      ...(recent.length ? [{ label: '最近访问', items: recent }] : []),
+      ...(favorites.length ? [{ label: '常用功能', description: '你收藏的入口', items: favorites }] : []),
+      ...(recent.length ? [{ label: '最近访问', description: '刚刚打开过', items: recent }] : []),
       ...groups,
     ];
   }, [availableItems, favoriteIds, recentIds, groups]);
@@ -266,7 +262,7 @@ export default function AdminWorkspace({
       .slice(0, 8);
   }, [availableItems, favoriteIds, recentIds]);
   const referenceNavItems = useMemo(() => (
-    ['overview', 'opsStudio', 'analytics', 'accounts', 'moderate', 'board', 'communication', 'settings']
+    ['overview', 'opsStudio', 'reviewCenter', 'accounts', 'board', 'communication', 'analytics', 'settings']
       .map(id => availableItems.find(item => item.id === id))
       .filter((item): item is { id: string; label: string; href: string | undefined } => Boolean(item))
   ), [availableItems]);
@@ -776,7 +772,15 @@ export default function AdminWorkspace({
                   ...previous, [group.label]: !previous[group.label],
                 }))}
               >
-                <span>{group.label}</span>
+                <span className="admin-nav-group-heading">
+                  <strong>{group.label}</strong>
+                  <small>{group.description}</small>
+                </span>
+                {group.items.reduce((sum, item) => sum + todoCountFor(item.id), 0) > 0 && (
+                  <span className="admin-nav-group-badge">
+                    {Math.min(99, group.items.reduce((sum, item) => sum + todoCountFor(item.id), 0))}
+                  </span>
+                )}
                 <AdminIcon name="chevron" size={13} />
               </button>
               <div className={['admin-nav-group-items', collapsedGroups[group.label] ? 'is-group-collapsed' : ''].join(' ')}>
@@ -877,6 +881,7 @@ export default function AdminWorkspace({
                 aria-label={item.label} aria-current={activeTab === item.id ? 'page' : undefined}
                 title={item.label} onClick={() => choose(item.id)}>
                 <AdminIcon name={item.id} size={17} />
+                <span className="admin-reference-topnav-label">{ADMIN_TAB_SHORT_LABELS[item.id] ?? item.label}</span>
               </button>
             ))}
           </nav>
@@ -885,7 +890,7 @@ export default function AdminWorkspace({
             aria-label="搜索管理功能" aria-haspopup="dialog" aria-expanded={paletteOpen}
             onClick={() => { setQuery(''); setPaletteOpen(true); }}>
             <AdminIcon name="search" size={16} />
-            <span>搜索</span>
+            <span>搜功能 / 记录</span>
             <kbd>Ctrl K</kbd>
           </button>
           <span className="admin-console-role">{isSuper ? '超级管理员' : '内容管理员'}</span>
@@ -909,7 +914,10 @@ export default function AdminWorkspace({
         <main className="admin-workspace-content">
           <div key={activeTab} className={['admin-page-heading', activeTab === 'overview' ? 'is-dashboard-heading' : ''].filter(Boolean).join(' ')}>
             <div className="admin-page-heading-copy">
-              <p className="admin-page-greeting">欢迎回来，管理员 · {new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</p>
+              <p className="admin-page-greeting">
+                <span className="admin-page-group-chip">{currentGroup}</span>
+                <span>{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</span>
+              </p>
               <h1>{current?.[1] ?? '工作台'}</h1>
               <p>{descriptionFor(activeTab)}</p>
             </div>
@@ -966,7 +974,7 @@ export default function AdminWorkspace({
                   >{todoCountFor(item.id) > 99 ? '99+' : todoCountFor(item.id)}</span>
                 )}
               </span>
-              <span>{item.label}</span>
+              <span>{ADMIN_TAB_SHORT_LABELS[item.id] ?? item.label}</span>
           </>);
           return item.href ? (
             <a key={item.id}

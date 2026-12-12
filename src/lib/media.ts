@@ -53,6 +53,7 @@ export function useSignedUrl(bucket: string, path?: string | null) {
     setUrl(null);
     if (!path) return;
     if (/^https?:\/\//.test(path)) { setUrl(path); return; }
+    let retried = false;
     const load = () => {
       getSignedUrls(bucket, [path]).then(value => {
         if (!alive) return;
@@ -60,7 +61,11 @@ export function useSignedUrl(bucket: string, path?: string | null) {
         // 缓存条目在 3500 秒后过期、复用阈值为剩余 60 秒；57 分钟时
         // 剩余不足 60 秒，getSignedUrls 会重新签名，刷新到新 URL。
         timer = setTimeout(load, 57 * 60_000);
-      }).catch(() => {});
+      }).catch(() => {
+        if (!alive || retried) return;
+        retried = true;
+        timer = setTimeout(load, 2000);
+      });
     };
     load();
     return () => { alive = false; if (timer) clearTimeout(timer); };

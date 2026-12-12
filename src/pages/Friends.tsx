@@ -146,7 +146,8 @@ function FriendAvatar({ person, size = 48 }: { person: Friend; size?: number }) 
   const url = useSignedUrl('avatars', person.avatar_path);
   return (
     <div className="im-list-avatar" style={{ width: size, height: size }}>
-      {url ? <img src={url} alt="" /> : <span>{(person.display_name ?? person.username ?? '?').slice(0, 1)}</span>}
+      <span aria-hidden="true">{(person.display_name ?? person.username ?? '?').slice(0, 1)}</span>
+      {url && <img src={url} alt="" onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
     </div>
   );
 }
@@ -1171,7 +1172,8 @@ export default function Friends() {
       {/* 参考图布局：左头像、居中标题、右侧筛选。 */}
       <header className="im-inbox-head chatcn-inbox-head">
         <button type="button" className="chatcn-profile-button" aria-label="打开个人主页" onClick={() => nav('/me')}>
-          {myAvatarUrl ? <img src={myAvatarUrl} alt="" /> : <span className="chatcn-profile-fallback">{myUsername.slice(0, 1) || '我'}</span>}
+          <span className="chatcn-profile-fallback" aria-hidden="true">{myUsername.slice(0, 1) || '我'}</span>
+          {myAvatarUrl && <img src={myAvatarUrl} alt="" onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
         </button>
         <div className="chatcn-inbox-title">{section === 'private' ? '聊天' : '通知'}</div>
         {section === 'private' && (
@@ -1297,7 +1299,7 @@ export default function Friends() {
           {(
             <div className="im-inbox-tabs">
               <button type="button" className={tab === 'discover' ? 'on' : ''} onClick={() => setTab('discover')}>找人</button>
-              <button type="button" onClick={() => { setTab('messages'); switchFilter('all'); }}>私信 · {loading ? '…' : visibleConversations.length}</button>
+              <button type="button" className={tab === 'messages' ? 'on' : ''} onClick={() => { setTab('messages'); switchFilter('all'); }}>私信 · {loading ? '…' : visibleConversations.length}</button>
               <button type="button" className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>好友 · {loading ? '…' : friends.length}</button>
               <button type="button" className={tab === 'reqs' ? 'on' : ''} onClick={() => setTab('reqs')}>请求{loading ? ' · …' : reqs.length > 0 ? ' · ' + reqs.length : ''}</button>
               <button type="button" className={tab === 'blocked' ? 'on' : ''} onClick={() => setTab('blocked')}>黑名单 · {loading ? '…' : blockedMembers.length}</button>

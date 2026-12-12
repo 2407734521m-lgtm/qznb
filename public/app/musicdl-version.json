@@ -1,7 +1,7 @@
 {
-  "versionName": "1.2.2",
-  "versionCode": 5,
+  "versionName": "2.0",
+  "versionCode": 6,
   "apkUrl": "https://qianzhi.pw/app/qianzhi-musicdl.apk",
   "forceUpdate": false,
-  "notes": "新版本 1.2.2：\n· 更新提醒换成站内样式：以后新版提醒直接在下载页里显示，不再弹系统灰框\n· 包含 1.2.1 的修复：NCM 扫描点不动已修好\n点「立即更新」下载安装，覆盖旧版。"
+  "notes": "新版本 2.0：原生 Android 版，不再套网页。登录本站账号后扫码登录网易云，搜歌、试听、下载 MP3、看我的歌单都在 App 里直接完成。覆盖安装旧版即可。"
 }

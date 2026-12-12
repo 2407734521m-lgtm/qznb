@@ -1052,6 +1052,14 @@
     opts = opts || {};
     var st = oneClickState();
     if (st === 'needs-site') {
+      // App 内：走系统浏览器授权（原生 MusicDL.openAuth 拼 PKCE 授权 URL），
+      // 不走 WebView 内嵌登录；网页版保持原来的弹窗行为。
+      if (inApp && window.MusicDL && typeof window.MusicDL.openAuth === 'function') {
+        window.__qzAuthPending = true;
+        setOneClickStatus('已打开浏览器授权，完成后自动回到 App；如果没回来，再点一次一键登录。');
+        window.MusicDL.openAuth();
+        return;
+      }
       // a/b：不猜有没有账号，两条路都给——弹窗里“去网站注册 / 我有账号，去登录”都在。
       setOneClickStatus('还没有本站账号？先去注册（QQ 邮箱验证），注册完回来再点一次一键登录；有账号就直接登录本站。');
       showSiteGatePopup();
@@ -1105,6 +1113,35 @@
     switchToMeView();
     startQr();
   }
+  // ---- 浏览器授权回跳：原生换码成功后调 __qzSetSiteSession，失败调 __qzAuthError ----
+  // 只有本次点过一键登录（__qzAuthPending 为真）才接受会话；其余一律忽略。
+  window.__qzSetSiteSession = function (sessionJsonString) {
+    if (!window.__qzAuthPending) return;
+    var sess = null;
+    try { sess = JSON.parse(sessionJsonString); } catch (_) { return; }
+    if (!sess || typeof sess.access_token !== 'string' || !sess.access_token
+        || typeof sess.refresh_token !== 'string' || !sess.refresh_token) return;
+    saveSiteSession({
+      access_token: sess.access_token,
+      refresh_token: sess.refresh_token,
+      expires_at: Date.now() + (Number(sess.expires_in) || 3600) * 1000,
+      user_id: (sess.user && sess.user.id) || '',
+      label: ''
+    });
+    window.__qzAuthPending = false;
+    siteAuthLost = false;
+    renderSiteLoggedIn();
+    checkLogin();
+    setOneClickStatus('已通过浏览器授权登录本站账号。');
+  };
+  window.__qzAuthError = function (kind) {
+    window.__qzAuthPending = false;
+    var text = '授权没完成，点一键登录可以再试一次。';
+    if (kind === 'denied') text = '已拒绝授权，点一键登录可以再试一次。';
+    else if (kind === 'expired') text = '授权过期了，请重新点一键登录。';
+    else if (kind === 'state') text = '校验没通过，请重新点一键登录。';
+    setOneClickStatus(text);
+  };
   // 本站凭证失效：先用旧凭证尽力调一次 logout-local（原生 fetch、失败静默，
   // 不走 apiFetch，避免 401 递归），再清会话与同步标记、锁住音乐、只显示本站登录卡。
   function onSiteAuthLost() {

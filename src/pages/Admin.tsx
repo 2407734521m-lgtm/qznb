@@ -449,6 +449,12 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'coupleQuiz' && isSuper && <CoupleQuizTab setMsg={setMsg} />}
           {tab === 'game' && <GameTab setMsg={setMsg} />}
           {tab === 'test' && isSuper && <TestTab setMsg={setMsg} />}
+          {!activeTabUnknown && !activeTabForbidden && ADMIN_EXTERNAL_LINKS[tab] && (
+            <div className="center" style={{ minHeight: '40vh', flexDirection: 'column', gap: 12 }}>
+              <p style={{ margin: 0 }}>是外部后台，在新窗口打开，本页不显示内容。</p>
+              <button type="button" className="mini" onClick={() => window.open(ADMIN_EXTERNAL_LINKS[tab], '_blank', 'noopener,noreferrer')}>在新窗口打开</button>
+            </div>
+          )}
           {(activeTabUnknown || activeTabForbidden) && (
             <div className="center" style={{ minHeight: '40vh' }}>
               {activeTabForbidden ? '需要超级管理员权限才能打开这个功能。' : '这个管理功能不存在或已被移除。'}

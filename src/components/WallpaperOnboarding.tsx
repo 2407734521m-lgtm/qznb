@@ -115,14 +115,14 @@ export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) 
     boxShadow: active ? '0 0 0 2px #ffffffaa, 0 6px 18px #0009' : 'none',
   });
 
-  // 样张配色：有 token 用适配色，纯白默认用现行默认色。
+  // 样张配色：有 token 用适配色，纯白默认用现行默认色。Dock 例外：按用户指令固定之前的白色，预览与真 Dock 一致。
   const sample = tokens ? {
     ink: tokens.ink, muted: tokens.muted, surface: tokens.surface,
     border: tokens.border, accent: tokens.accent, onAccent: tokens.onAccent,
-    dock: tokens.dockGlass, accentSoft: tokens.accentSoft, onAccentSoft: tokens.onAccentSoft,
+    dock: 'linear-gradient(145deg, rgba(255,255,255,.86), rgba(244,248,254,.72))', accentSoft: tokens.accentSoft, onAccentSoft: tokens.onAccentSoft,
   } : {
     ink: '#202733', muted: '#737d8b', surface: '#ffffff', border: '#e7eaee',
-    accent: '#526b8c', onAccent: '#ffffff', dock: 'rgba(255,255,255,.84)',
+    accent: '#526b8c', onAccent: '#ffffff', dock: 'linear-gradient(145deg, rgba(255,255,255,.86), rgba(244,248,254,.72))',
     accentSoft: '#eef2f7', onAccentSoft: '#202733',
   };
   const cropAspect = Math.min(1.6, Math.max(0.45, window.innerWidth / Math.max(1, window.innerHeight)));
@@ -163,13 +163,13 @@ export default function WallpaperOnboarding({ onDone }: { onDone: () => void }) 
         </div>
         <div style={{
           marginTop: 16, marginInline: 'auto', width: 'min(320px, 100%)', height: 52,
-          borderRadius: 26, background: sample.dock, border: `1px solid ${sample.border}`,
+          borderRadius: 26, background: sample.dock, border: '1px solid rgba(255,255,255,.96)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-around',
-          fontSize: 11.5, color: sample.muted,
+          fontSize: 11.5, color: 'rgba(44,62,80,.94)',
         }}>
           <span style={{
             padding: '6px 12px', borderRadius: 16, fontWeight: 650,
-            background: sample.accentSoft, color: sample.onAccentSoft,
+            background: 'rgba(38,59,79,.10)', color: '#263b4f',
           }}>首页</span>
           <span>动态</span>
           <span>成员</span>

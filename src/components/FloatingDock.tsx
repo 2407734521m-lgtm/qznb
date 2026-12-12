@@ -22,22 +22,14 @@ const TAB_CLASS = 'qz-floating-dock-tab';
 // 红点样式也放这里：旧的 .qz26-dock-unread 只挂在已死的 .qz-ios26-liquid-dock
 // 选择器下，现役 Dock 里看不见；这里按现役 class 重新给一份，带弹出动画。
 const TAB_CSS = `
-/* 材质走共享玻璃 token（fx/glass.css，效果 16）：胶囊几何与四栏布局不变，
-   只换表面。文字色与选中底片随玻璃深浅配对切换，对比度在两种玻璃上都达标。 */
+/* 材质走共享玻璃 token（fx/glass.css，效果 16）：胶囊几何与四栏布局不变。
+   Dock 按用户 2026-12-12 指令固定之前的白色：不随壁纸/系统深色/外观变色，
+   文字与选中底片恒为深色配浅底。 */
 .${TAB_CLASS} { color: rgba(44, 62, 80, .94); }
 .${TAB_CLASS}[aria-current="page"] { color: #263b4f; }
 .qz-floating-dock-pill-bg {
   background: rgba(38, 59, 79, .10);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(38,59,79,.06);
-}
-@media (prefers-color-scheme: dark) {
-  .${TAB_CLASS} { color: rgba(226, 235, 248, .78); }
-  .${TAB_CLASS}[aria-current="page"] { color: #eef3fa; }
-  .qz-floating-dock-pill-bg {
-    background: rgba(255, 255, 255, .14);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(255,255,255,.05);
-  }
-  .qz-floating-dock .qz26-dock-unread { border-color: rgba(20,25,38,.94); }
 }
 .${TAB_CLASS}:focus-visible {
   outline: none;

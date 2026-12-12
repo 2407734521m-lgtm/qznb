@@ -198,6 +198,23 @@ export const ADMIN_OPS_TOOLS: AdminOpsTool[] = [
   tool('class-seat-plan', '座位随机排布', 'class', '把名单随机排成座位表。', 'seatPlan', '座位 随机'),
   tool('class-anniversary', '纪念日计算', 'class', '计算班级纪念日已经过去多少天。', 'anniversary', '纪念日 日期'),
   tool('class-slogan', '班级口号生成', 'class', '根据输入关键词生成班级口号。', 'slogan', '口号 班级'),
+  // 实用功能：直接产出名单、文件、文案或跳转，不做摆设。
+  tool('practical-urgent', '处理最紧急待办', 'command', '按风险分找出最该先处理的队列并一键直达。', 'practical:urgent', '紧急 直达 待办'),
+  tool('practical-today-plan', '今日处理计划', 'command', '按待办和活跃数据生成今天的处理顺序。', 'practical:todayPlan', '计划 今日 顺序'),
+  tool('practical-incomplete', '复制未完善资料名单', 'members', '列出缺头像、简介或真实姓名的成员并复制名单。', 'practical:incomplete', '未完善 名单 复制'),
+  tool('practical-not-joined', '复制未加入名单', 'members', '列出尚未加入班级的成员并复制名单。', 'practical:notJoined', '未加入 名单 复制'),
+  tool('practical-usernames', '复制全部用户名', 'members', '一键复制全部成员用户名，每行一个。', 'practical:usernames', '用户名 复制 名单'),
+  tool('practical-invite-check', '邀请码库存检查', 'members', '看启用中邀请码和新成员增速，提示是否要补码。', 'practical:inviteCheck', '邀请码 库存'),
+  tool('practical-announcement', '生成今日公告草稿', 'comms', '结合今日数据和输入主题生成可复制公告。', 'practical:announcement', '公告 草稿 文案'),
+  tool('practical-nudge', '生成催办文案', 'comms', '按未完善人数生成礼貌的催完善资料文案。', 'practical:nudge', '催办 提醒 文案'),
+  tool('practical-links', '复制入口链接包', 'comms', '一键复制主站、后台、音乐、贺卡等入口纯文本链接。', 'practical:links', '链接 复制 入口'),
+  tool('practical-export-members', '下载成员名单 CSV', 'exports', '直接下载成员名单，不含邮箱和电话。', 'practical:exportMembers', '下载 csv 成员'),
+  tool('practical-export-queues', '下载待办清单', 'exports', '把各队列数量和等待时间下载成 Markdown。', 'practical:exportQueues', '下载 待办 markdown'),
+  tool('practical-site-check', '站点入口巡检', 'health', '逐个探测主站、后台、音乐、贺卡、问答入口是否可达。', 'practical:siteCheck', '巡检 入口 可达'),
+  tool('practical-content-advice', '内容活跃建议', 'content', '按近 7 天动态、评论、照片给出补内容建议。', 'practical:contentAdvice', '活跃 建议 内容'),
+  tool('practical-config-export', '备份后台个人配置', 'personal', '下载收藏、最近、视图、待办和显示偏好 JSON。', 'practical:configExport', '备份 配置 导出'),
+  tool('practical-config-import', '恢复后台个人配置', 'personal', '把备份 JSON 粘贴到文案输入框后运行即可恢复。', 'practical:configImport', '恢复 配置 导入'),
+  tool('practical-clear-local', '清理指挥台本地记录', 'personal', '清收藏、最近、视图和个人待办，需输入确认词。', 'practical:clearLocal', '清理 本地 记录'),
 ];
 
 export function parseLines(value: string): string[] {

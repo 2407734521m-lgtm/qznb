@@ -748,3 +748,27 @@
     padding-inline: 8px;
   }
 }
+
+/* 常用实用功能：首屏可点，结果直接产出 */
+.admin-ops-practical-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.admin-ops-practical-head span { font-size: 11px; font-weight: 800; letter-spacing: .12em; color: #b45309; }
+.admin-ops-practical-head h3 { margin: 2px 0 0; font-size: 19px; }
+.admin-ops-practical-head p { margin: 0; color: var(--admin-muted, #7b8494); font-size: 12.5px; text-align: right; }
+.admin-ops-practical-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.admin-ops-practical-grid button {
+  display: grid; gap: 3px; min-height: 64px; padding: 12px; text-align: left;
+  border: 1px solid rgba(30, 41, 59, .1); border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(248,250,252,.92));
+  cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.admin-ops-practical-grid button:hover { transform: translateY(-1px); border-color: rgba(180, 83, 9, .28); box-shadow: 0 10px 24px rgba(30, 41, 59, .08); }
+.admin-ops-practical-grid button:active { transform: scale(.985); }
+.admin-ops-practical-grid button:disabled { opacity: .55; cursor: wait; }
+.admin-ops-practical-grid strong { font-size: 14px; line-height: 1.3; }
+.admin-ops-practical-grid small { color: var(--admin-muted, #7b8494); font-size: 11.5px; line-height: 1.35; }
+@media (max-width: 760px) {
+  .admin-ops-practical-head { display: grid; gap: 4px; }
+  .admin-ops-practical-head p { text-align: left; }
+  .admin-ops-practical-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .admin-ops-practical-grid button { min-height: 58px; padding: 10px; }
+}

@@ -135,7 +135,7 @@ const [query, setQuery] = useState('');
 const [category, setCategory] = useState<string>('all');
 const [result, setResult] = useState<Result>({
 title: '运营指挥台已就绪',
-body: '这里把分散在 35 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 134 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
+body: '这里把分散在 35 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 150 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
 });
 const [inputText, setInputText] = useState('');
 const [namesText, setNamesText] = useState('');
@@ -412,11 +412,11 @@ window.setTimeout(() => window.print(), 150);
 return;
 }
 if (action === 'shortcuts') {
-showResult({ title: tool.title, body: 'Ctrl / ⌘ + K：打开命令面板，可搜功能、拼音首字母、动作和具体记录\n?：打开快捷键说明\ng 后接 o/p/a/r/f/l/s/c：快速跳到总览/指挥台/账号/审核/反馈/日志/设置/沟通\nAlt + 1–8：打开常用功能\nEsc：关闭命令面板或移动导航\n在指挥台搜索框输入关键词：筛选 134 个工具'});
+showResult({ title: tool.title, body: 'Ctrl / ⌘ + K：打开命令面板，可搜功能、拼音首字母、动作和具体记录\n?：打开快捷键说明\ng 后接 o/p/a/r/f/l/s/c：快速跳到总览/指挥台/账号/审核/反馈/日志/设置/沟通\nAlt + 1–8：打开常用功能\nEsc：关闭命令面板或移动导航\n在指挥台搜索框输入关键词：筛选 150 个工具'});
 return;
 }
 
-const localOnly = action.startsWith('template:') || action.startsWith('copyCheck:') || [
+const localOnly = action.startsWith('template:') || action.startsWith('copyCheck:') || ['practical:links', 'practical:configExport', 'practical:configImport', 'practical:clearLocal'].includes(action) || [
 'quietHours', 'topicIdeas', 'boardTitles', 'eventCopy', 'weeklyPlan',
 'textRisk', 'contactScan', 'duplicateLines', 'readingTime', 'variablePreview',
 'linkExtract', 'channelConvert', 'browserCheck', 'networkCheck', 'storageUsage',
@@ -435,6 +435,207 @@ reportTargets: {}, feedbackKinds: {}, auditActions: {}, errors: [],
 : await ensureSnapshot();
 const m = (key: string) => metric(data, key);
 const queues = queueRows(data);
+
+
+if (action.startsWith('practical:')) {
+const kind = action.slice('practical:'.length);
+const memberName = (member: Member) => member.display_name || member.real_name || member.username;
+const copyText = async (text: string) => {
+try { await navigator.clipboard?.writeText(text); return true; } catch { return false; }
+};
+if (kind === 'urgent') {
+const top = queues.find(row => row.count > 0);
+showResult({
+title: tool.title,
+body: top ? `最紧急队列：${top.label}\n待处理：${top.count} 项\n最久等待：${ageLabel(top.oldestAt)}\n风险分：${top.score.toFixed(1)}\n\n点下方按钮直接去处理，处理完回指挥台再巡检一次。` : '当前没有待处理积压，队列是干净的。',
+go: top?.tab,
+goLabel: top ? `去处理${top.label}` : undefined,
+});
+return;
+}
+if (kind === 'todayPlan') {
+const pending = queues.filter(row => row.count > 0);
+const lines = [
+`今日处理计划（${new Date().toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}）`,
+`健康分 ${healthScore(data)}，待办共 ${pending.reduce((sum, row) => sum + row.count, 0)} 项`,
+'',
+...pending.map((row, index) => `${index + 1}. 处理${row.label} ${row.count} 项（最久等待 ${ageLabel(row.oldestAt)}）`),
+pending.length ? '' : '1. 队列干净，重点跟进新成员和内容活跃',
+`${pending.length + 1}. 跟进未完善资料成员，复制名单逐个提醒`,
+`${pending.length + 2}. 发一条公告或活动预告，保持班级活跃`,
+`${pending.length + 3}. 巡检站点入口，确认主站和后台都可达`,
+];
+showResult({ title: tool.title, body: lines.join('\n'), go: pending[0]?.tab, goLabel: pending[0] ? `先处理${pending[0].label}` : undefined });
+return;
+}
+if (kind === 'incomplete' || kind === 'notJoined' || kind === 'usernames') {
+let rows: string[] = [];
+let heading = '';
+if (kind === 'incomplete') {
+heading = '未完善资料成员';
+rows = data.members.filter(member => !member.avatar_path || !member.bio || !member.real_name)
+.map(member => `${memberName(member)}（@${member.username}）：缺${[!member.avatar_path && '头像', !member.bio && '简介', !member.real_name && '真实姓名'].filter(Boolean).join('、')}`);
+} else if (kind === 'notJoined') {
+heading = '未加入班级成员';
+rows = data.members.filter(member => !member.joined).map(member => `${memberName(member)}（@${member.username}）`);
+} else {
+heading = '全部成员用户名';
+rows = data.members.map(member => member.username);
+}
+const copied = rows.length ? await copyText(rows.join('\n')) : false;
+showResult({
+title: tool.title,
+body: rows.length ? `${heading}共 ${rows.length} 人${copied ? '，名单已复制到剪贴板' : '（自动复制失败，可点复制结果）'}：\n\n${rows.join('\n')}` : `${heading}：没有符合条件的成员。`,
+go: 'accounts', goLabel: '去账号管理',
+});
+return;
+}
+if (kind === 'inviteCheck') {
+const active = m('inviteActive');
+const fresh = m('newMembers7d') ?? 0;
+showResult({
+title: tool.title,
+body: `启用中邀请码：${active ?? '未读取'} 个\n近 7 天新成员：${fresh} 人\n\n${active === 0 ? '现在没有启用中的邀请码，新同学进不来，建议马上补一个。' : active !== null && active <= 2 ? '邀请码偏少，建议再生成几个备用。' : '邀请码库存正常。'}`,
+go: 'invite', goLabel: '去邀请码管理',
+});
+return;
+}
+if (kind === 'announcement') {
+const body = `【${topic === '班级活动' ? '班级公告' : topic}】\n\n同学们好，今天班级站有 ${m('postsToday') ?? 0} 条新动态，近 7 天共有 ${m('posts7d') ?? 0} 条动态、${m('comments7d') ?? 0} 条评论。\n还没完善头像和简介的同学，记得补一下，方便大家认人。\n有活动、照片和想说的话，都可以直接发到班级站。\n\n入口：https://qianzhi.pw/`;
+const copied = await copyText(body);
+showResult({ title: tool.title, body: `${body}\n\n${copied ? '公告已复制，可直接粘贴到公告或沟通中心。' : '自动复制失败，可点复制结果。'}`, go: 'board', goLabel: '去发公告' });
+return;
+}
+if (kind === 'nudge') {
+const incomplete = data.members.filter(member => !member.avatar_path || !member.bio || !member.real_name);
+const notJoined = data.members.filter(member => !member.joined);
+const body = `提醒一下：还有 ${incomplete.length} 位同学资料没完善（头像/简介/真实姓名），${notJoined.length} 位同学还没完成加入班级。\n麻烦大家花一分钟补一下，方便同学之间认人，也方便后面活动报名统计。\n入口：https://qianzhi.pw/`;
+const copied = await copyText(body);
+showResult({ title: tool.title, body: `${body}\n\n${copied ? '催办文案已复制。' : '自动复制失败，可点复制结果。'}`, go: 'communication', goLabel: '去沟通中心发送' });
+return;
+}
+if (kind === 'links') {
+const body = [
+'Class Memory 入口链接包',
+'主站：https://qianzhi.pw/',
+'管理员后台：https://admin.qianzhi.pw/',
+'运营指挥台：https://admin.qianzhi.pw/?tab=opsStudio',
+'音乐站：https://music.qianzhi.pw/',
+'圣诞贺卡：https://cards.qianzhi.pw/',
+'情侣问答：https://love.qianzhi.pw/',
+'招聘页：https://qianzhi.pw/#/jobs',
+].join('\n');
+const copied = await copyText(body);
+showResult({ title: tool.title, body: `${body}\n\n${copied ? '链接包已复制，都是纯文本，手机长按可复制单条。' : '自动复制失败，可点复制结果。'}` });
+return;
+}
+if (kind === 'exportMembers') {
+const csv = toCsv([
+['显示名', '用户名', '真实姓名', '角色', '已加入', '注册时间'],
+...data.members.map(member => [member.display_name ?? '', member.username, member.real_name ?? '', member.role, member.joined ? '是' : '否', member.created_at]),
+]);
+downloadText(`class-members-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8');
+showResult({ title: tool.title, body: `已下载成员名单 CSV，共 ${data.members.length} 人。\n不包含邮箱和电话。`, go: 'accounts', goLabel: '去账号管理' });
+return;
+}
+if (kind === 'exportQueues') {
+const body = [
+'# 待办清单',
+`生成时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}`,
+'',
+...queues.map(row => `- ${row.label}：${row.count} 项，最久等待 ${ageLabel(row.oldestAt)}`),
+].join('\n');
+downloadText(`admin-queues-${new Date().toISOString().slice(0, 10)}.md`, body, 'text/markdown;charset=utf-8');
+showResult({ title: tool.title, body: `已下载待办清单。\n\n${body}`, go: 'reviewCenter', goLabel: '去处理待办' });
+return;
+}
+if (kind === 'siteCheck') {
+const sites: Array<[string, string]> = [
+['主站', 'https://qianzhi.pw/'],
+['管理员后台', 'https://admin.qianzhi.pw/'],
+['音乐站', 'https://music.qianzhi.pw/'],
+['圣诞贺卡', 'https://cards.qianzhi.pw/'],
+['情侣问答', 'https://love.qianzhi.pw/'],
+['招聘页', 'https://qianzhi.pw/#/jobs'],
+];
+const rows: string[] = [];
+for (const [name, url] of sites) {
+const started = performance.now();
+try {
+await fetch(url, { mode: 'no-cors', cache: 'no-store' });
+rows.push(`${name}：可达（${Math.round(performance.now() - started)}ms）${url}`);
+} catch {
+rows.push(`${name}：当前浏览器无法到达 ${url}`);
+}
+}
+showResult({ title: tool.title, body: `${rows.join('\n')}\n\n说明：跨站探测只能证明当前浏览器能连通，不能证明对方返回了正确页面；打不开时先换网络再判断。` });
+return;
+}
+if (kind === 'contentAdvice') {
+const posts = m('posts7d') ?? 0;
+const comments = m('comments7d') ?? 0;
+const photos = m('photos7d') ?? 0;
+const advice: string[] = [];
+if (posts === 0) advice.push('近 7 天没有新动态：先发一条班级公告或活动预告带头。');
+else if (posts < 5) advice.push(`近 7 天动态只有 ${posts} 条：可以发起一个话题征集或照片分享。`);
+else advice.push(`近 7 天动态 ${posts} 条，节奏不错，挑一条置顶或精选。`);
+if (comments < posts) advice.push(`评论 ${comments} 条少于动态：管理员先去每条动态下留言互动。`);
+if (photos === 0) advice.push('近 7 天没有新照片：提醒同学上传活动照片到相册。');
+if ((m('noImagePosts') ?? 0) > 0) advice.push(`有 ${m('noImagePosts')} 条无图动态：鼓励发动态时带图，更容易被点开。`);
+showResult({ title: tool.title, body: advice.map((item, index) => `${index + 1}. ${item}`).join('\n'), go: 'board', goLabel: '去发公告带头' });
+return;
+}
+if (kind === 'configExport') {
+const keys = [
+'qznb-admin-favorites', 'qznb-admin-recent', 'qznb-admin-collapsed-groups',
+'qznb-admin-sidebar-collapsed', 'qznb-admin-ops-favorites', 'qznb-admin-ops-recent',
+'qznb-admin-ops-views', 'qznb-admin-personal-todos', 'qznb-admin-preferences-v1',
+];
+const payload: Record<string, unknown> = { version: 1, exportedAt: new Date().toISOString() };
+for (const key of keys) payload[key] = loadJson(key, null);
+downloadText(`admin-config-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+showResult({ title: tool.title, body: '已下载后台个人配置 JSON：收藏、最近访问、分组折叠、侧栏状态、指挥台收藏/视图、个人待办和显示偏好。\n不包含账号、密码和任何成员数据。换手机或清缓存前先备份一份。' });
+return;
+}
+if (kind === 'configImport') {
+let payload: Record<string, unknown>;
+try { payload = JSON.parse(inputText); } catch {
+showResult({ title: tool.title, body: '没读到有效配置：先运行“备份后台个人配置”下载 JSON，把文件内容粘贴到上方“文案 / 文本输入”框，再运行本工具。' });
+return;
+}
+const allowed = new Set([
+'qznb-admin-favorites', 'qznb-admin-recent', 'qznb-admin-collapsed-groups',
+'qznb-admin-sidebar-collapsed', 'qznb-admin-ops-favorites', 'qznb-admin-ops-recent',
+'qznb-admin-ops-views', 'qznb-admin-personal-todos', 'qznb-admin-preferences-v1',
+]);
+let applied = 0;
+for (const [key, value] of Object.entries(payload)) {
+if (!allowed.has(key) || value === null) continue;
+saveJson(key, value);
+applied += 1;
+}
+const next = updateAdminPreferences(loadAdminPreferences());
+setPreferences(next);
+setFavorites(loadJson('qznb-admin-ops-favorites', []));
+setRecent(loadJson('qznb-admin-ops-recent', []));
+setSavedViews(loadJson('qznb-admin-ops-views', []));
+setTodos(loadJson('qznb-admin-personal-todos', []));
+showResult({ title: tool.title, body: applied ? `已恢复 ${applied} 项后台个人配置。指挥台收藏、视图、待办和显示偏好立即生效；侧栏收藏和分组折叠刷新后台后生效。` : '这份 JSON 里没有可恢复的后台配置项，请确认粘贴的是备份文件内容。' });
+return;
+}
+if (kind === 'clearLocal') {
+if (inputText.trim() !== '清理确认') {
+showResult({ title: tool.title, body: '这是清理动作，不会直接执行。\n确认要清指挥台收藏、最近使用、保存视图和个人待办时，在上方“文案 / 文本输入”框输入：清理确认\n然后再运行本工具。后台收藏、成员数据和站点数据都不受影响。' });
+return;
+}
+setFavorites([]);
+setRecent([]);
+setSavedViews([]);
+setTodos([]);
+showResult({ title: tool.title, body: '已清理指挥台本地记录：收藏、最近使用、保存视图、个人待办。后台导航收藏和站点数据未动。' });
+return;
+}
+}
 
 if (action === 'priority' || action === 'focusThree') {
 const rows = queues.filter(row => row.count > 0).slice(0, action === 'focusThree'? 3: 9);
@@ -911,13 +1112,13 @@ return (
 <div className="admin-ops-hero-copy">
 <span className="admin-ops-kicker">OPS COMMAND CENTER</span>
 <h2>今日运营状态</h2>
-<p>把待办、成员、内容、健康与安全汇到一个工作面；134 个工具可搜索、收藏、执行和导出。</p>
+<p>把待办、成员、内容、健康与安全汇到一个工作面；150 个工具可搜索、收藏、执行和导出。</p>
 <div className="admin-ops-hero-actions">
 <button type="button" className="admin-ops-primary" disabled={loading} onClick={() => void loadSnapshot(true)}>
 {loading? '巡检中…': '一键全量巡检'}
 </button>
 <button type="button" onClick={() => go('reviewCenter')}>处理待办</button>
-<button type="button" onClick={() => searchRef.current?.focus()}>搜索 134 个工具</button>
+<button type="button" onClick={() => searchRef.current?.focus()}>搜索 150 个工具</button>
 </div>
 <small>{snapshot? `数据更新于 ${new Date(snapshot.loadedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai'})}`: '正在读取运营数据…'}</small>
 {snapshot?.errors.length? <small className="admin-ops-error">部分数据未读取：{snapshot.errors.join('、')}</small>: null}
@@ -931,6 +1132,37 @@ return (
 <button type="button" onClick={() => go('reviewCenter')}><span>待办积压</span><strong>{snapshot? totalPending: '—'}</strong><small>按风险排序处理</small></button>
 <button type="button" onClick={() => go('analytics')}><span>今日动态</span><strong>{snapshot?.metrics.postsToday?? '—'}</strong><small>近 7 天 {snapshot?.metrics.posts7d?? '—'}</small></button>
 <button type="button" onClick={() => go('system')}><span>近 24 小时操作</span><strong>{snapshot?.metrics.audit24h?? '—'}</strong><small>审计日志计数</small></button>
+</div>
+</section>
+
+
+<section className="admin-ops-panel admin-ops-practical" aria-label="常用实用功能">
+<div className="admin-ops-practical-head">
+<div><span>常用实用功能</span><h3>点一下就出结果</h3></div>
+<p>名单直接复制、文件直接下载、待办直接跳转，不用在 150 个工具里翻。</p>
+</div>
+<div className="admin-ops-practical-grid">
+{[
+['practical:urgent', '处理最紧急待办', '直达风险最高队列'],
+['practical:incomplete', '复制未完善名单', '缺头像/简介/姓名'],
+['practical:notJoined', '复制未加入名单', '还没加入班级的人'],
+['practical:exportMembers', '下载成员名单', 'CSV，不含邮箱电话'],
+['practical:exportQueues', '下载待办清单', '各队列数量与等待'],
+['practical:siteCheck', '站点入口巡检', '主站/后台/音乐/贺卡'],
+['practical:announcement', '生成今日公告', '生成并复制草稿'],
+['practical:links', '复制入口链接包', '纯文本链接一键复制'],
+['practical:configExport', '备份后台配置', '收藏/视图/待办/偏好'],
+['practical:inviteCheck', '邀请码库存', '不够会提醒补码'],
+].map(([action, title, desc]) => {
+const tool = ADMIN_OPS_TOOLS.find(item => item.action === action);
+if (!tool) return null;
+return (
+<button key={action} type="button" disabled={busyTool === tool.id} onClick={() => void runTool(tool)}>
+<strong>{busyTool === tool.id ? '处理中…' : title}</strong>
+<small>{desc}</small>
+</button>
+);
+})}
 </div>
 </section>
 

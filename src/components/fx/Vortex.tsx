@@ -8,17 +8,19 @@ import { useEffect, useRef } from 'react';
  * 与 Login 原 Aurora+Beams 二选一：漩涡为主，login-flow 静态底色保留；
  * 登录卡为全屏纸面（固定背景层会被纸面盖住，fx4 CRTWarp 同因嵌卡内），
  * 本层嵌在卡内 z0：CRT 纸面纹理之上、电流边框与表单之下。
- * 有自定义壁纸时页面不挂本组件（壁纸优先）。性能预算：DPR 上限 1.25、
- * 粒子上限（桌面 ≤260 / 触屏 ≤160）、30fps 上限、切后台暂停、
- * 输入聚焦时降至 15fps 保表单流畅。粒子层 fixed 全屏、pointer-events none。
+ * 有自定义壁纸时页面不挂本组件（壁纸优先）。性能预算：DPR 上限 1、
+ * 粒子上限（桌面 ≤180 / 触屏 ≤90）、20fps 上限、切后台暂停、
+ * 输入聚焦时暂停绘制（保留最后一帧、失焦恢复）保打字流畅。
+ * （2026-12-12 真机反馈登录页卡后下调，原 DPR 1.25/触屏 160 粒/30fps。）粒子层 fixed 全屏、pointer-events none。
  * reduced-motion：慢速低粒子（弱动态）。
  */
 
-export const VORTEX_MAX_DPR = 1.25;
-export const VORTEX_FPS = 30;
-export const VORTEX_FPS_FOCUSED = 15;
-export const VORTEX_MAX_PARTICLES = 260;
-export const VORTEX_MAX_PARTICLES_COARSE = 160;
+export const VORTEX_MAX_DPR = 1;
+export const VORTEX_FPS = 20;
+/** 聚焦时暂停绘制（0 = 不绘制，保留最后一帧；失焦恢复动态）。 */
+export const VORTEX_FPS_FOCUSED = 0;
+export const VORTEX_MAX_PARTICLES = 180;
+export const VORTEX_MAX_PARTICLES_COARSE = 90;
 
 export function capDprVortex(dpr: number): number {
   if (!Number.isFinite(dpr) || dpr <= 0) return 1;
@@ -28,7 +30,7 @@ export function capDprVortex(dpr: number): number {
 /** 粒子数：按面积估算后钳制上限；reduced 再减半。 */
 export function vortexParticleCount(width: number, height: number, coarsePointer: boolean, reducedMotion: boolean): number {
   const area = Math.max(0, width) * Math.max(0, height);
-  const byArea = Math.round(area / 2400);
+  const byArea = Math.round(area / 3600);
   const cap = coarsePointer ? VORTEX_MAX_PARTICLES_COARSE : VORTEX_MAX_PARTICLES;
   const count = Math.min(cap, Math.max(40, byArea));
   return reducedMotion ? Math.round(count / 2) : count;
@@ -104,8 +106,6 @@ export default function Vortex() {
     let height = 0;
     let inputFocused = false;
     let particles: VortexParticle[] = [];
-    // 中心柔光离屏缓存：resize 时画一次，每帧 drawImage 贴回，省逐帧渐变填充
-    let coreCache: HTMLCanvasElement | null = null;
 
     const resize = () => {
       const dpr = capDprVortex(window.devicePixelRatio || 1);
@@ -117,19 +117,6 @@ export default function Vortex() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const maxRadius = Math.hypot(width, height) / 2;
       particles = makeParticles(vortexParticleCount(width, height, coarsePointer, reducedMotion), maxRadius);
-      coreCache = document.createElement('canvas');
-      coreCache.width = canvas.width;
-      coreCache.height = canvas.height;
-      const coreCtx = coreCache.getContext('2d');
-      if (coreCtx) {
-        coreCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const core = coreCtx.createRadialGradient(width / 2, height * 0.42, 0, width / 2, height * 0.42, Math.min(width, height) * 0.42);
-        core.addColorStop(0, 'hsla(348, 52%, 82%, 0.20)');
-        core.addColorStop(0.6, 'hsla(214, 48%, 86%, 0.10)');
-        core.addColorStop(1, 'hsla(214, 48%, 88%, 0)');
-        coreCtx.fillStyle = core;
-        coreCtx.fillRect(0, 0, width, height);
-      }
     };
 
     const draw = (now: number) => {
@@ -139,6 +126,7 @@ export default function Vortex() {
         scrolling: document.documentElement.classList.contains('fx-scrolling'),
       })) { lastDraw = now; return; }
       const pace = vortexPace(reducedMotion, inputFocused);
+      if (pace.fps <= 0) { lastDraw = now; return; } // 聚焦暂停绘制，保留最后一帧
       if (now - lastDraw < 1000 / pace.fps) return;
       const dt = Math.min(0.05, (now - lastDraw) / 1000 || 0.016);
       lastDraw = now;
@@ -146,9 +134,8 @@ export default function Vortex() {
       const t = (now - startAt) / 1000;
       const cx = width / 2;
       const cy = height * 0.42;
+      // 中心柔光走 canvas 元素 CSS 背景（合成器绘制），不再逐帧贴全屏图
       ctx.clearRect(0, 0, width, height);
-      // 中心柔光：给漩涡一个可读的核（极淡，不抢表单）；离屏缓存贴回
-      if (coreCache) ctx.drawImage(coreCache, 0, 0, width, height);
       particles = particles.map(particle => vortexStep(particle, dt, t, pace.speedScale));
       const maxR = Math.hypot(width, height) / 2 + 1;
       // 按色相批处理：每色一笔拖尾 + 一笔粒子头，省逐粒子状态切换

@@ -201,8 +201,8 @@ describe('ParallaxScroll 视差映射', () => {
 });
 
 describe('Vortex 漩涡星云预算与二选一', () => {
-  it('DPR 上限 1.25', () => {
-    expect(capDprVortex(3)).toBe(1.25);
+  it('DPR 上限 1（真机卡顿后下调）', () => {
+    expect(capDprVortex(3)).toBe(1);
     expect(capDprVortex(1)).toBe(1);
     expect(capDprVortex(Number.NaN)).toBe(1);
   });

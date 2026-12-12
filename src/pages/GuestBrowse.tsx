@@ -192,7 +192,7 @@ export default function GuestBrowse({
   const siteSubtitle = resolveBrandSubtitle(siteConfig?.site_subtitle);
 
   return (
-    <div className="guest-shell fx4-dither-host">
+    <div className="guest-shell fx4-dither-host kb1 kb1-guest">
       {/* fx4 批次4（303）：背景抖动渐变幕——点阵抖动色晕缓缓流动，pointer-events none；
           游客页内容与导航零改动 */}
       <DitherVeil />

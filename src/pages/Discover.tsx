@@ -193,7 +193,7 @@ export default function Discover() {
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
-    <div>
+    <div className="kb1 kb1-discover">
       {/* fx4 批次5（352）：成员列表页眉背景层——碰撞光束垫在成员墙之下，不遮挡操作 */}
       <div className="fx4-beams-host">
         <BackgroundBeamsWithCollision />

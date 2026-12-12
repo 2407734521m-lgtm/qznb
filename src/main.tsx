@@ -234,8 +234,10 @@ function SiteIntro() {
 
 // 字体大小设置启动时重读套用（缩放系数写 --qz-font-scale，见
 // lib/fontSize.ts），否则刷新后回到默认、当次设置白调。设备级存储，
-// 不并入云端同步；后台域名不套用（后台保持原字号）。
-if (!isAdminHost) applyFontSize(readFontSize());
+// 不并入云端同步；后台域名也套用自己的档位（与主站不同 origin、
+// localStorage 不互通），但后台不写 body 字号、只靠 zoom 缩放内容区。
+if (isAdminHost) applyFontSize(readFontSize(), { writeBodyFontSize: false });
+else applyFontSize(readFontSize());
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode><HashRouter><AuthProvider>

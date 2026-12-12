@@ -15,6 +15,14 @@
  * （2026-12-12 用户真机录屏反馈私聊不跟随「字体大小没用」后扩为全站。）
  * 存储沿用设备级 qznb_font_size_v1（不并入云端同步，与旧行为一致），
  * main.tsx 首帧前重读套用，刷新保留。
+ *
+ * 后台作用域（2026-12-12）：admin.qianzhi.pw 与主站不同 origin，
+ * localStorage 不互通，后台用同一键名存自己的档位；main.tsx 在后台
+ * 调用 applyFontSize 时传 { writeBodyFontSize: false }，只写
+ * --qz-font-scale / data-qz-font-size 与存储，不写 body 基础字号——
+ * 避免 body 字号与 zoom 叠加，也保证标准档下后台渲染与改前像素级
+ * 一致。后台只缩放 .admin-workspace-content 与登录页（见
+ * styles-font-scale.css），壳层与侧栏不缩放。
  */
 export const FONT_SIZE_KEY = 'qznb_font_size_v1';
 export const FONT_SIZES = [13, 14, 16, 18] as const;
@@ -41,12 +49,14 @@ export function readFontSize(): FontSize {
   }
 }
 
-/** 套用一档：写 CSS 变量 + data 属性 + body 基础字号，并持久化到设备。 */
-export function applyFontSize(size: FontSize): void {
+/** 套用一档：写 CSS 变量 + data 属性 + body 基础字号，并持久化到设备。
+ * 选项 writeBodyFontSize=false 时不写 body 字号（后台调用：后台只靠
+ * zoom 缩放内容区，body 字号与 zoom 叠加会让标准档也变样）。 */
+export function applyFontSize(size: FontSize, options?: { writeBodyFontSize?: boolean }): void {
   const scale = FONT_SIZE_SCALES[size];
   document.documentElement.dataset.qzFontSize = String(size);
   document.documentElement.style.setProperty('--qz-font-scale', String(scale));
-  if (document.body) document.body.style.fontSize = size + 'px';
+  if (options?.writeBodyFontSize !== false && document.body) document.body.style.fontSize = size + 'px';
   try {
     localStorage.setItem(FONT_SIZE_KEY, String(size));
   } catch { /* storage unavailable */ }

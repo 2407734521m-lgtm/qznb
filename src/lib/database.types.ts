@@ -4332,7 +4332,7 @@ export type Database = {
         Returns: undefined
       }
       mark_conversation_read: {
-        Args: { p_conversation_id: number }
+        Args: { p_conversation_id: number; p_send_receipt?: boolean }
         Returns: number
       }
       member_active_broadcasts: {

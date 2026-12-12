@@ -13,6 +13,7 @@ import ChatConversationItem from '../components/chatcn/ChatConversationItem';
 import './Friends.chatcn.css';
 import SwipeToDelete, { showUndoToast } from '../components/SwipeToDelete';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
+import { readCachedUserPreferences } from '../lib/userPreferences';
 import { stripRichText } from '../lib/richText';
 
 type Friend = {
@@ -806,8 +807,13 @@ export default function Friends() {
     setMarkingAllRead(true);
     setMsg('');
     try {
+      // 显式“全部已读”也走同一 RPC：关开关时仍调（清未读），只不发回执。
+      // p_send_receipt 用本地最新偏好，与服务端库里存的开关做 AND。
       const results = await Promise.all(unread.map(conversation =>
-        supabase.rpc('mark_conversation_read', { p_conversation_id: conversation.conversation_id }),
+        supabase.rpc('mark_conversation_read', {
+          p_conversation_id: conversation.conversation_id,
+          p_send_receipt: readCachedUserPreferences(me).chat.sendReadReceipts,
+        }),
       ));
       const failed = results.filter(result => result.error);
       if (failed.length > 0) {
@@ -1263,6 +1269,7 @@ export default function Friends() {
                 </button>
                 <div className="chatcn-filter-separator" />
                 <button type="button" className="chatcn-filter-option is-danger" role="menuitem"
+                  title="关闭「发送已读回执」时，只清除未读计数，不向对方发送已读回执"
                   disabled={markingAllRead || !conversations.some(conversation => Number(conversation.unread_count) > 0)}
                   onClick={() => { setFilterMenuOpen(false); void markAllConversationsRead(); }}>
                   <span className="chatcn-filter-icon"><ChatInboxIcon name="read" /></span>

@@ -363,6 +363,9 @@ function ChatInner() {
   const { cid } = useParams();
   const me = useAuth().session!.user.id;
   const userPreferences = useUserPreferences(me);
+  // 回执开关在 markReadSoon 的定时器回调里读：闭包会拿到旧值；ref 与偏好同步更新（与 isGroupRef 同一模式）。
+  const userPreferencesRef = useRef(userPreferences);
+  useEffect(() => { userPreferencesRef.current = userPreferences; }, [userPreferences]);
   const nav = useNavigate();
   // @提及点开进对方主页（群聊点成员、1:1 点对方都一样）。
   const openMemberPage = useCallback((profileId: string) => nav('/members/' + profileId), [nav]);
@@ -1143,7 +1146,14 @@ function ChatInner() {
     if (markReadTimerRef.current !== null) window.clearTimeout(markReadTimerRef.current);
     markReadTimerRef.current = window.setTimeout(() => {
       markReadTimerRef.current = null;
-      void supabase.rpc('mark_conversation_read', { p_conversation_id: Number(cid) })
+      // 关开关时仍要调 RPC：服务端只清调用者未读、不写回执位；跳过调用会把
+      // 未读角标一起冻住（与设置页“关闭发送回执不会影响收件箱未读计数”冲突）。
+      // p_send_receipt 用本地最新偏好，堵住“关开关后立即打开聊天、云端还没
+      // 同步”的竞态；服务端再与库里存的开关做 AND，任一为 false 都不发回执。
+      void supabase.rpc('mark_conversation_read', {
+        p_conversation_id: Number(cid),
+        p_send_receipt: userPreferencesRef.current.chat.sendReadReceipts,
+      })
         .then(({ error: readError }) => { if (readError) console.error('mark conversation read failed', readError); });
     }, 400);
   }

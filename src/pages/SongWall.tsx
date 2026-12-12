@@ -125,7 +125,7 @@ export default function SongWall() {
   }
 
   const visible = mine ? mySongs : songs;
-  return <main style={{ maxWidth: 720, margin: '0 auto', padding: '12px 0 30px', color: '#202124' }}>
+  return <main className="kb2 kb2-songs" style={{ maxWidth: 720, margin: '0 auto', padding: '12px 0 30px', color: '#202124' }}>
     {/* 效果第二轮批次4 P2：波浪线场垫页眉带（canvas 在文字之下，不挡表单） */}
     <header className="fx2-waves-host" style={{ padding: '10px 2px 16px' }}>
       <Waves />
@@ -163,6 +163,6 @@ export default function SongWall() {
 }
 
 const label: React.CSSProperties = { display: 'block', color: '#606673', fontSize: 11, margin: '10px 0 5px' };
-const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', border: '1px solid #dfe3ea', background: '#fff', color: '#202124', padding: '9px 10px', borderRadius: 10, font: 'inherit', fontSize: 12 };
-const primary: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 15px', background: '#202632', color: '#fff', fontWeight: 700, fontSize: 12, cursor: 'pointer' };
-const ghost: React.CSSProperties = { border: '1px solid #dfe3ea', borderRadius: 999, padding: '7px 10px', background: '#fff', color: '#333946', cursor: 'pointer', fontSize: 11 };
+const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', border: '1px solid #dfe3ea', background: '#fff', color: '#202124', padding: '9px 10px', borderRadius: 14, font: 'inherit', fontSize: 16, minHeight: 46 };
+const primary: React.CSSProperties = { border: 0, borderRadius: 14, padding: '12px 20px', minHeight: 46, background: 'linear-gradient(135deg,#f2a65a,#e07f2e)', color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer', boxShadow: '0 6px 16px rgba(224,127,46,.3)' };
+const ghost: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 14px', minHeight: 38, background: 'rgba(120,120,128,.12)', color: '#1c1c1e', cursor: 'pointer', fontSize: 12, fontWeight: 600 };

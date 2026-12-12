@@ -111,7 +111,7 @@ export default function MemoryCalendar() {
   }
 
   return (
-    <main className="page memory-calendar">
+    <main className="page memory-calendar kb2 kb2-calendar">
       <BackButton fallback="/home" />
       <header className="mc-heading">
         <h1>班级记忆日历</h1>

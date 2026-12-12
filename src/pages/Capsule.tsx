@@ -230,7 +230,7 @@ export default function Capsule() {
   );
 
   return (
-    <div className="page" style={{ paddingBottom: 16 }}>
+    <div className="page kb2 kb2-capsule" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
       {/* 效果第二轮批次4 P4：时空隧道垫页眉（星点层在标题之下） */}
       <div className="hero fx2-warp-host"><WarpBackground /><div className="fx2-warp-content"><h1>时光胶囊</h1><p>写 给 未 来 的 信</p></div></div>

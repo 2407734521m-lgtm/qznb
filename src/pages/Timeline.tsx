@@ -154,7 +154,7 @@ export default function Timeline() {
   let flatIndex = -1;
 
   return (
-    <div className="page timeline-longform fx4-bg-lines-host">
+    <div className="page timeline-longform fx4-bg-lines-host kb2 kb2-timeline">
       {/* fx4 批次5（350）：背景线条层——SVG 长线虚线缓流，垫在内容之下不挡点击 */}
       <BackgroundLines />
       <button className="backbtn" onClick={() => nav(-1)}>← 返回</button>

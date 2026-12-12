@@ -59,6 +59,8 @@ import './styles-wallpaper-material.css';
 import './styles-konsta-me.css';
 /* Konsta 第 1 批：首页/动态/发现/登录/游客统一规格，须在壁纸层之后。 */
 import './styles-konsta-batch1.css';
+/* Konsta 第 2 批：内容页统一规格，须在第 1 批之后。 */
+import './styles-konsta-batch2.css';
 
 /* Sonner Toast 纸面冷白覆盖（最后加载，确保盖过 Toast 默认样式）。 */
 import './styles-toast.css';

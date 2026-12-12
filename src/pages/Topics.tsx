@@ -135,7 +135,7 @@ export default function Topics() {
   }
 
   return (
-    <main className="page" style={{ paddingBottom: 16, background: '#fff', color: '#263244' }}>
+    <main className="page kb2 kb2-topics" style={{ paddingBottom: 16, background: '#fff', color: '#263244' }}>
       <BackButton fallback="/explore" />
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '6px 16px 28px' }}>
         <header style={{ marginBottom: 22 }}>
@@ -216,7 +216,7 @@ export default function Topics() {
                     <div style={{ color: '#9aa3af', fontSize: 10, letterSpacing: '.12em' }}>TOPIC FEED</div>
                     <h2 style={{ margin: '4px 0 0', fontSize: 19 }}>#{selectedTopic}</h2>
                   </div>
-                  <button type="button" onClick={() => openTopic(selectedTopic)} style={{ border: 0, borderRadius: 11, padding: '9px 12px', color: '#fff', background: '#354256', fontSize: 12, whiteSpace: 'nowrap' }}>查看全部动态</button>
+                  <button type="button" onClick={() => openTopic(selectedTopic)} style={{ border: 0, borderRadius: 999, padding: '10px 16px', minHeight: 40, color: '#fff', background: '#007aff', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 6px 16px rgba(0,122,255,.28)' }}>查看全部动态</button>
                 </div>
                 {selectedPosts.length === 0 ? (
                   <p style={{ color: '#8792a2', fontSize: 12 }}>暂时没有相关动态。</p>

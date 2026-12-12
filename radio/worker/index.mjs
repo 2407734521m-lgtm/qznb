@@ -870,6 +870,50 @@ mapped = mapped.map(s => s.cover? s: {...s, cover: idToPic[s.id] || ''});
 return mapped;
 }
 
+
+// ---------------------------------------------------------------- aggregate search (2026-12-12 音乐下载改造)
+// 五平台聚合搜歌：网易云（自己扫码会话）+ 酷狗（匿名搜索实测通）先行；
+// QQ/汽水/波点搜索接口需登录会话通道，共享账号绑定后接入，未接入前如实标注。
+const SOURCE_LABELS = { netease: '网易云', kugou: '酷狗', qq: 'QQ音乐', qishui: '汽水', bodian: '波点' };
+async function handleAggregateSearch(keywords, cookieStr) {
+  const out = [];
+  const providers = [];
+  try {
+    const songs = await handleSearch(keywords, 20, 0, cookieStr || '');
+    songs.forEach(t => out.push({ ...t, source: 'netease', sourceLabel: SOURCE_LABELS.netease,
+      quality: t.quality || '', trial: !!t.trial, vip: !!t.vip }));
+    providers.push({ source: 'netease', label: SOURCE_LABELS.netease, ok: true, count: songs.length });
+  } catch (_) { providers.push({ source: 'netease', label: SOURCE_LABELS.netease, ok: false, count: 0 }); }
+  try {
+    const r = await fetch('https://music.qianzhi.pw/api/kugou/search?keywords=' + encodeURIComponent(keywords) + '&pagesize=20',
+      { headers: { Origin: 'https://music.qianzhi.pw' } });
+    const d = await r.json().catch(() => ({}));
+    const lists = (d && d.data && d.data.lists) || [];
+    lists.forEach(t => out.push({
+      id: 'kugou:' + (t.FileHash || ''), name: t.OriSongName || t.SongName || '', artist: t.SingerName || '',
+      album: t.AlbumName || '', duration: Number(t.Duration || 0), cover: '',
+      source: 'kugou', sourceLabel: SOURCE_LABELS.kugou,
+      quality: t.Bitrate ? t.Bitrate + 'k' : '', trial: false, vip: Number(t.Privilege || 0) > 0,
+      hash: t.FileHash || '',
+    }));
+    providers.push({ source: 'kugou', label: SOURCE_LABELS.kugou, ok: lists.length > 0, count: lists.length });
+  } catch (_) { providers.push({ source: 'kugou', label: SOURCE_LABELS.kugou, ok: false, count: 0 }); }
+  ['qq', 'qishui', 'bodian'].forEach(src => providers.push({
+    source: src, label: SOURCE_LABELS[src], ok: false, count: 0,
+    note: '需在后台绑定共享账号或自己扫码登录后接入搜索',
+  }));
+  // 同名同歌手去重保留多来源：按歌名+歌手分组，组内多来源展开
+  const groups = new Map();
+  out.forEach(t => {
+    const key = (t.name || '').trim().toLowerCase() + '|' + (t.artist || '').trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  });
+  const songs = [];
+  groups.forEach(list => { list.forEach((t, i) => songs.push({ ...t, altSources: list.length - 1, groupFirst: i === 0 })); });
+  return { songs, providers };
+}
+
 // ---------------------------------------------------------------- song url (ported, budgeted for Workers)
 
 const NETEASE_QUALITY_CANDIDATES = [
@@ -1450,6 +1494,11 @@ async function handleApi(request, url, env) {
     if (pn === '/api/dl/netease/logout-local') {
       if (request.method !== 'POST') return json({ error: 'METHOD_NOT_ALLOWED' }, 405);
       return handleNeteaseLogoutLocal(request);
+    }
+    if (pn === '/api/dl/aggregate-search') {
+      const kw = (url.searchParams.get('keywords') || '').trim();
+      if (!kw) return json({ songs: [], providers: [] });
+      return json(await handleAggregateSearch(kw, readSession(request) || ''));
     }
     pn = '/api/' + pn.slice('/api/dl/'.length);
   }

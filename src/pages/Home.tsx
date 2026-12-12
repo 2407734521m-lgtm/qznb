@@ -244,7 +244,7 @@ export default function Home() {
         setTitle(nextTitle);
         setSubtitle(nextSubtitle);
         const nowIso = new Date().toISOString();
-        const [n, l, p] = await Promise.all([
+        const [n, l, p, b] = await Promise.all([
           supabase.from('board_messages').select('id, title, content, created_at')
             .eq('is_admin_msg', true).is('deleted_at', null)
             .in('audience', isInApp() ? ['all', 'app'] : ['all'])
@@ -255,11 +255,14 @@ export default function Home() {
           supabase.from('posts').select('id, author_id, content, image_url, created_at, pinned_at, is_featured, moderation_status').eq('section', 'feed').is('deleted_at', null)
             .order('pinned_at', { ascending: false, nullsFirst: false })
             .order('created_at', { ascending: false }).limit(100),
+          // A2：首页帖子墙同样藏掉我拉黑的人的动态（读取失败时不过滤，不误藏；表白墙侧由 love_wall_published() 服务端过滤）
+          supabase.rpc('my_blocked_members'),
         ]);
         if (!live) return;
         const nextNotices = n.data ?? [];
         const nextLove = ((l.data ?? []) as LovePost[]).filter(x => x.status === 'published');
-        const nextFeed = (p.data ?? []) as FeedPost[];
+        const blockedIds = new Set(((b.data ?? []) as Array<{ id: string }>).map(x => x.id));
+        const nextFeed = ((p.data ?? []) as FeedPost[]).filter(x => !blockedIds.has(x.author_id));
         setNotices(nextNotices);
         setLovePosts(nextLove);
         setFeedPosts(nextFeed);

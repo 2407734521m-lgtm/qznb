@@ -1,8 +1,9 @@
 import { resolveBrandTitle } from './lib/brand';
 import { DelayedPageSkeleton, RouteLoading } from './components/fx/Skeleton';
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HashRouter } from 'react-router-dom';
+import { HashRouter, useLocation } from 'react-router-dom';
 const App = lazyWithRetry(() => import('./App'));
 const Admin = lazyWithRetry(() => import('./pages/Admin'));
 const AdminLogin = lazyWithRetry(() => import('./pages/AdminLogin'));
@@ -239,15 +240,23 @@ function SiteIntro() {
 if (isAdminHost) applyFontSize(readFontSize(), { writeBodyFontSize: false });
 else applyFontSize(readFontSize());
 
+// A9：某页渲染崩溃后，全局 ErrorBoundary 原先一直停在报错页，切路由也不恢复，只能整页刷新。
+// 按 pathname 做 key，换页即重置边界（同页重复崩仍正常显示报错，不死循环；
+// 崩溃页自身的 ErrorBoundary（如各实验页）不受影响）。
+function RouteErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
+}
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode><HashRouter><AuthProvider>
-    <ErrorBoundary>
+    <RouteErrorBoundary>
       <Suspense fallback={<RouteLoading />}>
         {isAdminHost ? <AdminShell /> : <QianzhiIslandProvider><App /></QianzhiIslandProvider>}
       </Suspense>
       {!isAdminHost ? <SiteIntro /> : null}
       <TestSwitchFab />
-    </ErrorBoundary>
+    </RouteErrorBoundary>
     {!isAdminHost ? <PaperToaster /> : null}
     <DialogHost />
   </AuthProvider></HashRouter></React.StrictMode>

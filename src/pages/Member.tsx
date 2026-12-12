@@ -50,6 +50,9 @@ export default function Member() {
   const [upMsg, setUpMsg] = useState('');
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [fstat, setFstat] = useState<RelationshipState | null>(null);
+  // A7：loadFriend 失败时 fstat 保持 null，原先一直显示“正在读取好友状态…”且只能整页刷新；
+  // 现记一次失败态，给用户一个重试入口。
+  const [fstatFailed, setFstatFailed] = useState(false);
   const [fbusy, setFbusy] = useState(false);
   const [sendEmailReminder, setSendEmailReminder] = useState(false);
   const [gbadge, setGbadge] = useState<{ game_name: string; game_uid: string | null; rank: string | null } | null>(null);
@@ -122,12 +125,15 @@ export default function Member() {
   // 好友与拉黑状态由受限 RPC 返回，不直接读取关系表。
   async function loadFriend() {
     if (!uid || uid === id) return;
+    setFstatFailed(false);
     const { data, error } = await supabase.rpc('relationship_state', { target: id });
     if (error) {
       setFstat(null);
+      setFstatFailed(true);
       setUpMsg('好友状态暂时无法读取，请稍后刷新。');
       return;
     }
+    setFstatFailed(false);
     setFstat(((data ?? []) as RelationshipState[])[0] ?? {
       friend_status: null, friend_requester: null, blocked_by_me: false, blocked_me: false,
     });
@@ -419,7 +425,11 @@ export default function Member() {
               <span className="mp-act-label">预览访客视角</span>
             </button>
           )}
-          {!isMe && uid && !fstat && <span className="mp-loading">正在读取好友状态…</span>}
+          {!isMe && uid && !fstat && (fstatFailed ? (
+            <span className="mp-loading">好友状态读取失败 <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => void loadFriend()}>重试</button></span>
+          ) : (
+            <span className="mp-loading">正在读取好友状态…</span>
+          ))}
           {!isMe && uid && fstat && !fstat.blocked_me && (
             fstat.blocked_by_me ? (
               <button type="button" className="mp-act" disabled={fbusy} onClick={() => void relationshipAction('unblock_member')}>

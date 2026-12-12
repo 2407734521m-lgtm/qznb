@@ -66,11 +66,16 @@ function sortPinnedFirst(list: Post[]): Post[] {
   return [...pinned, ...list.filter(p => !pinnedIds.has(p.id))];
 }
 
+/** A3：LIKE 通配符转义——用户输入的 % / _ / \ 不能当通配符用（Postgres LIKE 默认用 \ 转义）。 */
+function escapeLike(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
 async function queryFeedFirstPage(section: PostSection, searchQuery: string): Promise<Post[]> {
   let postQuery = supabase.from('posts').select('*').eq('section', section).is('deleted_at', null)
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
-  if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${searchQuery.trim()}%`);
+  if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${escapeLike(searchQuery.trim())}%`);
   const { data, error } = await postQuery;
   if (error) throw error;
   return sortPinnedFirst((data ?? []) as Post[]);
@@ -242,6 +247,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [editCommentBusy, setEditCommentBusy] = useState(false);
   const [feedScope, setFeedScope] = useState<'all' | 'friends'>('all');
   const [friendIds, setFriendIds] = useState<string[]>([]);
+  // A2：我拉黑的成员——动态/日常列表在客户端过滤掉他们的内容（服务端 posts 直读无拉黑概念；
+  // 表白墙侧在 love_wall_published() 里过滤，见迁移 20261212…）。读取失败时不过滤（不误藏）。
+  const [blockedIds, setBlockedIds] = useState<string[]>([]);
   const fref = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const composerBlockRef = useRef<HTMLDivElement | null>(null);
@@ -292,7 +300,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       let postQuery = supabase.from('posts').select('*').eq('section', section).is('deleted_at', null)
         .order('pinned_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
-      if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${searchQuery.trim()}%`);
+      if (searchQuery.trim()) postQuery = postQuery.ilike('content', `%${escapeLike(searchQuery.trim())}%`);
       const { data: ps, error: loadError } = await postQuery;
       if (loadError) {
         // 主查询失败不要静默显示“这里还没有动态”空态，要明确告诉用户加载失败。
@@ -358,6 +366,17 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         setFriendIds(((data ?? []) as Array<{ id: string }>).map(item => item.id));
       },
       () => { /* 好友列表读取失败时保留全部动态视图 */ }
+    );
+    return () => { alive = false; };
+  }, [me]);
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('my_blocked_members').then(
+      ({ data, error }) => {
+        if (!alive || error) return;
+        setBlockedIds(((data ?? []) as Array<{ id: string }>).map(item => item.id));
+      },
+      () => { /* 拉黑列表读取失败时不过滤，不误藏内容 */ }
     );
     return () => { alive = false; };
   }, [me]);
@@ -640,9 +659,12 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     }
   }
 
-  const visiblePosts = useMemo(() => isFeed
-    ? posts.filter(post => feedScope === 'all' || post.author_id === me || friendIds.includes(post.author_id))
-    : posts, [isFeed, posts, feedScope, friendIds, me]);
+  const visiblePosts = useMemo(() => {
+    const notBlocked = (post: Post) => !blockedIds.includes(post.author_id);
+    return isFeed
+      ? posts.filter(post => notBlocked(post) && (feedScope === 'all' || post.author_id === me || friendIds.includes(post.author_id)))
+      : posts.filter(notBlocked);
+  }, [isFeed, posts, feedScope, friendIds, blockedIds, me]);
 
   // fx4 356 链接预览：成员名映射取已加载的 profiles（不新增请求），
   // 正文含 #/members/<id> 时预览卡显示真名，无映射回落通用文案。
@@ -829,6 +851,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
               avatar={<Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />}
               name={a ? (a.display_name ?? a.username) : '…'}
               username={a?.username}
+              profileTo={p.author_id ? `/members/${p.author_id}` : null}
               timeLabel={timeAgo(p.created_at)}
               badges={<>
                 {p.pinned_at && (p.moderation_status !== 'hidden' || p.author_id === me) && <span className="chip ad" style={{ fontSize: 11 }}><ShinyText text="置顶" color="#47845A" shine="#cdeeda" /></span>}

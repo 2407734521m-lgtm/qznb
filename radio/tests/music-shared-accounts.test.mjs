@@ -112,7 +112,22 @@ function installMock() {
         Image: 'http://img.example/{size}/a.jpg',
       }] } });
     }
-    if (pn === '/api/qq/login/qr/check') return jsonRes({ code: 801, message: 'Waiting for QR scan' });
+    if (pn === '/api/qq/login/qr/key') {
+      return jsonRes({ code: 200, data: { unikey: 'qq-key-1' } });
+    }
+    if (pn === '/api/qq/login/qr/create') {
+      return jsonRes({ code: 200, data: { qrimg: 'data:image/png;base64,AAAA' } });
+    }
+    if (pn === '/api/qq/login/qr/check') {
+      return jsonRes({
+        code: 803,
+        cookie: 'qqmusic_session=qq-session-secret; qqmusic_uin=10001',
+        data: {},
+      });
+    }
+    if (pn === '/api/qq/login/status') {
+      return jsonRes({ code: 200, data: { profile: { nickname: 'QQ小明', uin: '10001' } } });
+    }
     if (pn === '/api/qq/search') {
       return jsonRes({ code: 200, items: [{
         mid: 'MID1', name: '晴天', singer: [{ name: '周杰伦' }],
@@ -120,8 +135,12 @@ function installMock() {
         file: { media_mid: 'MM1', size_320mp3: 100 }, pay: { pay_play: 1 },
       }] });
     }
-    if (pn === '/api/qq/music_play') {
-      return jsonRes({ code: 501, message: 'not implemented' });
+    if (pn === '/api/qq/getMusicPlay/MID1') {
+      return jsonRes({ code: 200, data: { playUrl: { MID1: {
+        url: 'https://audio.example/qq-preview.m4a',
+        preview: 'https://audio.example/qq-preview.m4a',
+        quality: '128k',
+      } } } });
     }
     if (pn === '/api/qishui/request' || pn === '/api/bodian/request') {
       const provider = pn.includes('qishui') ? 'qishui' : 'bodian';
@@ -345,7 +364,7 @@ test('aggregate search covers five providers with via labels and shared usage co
   assert.ok(decodeURIComponent(kugouSearch.url).includes('kg-token-secret'));
 });
 
-test('preview uses shared bodian account, marks trial, counts usage; qq failure is honest', async () => {
+test('preview uses shared bodian/qq accounts, marks trial, counts usage', async () => {
   const store = installMock();
   const { key } = await (await req('/api/shared/qr/key', {
     method: 'POST', token: 'admin-token', body: { provider: 'bodian' },
@@ -365,11 +384,32 @@ test('preview uses shared bodian account, marks trial, counts usage; qq failure 
   assert.equal(preview.via, 'shared');
   assert.equal(store.shared.get('bodian').usage_preview, 1);
 
-  const qqPreview = await (await req('/api/dl/preview', {
-    method: 'POST', token: 'user-token', body: { provider: 'qq', id: 'qq:MID1', songmid: 'MID1' },
+  // 绑共享 QQ，试听应走 getMusicPlay/<songmid>，会话走 X-QQ-Session 头、不进 URL
+  const { key: qqKey } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'qq' },
   })).json();
-  assert.equal(qqPreview.ok, false);
-  assert.ok(qqPreview.message);
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'qq', key: qqKey },
+  });
+  assert.ok(store.shared.has('qq'));
+
+  const qqPreview = await (await req('/api/dl/preview', {
+    method: 'POST', token: 'user-token',
+    body: { provider: 'qq', id: 'qq:MID1', songmid: 'MID1', mediaId: 'MM1' },
+  })).json();
+  assert.equal(qqPreview.ok, true);
+  assert.equal(qqPreview.url, 'https://audio.example/qq-preview.m4a');
+  assert.equal(qqPreview.trial, true);
+  assert.equal(qqPreview.source, 'qq');
+  assert.equal(qqPreview.via, 'shared');
+  assert.equal(store.shared.get('qq').usage_preview, 1);
+  const playCall = store.calls.find(c => c.url.includes('/api/qq/getMusicPlay/'));
+  assert.ok(playCall, 'must call getMusicPlay route');
+  assert.ok(playCall.url.includes('/api/qq/getMusicPlay/MID1'));
+  assert.ok(playCall.url.includes('preview=1'));
+  assert.ok(playCall.url.includes('mediaId=MM1'));
+  assert.ok(!playCall.url.includes('qq-session-secret'), 'sealed token must not leak into URL');
+  assert.equal(playCall.headers['X-QQ-Session'], 'qq-session-secret');
 
   const badProvider = await req('/api/dl/preview', {
     method: 'POST', token: 'user-token', body: { provider: 'spotify', id: 'x' },

@@ -1037,16 +1037,19 @@ async function requireAdmin(site, env) {
 
 // ---- music worker 上游客户端 ----
 
-async function musicGet(path, params = {}, cookieStr = '', timeoutMs = 9000) {
+async function musicGet(path, params = {}, cookieStr = '', timeoutMs = 9000, extraHeaders = null) {
   const url = new URL(MUSIC_BASE + path);
   for (const [key, value] of Object.entries(params || {})) {
     if (value === undefined || value === null || value === '') continue;
     url.searchParams.set(key, String(value));
   }
-  if (cookieStr) url.searchParams.set('cookie', cookieStr);
+  // 带 X-QQ-Session 头时不再把 sealed token 放进 URL query（会被日志完整记录）。
+  if (cookieStr && !(extraHeaders && extraHeaders['X-QQ-Session'])) {
+    url.searchParams.set('cookie', cookieStr);
+  }
   const res = await fetch(url.toString(), {
     method: 'GET',
-    headers: { 'user-agent': UA, accept: 'application/json' },
+    headers: { 'user-agent': UA, accept: 'application/json', ...(extraHeaders || {}) },
     signal: AbortSignal.timeout(timeoutMs),
   });
   let body = null;
@@ -1745,10 +1748,18 @@ async function fetchPreviewUrl(provider, body, credential) {
   if (provider === 'qq') {
     const songmid = String(body.songmid || bareId || '');
     if (!songmid) return null;
-    const params = { songmid, preview: 1 };
+    const params = { preview: 1 };
     if (body.mediaId) params.mediaId = String(body.mediaId);
     if (body.freeSign) params.freeSign = String(body.freeSign);
-    const r = await musicGet('/api/qq/music_play', params, credential);
+    // 上游 serverless 播放路由是 /getMusicPlay/<songmid>（music_play 只是内部操作名，
+    // 直调会回 501）；QQ 会话按规范走 X-QQ-Session 头带裸 token。带会话取播放地址
+    // 最慢可达数十秒，超时放宽到 45 秒。
+    const qqToken = credential ? (parseCookieString(credential).qqmusic_session || '') : '';
+    const r = await musicGet(
+      '/api/qq/getMusicPlay/' + encodeURIComponent(songmid),
+      params, credential, 45000,
+      qqToken ? { 'X-QQ-Session': qqToken } : null,
+    );
     const playUrl = r.body && r.body.data && r.body.data.playUrl;
     const entry = playUrl && (playUrl[songmid] || Object.values(playUrl)[0]);
     const url = entry && (entry.url || entry.preview);

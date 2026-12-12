@@ -11,6 +11,7 @@
   display: block;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: contain;
   background: #111821;
 }
 .call-overlay.is-minimizing {

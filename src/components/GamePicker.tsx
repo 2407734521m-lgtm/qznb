@@ -4,6 +4,7 @@ import { GAMES, type Game } from '../data/games';
 import GameBadge from './GameBadge';
 import { supabase } from '../lib/supabase';
 import './GamePicker.css';
+import { useScrollLock } from '../lib/useScrollLock';
 
 export type GameProfile = { game_name: string; game_uid: string | null; rank: string | null; status: string };
 export type Origin = { x: number; y: number; w: number; h: number };
@@ -12,6 +13,7 @@ export type Origin = { x: number; y: number; w: number; h: number };
 export default function GamePicker({ initial, origin, onClose, onDone }:
   { initial?: GameProfile | null; origin?: Origin | null; onClose: () => void; onDone: () => void }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [q, setQ] = useState('');
   const [game, setGame] = useState<Game | null>(() => {
     if (!initial?.game_name) return null;

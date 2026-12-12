@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import './OptionSheet.css';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // 底部抽屉本体（第 3 批功能件）：emilkowalski/vaul（MIT，GitHub 项目）
 // 承担拖动关闭/速度判定/遮罩/焦点管理；搜索、分组、键盘高亮与调用接口不变。
@@ -77,14 +78,16 @@ export default function OptionSheet({ value, options, onChange, buttonText, titl
   // 当前高亮项：activeKey 仍在可见列表里就用它，否则落到第一项（打开/过滤后默认选中首项）。
   const activeEntry = visible.find(e => e.key === activeKey) ?? visible[0] ?? null;
 
+  // 打开时锁住背后页面滚动：以前只写 body 的 overflow，styles.css:4 的
+  // html{overflow-x:hidden} 让视口改由 html 接管，body 的锁根本锁不住。
+  // useScrollLock 同时锁 html 与 body（引用计数，见 src/lib/useScrollLock）。
+  useScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     document.body.classList.add('qz-sheet-bg');
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     return () => {
       document.body.classList.remove('qz-sheet-bg');
-      document.body.style.overflow = prevOverflow;
     };
   }, [open ]);
 

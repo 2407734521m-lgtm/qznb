@@ -257,7 +257,7 @@
 /* Member dialogs reuse the same light surface on top of all admin pages. */
 .admin-shell-v3 .admin-content .admin-modal-overlay {
   z-index: 210; padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
-  align-items: center !important; background: rgba(15,23,42,.38) !important;
+  align-items: center !important; background: rgba(15,23,42,.38) !important; overscroll-behavior: contain;
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .admin-shell-v3 .admin-content .admin-modal-overlay .admin-modal-card {

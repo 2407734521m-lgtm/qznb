@@ -2,12 +2,14 @@ import { BRAND_NAME, BRAND_SUBTITLE } from '../lib/brand';
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import GuideCarousel from './GuideCarousel';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type PrivacyLevel = 'class' | 'custom' | 'private';
 
 // 登录/注册欢迎仪式。这里仅负责引导界面；真实隐私权限必须由数据库 RLS/API 实现。
 // 首次（本机未看过）先走 3 页功能引导绘本，之后每次登录直接从欢迎步开始。
 export default function WelcomeOverlay({ nick, onDone }: { nick: string; onDone: () => void }) {
+  useScrollLock(true);
   const reduce = useReducedMotion();
   const [step, setStep] = useState<'guide' | 'welcome' | 'privacy'>(() => {
     try { return localStorage.getItem('qz_guide_seen_v1') ? 'welcome' : 'guide'; }
@@ -58,7 +60,7 @@ export default function WelcomeOverlay({ nick, onDone }: { nick: string; onDone:
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduce ? 0.12 : 0.35 }}
       style={{ position: 'fixed', inset: 0, zIndex: 500, display: 'flex', alignItems: 'center',
-        justifyContent: 'center', padding: 20, overflowY: 'auto', background: 'radial-gradient(ellipse at 50% 35%, #202b48 0%, #0a0d15 58%, #05060a 100%)' }}>
+        justifyContent: 'center', padding: 20, overflowY: 'auto', overscrollBehavior: 'contain', background: 'radial-gradient(ellipse at 50% 35%, #202b48 0%, #0a0d15 58%, #05060a 100%)' }}>
       {step === 'guide' ? (
         <GuideCarousel onDone={guideDone} />
       ) : (

@@ -5,6 +5,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
+  overscroll-behavior: contain;
   background: rgba(15, 23, 42, .42);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { motion } from 'framer-motion';
 import ElasticSlider from './fx/ElasticSlider';
 import './MusicFullscreenPlayer.css';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type MusicTrack = {
   title: string;
@@ -59,6 +60,7 @@ function ControlIcon({ name }: { name: 'back10' | 'previous' | 'play' | 'pause' 
 }
 
 export default function MusicFullscreenPlayer({ track, connected, sendCommand, onMinimize, onOpenMusic }: Props) {
+  useScrollLock(true);
   const [smoothTime, setSmoothTime] = useState(track.currentTime);
   // 拖动草稿只存 ref（ElasticSlider 预览零重渲染）；提交/取消时才动 state。
   const seekDraftRef = useRef<number | null>(null);

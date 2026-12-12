@@ -8,6 +8,7 @@ import { supabase } from './supabase';
 import { useSignedUrl } from './media';
 import { useIslandActions, useIslandReducedMotion } from './island';
 import { createCallActionThrottle } from './callActionThrottle';
+import { useScrollLock } from './useScrollLock';
 import { CallElapsedTime, createCallIslandActivity, resolveCallIslandTargetRect } from '../components/QianzhiCallIslandActivity';
 import { useAuth } from '../auth';
 import '../styles-call.css';
@@ -128,6 +129,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [minimized, setMinimized] = useState(false);
   const [minimizing, setMinimizing] = useState(false);
+  // 通话全屏打开时锁住背后页面滚动（以前只靠全屏遮罩盖住，触屏滑动仍会带走页面）。
+  useScrollLock(phase !== 'idle' && !minimized);
   const [minimizeFlight, setMinimizeFlight] = useState<CallIslandFlight | null>(null);
   const [peerName, setPeerName] = useState('');
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);

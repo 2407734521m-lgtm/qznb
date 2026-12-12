@@ -76,6 +76,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: max(16px, env(safe-area-inset-top)) 12px 12px;
+  overscroll-behavior: contain;
   box-sizing: border-box;
 }
 .kb3-search-panel {
@@ -206,6 +207,7 @@
   inset: 0;
   z-index: 600;
   background: rgba(16, 20, 28, 0.45);
+  overscroll-behavior: contain;
 }
 .kb3-drawer-content {
   position: fixed;
@@ -217,6 +219,7 @@
   max-width: 620px;
   max-height: calc(100dvh - 12px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: #ffffff;
   border-radius: 22px 22px 0 0;
   padding: 8px 16px calc(16px + env(safe-area-inset-bottom));

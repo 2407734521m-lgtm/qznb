@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 import { logAppClick, type AppClickApp } from '../lib/appClicks';
 import './AppUpdateDialog.css';
 
@@ -37,6 +38,7 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
   const force = info.app_force_update === 'true';
   const notes = (info.app_update_notes || '').trim() || '修复了一些问题，体验更流畅了。';
   const [phase, setPhase] = useState<'prompt' | 'downloading'>('prompt');
+  useScrollLock(true);
   const [showRetry, setShowRetry] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
   const shownRef = useRef(false);

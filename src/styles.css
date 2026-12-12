@@ -135,7 +135,7 @@ button:disabled{opacity:.5}
 .upbtn{display:inline-block;margin-top:10px;cursor:pointer;font-size:12.5px;padding:8px 14px;text-align:center}
 
 /* 头像裁剪 */
-.crop-mask{position:fixed;inset:0;z-index:300;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+.crop-mask{position:fixed;inset:0;z-index:300;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;overscroll-behavior:contain}
 .crop-box{width:min(78vw,320px);aspect-ratio:1;border-radius:18px;overflow:hidden;position:relative;touch-action:none;background:#151515;box-shadow:0 0 0 1px #ffffff2a,0 24px 60px #000;cursor:grab}
 .crop-box img{position:absolute;left:50%;top:50%;user-select:none;-webkit-user-select:none;max-width:none;pointer-events:none}
 .crop-grid{position:absolute;inset:0;pointer-events:none}
@@ -198,8 +198,8 @@ button:disabled{opacity:.5}
 .gexpand{position:fixed;z-index:300;overflow:hidden;background:#171224;border:1px solid #ffffff1c;
   transition:left .34s cubic-bezier(.2,.7,.3,1),top .34s cubic-bezier(.2,.7,.3,1),
   width .34s cubic-bezier(.2,.7,.3,1),height .34s cubic-bezier(.2,.7,.3,1),border-radius .34s ease,opacity .3s ease;
-  box-shadow:0 24px 80px #000c}
-.gexpand-in{height:100%;overflow-y:auto;padding:16px}
+  box-shadow:0 24px 80px #000c;overscroll-behavior:contain}
+.gexpand-in{height:100%;overflow-y:auto;padding:16px;overscroll-behavior:contain}
 
 .glist{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:calc(100dvh - 170px);overflow-y:auto;padding-bottom:8px}
 .ganim{animation:gin .45s cubic-bezier(.2,.7,.3,1) both}

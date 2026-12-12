@@ -43,7 +43,7 @@
 .admin-shell-v3 .admin-sidebar-caption{
   padding:18px 10px 8px;color:#627491;font-size:9px;font-weight:800;letter-spacing:.18em;
 }
-.admin-shell-v3 .admin-sidebar-nav{flex:1;min-height:0;overflow:auto;padding:0 2px 14px;scrollbar-width:thin;scrollbar-color:rgba(160,185,225,.2) transparent}
+.admin-shell-v3 .admin-sidebar-nav{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 2px 14px;scrollbar-width:thin;scrollbar-color:rgba(160,185,225,.2) transparent}
 .admin-shell-v3 .admin-nav-group+.admin-nav-group{margin-top:16px}
 .admin-shell-v3 .admin-nav-group-title{
   padding:0 10px 7px;color:#8493af;font-size:10px;font-weight:700;letter-spacing:.06em;
@@ -161,7 +161,7 @@
 .admin-shell-v3 .admin-sidebar-scrim{display:none}
 .admin-shell-v3 .admin-command-overlay{
   position:fixed;inset:0;z-index:240;display:flex;align-items:flex-start;justify-content:center;
-  padding:13vh 16px 24px;background:rgba(3,8,18,.68);
+  padding:13vh 16px 24px;background:rgba(3,8,18,.68);overscroll-behavior:contain;
   -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
 }
 .admin-shell-v3 .admin-command-palette{

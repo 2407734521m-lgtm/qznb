@@ -1,5 +1,6 @@
 import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl, uploadMedia } from '../lib/media';
@@ -126,6 +127,8 @@ export default function MyProfile() {
   const [videoPath, setVideoPath] = useState<string | null>(null);
   const videoUrl = useSignedUrl('videos', videoPath);
   const [videoFile, setVideoFile] = useState<File | null>(null); // 待确认上传的视频（弹窗用）
+  // 上传视频确认框打开时锁住背后页面滚动。
+  useScrollLock(videoFile !== null);
   const [videoBusy, setVideoBusy] = useState(false);
   const [phone, setPhone] = useState('');
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -461,7 +464,7 @@ export default function MyProfile() {
         onDone={() => { setGpickOpen(false); reloadGame(); }} />}
       {/* 上传视频确认弹窗 */}
       {videoFile && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: '#000c', display: 'grid', placeItems: 'center', padding: 20 }}
+        <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: '#000c', display: 'grid', placeItems: 'center', padding: 20, overscrollBehavior: 'contain' }}
           onClick={() => !videoBusy && setVideoFile(null)}>
           <div className="card" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380 }}>
             <h3 style={{ margin: '0 0 10px' }}>上传自我介绍视频</h3>

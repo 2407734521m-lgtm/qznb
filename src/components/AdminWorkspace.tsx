@@ -9,6 +9,7 @@ import {
 } from '../lib/adminPreferences';
 import { ADMIN_NAV_GROUPS, ADMIN_TAB_SHORT_LABELS, adminGroupFor } from '../lib/adminNavigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type AdminTab = [string, string, boolean];
 
@@ -527,12 +528,9 @@ export default function AdminWorkspace({
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeTab]);
 
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [mobileOpen]);
+  // 手机侧栏抽屉打开时锁住背后页面滚动（以前只写 body 的 overflow，
+  // html{overflow-x:hidden} 让视口改由 html 接管，锁不住；见 useScrollLock）。
+  useScrollLock(mobileOpen);
 
   useEffect(() => {
     const active = quickbarRef.current?.querySelector<HTMLElement>('.admin-mobile-quick-item.is-active');
@@ -597,11 +595,12 @@ export default function AdminWorkspace({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [favoriteIds]);
 
+  // 命令面板打开时锁住背后页面滚动（焦点陷阱逻辑不变，只把 body-only 的锁换成双锁）。
+  useScrollLock(paletteOpen);
+
   useEffect(() => {
     if (!paletteOpen) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     commandInput.current?.focus();
 
     const trapFocus = (event: KeyboardEvent) => {
@@ -623,7 +622,6 @@ export default function AdminWorkspace({
     document.addEventListener('keydown', trapFocus);
     return () => {
       document.removeEventListener('keydown', trapFocus);
-      document.body.style.overflow = previousOverflow;
       const target = previousFocus?.isConnected ? previousFocus : commandTrigger.current;
       target?.focus();
     };

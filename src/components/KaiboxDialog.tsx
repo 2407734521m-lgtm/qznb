@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type RequestRow = {
   id: string;
@@ -17,6 +18,7 @@ const TYPES = [
 
 export default function KaiboxDialog({ onClose }: { onClose: () => void }) {
   const [type, setType] = useState(TYPES[0].value);
+  useScrollLock(true);
   const [description, setDescription] = useState('');
   const [contact, setContact] = useState('');
   const [consent, setConsent] = useState(false);
@@ -57,7 +59,7 @@ export default function KaiboxDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div role="presentation" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(8,14,28,.48)', backdropFilter: 'blur(14px)', display: 'grid', placeItems: 'center', padding: 16 }}>
+    <div role="presentation" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(8,14,28,.48)', backdropFilter: 'blur(14px)', display: 'grid', placeItems: 'center', padding: 16, overscrollBehavior: 'contain' }}>
       <section role="dialog" aria-modal="true" aria-labelledby="kaibox-title" onClick={e => e.stopPropagation()}
         style={{ width: 'min(100%, 560px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', borderRadius: 26, padding: 22, color: '#202632', background: 'rgba(255,255,255,.94)', border: '1px solid rgba(255,255,255,.82)', boxShadow: '0 28px 90px rgba(15,23,42,.24)' }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

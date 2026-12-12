@@ -2,6 +2,7 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type Recipient = { id: string; name: string };
 
@@ -20,6 +21,7 @@ const overlay: React.CSSProperties = {
   alignItems: 'flex-end',
   justifyContent: 'center',
   paddingTop: 'max(16px, env(safe-area-inset-top))',
+  overscrollBehavior: 'contain',
 };
 
 const panel: React.CSSProperties = {
@@ -65,6 +67,7 @@ const button: React.CSSProperties = {
 };
 
 export default function AdminMemberMessageComposer({ recipients, onClose, setMsg }: Props) {
+  useScrollLock(true);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [link, setLink] = useState('/me/notifications');

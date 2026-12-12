@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useScrollLock } from '../lib/useScrollLock';
 
 type Props = {
   open: boolean;
@@ -7,6 +8,7 @@ type Props = {
 };
 
 export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props) {
+  useScrollLock(open);
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
 
@@ -52,7 +54,7 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
         position: 'fixed', inset: 0, zIndex: 1200, padding: 18,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)', overscrollBehavior: 'contain',
       }}
     >
       <section

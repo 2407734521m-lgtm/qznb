@@ -36,10 +36,13 @@ async function cacheKey(secret: string, latitude: number, longitude: number): Pr
     false,
     ["sign"],
   );
+  // 缓存版本前缀 "town-v1"：镇级上线前的旧标签只到县级，与新标签
+  // 同一网格、同一 key 算法会撞上；加版本后旧县级标签永不命中，
+  // 不用批量删缓存行，旧行 180 天到期后自然失效。
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(latitude.toFixed(2) + "," + longitude.toFixed(2)),
+    new TextEncoder().encode("town-v1:" + latitude.toFixed(2) + "," + longitude.toFixed(2)),
   );
   return hex(new Uint8Array(signature));
 }
@@ -149,7 +152,7 @@ Deno.serve(async (request: Request) => {
       .gt("expires_at", new Date().toISOString())
       .maybeSingle();
     if (cached?.location_label) {
-      return json({ location: cached.location_label, precision: "city_region" }, 200, origin);
+      return json({ location: cached.location_label, precision: "town_region" }, 200, origin);
     }
 
     const { data: slotGranted, error: slotError } = await serviceClient.rpc("claim_location_geocode_slot");
@@ -172,14 +175,23 @@ Deno.serve(async (request: Request) => {
     endpointUrl.searchParams.set("addressdetails", "1");
     endpointUrl.searchParams.set("accept-language", "zh-CN");
 
-    // 粗化后的点在县城/山区可能落在没有县级地名的格子里：zoom 10 识别不到时
-    // 依次放宽到 8、5 再试；上游抖动（非 2xx/网络错误）同层级重试一次。
-    // 每次上游调用间隔至少 1.1 秒，守住 Nominatim 每秒 1 次的使用政策。
+    // 镇级识别：先用 zoom 14 取镇名（address.town），拿不到镇再用
+    // zoom 10 兜底到县/市；山区等没有镇/县名的格子再放宽到 8、5。
+    // 取地名只取镇 → 县 → 市/区，村（village）永远不取：村子常常
+    // 不到 1 公里宽，1000 米误差可能串村；县城点在 zoom 14 下会
+    // 返回街道里的小自然村（如「太平村」），显示出来会误导人。
+    // zoom 14 只给村名/街道名、拼不出镇/县/市时不采纳，留到更粗
+    // 的层级再找县/市；各级都拼不出带镇/县/市的标签时，才用
+    // 仅有市/省的那一版作最后兜底。
+    // 上游抖动（非 2xx/网络错误）同层级重试一次；每次上游调用间隔
+    // 至少 1.1 秒，守住 Nominatim 每秒 1 次的使用政策。
     let parts: string[] = [];
+    let fallbackParts: string[] = [];
     let upstreamFailed = false;
     let firstCall = true;
-    for (const zoom of ["10", "8", "5"]) {
+    for (const zoom of ["14", "10", "8", "5"]) {
       endpointUrl.searchParams.set("zoom", zoom);
+      let accepted = false;
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!firstCall) await new Promise(resolve => setTimeout(resolve, 1100));
         firstCall = false;
@@ -198,28 +210,40 @@ Deno.serve(async (request: Request) => {
           }
           const result = await response.json();
           const address = result?.address && typeof result.address === "object" ? result.address : {};
-          // zoom 10 下 address.city 可能是街道级地名（如平昌的「同州街道」），
-          // 本站只保存县/市级地区：优先取 county 等县级字段，并滤掉街道级名称，
+          // zoom 14 下 address.city 可能是街道级地名（如平昌的「同州街道」），
+          // 本站只保存镇级及以上的地区：镇与县是两档，各占一位
+          // （「驷马镇 · 平昌县 · 巴中市」），再拼市/区，并滤掉街道级名称，
           // 否则拼出的标签会被前端的地区校验直接拒绝、整条定位链白走。
-          const local = pickName(address.county, address.town, address.village, address.municipality,
-            address.city_district, address.district, address.city);
+          const town = pickName(address.town);
+          const county = pickName(address.county);
+          const citySlot = pickName(address.city, address.city_district,
+            address.district, address.municipality);
           const prefecture = pickName(address.region, address.city);
           const state = pickName(address.state, address.province, address.state_district);
-          parts = uniqueParts([local, prefecture, state, address.country]);
+          const zoomParts = uniqueParts([town, county, citySlot, prefecture, state, address.country]);
           upstreamFailed = false;
+          if (town || county || citySlot) {
+            parts = zoomParts;
+            accepted = true;
+          } else if (zoomParts.length && !fallbackParts.length) {
+            fallbackParts = zoomParts;
+          }
           break;
         } catch (error) {
           console.error("nominatim fetch failed", error instanceof Error ? error.name : "unknown", "zoom", zoom);
           upstreamFailed = true;
         }
       }
-      if (parts.length) break;
+      if (accepted) break;
     }
+    if (!parts.length) parts = fallbackParts;
     if (!parts.length) {
       // Nominatim 对机房出口 IP 经常限流/拒绝（2026-12-06 实测服务端通道
       // 恒 503、缓存表从未写入）：服务端再走一遍 BigDataCloud 兜底，
-      // 与前端直连通道同一口径（滤街道级、只拼区县级地区），
+      // 与前端直连通道同一口径（滤街道级、只拼镇级及以上地区），
       // 避免服务端通道整条不可用时只能靠前端兜底。
+      // BigDataCloud 的 locality 只能到县级（实测驷马镇点返回「平昌县」，
+      // 给不出镇名），但个别地方可能返回村名：村名一律不要，退到县/市。
       try {
         // api.bigdatacloud.net 会 307 跳到 api-bdc.io，服务端直连后者更稳；
         // 带上本站 Referer/Origin，与前端直连通道同一副面孔。
@@ -240,8 +264,12 @@ Deno.serve(async (request: Request) => {
           upstreamFailed = true;
         } else {
           const bdc = await bdcResponse.json();
+          const locality = typeof bdc?.locality === "string"
+            && !/(村|屯|寨|组)$/.test(bdc.locality.trim())
+            ? bdc.locality
+            : undefined;
           parts = uniqueParts([
-            pickName(bdc?.locality),
+            pickName(locality),
             pickName(bdc?.city),
             pickName(bdc?.principalSubdivision),
             pickName(bdc?.countryName),
@@ -266,7 +294,7 @@ Deno.serve(async (request: Request) => {
       expires_at: expiresAt,
     }, { onConflict: "location_key" });
 
-    return json({ location, precision: "city_region" }, 200, origin);
+    return json({ location, precision: "town_region" }, 200, origin);
   } catch (error) {
     // Do not log request coordinates or upstream location payloads;
     // the error name alone is enough to tell failures apart in logs.

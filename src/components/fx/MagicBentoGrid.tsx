@@ -18,6 +18,8 @@ import { ensureFxScrollPause } from './scrollPause';
 
 export interface MagicBentoItem {
   to: string;
+  /** 外部站点（如千栀音乐下载）用 <a> 整页跳转，不走站内路由 */
+  external?: boolean;
   /** 既有布局/颜色类，如 vh-explore-album（span 规则与 --vh-tile-* 变量靠它） */
   tileClass: string;
   icon: ReactNode;
@@ -122,15 +124,19 @@ export default function MagicBentoGrid({ items }: { items: MagicBentoItem[] }) {
       onPointerCancel={onPointerCancel}
       onPointerLeave={onPointerLeave}
     >
-      {items.map(item => (
-        <Link key={item.to} className={`vh-explore-item fx2-bento-tile ${item.tileClass}`} to={item.to}>
+      {items.map(item => {
+        const inner = (<>
           <span className="fx2-bento-spot" aria-hidden="true" />
           <span className="fx2-bento-glow" aria-hidden="true" />
           {item.icon}
           <strong>{item.title}</strong>
           <span>{item.subtitle}</span>
-        </Link>
-      ))}
+        </>);
+        const cls = `vh-explore-item fx2-bento-tile ${item.tileClass}`;
+        return item.external
+          ? <a key={item.to} className={cls} href={item.to}>{inner}</a>
+          : <Link key={item.to} className={cls} to={item.to}>{inner}</Link>;
+      })}
     </div>
   );
 }

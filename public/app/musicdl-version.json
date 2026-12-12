@@ -1,7 +1,7 @@
 {
-  "versionName": "3.5",
-  "versionCode": 13,
+  "versionName": "3.6",
+  "versionCode": 14,
   "apkUrl": "https://qianzhi.pw/app/qianzhi-musicdl.apk",
   "forceUpdate": false,
-  "notes": "新版本 3.5：离线包版——网站代码打包进 App，网站更新自动同步，不用重装 APK；只改图标/权限才需重装。覆盖安装旧版即可。"
+  "notes": "新版本 3.6：一键登录修好了——点「一键登录」会跳到系统浏览器授权，授权后自动回到 App 完成登录，不用再手动输账号。覆盖安装旧版即可。"
 }

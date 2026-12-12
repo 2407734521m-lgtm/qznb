@@ -81,10 +81,9 @@
   .guide-copy { color:#667085; font-size:12px; line-height:1.75; }
   .card { border:1px solid var(--line); border-radius:18px; padding:17px; margin-bottom:12px; box-shadow:0 2px 8px rgba(16,24,40,.025); }
   .card h2 { display:flex; align-items:center; gap:9px; font-size:15px; font-weight:700; letter-spacing:-.01em; margin:0 0 13px; }
-  #siteCard h2:before, #loginCard h2:before, .card:has(#plTitle) h2:before { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:8px; background:#eff4ff; color:#2459c5; font-size:11px; font-weight:800; }
-  #siteCard h2:before { content:"01"; }
-  #loginCard h2:before { content:"02"; }
-  .card:has(#plTitle) h2:before { content:"03"; }
+  #loginCard h2:before, .card:has(#plTitle) h2:before { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:8px; background:#eff4ff; color:#2459c5; font-size:11px; font-weight:800; }
+  #loginCard h2:before { content:"01"; }
+  .card:has(#plTitle) h2:before { content:"02"; }
   .mut { color:#667085; font-size:12.5px; line-height:1.65; }
   .btn { min-height:42px; border-radius:12px; background:#1d2939; padding:10px 16px; font-size:13px; font-weight:650; transition:transform .16s ease,background .16s ease,box-shadow .16s ease; }
   .btn:active, .dlbtn:active, .plist:active { transform:scale(.985); }
@@ -314,6 +313,33 @@
   .lx-me-row:first-of-type { border-top:0; }
   .lx-me-row small { display:block; color:#667085; font-size:11.5px; margin-top:2px; }
   .lx-me-row .lx-arrow { margin-left:auto; color:#98a2b3; }
+  .lx-me-row .lx-me-ico { flex:none; width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:#eff4ff; color:#2459c5; }
+  .lx-me-row .lx-me-ico svg { width:17px; height:17px; }
+  /* “我的”头像头图（视觉结构参考 GitHub sqaiyan/NeteaseMusicWxMiniApp：
+     user 页头像头图区（背景头图 + 圆形头像 + 昵称 + 统计行）与 me 页
+     菜单行（图标 + 名称 + 右侧说明 + 箭头）；登录表单不在我的页里直接摆，
+     参考项目里登录是独立页。全部本站自研，未复制小程序代码。） */
+  .me-profile-card { overflow:hidden; padding:0; }
+  .me-profile-head { padding:20px 18px 16px; background:linear-gradient(135deg,#e7eefc,#fdf3e3 55%,#e9f6ef); }
+  .me-profile-main { display:flex; align-items:center; gap:14px; width:100%; border:0; background:transparent; padding:0; font:inherit; color:inherit; text-align:left; }
+  button.me-profile-main { cursor:pointer; }
+  .me-profile-avatar { flex:none; width:64px; height:64px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,#2f6fe4,#2459c5); color:#fff; font-size:26px; font-weight:800; box-shadow:0 6px 16px rgba(36,89,197,.28); overflow:hidden; }
+  .me-profile-avatar.me-avatar-guest { background:#fff; color:#98a2b3; border:1px solid #e2e8f0; box-shadow:0 4px 12px rgba(16,24,40,.08); }
+  .me-profile-avatar.me-avatar-guest svg { width:34px; height:34px; }
+  .me-profile-text { flex:1; min-width:0; }
+  .me-profile-name { display:block; font-size:17px; font-weight:800; color:#101828; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .me-profile-sub { display:block; font-size:12.5px; color:#667085; margin-top:3px; }
+  .me-profile-go { color:#98a2b3; font-size:20px; line-height:1; }
+  .me-profile-stats { display:flex; margin-top:16px; padding-top:13px; border-top:1px solid rgba(16,24,40,.08); }
+  .me-stat { flex:1; text-align:center; }
+  .me-stat + .me-stat { border-left:1px solid rgba(16,24,40,.08); }
+  .me-stat strong { display:block; font-size:16px; font-weight:800; color:#101828; }
+  .me-stat span { display:block; font-size:11.5px; color:#667085; margin-top:2px; }
+  .me-profile-actions { padding:0 18px 16px; background:linear-gradient(180deg,#e9f6ef,rgba(255,255,255,.94) 70%); }
+  .me-profile-note { margin:12px 18px 16px; }
+  .site-login-card { text-align:left; }
+  .site-login-card h2 { text-align:center; }
+  .site-login-card .sitefield { margin-top:4px; }
   .lx-quality { display:flex; gap:7px; flex-wrap:wrap; margin-top:8px; }
   .lx-quality button { border:1px solid #eaecf0; background:#f8fafc; color:#475467;
     border-radius:999px; padding:7px 13px; font-size:12px; font-weight:650; cursor:pointer; }
@@ -638,6 +664,15 @@
   html[data-theme="dark"] .dlbtn { background:#1c2a44; border-color:#33507e; color:#8db4ff; }
   html[data-theme="dark"] .track, html[data-theme="dark"] .prov-wrap,
   html[data-theme="dark"] .lx-hist-item, html[data-theme="dark"] .lx-me-row { border-top-color:#232c3d; }
+  html[data-theme="dark"] .lx-me-row { color:#f2f4f7; }
+  html[data-theme="dark"] .lx-me-row small { color:#98a2b3; }
+  html[data-theme="dark"] .lx-me-row .lx-me-ico { background:#1c2a44; color:#8db4ff; }
+  html[data-theme="dark"] .me-profile-head { background:linear-gradient(135deg,#1c2a44,#2a2118 55%,#16281f); }
+  html[data-theme="dark"] .me-profile-name, html[data-theme="dark"] .me-stat strong { color:#f2f4f7; }
+  html[data-theme="dark"] .me-profile-sub, html[data-theme="dark"] .me-stat span { color:#98a2b3; }
+  html[data-theme="dark"] .me-profile-stats, html[data-theme="dark"] .me-stat + .me-stat { border-color:rgba(255,255,255,.12); }
+  html[data-theme="dark"] .me-profile-actions { background:linear-gradient(180deg,#16281f,rgba(23,30,42,.94) 70%); }
+  html[data-theme="dark"] .me-profile-avatar.me-avatar-guest { background:#232c3d; color:#98a2b3; border-color:#2c3648; }
   html[data-theme="dark"] .lx-dock { background:rgba(23,30,42,.88); border-color:#232c3d; }
   html[data-theme="dark"] .lx-dock button { color:#98a2b3; }
   html[data-theme="dark"] .lx-dock button.active { background:#e6e9f0; color:#101828; }
@@ -655,6 +690,15 @@
     <button class="btn seal" id="gateRegisterBtn" type="button">去网站注册</button>
     <button class="btn" id="gateLoginBtn" type="button">我有账号，去登录</button>
     <button class="btn ghost" id="gateCloseBtn" type="button">稍后再说</button>
+  </div>
+</div>
+<!-- “我的”页本站登录弹窗：登录表单只在这里（参考项目登录是独立页，
+     不在我的页里直接摆）；我的页只留头像头图，点头像才打开这张弹窗。 -->
+<div class="gate-modal" id="siteLoginModal" role="dialog" aria-modal="true" aria-labelledby="siteLoginTitle">
+  <div class="gate-card site-login-card">
+    <button class="upd-close" id="siteLoginClose" type="button" aria-label="关闭">×</button>
+    <h2 id="siteLoginTitle">本站账号登录</h2>
+    <div id="siteLoginBox"></div>
   </div>
 </div>
 <div class="gate-modal" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
@@ -759,8 +803,9 @@
     </div>
   </section>
 
-  <div class="card" id="siteCard">
-    <h2>本站账号登录</h2>
+  <!-- “我的”头像头图卡：只显示头像 + 名字 + 统计，不直接摆登录表单。
+       未登录显示默认头像与“登录/注册”，点头像打开登录弹窗。 -->
+  <div class="card me-profile-card" id="siteCard">
     <div id="siteBox"><p class="mut">正在检查本站登录状态…</p></div>
   </div>
 
@@ -924,13 +969,37 @@
   // 注册提醒弹窗（站内弹窗，不用浏览器原生弹窗）：未登本站就弹，告诉对方必须先注册。
   function showSiteGatePopup() { $('siteGateModal').classList.add('open'); }
   function hideSiteGatePopup() { $('siteGateModal').classList.remove('open'); }
-  // 网页版：未登录时不再弹“先注册”拦截框，改为滚到本站登录卡并聚焦输入框。
-  function focusSiteLogin() {
-    var card = $('siteCard');
-    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
+  // 本站登录弹窗（“我的”页只留头像头图，登录表单在弹窗里）：
+  // 打开弹窗并聚焦 QQ 邮箱输入框；关闭只关弹窗，不清表单。
+  function openSiteLoginModal() {
+    var m = $('siteLoginModal');
+    if (m) m.classList.add('open');
     var el = $('siteIdent');
     if (el) el.focus();
   }
+  function closeSiteLoginModal() {
+    var m = $('siteLoginModal');
+    if (m) m.classList.remove('open');
+  }
+  // 网页版：未登录时不再弹“先注册”拦截框，改为切到“我的”页、打开登录弹窗并聚焦输入框。
+  function focusSiteLogin() {
+    var dockBtn = document.querySelector('.lx-dock button[data-view="me"]');
+    if (dockBtn) dockBtn.click();
+    openSiteLoginModal();
+  }
+  // “我的”头像头图统计行：歌单数与下载记录数都是真实计数。
+  function renderMeStats() {
+    var p = $('meStatPlaylists');
+    if (p) p.textContent = String((playlists || []).length);
+    var d = $('meStatDownloads');
+    if (d) {
+      var n = 0;
+      try { var list = JSON.parse(getLocal('qz_musicdl_download_history_v1') || '[]'); n = Array.isArray(list) ? list.length : 0; } catch (_) {}
+      d.textContent = String(n);
+    }
+  }
+  // 供落雪风四栏壳（另一个立即执行函数）在切到“我的”页时刷新统计。
+  window.__qzRenderMeStats = renderMeStats;
 
   // ---- 浅/深色切换（SPlayer stores/setting.ts 移植：themeMode light/dark/auto，
   // 默认 auto；auto 时跟随系统并实时监听变化；按钮按 浅色→深色→跟随系统 循环。
@@ -1150,7 +1219,8 @@
     setOneClickStatus(text);
   };
   // 本站凭证失效：先用旧凭证尽力调一次 logout-local（原生 fetch、失败静默，
-  // 不走 apiFetch，避免 401 递归），再清会话与同步标记、锁住音乐、只显示本站登录卡。
+  // 不走 apiFetch，避免 401 递归），再清会话与同步标记、锁住音乐、只显示
+  // “我的”页头像头图与重登提示（登录表单在弹窗里，点头像重登）。
   function onSiteAuthLost() {
     if (siteAuthLost) return;
     try {
@@ -2150,6 +2220,7 @@
       box.appendChild(b);
     });
     $('moreBtn').style.display = 'none';
+    renderMeStats();
   }
 
   // 登录后读当前账号自己的歌单：服务端按登录 Cookie 取该账号的 userId，
@@ -2444,23 +2515,44 @@
 
   function renderSiteLoggedOut(msg) {
     hideProvidersCard();
+    // “我的”页只留头像头图：默认头像 + “登录/注册”，点头像才打开登录弹窗；
+    // 登录表单（与原来完全相同的输入框与按钮）只渲染在弹窗里，不在我的页里直接摆。
     var box = $('siteBox');
-    box.innerHTML = '<div class="sitefield"><input type="text" id="siteIdent" placeholder="QQ 邮箱或用户名" autocomplete="username" autocapitalize="off" spellcheck="false"><input type="password" id="sitePw" placeholder="本站密码" autocomplete="current-password"></div>' +
-      '<p class="err" id="siteErr">' + esc(msg || '') + '</p>' +
-      '<div class="row" style="margin-top:10px;"><button class="btn" id="siteLoginBtn" type="button">登录本站账号</button></div>' +
-      '<p class="mut" style="margin:10px 0 0;">还没有本站账号？<a href="https://qianzhi.pw/" style="color:var(--ink);">去网站注册</a>，注册后按返回键回到这里登录。</p>';
-    $('siteLoginBtn').addEventListener('click', doSiteLogin);
-    $('sitePw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSiteLogin(); });
-    $('siteIdent').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSiteLogin(); });
+    box.innerHTML = '<div class="me-profile-head"><button type="button" class="me-profile-main" id="meLoginEntry">' +
+      '<span class="me-profile-avatar me-avatar-guest" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>' +
+      '<span class="me-profile-text"><span class="me-profile-name">登录/注册</span>' +
+      '<span class="me-profile-sub">点头像登录本站账号</span></span>' +
+      '<span class="me-profile-go" aria-hidden="true">›</span></button></div>' +
+      (msg ? '<p class="err me-profile-note">' + esc(msg) + '</p>' : '');
+    var loginBox = $('siteLoginBox');
+    if (loginBox) {
+      loginBox.innerHTML = '<div class="sitefield"><input type="text" id="siteIdent" placeholder="QQ 邮箱或用户名" autocomplete="username" autocapitalize="off" spellcheck="false"><input type="password" id="sitePw" placeholder="本站密码" autocomplete="current-password"></div>' +
+        '<p class="err" id="siteErr"></p>' +
+        '<div class="row" style="margin-top:10px;"><button class="btn" id="siteLoginBtn" type="button">登录本站账号</button></div>' +
+        '<p class="mut" style="margin:10px 0 0;">还没有本站账号？<a href="https://qianzhi.pw/" style="color:var(--ink);">去网站注册</a>，注册后按返回键回到这里登录。</p>';
+      $('siteLoginBtn').addEventListener('click', doSiteLogin);
+      $('sitePw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSiteLogin(); });
+      $('siteIdent').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSiteLogin(); });
+    }
+    $('meLoginEntry').addEventListener('click', openSiteLoginModal);
     renderOneClick();
   }
   function renderSiteLoggedIn() {
+    closeSiteLoginModal();
     var box = $('siteBox');
-    box.innerHTML = '<p class="mut">已登录本站账号：<strong style="color:var(--ink);">' + esc(siteSession.label || '') + '</strong></p>' +
-      '<div class="row" style="margin-top:10px;"><button class="btn ghost" id="siteLogoutBtn" type="button">退出本站登录</button></div>';
+    var label = (siteSession && siteSession.label) || '';
+    var initial = (label ? label.trim().charAt(0) : '♪').toUpperCase();
+    box.innerHTML = '<div class="me-profile-head"><div class="me-profile-main">' +
+      '<span class="me-profile-avatar" aria-hidden="true">' + esc(initial) + '</span>' +
+      '<span class="me-profile-text"><span class="me-profile-name">' + esc(label) + '</span>' +
+      '<span class="me-profile-sub">本站账号</span></span></div>' +
+      '<div class="me-profile-stats"><div class="me-stat"><strong id="meStatPlaylists">0</strong><span>我的歌单</span></div>' +
+      '<div class="me-stat"><strong id="meStatDownloads">0</strong><span>下载记录</span></div></div></div>' +
+      '<div class="me-profile-actions"><div class="row" style="margin-top:12px;"><button class="btn ghost" id="siteLogoutBtn" type="button">退出本站登录</button></div></div>';
     setLocked(!loggedIn);
     renderOneClick();
     loadProviders();
+    renderMeStats();
     $('siteLogoutBtn').addEventListener('click', function () {
       stopQr();
       var btn = $('siteLogoutBtn');
@@ -3215,8 +3307,12 @@
   $('moreBtn').addEventListener('click', function () { if (mode === 'playlist' && currentPlaylistId) loadPlaylistTracks(currentPlaylistId, '', false); });
 
   $('gateRegisterBtn').addEventListener('click', function () { window.location.href = 'https://qianzhi.pw/'; });
-  $('gateLoginBtn').addEventListener('click', function () { hideSiteGatePopup(); var el = $('siteIdent'); if (el) el.focus(); });
+  $('gateLoginBtn').addEventListener('click', function () { hideSiteGatePopup(); openSiteLoginModal(); });
   $('gateCloseBtn').addEventListener('click', hideSiteGatePopup);
+  $('siteLoginClose').addEventListener('click', closeSiteLoginModal);
+  $('siteLoginModal').addEventListener('click', function (event) {
+    if (event.target === $('siteLoginModal')) closeSiteLoginModal();
+  });
 
   // 一键登录 / 浅深色 / 去绑定：按钮都在顶部一键登录卡上。
   $('oneClickBtn').addEventListener('click', function () { oneClickLogin({}); });
@@ -3492,6 +3588,7 @@
     });
     lsSet('qz_musicdl_view', name);
     if (name === 'history') renderHistory();
+    if (name === 'me' && typeof window.__qzRenderMeStats === 'function') window.__qzRenderMeStats();
     window.scrollTo({ top: 0 });
   }
 
@@ -3688,11 +3785,11 @@
   var canManualUpdate = inApp && !!appVer && typeof window.MusicDL !== 'undefined' && typeof window.MusicDL.downloadUpdate === 'function' && typeof window.__musicdlManualUpdateCheck === 'function';
   meCard.innerHTML =
     '<h2>记录与设置</h2>' +
-    '<button type="button" class="lx-me-row" id="lxGoDownloads"><span>下载记录' +
+    '<button type="button" class="lx-me-row" id="lxGoDownloads"><span class="lx-me-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><span>下载记录' +
     '<small>查看下载历史（歌名 / 来源 / 时间 / 保存位置）</small></span>' +
     '<span class="lx-arrow">›</span></button>' +
     (canManualUpdate
-      ? '<button type="button" class="lx-me-row" id="lxCheckUpdate"><span>检查更新' +
+      ? '<button type="button" class="lx-me-row" id="lxCheckUpdate"><span class="lx-me-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span><span>检查更新' +
         '<small id="lxCheckUpdateSub">当前版本 v' + appVer.name + ' · 点按检查是否有新版</small></span>' +
         '<span class="lx-arrow">›</span></button>'
       : '') +
@@ -3810,7 +3907,7 @@
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'lx-me-row';
-      row.innerHTML = '<span>' + esc(def.label) + '歌单<small>' +
+      row.innerHTML = '<span class="lx-me-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span>' + esc(def.label) + '歌单<small>' +
         (bound ? '已绑定' + (bound.nickname ? ' · ' + esc(bound.nickname) : '') + '，点开看歌单'
                : '未绑定，点开先去扫码绑定') +
         '</small></span><span class="lx-arrow">›</span>';

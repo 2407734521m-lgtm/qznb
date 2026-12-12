@@ -55,6 +55,21 @@ test('source filter, history segments and me settings are wired', () => {
   assert.match(html, /我的歌单/);
 });
 
+test('me page: avatar header, grouped menu rows and playlist rows, no inline login form', () => {
+  assert.match(html, /me-profile-card/);
+  assert.match(html, /me-profile-avatar/);
+  assert.match(html, /meStatPlaylists/);
+  assert.match(html, /meStatDownloads/);
+  assert.match(html, /lxPlRows/);
+  assert.match(html, /我的歌单/);
+  assert.match(html, /下载记录/);
+  assert.match(html, /默认音质/);
+  assert.match(html, /下载目录/);
+  assert.match(html, /关于/);
+  assert.match(html, /siteLoginModal/);
+  assert.doesNotMatch(html, /<h2>本站账号登录<\/h2>/);
+});
+
 test('shelf skin: light cover-wash player, lyrics highlight, playlist shelf', () => {
   assert.match(html, /清透唱片架风/);
   assert.match(html, /YesPlayMusic/);

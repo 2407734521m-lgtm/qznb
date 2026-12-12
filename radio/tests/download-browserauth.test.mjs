@@ -13,12 +13,61 @@ test('browser auth: one-click login in App opens system-browser auth instead of 
   assert.match(html, /已打开浏览器授权，完成后自动回到 App；如果没回来，再点一次一键登录。/);
   assert.match(html, /window\.MusicDL\.openAuth\(\)/);
   // 授权分支 return 在网页版落点之前；网页版（无 openAuth）不再弹 #siteGateModal，
-  // 改为滚到本站登录卡并聚焦；App 内其余路径仍保留弹框（inApp 守卫）。
+  // 改为切到“我的”页、打开本站登录弹窗并聚焦（见 focusSiteLogin）；
+  // App 内其余路径仍保留弹框（inApp 守卫）。
   const pendingAt = html.indexOf('window.__qzAuthPending = true');
   const focusAt = html.indexOf('focusSiteLogin()', pendingAt);
   assert.ok(pendingAt > 0 && focusAt > pendingAt, 'openAuth branch must return before the web focusSiteLogin fallback');
   assert.match(html, /function focusSiteLogin\(\)/);
   assert.match(html, /if \(inApp\) showSiteGatePopup\(\)/);
+});
+
+test('me profile: login form lives in a modal, me view shows an avatar header', () => {
+  // 我的页不再直接摆登录表单：siteCard 里只有头像头图容器
+  assert.doesNotMatch(html, /<h2>本站账号登录<\/h2>/);
+  // 登录弹窗与头像头图
+  assert.match(html, /id="siteLoginModal"/);
+  assert.match(html, /id="siteLoginBox"/);
+  assert.match(html, /id="siteLoginTitle">本站账号登录</);
+  assert.match(html, /me-profile-avatar/);
+  assert.match(html, /登录\/注册/);
+  assert.match(html, /点头像登录本站账号/);
+  // 表单渲染进弹窗（siteLoginBox），头像头图渲染进 siteBox
+  assert.match(html, /function renderSiteLoggedOut\([\s\S]*?siteLoginBox[\s\S]*?siteIdent/);
+  // focusSiteLogin：切到“我的”页 + 打开弹窗
+  assert.match(html, /function focusSiteLogin\(\) \{[\s\S]*?openSiteLoginModal\(\)/);
+  // 登录成功关弹窗；“我有账号，去登录”开弹窗
+  assert.match(html, /function renderSiteLoggedIn\(\) \{[\s\S]*?closeSiteLoginModal\(\)/);
+  assert.match(html, /\$\('gateLoginBtn'\)\.addEventListener\('click', function \(\) \{ hideSiteGatePopup\(\); openSiteLoginModal\(\); \}\)/);
+});
+
+function loadLoginModalHandlers() {
+  const openMatch = html.match(/function openSiteLoginModal\(\) \{[\s\S]*?\n  \}/);
+  const closeMatch = html.match(/function closeSiteLoginModal\(\) \{[\s\S]*?\n  \}/);
+  const focusMatch = html.match(/function focusSiteLogin\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(openMatch && closeMatch && focusMatch, 'expected login modal handlers in download.html');
+  assert.ok(!focusMatch[0].includes('scrollIntoView'), 'focusSiteLogin must not scroll to the old card');
+  assert.ok(focusMatch[0].includes('openSiteLoginModal()'), 'focusSiteLogin must open the login modal');
+  const calls = { dockClicked: 0, focused: 0, classes: new Set() };
+  const modal = { classList: { add(c) { calls.classes.add(c); }, remove(c) { calls.classes.delete(c); } } };
+  const ident = { focus() { calls.focused += 1; } };
+  const sandbox = {
+    $: (id) => (id === 'siteLoginModal' ? modal : id === 'siteIdent' ? ident : null),
+    document: { querySelector: (sel) => (sel.includes('data-view="me"') ? { click() { calls.dockClicked += 1; } } : null) },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(openMatch[0] + '\n' + closeMatch[0] + '\n' + focusMatch[0], sandbox);
+  return { sandbox, calls };
+}
+
+test('login modal handlers: focusSiteLogin switches to me, opens the modal and focuses the input', () => {
+  const { sandbox, calls } = loadLoginModalHandlers();
+  sandbox.focusSiteLogin();
+  assert.equal(calls.dockClicked, 1);
+  assert.ok(calls.classes.has('open'));
+  assert.equal(calls.focused, 1);
+  sandbox.closeSiteLoginModal();
+  assert.ok(!calls.classes.has('open'));
 });
 
 test('browser auth: __qzSetSiteSession only accepts while auth is pending', () => {

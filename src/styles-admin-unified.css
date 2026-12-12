@@ -1,20 +1,4 @@
-/* ===== Unified translucent-white glass + deep-sea teal palette (dark shell) ===== */
 
-.admin-shell-v3 .admin-header{border-bottom-color:rgba(255,255,255,.10)!important}
-.admin-shell-v3 .admin-header-title{color:#f0f4fa!important}
-.admin-shell-v3 .admin-header>div:first-child>div:first-child{
-  background:linear-gradient(135deg,#164e63,#278b91)!important;
-  box-shadow:0 7px 20px rgba(25,104,123,.30)!important;
-}
-.admin-shell-v3 .admin-header>div:first-child>div:nth-child(2)>div:last-child{color:#93a5b5!important}
-.admin-shell-v3 .admin-header>span{
-  color:#a8d8dc!important;background:rgba(80,200,210,.10)!important;border-color:rgba(80,200,210,.22)!important;
-}
-.admin-shell-v3 .admin-search input{
-  color:#eef2f8!important;background:rgba(255,255,255,.07)!important;
-  border:1px solid rgba(255,255,255,.14)!important;box-shadow:0 5px 18px rgba(0,0,0,.20)!important;
-}
-.admin-shell-v3 .admin-search input::placeholder{color:#7f8b9c!important}
 .admin-shell-v3 .admin-content{color:#e8edf5!important}
 .admin-shell-v3 .admin-content>div[style*="linear-gradient(160deg"]{
   color:#e8edf5!important;
@@ -62,29 +46,6 @@
 .admin-shell-v3 .admin-overview-timeout{color:#f3d9ae!important;background:rgba(255,180,84,.10)!important;border-color:rgba(255,180,84,.25)!important}
 .admin-shell-v3 .admin-overview-timeout p{color:#d8c39a!important}
 .admin-shell-v3 .admin-overview-timeout button{color:#fff!important;background:#176477!important;border-color:#176477!important}
-.admin-shell-v3 .admin-dock{
-  background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.12)!important;
-  box-shadow:0 12px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)!important;
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-}
-.admin-shell-v3 .admin-dock button{color:#aeb9c8!important}
-.admin-shell-v3 .admin-dock button[aria-current="page"]{color:#fff!important}
-.admin-shell-v3 .admin-mobile-dock{
-  background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.12)!important;
-  box-shadow:0 12px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)!important;
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-}
-.admin-shell-v3 .admin-mobile-dock button{color:#aeb9c8!important}
-.admin-shell-v3 .admin-mobile-dock button[aria-current="page"],
-.admin-shell-v3 .admin-mobile-dock button.active{color:#fff!important}
-.admin-shell-v3 .admin-mobile-dock-dot{background:#278b91!important;box-shadow:0 0 8px rgba(39,139,145,.25)!important}
-.admin-shell-v3 .admin-mobile-more-backdrop{background:rgba(4,8,14,.5)!important}
-.admin-shell-v3 .admin-mobile-more{
-  color:#e8edf5!important;background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.12)!important;
-  box-shadow:0 18px 48px rgba(0,0,0,.45)!important;
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-}
-.admin-shell-v3 .admin-mobile-more button{color:#d7e3ee!important;background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.12)!important}
 .admin-shell-v3 .admin-email-glass{color:#e8edf5!important}
 .admin-shell-v3 .admin-email-glass .admin-email-panel{
   color:#e8edf5!important;background:rgba(255,255,255,.07)!important;
@@ -106,22 +67,8 @@
     border-color:rgba(148,176,255,.16)!important;
     box-shadow:0 12px 30px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.035)!important;
   }
-  .admin-shell-v3 .admin-mobile-dock button[aria-current="page"] .admin-mobile-dock-dot{background:#fff!important}
 }
 @media(prefers-reduced-motion:reduce){.admin-shell-v3 .admin-loading-pulse{animation:none!important}}
-
-
-/* ===== Admin palette consistency pass · muted deep-sea glass ===== */
-
-.admin-shell-v3 .admin-header>div:first-child>div:first-child {
-  background: linear-gradient(145deg, #246d78, #318e91) !important;
-  box-shadow: 0 5px 16px rgba(35, 111, 123, .20) !important;
-}
-.admin-shell-v3 .admin-header>span {
-  color: #b7dcda !important;
-  background: rgba(67, 185, 176, .09) !important;
-  border-color: rgba(103, 194, 187, .20) !important;
-}
 .admin-shell-v3 .admin-content > div[style*="linear-gradient"],
 .admin-shell-v3 .admin-content .card {
   color: var(--admin-text) !important;
@@ -162,8 +109,6 @@
   border-color: rgba(124, 218, 208, .18) !important;
   box-shadow: 0 5px 14px rgba(40, 139, 137, .18) !important;
 }
-.admin-shell-v3 .admin-dock button:not([aria-current="page"]),
-.admin-shell-v3 .admin-mobile-dock button:not([aria-current="page"]) { color: #b3c0ce !important; }
 .admin-shell-v3 .admin-content button:not(.pri):not(.danger):not([aria-current="page"]) {
   color: #cbd6e2;
   border-color: rgba(190, 211, 230, .14);
@@ -173,14 +118,6 @@
   color: #e6a6ad !important;
   background: rgba(194, 91, 108, .10) !important;
   border-color: rgba(194, 91, 108, .22) !important;
-}
-.admin-shell-v3 .admin-dock,
-.admin-shell-v3 .admin-mobile-dock {
-  background: rgba(28, 48, 65, .82) !important;
-  border: 1px solid rgba(179, 211, 220, .20) !important;
-  box-shadow: 0 10px 28px rgba(3, 10, 19, .22), inset 0 1px 0 rgba(255,255,255,.08) !important;
-  backdrop-filter: blur(24px) saturate(1.12) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.12) !important;
 }
 /* Dialogs must inherit the admin palette instead of flashing white. */
 .admin-shell-v3 .admin-modal-overlay .admin-modal-card,
@@ -210,9 +147,6 @@
   color: #f4fffe !important;
   background: linear-gradient(135deg, #278b89, #43b9b0) !important;
 }
-@media (max-width: 899px) {
-  
-}
 
 
 /* ===== Final admin surface harmony audit =====
@@ -232,16 +166,6 @@
   background: linear-gradient(150deg, rgba(29, 43, 65, .97), rgba(18, 29, 47, .99)) !important;
   border-color: var(--admin-border) !important;
   box-shadow: 0 10px 26px rgba(2, 8, 18, .20), inset 0 1px 0 rgba(255,255,255,.035) !important;
-}
-
-/* Replace the leftover blue-violet active state on wide-screen navigation. */
-.admin-shell-v3 .admin-dock button[aria-current="page"],
-.admin-shell-v3 .admin-mobile-dock button[aria-current="page"],
-.admin-shell-v3 .admin-mobile-dock button.active {
-  color: #f4fffe !important;
-  background: linear-gradient(135deg, #278b89, #43b9b0) !important;
-  border-color: rgba(124, 218, 208, .20) !important;
-  box-shadow: 0 5px 14px rgba(40, 139, 137, .18) !important;
 }
 
 /* A consistent teal primary-action treatment for custom controls that do not
@@ -281,11 +205,6 @@
   color: #f4fffe !important;
   background: linear-gradient(145deg, #246d78, #43b9b0) !important;
   box-shadow: 0 7px 18px rgba(35, 139, 137, .20), inset 0 1px 0 rgba(255,255,255,.18);
-}
-
-/* Mobile and desktop share the same deep-sea canvas; only the layout changes. */
-@media (max-width: 899px) {
-  
 }
 
 

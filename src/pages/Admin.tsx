@@ -30,6 +30,7 @@ import '../styles-admin-overview-grove.css';
 import '../styles-admin-grove.css'; // 总览 Grove 改版：只覆盖总览页，必须最后引入
 import '../styles-admin-ops-studio.css'; // 运营指挥台与全后台偏好
 import '../styles-admin-organize.css'; // 后台导航整理与界面统一：最终覆盖层
+import '../styles-admin-konsta-batch4.css'; // 第4批统一收尾：表格/筛选/弹窗/命令面板/toast 规格，必须最后引入
 import AdminWorkspace, { ADMIN_EXTERNAL_LINKS } from '../components/AdminWorkspace';
 import AdminGuestAccess from '../components/AdminGuestAccess';
 import AdminSystemCenter from '../components/AdminSystemCenter';

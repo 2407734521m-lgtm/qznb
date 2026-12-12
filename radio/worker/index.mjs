@@ -1803,6 +1803,132 @@ async function handlePreview(site, request, env) {
   }));
 }
 
+
+// ---- 我的歌单（/api/dl/my-playlists、/api/dl/my-playlist-tracks）----
+// 只用自己绑定的账号凭证（via=own），绝不拿共享账号看别人的歌单。
+// 网易云走既有 /api/dl/user/playlists + /api/dl/playlist/tracks，前端直用；
+// 酷狗上游有 user/playlist 与 playlist/track/all；QQ 上游只有 user/playlist
+// （歌单歌曲接口 serverless 未实现）；汽水/波点协议包无歌单操作，如实回不支持。
+
+function pickList(body, paths) {
+  for (const path of paths) {
+    let cur = body;
+    for (const key of path) cur = cur && typeof cur === 'object' ? cur[key] : null;
+    if (Array.isArray(cur) && cur.length) return cur;
+  }
+  return [];
+}
+
+function mapKugouPlaylist(p) {
+  const id = p.listid ?? p.listId ?? p.id ?? p.specialid ?? p.specialId ?? '';
+  return {
+    id: String(id),
+    name: p.name || p.listname || p.specialname || p.title || '未命名歌单',
+    cover: String(p.pic || p.imgurl || p.img || p.cover || '').replace('{size}', '240'),
+    trackCount: Number(p.count ?? p.songcount ?? p.total ?? p.song_count ?? 0) || 0,
+    kind: Number(p.type ?? p.list_type ?? 0) === 1 || p.is_like ? 'liked' : 'created',
+    source: 'kugou', sourceLabel: SOURCE_LABELS.kugou,
+  };
+}
+
+function mapQqPlaylist(p) {
+  const id = p.dissid ?? p.tid ?? p.id ?? p.dirid ?? '';
+  return {
+    id: String(id),
+    name: p.dissname || p.title || p.name || p.dirname || '未命名歌单',
+    cover: p.diss_cover || p.picurl || p.logo || p.cover || '',
+    trackCount: Number(p.songnum ?? p.song_count ?? p.total_song_num ?? p.count ?? 0) || 0,
+    kind: p.is_like || Number(p.dirid ?? 0) === 201 ? 'liked' : 'created',
+    source: 'qq', sourceLabel: SOURCE_LABELS.qq,
+  };
+}
+
+async function handleMyPlaylists(site, request, env, url) {
+  const provider = String(url.searchParams.get('provider') || '');
+  if (!isMusicProvider(provider)) {
+    return json({ ok: false, message: '不支持的音乐平台。' }, 400);
+  }
+  if (provider === 'netease') {
+    return json({ ok: true, provider, via: 'existing', playlists: [],
+      note: '网易云歌单走既有「我的歌单」入口。' });
+  }
+  if (provider === 'qishui' || provider === 'bodian') {
+    return json({ ok: false, provider, unsupported: true,
+      message: SOURCE_LABELS[provider] + '的接口暂时不支持查看歌单，搜歌试听不受影响。' });
+  }
+  const credentials = await resolveProviderCredentials(site, request, env);
+  const { credential, via } = credentials[provider];
+  if (via !== 'own' || !credential) {
+    return json({ ok: false, provider, bound: false,
+      message: '先在「我的音乐账号」里扫码绑定' + SOURCE_LABELS[provider] + '，再看自己的歌单。' });
+  }
+  try {
+    if (provider === 'kugou') {
+      const r = await musicGet('/api/kugou/user/playlist', { page: 1, pagesize: 100 }, credential);
+      const lists = pickList(r.body, [['data', 'lists'], ['data', 'list'], ['data', 'info'], ['data'], ['lists']]);
+      const playlists = lists.map(mapKugouPlaylist).filter(p => p.id);
+      if (!playlists.length) throw new Error('empty');
+      return json({ ok: true, provider, playlists });
+    }
+    const r = await musicGet('/api/qq/user/playlist', {}, credential);
+    const body = r.body || {};
+    const created = pickList(body, [['data', 'created'], ['created'], ['data', 'mymusic'], ['mymusic']]);
+    const collected = pickList(body, [['data', 'collected'], ['collected'], ['data', 'collect'], ['collect']]);
+    const flat = pickList(body, [['data', 'list'], ['data', 'playlists'], ['list'], ['playlists']]);
+    const playlists = [
+      ...created.map(p => ({ ...mapQqPlaylist(p), kind: mapQqPlaylist(p).kind === 'liked' ? 'liked' : 'created' })),
+      ...collected.map(p => ({ ...mapQqPlaylist(p), kind: 'collected' })),
+      ...(created.length || collected.length ? [] : flat.map(mapQqPlaylist)),
+    ].filter(p => p.id);
+    if (!playlists.length) throw new Error('empty');
+    return json({ ok: true, provider, playlists,
+      note: 'QQ音乐歌单歌曲接口暂未接入，先能看歌单列表。' });
+  } catch (_) {
+    return json({ ok: false, provider,
+      message: SOURCE_LABELS[provider] + '歌单读取失败，绑定可能已失效，重新扫码绑定后再试。' });
+  }
+}
+
+async function handleMyPlaylistTracks(site, request, env, url) {
+  const provider = String(url.searchParams.get('provider') || '');
+  const id = String(url.searchParams.get('id') || '').slice(0, 100);
+  if (!isMusicProvider(provider) || !id) {
+    return json({ ok: false, message: '缺少歌单编号。' }, 400);
+  }
+  if (provider !== 'kugou') {
+    return json({ ok: false, provider, unsupported: true,
+      message: provider === 'qq'
+        ? 'QQ音乐歌单歌曲接口暂未接入，先能看歌单列表。'
+        : SOURCE_LABELS[provider] + '歌单走既有入口或暂不支持。' });
+  }
+  const credentials = await resolveProviderCredentials(site, request, env);
+  const { credential, via } = credentials[provider];
+  if (via !== 'own' || !credential) {
+    return json({ ok: false, provider, bound: false,
+      message: '先扫码绑定酷狗，再看自己的歌单。' });
+  }
+  try {
+    const r = await musicGet('/api/kugou/playlist/track/all',
+      { id, page: 1, pagesize: 300 }, credential, 15000);
+    const lists = pickList(r.body, [['data', 'songs'], ['data', 'lists'], ['data', 'info'], ['data'], ['songs']]);
+    const songs = lists.map(t => mapKugouSong({
+      FileHash: t.hash || t.FileHash || t.filehash || '',
+      OriSongName: t.name || t.OriSongName || t.songname || '',
+      SingerName: t.singername || t.SingerName || t.author_name || '',
+      AlbumName: t.albumname || t.AlbumName || '',
+      Duration: t.timelen ? Math.round(Number(t.timelen) / 1000) : (t.Duration || t.duration || 0),
+      Image: t.cover || t.Image || t.imgurl || '',
+      Bitrate: t.bitrate || t.Bitrate || 0,
+      Privilege: t.privilege || t.Privilege || 0,
+    })).filter(t => t.hash);
+    if (!songs.length) throw new Error('empty');
+    return json({ ok: true, provider, songs: songs.map(t => ({ ...t, via: 'own' })) });
+  } catch (_) {
+    return json({ ok: false, provider,
+      message: '酷狗歌单歌曲读取失败，绑定可能已失效，重新扫码绑定后再试。' });
+  }
+}
+
 // ---------------------------------------------------------------- song url (ported, budgeted for Workers)
 
 const NETEASE_QUALITY_CANDIDATES = [
@@ -2405,6 +2531,14 @@ async function handleApi(request, url, env) {
     if (pn === '/api/dl/preview') {
       if (request.method !== 'POST') return json({ ok: false, message: '请求方式不对。' }, 405);
       return await handlePreview(site, request, env);
+    }
+    if (pn === '/api/dl/my-playlists') {
+      if (request.method !== 'GET') return json({ ok: false, message: '请求方式不对。' }, 405);
+      return await handleMyPlaylists(site, request, env, url);
+    }
+    if (pn === '/api/dl/my-playlist-tracks') {
+      if (request.method !== 'GET') return json({ ok: false, message: '请求方式不对。' }, 405);
+      return await handleMyPlaylistTracks(site, request, env, url);
     }
     pn = '/api/' + pn.slice('/api/dl/'.length);
   }

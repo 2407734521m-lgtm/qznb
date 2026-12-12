@@ -1,7 +1,7 @@
 {
-  "versionName": "3.3",
-  "versionCode": 11,
+  "versionName": "3.4",
+  "versionCode": 12,
   "apkUrl": "https://qianzhi.pw/app/qianzhi-musicdl.apk",
   "forceUpdate": false,
-  "notes": "新版本 3.3：联网打开即是网站最新界面，断网才用本地兜底；游客浏览与检查更新修复。覆盖安装旧版即可。"
+  "notes": "新版本 3.4：聚合搜歌标来源（网易云/酷狗），扫描手机加密音乐文件弹窗提示一键转换。覆盖安装旧版即可。"
 }

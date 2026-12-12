@@ -871,37 +871,835 @@ return mapped;
 }
 
 
-// ---------------------------------------------------------------- aggregate search (2026-12-12 音乐下载改造)
-// 五平台聚合搜歌：网易云（自己扫码会话）+ 酷狗（匿名搜索实测通）先行；
-// QQ/汽水/波点搜索接口需登录会话通道，共享账号绑定后接入，未接入前如实标注。
+// ---------------------------------------------------------------- 五平台账号绑定 + 聚合搜歌/试听
+// 共享账号（/api/shared/*，管理员扫码绑定、全站借用）与自己绑定
+// （/api/dl/providers/*，本站登录）共用同一套扫码流程；凭证 AES-GCM 加密存
+// music_shared_accounts / music_provider_links（迁移 20261212151000），
+// 前端永不见明文/密文。扫码中间态（酷狗 cookie、汽水/波点 sessionToken）
+// 加密封进返回的 key，create/check 时在服务端解开。
+// 上游 music worker 调用一律带浏览器 UA、不带 Origin（带了会被跨站检查拦）。
+
+const MUSIC_BASE = 'https://music.qianzhi.pw';
+const MUSIC_PROVIDERS = ['netease', 'kugou', 'qq', 'qishui', 'bodian'];
 const SOURCE_LABELS = { netease: '网易云', kugou: '酷狗', qq: 'QQ音乐', qishui: '汽水', bodian: '波点' };
-async function handleAggregateSearch(keywords, cookieStr) {
-  const out = [];
-  const providers = [];
+const SHARED_CORS_ORIGINS = new Set(['https://admin.qianzhi.pw', 'https://qianzhi.pw']);
+
+function isMusicProvider(value) {
+  return MUSIC_PROVIDERS.includes(String(value || ''));
+}
+
+function corsHeadersFor(request) {
+  const origin = request.headers.get('origin') || '';
+  if (!SHARED_CORS_ORIGINS.has(origin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'Authorization, Content-Type',
+    'access-control-max-age': '86400',
+    vary: 'Origin',
+  };
+}
+
+function withCors(response, request) {
+  const extra = corsHeadersFor(request);
+  if (!Object.keys(extra).length) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function providerError(message, status = 400, code = '') {
+  return json({ error: code || message, message }, status);
+}
+
+// ---- 通用 AES-GCM（AAD 区分用途；密钥与网易云同步共用 NETEASE_SYNC_KEY）----
+
+async function encryptWithAad(plaintext, aadText, env) {
+  const key = await importSyncKey(env, 'NETEASE_SYNC_KEY');
+  if (!key) return null;
   try {
-    const songs = await handleSearch(keywords, 20, 0, cookieStr || '');
-    songs.forEach(t => out.push({ ...t, source: 'netease', sourceLabel: SOURCE_LABELS.netease,
-      quality: t.quality || '', trial: !!t.trial, vip: !!t.vip }));
-    providers.push({ source: 'netease', label: SOURCE_LABELS.netease, ok: true, count: songs.length });
-  } catch (_) { providers.push({ source: 'netease', label: SOURCE_LABELS.netease, ok: false, count: 0 }); }
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(aadText) },
+      key, new TextEncoder().encode(plaintext),
+    );
+    return { ciphertext: bytesToBase64(new Uint8Array(ct)), iv: bytesToBase64(iv), key_version: 1 };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function decryptWithAad(ciphertext, iv, aadText, env) {
+  const ctBytes = base64ToBytes(ciphertext);
+  const ivBytes = base64ToBytes(iv);
+  if (!ctBytes || !ivBytes) return null;
+  const aad = new TextEncoder().encode(aadText);
+  for (const varName of ['NETEASE_SYNC_KEY', 'NETEASE_SYNC_KEY_PREVIOUS']) {
+    const key = await importSyncKey(env, varName);
+    if (!key) continue;
+    try {
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes, additionalData: aad }, key, ctBytes);
+      return new TextDecoder().decode(pt);
+    } catch (_) {}
+  }
+  return null;
+}
+
+function base64UrlEncode(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// 扫码 key 封包：JSON {p:provider,k:上游key,pending:中间态凭证} 加密后
+// 以 iv.ciphertext（base64url）形式交给前端轮询时原样带回。
+async function sealQrKey(payload, aadText, env) {
+  const enc = await encryptWithAad(JSON.stringify(payload), aadText, env);
+  if (!enc) return null;
+  return base64UrlEncode(base64ToBytes(enc.iv)) + '.' + base64UrlEncode(base64ToBytes(enc.ciphertext));
+}
+
+async function unsealQrKey(sealed, aadText, env) {
+  const text = String(sealed || '');
+  if (!text || text.length > 8192) return null;
+  const dot = text.indexOf('.');
+  if (dot <= 0) return null;
+  const plain = await decryptWithAad(text.slice(dot + 1), text.slice(0, dot), aadText, env);
+  if (!plain) return null;
   try {
-    const r = await fetch('https://music.qianzhi.pw/api/kugou/search?keywords=' + encodeURIComponent(keywords) + '&pagesize=20',
-      { headers: { Origin: 'https://music.qianzhi.pw' } });
-    const d = await r.json().catch(() => ({}));
-    const lists = (d && d.data && d.data.lists) || [];
-    lists.forEach(t => out.push({
-      id: 'kugou:' + (t.FileHash || ''), name: t.OriSongName || t.SongName || '', artist: t.SingerName || '',
-      album: t.AlbumName || '', duration: Number(t.Duration || 0), cover: '',
-      source: 'kugou', sourceLabel: SOURCE_LABELS.kugou,
-      quality: t.Bitrate ? t.Bitrate + 'k' : '', trial: false, vip: Number(t.Privilege || 0) > 0,
-      hash: t.FileHash || '',
+    const payload = JSON.parse(plain);
+    return payload && typeof payload === 'object' ? payload : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---- Supabase service role 读写（表无 anon/authenticated 权限）----
+
+async function dbSelect(env, pathAndQuery) {
+  const headers = neteaseLinkHeaders(env);
+  if (!headers) return null; // 未配置 service_role
+  const res = await fetch(SUPABASE_URL + '/rest/v1/' + pathAndQuery, {
+    headers, signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error('db read failed');
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function dbWrite(env, method, pathAndQuery, body, prefer) {
+  const headers = neteaseLinkHeaders(env);
+  if (!headers) throw new Error('sync not configured');
+  const res = await fetch(SUPABASE_URL + '/rest/v1/' + pathAndQuery, {
+    method,
+    headers: prefer ? { ...headers, Prefer: prefer } : headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error('db write failed');
+}
+
+const SHARED_SELECT = 'provider,nickname,avatar_url,account_id,credential_ciphertext,credential_iv,key_version,enabled,usage_search,usage_preview,bound_by,bound_at,last_used_at,updated_at';
+const OWN_SELECT = 'site_user_id,provider,nickname,avatar_url,account_id,credential_ciphertext,credential_iv,key_version,bound_at,updated_at';
+
+async function fetchSharedRows(env) {
+  const rows = await dbSelect(env, 'music_shared_accounts?select=' + SHARED_SELECT);
+  if (rows === null) return null;
+  const map = {};
+  rows.forEach(row => { map[row.provider] = row; });
+  return map;
+}
+
+async function fetchOwnRows(env, siteUserId) {
+  const rows = await dbSelect(env,
+    'music_provider_links?site_user_id=eq.' + encodeURIComponent(siteUserId) + '&select=' + OWN_SELECT);
+  if (rows === null) return null;
+  const map = {};
+  rows.forEach(row => { map[row.provider] = row; });
+  return map;
+}
+
+// 共享账号借用计数：读-改-写，best-effort，失败不阻断搜歌/试听。
+async function bumpSharedUsage(env, row, field) {
+  if (!row || !row.provider) return;
+  try {
+    await dbWrite(env, 'PATCH',
+      'music_shared_accounts?provider=eq.' + encodeURIComponent(row.provider),
+      { [field]: (Number(row[field]) || 0) + 1, last_used_at: new Date().toISOString() });
+  } catch (_) {}
+}
+
+async function requireAdmin(site, env) {
+  const rows = await dbSelect(env,
+    'profiles?id=eq.' + encodeURIComponent(site.id) + '&select=role');
+  if (rows === null) return null; // 未配置
+  const role = rows[0] && rows[0].role;
+  return role === 'admin' || role === 'super_admin';
+}
+
+// ---- music worker 上游客户端 ----
+
+async function musicGet(path, params = {}, cookieStr = '', timeoutMs = 9000) {
+  const url = new URL(MUSIC_BASE + path);
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value === undefined || value === null || value === '') continue;
+    url.searchParams.set(key, String(value));
+  }
+  if (cookieStr) url.searchParams.set('cookie', cookieStr);
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: { 'user-agent': UA, accept: 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let body = null;
+  const text = await res.text();
+  try { body = JSON.parse(text); } catch (_) { body = null; }
+  let setCookies = [];
+  try { setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : []; } catch (_) {}
+  return { status: res.status, body, setCookies };
+}
+
+// 汽水/波点统一通道：POST {operation,params}，sessionToken 走 Bearer（可选）。
+async function providerRequest(provider, operation, params = {}, sessionToken = '', timeoutMs = 12000) {
+  const headers = { 'user-agent': UA, 'content-type': 'application/json', accept: 'application/json' };
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+  const res = await fetch(MUSIC_BASE + '/api/' + provider + '/request', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ operation, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let body = null;
+  const text = await res.text();
+  try { body = JSON.parse(text); } catch (_) { body = null; }
+  return { status: res.status, body };
+}
+
+function mergeCookieStrings(...parts) {
+  const merged = {};
+  for (const part of parts) {
+    const normalized = normalizeCookieHeader(part);
+    Object.assign(merged, parseCookieString(normalized));
+  }
+  return Object.entries(merged).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+// ---- 扫码绑定流程（共享/自己共用，scope 区分封包 AAD）----
+
+function qrAad(scope, provider) {
+  return 'qr:' + scope + ':' + provider;
+}
+
+async function providerQrKey(provider, scope, env) {
+  let upstreamKey = '';
+  let pending = '';
+  if (provider === 'netease') {
+    const r = await xeapi('/login/qr/key', {}, '');
+    upstreamKey = (r.body && r.body.data && r.body.data.unikey) || '';
+  } else if (provider === 'kugou') {
+    const r = await musicGet('/api/kugou/login/qr/key');
+    upstreamKey = (r.body && r.body.data && (r.body.data.qrcode || r.body.data.key)) || '';
+    pending = normalizeCookieHeader(r.setCookies);
+  } else if (provider === 'qq') {
+    const r = await musicGet('/api/qq/login/qr/key', { channel: 'qqmusic' });
+    upstreamKey = (r.body && r.body.data && (r.body.data.unikey || r.body.data.key)) || '';
+  } else {
+    const r = await providerRequest(provider, 'login_qr_key', {});
+    upstreamKey = (r.body && r.body.data && r.body.data.key) || '';
+    pending = (r.body && r.body.sessionToken) || '';
+  }
+  if (!upstreamKey) throw new Error('qr key failed');
+  const sealed = await sealQrKey({ p: provider, k: upstreamKey, pending }, qrAad(scope, provider), env);
+  if (!sealed) throw new Error('sync not configured');
+  return sealed;
+}
+
+async function providerQrCreate(provider, sealedKey, scope, env) {
+  const payload = await unsealQrKey(sealedKey, qrAad(scope, provider), env);
+  if (!payload || payload.p !== provider || !payload.k) return null;
+  let img = '';
+  if (provider === 'netease') {
+    const r = await xeapi('/login/qr/create', { key: payload.k, qrimg: 'true' }, '');
+    img = (r.body && r.body.data && r.body.data.qrimg) || '';
+  } else if (provider === 'kugou') {
+    const r = await musicGet('/api/kugou/login/qr/create', { key: payload.k, qrimg: 'true' }, payload.pending || '');
+    const d = (r.body && r.body.data) || {};
+    img = d.base64 || d.qrcode_img || d.qrimg || d.img || '';
+  } else if (provider === 'qq') {
+    const r = await musicGet('/api/qq/login/qr/create', { key: payload.k });
+    const d = (r.body && r.body.data) || {};
+    img = d.qrimg || d.img || d.base64 || '';
+  } else {
+    const r = await providerRequest(provider, 'login_qr_create', { key: payload.k }, payload.pending || '');
+    const d = (r.body && r.body.data) || {};
+    img = d.imageUrl || d.img || d.qrimg || '';
+    if (r.body && r.body.ok === false && /expired/i.test(JSON.stringify(r.body.error || ''))) {
+      return { expired: true };
+    }
+  }
+  if (!img) throw new Error('qr create failed');
+  return { img };
+}
+
+function pickProfile(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const user = src.user || src.profile || src.account || src.data || src;
+  const u = user && typeof user === 'object' ? user : {};
+  return {
+    nickname: u.nickname || u.nickName || u.name || u.username || '',
+    avatar: u.avatar || u.avatarUrl || u.avatar_url || u.pic || u.headimgurl || u.face || '',
+    accountId: u.id || u.userId || u.userid || u.uin || u.uid || '',
+  };
+}
+
+// 返回 {state,message?,nickname?,credential?,profile?}；credential 只在
+// confirmed 时给调用方落库，绝不进响应。
+async function providerQrCheck(provider, sealedKey, scope, env) {
+  const payload = await unsealQrKey(sealedKey, qrAad(scope, provider), env);
+  if (!payload || payload.p !== provider || !payload.k) {
+    return { state: 'error', message: '二维码已失效，请重新生成。' };
+  }
+  const key = payload.k;
+  const pending = payload.pending || '';
+  try {
+    if (provider === 'netease') {
+      let r = await xeapi('/login/qr/check', { key, noCookie: true }, '', 8000);
+      if (r.status >= 500 || Number(r.body && r.body.code) === 502) {
+        r = await xeapi('/login/qr/check', { key, noCookie: true }, '', 8000);
+      }
+      const code = Number(r.body && r.body.code);
+      if (code === 800) return { state: 'expired', message: '二维码已过期，请重新生成。' };
+      if (code === 801) return { state: 'waiting', message: '等待扫码…' };
+      if (code === 802) return { state: 'scanned', message: '已扫码，手机上点确认…' };
+      if (code === 803) {
+        const cookie = extractUpstreamCookie(r);
+        if (!cookie) return { state: 'error', message: '登录凭证没拿到，请重新扫码。' };
+        const info = await getLoginInfo(cookie, { fresh: true });
+        if (!info.loggedIn) return { state: 'error', message: '登录状态没确认成功，请重新扫码。' };
+        return {
+          state: 'confirmed', credential: cookie, nickname: info.nickname || '',
+          profile: { nickname: info.nickname || '', avatar: info.avatar || '', accountId: String(info.userId || '') },
+        };
+      }
+      return { state: 'waiting', message: '等待扫码…' };
+    }
+    if (provider === 'kugou') {
+      const r = await musicGet('/api/kugou/login/qr/check', { key }, pending);
+      const d = (r.body && r.body.data) || {};
+      const status = Number(d.status);
+      if (status === 0) return { state: 'expired', message: '二维码已过期，请重新生成。' };
+      if (status === 1) return { state: 'waiting', message: '等待扫码…' };
+      if (status === 2) return { state: 'scanned', message: '已扫码，手机上点确认…' };
+      if (status === 4) {
+        const bodyCookie = (r.body && (r.body.cookie || d.cookie)) || '';
+        const credential = mergeCookieStrings(pending, r.setCookies, bodyCookie);
+        if (!credential) return { state: 'error', message: '登录凭证没拿到，请重新扫码。' };
+        let profile = pickProfile(d);
+        try {
+          const detail = await musicGet('/api/kugou/user/detail', {}, credential, 6000);
+          const picked = pickProfile(detail.body);
+          if (picked.nickname || picked.accountId) profile = { ...profile, ...picked };
+        } catch (_) {}
+        const jar = parseCookieString(credential);
+        if (!profile.accountId) profile.accountId = jar.userid || jar.UserId || jar.userId || '';
+        return { state: 'confirmed', credential, nickname: profile.nickname || '', profile };
+      }
+      return { state: 'waiting', message: '等待扫码…' };
+    }
+    if (provider === 'qq') {
+      const r = await musicGet('/api/qq/login/qr/check', { key });
+      const code = Number(r.body && r.body.code);
+      if (code === 800) return { state: 'expired', message: '二维码已过期，请重新生成。' };
+      if (code === 801) return { state: 'waiting', message: '等待扫码…' };
+      if (code === 802) return { state: 'scanned', message: '已扫码，手机上点确认…' };
+      if (code === 803) {
+        const d = (r.body && r.body.data) || {};
+        const credential = normalizeCookieHeader((r.body && r.body.cookie) || d.cookie || r.setCookies);
+        if (!credential) return { state: 'error', message: '登录凭证没拿到，请重新扫码。' };
+        let profile = pickProfile(r.body);
+        try {
+          const st = await musicGet('/api/qq/login/status', {}, credential, 6000);
+          const picked = pickProfile(st.body);
+          if (picked.nickname || picked.accountId) profile = { ...profile, ...picked };
+        } catch (_) {}
+        const jar = parseCookieString(credential);
+        if (!profile.accountId) profile.accountId = jar.uin || jar.qqmusic_uin || '';
+        return { state: 'confirmed', credential, nickname: profile.nickname || '', profile };
+      }
+      return { state: 'waiting', message: '等待扫码…' };
+    }
+    // qishui / bodian
+    const r = await providerRequest(provider, 'login_qr_check', { key }, pending);
+    const d = (r.body && r.body.data) || {};
+    const rawState = String(d.state || d.status || '').toLowerCase();
+    if (rawState === 'expired' || rawState === 'timeout') {
+      return { state: 'expired', message: '二维码已过期，请重新生成。' };
+    }
+    if (rawState === 'scanned' || rawState === 'scan' || rawState === 'confirming') {
+      return { state: 'scanned', message: '已扫码，手机上点确认…' };
+    }
+    if (rawState === 'confirmed' || rawState === 'authorized' || rawState === 'success' || rawState === 'logged_in') {
+      const credential = (r.body && r.body.sessionToken) || pending;
+      if (!credential) return { state: 'error', message: '登录凭证没拿到，请重新扫码。' };
+      let profile = pickProfile(d);
+      try {
+        const st = await providerRequest(provider, 'login_status', {}, credential, 8000);
+        const picked = pickProfile(st.body && st.body.data);
+        if (picked.nickname || picked.accountId) profile = { ...profile, ...picked };
+      } catch (_) {}
+      return { state: 'confirmed', credential, nickname: profile.nickname || '', profile };
+    }
+    if (r.body && r.body.ok === false) {
+      return { state: 'error', message: '扫码状态查询失败，请重新生成二维码。' };
+    }
+    return { state: 'waiting', message: '等待扫码…' };
+  } catch (_) {
+    return { state: 'error', message: '网络有点慢，正在重试…' };
+  }
+}
+
+async function upstreamLogout(provider, credential) {
+  if (!credential) return;
+  try {
+    if (provider === 'netease') await xeapi('/logout', {}, credential, 5000);
+    else if (provider === 'kugou') await musicGet('/api/kugou/logout', {}, credential, 5000);
+    else if (provider === 'qq') await musicGet('/api/qq/logout', {}, credential, 5000);
+    else await providerRequest(provider, 'logout', {}, credential, 5000);
+  } catch (_) {}
+}
+
+async function saveSharedBinding(env, provider, check, adminId) {
+  const enc = await encryptWithAad(check.credential, 'shared:' + provider, env);
+  if (!enc) throw new Error('sync not configured');
+  let existing = null;
+  try {
+    const rows = await fetchSharedRows(env);
+    existing = rows && rows[provider];
+  } catch (_) {}
+  const now = new Date().toISOString();
+  await dbWrite(env, 'POST', 'music_shared_accounts', {
+    provider,
+    nickname: (check.profile && check.profile.nickname) || check.nickname || '',
+    avatar_url: (check.profile && check.profile.avatar) || '',
+    account_id: String((check.profile && check.profile.accountId) || ''),
+    credential_ciphertext: enc.ciphertext,
+    credential_iv: enc.iv,
+    key_version: enc.key_version,
+    enabled: true,
+    usage_search: existing ? (Number(existing.usage_search) || 0) : 0,
+    usage_preview: existing ? (Number(existing.usage_preview) || 0) : 0,
+    bound_by: adminId,
+    bound_at: now,
+  }, 'resolution=merge-duplicates');
+}
+
+async function saveOwnBinding(env, site, provider, check) {
+  const enc = await encryptWithAad(check.credential, site.id + ':' + provider, env);
+  if (!enc) throw new Error('sync not configured');
+  await dbWrite(env, 'POST', 'music_provider_links', {
+    site_user_id: site.id,
+    provider,
+    nickname: (check.profile && check.profile.nickname) || check.nickname || '',
+    avatar_url: (check.profile && check.profile.avatar) || '',
+    account_id: String((check.profile && check.profile.accountId) || ''),
+    credential_ciphertext: enc.ciphertext,
+    credential_iv: enc.iv,
+    key_version: enc.key_version,
+    bound_at: new Date().toISOString(),
+  }, 'resolution=merge-duplicates');
+}
+
+// ---- 共享账号管理接口（/api/shared/*，管理员）----
+
+async function handleShared(request, url, env) {
+  const pn = url.pathname;
+  const respond = response => withCors(response, request);
+  if (request.method === 'OPTIONS') return respond(new Response(null, { status: 204 }));
+  const site = await requireSiteAuth(request);
+  if (!site) return respond(providerError('登录已失效，请重新登录后再试。', 401, 'SITE_LOGIN_REQUIRED'));
+  let admin;
+  try {
+    admin = await requireAdmin(site, env);
+  } catch (_) {
+    return respond(providerError('账号服务暂时连不上，请稍后再试。', 502));
+  }
+  if (admin === null) return respond(providerError('共享账号存储未配置。', 500, 'SYNC_NOT_CONFIGURED'));
+  if (!admin) return respond(providerError('没有权限操作共享账号，请确认当前是管理员账号。', 403, 'ADMIN_REQUIRED'));
+
+  try {
+    if (pn === '/api/shared/status') {
+      if (request.method !== 'GET') return respond(providerError('请求方式不对。', 405));
+      const rows = await fetchSharedRows(env);
+      if (rows === null) return respond(providerError('共享账号存储未配置。', 500, 'SYNC_NOT_CONFIGURED'));
+      return respond(json({
+        providers: MUSIC_PROVIDERS.map(provider => {
+          const row = rows[provider];
+          if (!row) {
+            return {
+              provider, label: SOURCE_LABELS[provider], bound: false,
+              nickname: null, avatar: null, accountId: null, enabled: false,
+              usageSearch: 0, usagePreview: 0, boundAt: null, lastUsedAt: null,
+            };
+          }
+          return {
+            provider, label: SOURCE_LABELS[provider], bound: true,
+            nickname: row.nickname || '', avatar: row.avatar_url || '',
+            accountId: row.account_id || '', enabled: row.enabled !== false,
+            usageSearch: Number(row.usage_search) || 0,
+            usagePreview: Number(row.usage_preview) || 0,
+            boundAt: row.bound_at || null, lastUsedAt: row.last_used_at || null,
+          };
+        }),
+      }));
+    }
+
+    if (pn === '/api/shared/qr/key' || pn === '/api/shared/qr/create' || pn === '/api/shared/qr/check'
+      || pn === '/api/shared/toggle' || pn === '/api/shared/unlink') {
+      if (request.method !== 'POST') return respond(providerError('请求方式不对。', 405));
+      const body = await readRequestBody(request);
+      const provider = String(body.provider || '');
+      if (!isMusicProvider(provider)) return respond(providerError('不支持的音乐平台。', 400));
+
+      if (pn === '/api/shared/qr/key') {
+        const key = await providerQrKey(provider, 'shared', env);
+        return respond(json({ provider, key }));
+      }
+      if (pn === '/api/shared/qr/create') {
+        const key = String(body.key || '');
+        if (!key || key.length > 8192) return respond(providerError('二维码已失效，请重新生成。', 400));
+        const created = await providerQrCreate(provider, key, 'shared', env);
+        if (!created) return respond(providerError('二维码已失效，请重新生成。', 400));
+        if (created.expired) return respond(providerError('二维码已过期，请重新生成。', 400));
+        return respond(json({ provider, img: created.img }));
+      }
+      if (pn === '/api/shared/qr/check') {
+        const key = String(body.key || '');
+        if (!key || key.length > 8192) {
+          return respond(json({ provider, state: 'error', message: '二维码已失效，请重新生成。' }));
+        }
+        const check = await providerQrCheck(provider, key, 'shared', env);
+        if (check.state === 'confirmed') {
+          await saveSharedBinding(env, provider, check, site.id);
+        }
+        const out = { provider, state: check.state };
+        if (check.message) out.message = check.message;
+        if (check.nickname) out.nickname = check.nickname;
+        return respond(json(out));
+      }
+      if (pn === '/api/shared/toggle') {
+        if (typeof body.enabled !== 'boolean') return respond(providerError('enabled 必须是 true 或 false。', 400));
+        const rows = await fetchSharedRows(env);
+        if (!rows || !rows[provider]) return respond(providerError('这个平台还没绑定共享账号。', 404));
+        await dbWrite(env, 'PATCH', 'music_shared_accounts?provider=eq.' + encodeURIComponent(provider),
+          { enabled: body.enabled });
+        return respond(json({ ok: true, provider, enabled: body.enabled }));
+      }
+      // unlink
+      const rows = await fetchSharedRows(env);
+      const row = rows && rows[provider];
+      if (row) {
+        const credential = await decryptWithAad(row.credential_ciphertext, row.credential_iv, 'shared:' + provider, env);
+        await upstreamLogout(provider, credential || '');
+        await dbWrite(env, 'DELETE', 'music_shared_accounts?provider=eq.' + encodeURIComponent(provider));
+      }
+      return respond(json({ ok: true, provider }));
+    }
+  } catch (_) {
+    return respond(providerError('操作没成功，请稍后再试。', 502));
+  }
+  return respond(providerError('接口不存在。', 404, 'NOT_FOUND'));
+}
+
+// ---- 自己绑定接口（/api/dl/providers/*，本站登录门禁内）----
+
+async function handleOwnProviders(site, request, env, pn) {
+  const respond = response => withCors(response, request);
+  try {
+    if (pn === '/api/dl/providers/status') {
+      if (request.method !== 'GET') return respond(providerError('请求方式不对。', 405));
+      let own = {};
+      let shared = {};
+      try { own = (await fetchOwnRows(env, site.id)) || {}; } catch (_) {}
+      try { shared = (await fetchSharedRows(env)) || {}; } catch (_) {}
+      let neteaseRow = null;
+      try {
+        const result = await fetchNeteaseLinkRow(env, site.id);
+        neteaseRow = result.row;
+      } catch (_) {}
+      return respond(json({
+        providers: MUSIC_PROVIDERS.map(provider => {
+          const sharedRow = shared[provider];
+          const sharedAvailable = !!(sharedRow && sharedRow.enabled !== false);
+          if (provider === 'netease') {
+            return {
+              provider, label: SOURCE_LABELS[provider],
+              bound: !!neteaseRow, nickname: neteaseRow ? (neteaseRow.nickname || '') : '',
+              sharedAvailable,
+            };
+          }
+          const row = own[provider];
+          return {
+            provider, label: SOURCE_LABELS[provider],
+            bound: !!row, nickname: row ? (row.nickname || '') : '',
+            sharedAvailable,
+          };
+        }),
+      }));
+    }
+
+    if (pn === '/api/dl/providers/qr/key' || pn === '/api/dl/providers/qr/create'
+      || pn === '/api/dl/providers/qr/check' || pn === '/api/dl/providers/unlink') {
+      if (request.method !== 'POST') return respond(providerError('请求方式不对。', 405));
+      const body = await readRequestBody(request);
+      const provider = String(body.provider || '');
+      if (!isMusicProvider(provider)) return respond(providerError('不支持的音乐平台。', 400));
+      if (provider === 'netease') {
+        return respond(json({
+          error: 'USE_EXISTING_NETEASE_FLOW',
+          message: '网易云请走页面上方的网易云登录扫码绑定。',
+        }, 400));
+      }
+      const scope = site.id;
+      if (pn === '/api/dl/providers/qr/key') {
+        const key = await providerQrKey(provider, scope, env);
+        return respond(json({ provider, key }));
+      }
+      if (pn === '/api/dl/providers/qr/create') {
+        const key = String(body.key || '');
+        if (!key || key.length > 8192) return respond(providerError('二维码已失效，请重新生成。', 400));
+        const created = await providerQrCreate(provider, key, scope, env);
+        if (!created) return respond(providerError('二维码已失效，请重新生成。', 400));
+        if (created.expired) return respond(providerError('二维码已过期，请重新生成。', 400));
+        return respond(json({ provider, img: created.img }));
+      }
+      if (pn === '/api/dl/providers/qr/check') {
+        const key = String(body.key || '');
+        if (!key || key.length > 8192) {
+          return respond(json({ provider, state: 'error', message: '二维码已失效，请重新生成。' }));
+        }
+        const check = await providerQrCheck(provider, key, scope, env);
+        if (check.state === 'confirmed') await saveOwnBinding(env, site, provider, check);
+        const out = { provider, state: check.state };
+        if (check.message) out.message = check.message;
+        if (check.nickname) out.nickname = check.nickname;
+        return respond(json(out));
+      }
+      // unlink
+      let own = {};
+      try { own = (await fetchOwnRows(env, site.id)) || {}; } catch (_) {}
+      const row = own[provider];
+      if (row) {
+        const credential = await decryptWithAad(
+          row.credential_ciphertext, row.credential_iv, site.id + ':' + provider, env);
+        await upstreamLogout(provider, credential || '');
+        await dbWrite(env, 'DELETE',
+          'music_provider_links?site_user_id=eq.' + encodeURIComponent(site.id)
+          + '&provider=eq.' + encodeURIComponent(provider));
+      }
+      return respond(json({ ok: true, provider }));
+    }
+  } catch (_) {
+    return respond(providerError('操作没成功，请稍后再试。', 502));
+  }
+  return respond(providerError('接口不存在。', 404, 'NOT_FOUND'));
+}
+
+// ---- 凭证解析：自己绑定优先，其次共享（enabled），最后匿名 ----
+
+async function resolveProviderCredentials(site, request, env) {
+  let own = {};
+  let shared = {};
+  try { own = (await fetchOwnRows(env, site.id)) || {}; } catch (_) {}
+  try { shared = (await fetchSharedRows(env)) || {}; } catch (_) {}
+  const result = {};
+  for (const provider of MUSIC_PROVIDERS) {
+    let resolved = null;
+    if (provider === 'netease') {
+      const session = readSession(request);
+      if (session) resolved = { credential: session, via: 'own' };
+      if (!resolved) {
+        try {
+          const link = await fetchNeteaseLinkRow(env, site.id);
+          if (link.row) {
+            const decrypted = await decryptNeteaseCookie(link.row, site.id, env);
+            if (decrypted && decrypted.plaintext) {
+              resolved = { credential: decrypted.plaintext, via: 'own' };
+            }
+          }
+        } catch (_) {}
+      }
+    } else if (own[provider]) {
+      const credential = await decryptWithAad(
+        own[provider].credential_ciphertext, own[provider].credential_iv,
+        site.id + ':' + provider, env);
+      if (credential) resolved = { credential, via: 'own' };
+    }
+    if (!resolved && shared[provider] && shared[provider].enabled !== false) {
+      const credential = await decryptWithAad(
+        shared[provider].credential_ciphertext, shared[provider].credential_iv,
+        'shared:' + provider, env);
+      if (credential) resolved = { credential, via: 'shared', sharedRow: shared[provider] };
+    }
+    result[provider] = resolved || { credential: '', via: 'anon' };
+  }
+  return result;
+}
+
+// ---- 五平台搜索映射 ----
+
+function mapKugouSong(t) {
+  const coverRaw = t.Image || (t.trans_param && t.trans_param.union_cover) || '';
+  return {
+    id: 'kugou:' + (t.FileHash || ''),
+    name: t.OriSongName || t.SongName || '',
+    artist: t.SingerName || '',
+    album: t.AlbumName || '',
+    duration: Number(t.Duration || 0),
+    cover: coverRaw ? coverRaw.replace('{size}', '240') : '',
+    source: 'kugou', sourceLabel: SOURCE_LABELS.kugou,
+    quality: t.Bitrate ? t.Bitrate + 'k' : '',
+    trial: false,
+    vip: Number(t.Privilege || 0) > 0 || Number(t.PayType || 0) > 0,
+    hash: t.FileHash || '',
+  };
+}
+
+function mapQqSong(t) {
+  const album = t.album || {};
+  const file = t.file || {};
+  const pay = t.pay || {};
+  const mid = t.mid || t.songmid || '';
+  return {
+    id: 'qq:' + mid,
+    name: t.name || t.title || '',
+    artist: (t.singer || []).map(s => s && s.name).filter(Boolean).join(' / '),
+    album: album.name || album.title || '',
+    duration: Number(t.interval || 0),
+    cover: album.mid ? 'https://y.gtimg.cn/music/photo_new/T002R300x300M000' + album.mid + '.jpg' : '',
+    source: 'qq', sourceLabel: SOURCE_LABELS.qq,
+    quality: file.size_320mp3 ? '320k' : (file.size_128mp3 ? '128k' : ''),
+    trial: false,
+    vip: Number(pay.pay_play || 0) > 0 || Number(pay.pay_month || 0) > 0,
+    songmid: mid,
+    mediaId: file.media_mid || '',
+    freeSign: t.freeSign || '',
+  };
+}
+
+function qishuiCover(item) {
+  const display = item.display_info || {};
+  const direct = display.cover_url || item.cover_url;
+  if (direct && Array.isArray(direct.urls) && direct.urls[0] && direct.uri) {
+    return direct.urls[0] + direct.uri;
+  }
+  const cards = display.card_items || [];
+  for (const card of cards) {
+    const cover = card && card.entity && card.entity.cover;
+    const url = cover && (cover.url || cover.cover_url);
+    if (url && Array.isArray(url.urls) && url.urls[0] && url.uri) return url.urls[0] + url.uri;
+    if (typeof url === 'string' && url) return url;
+  }
+  return '';
+}
+
+function mapQishuiSong(t) {
+  const base = t.base_info || {};
+  const related = t.related_info || {};
+  const commerce = t.commerce_info || {};
+  return {
+    id: 'qishui:' + (t.id || base.id || ''),
+    name: base.name || t.name || '',
+    artist: (related.artist_links || []).map(a => a && a.name).filter(Boolean).join(' / '),
+    album: (related.album_link && related.album_link.name) || '',
+    duration: Math.round((Number(base.duration_ms) || 0) / 1000),
+    cover: qishuiCover(t),
+    source: 'qishui', sourceLabel: SOURCE_LABELS.qishui,
+    quality: '',
+    trial: false,
+    vip: Number(commerce.payment_type || 0) > 1,
+  };
+}
+
+function mapBodianSong(t) {
+  const payInfo = t.payInfo || {};
+  const feeType = payInfo.feeType || {};
+  const mp3 = (t.audios || []).filter(a => a && a.format === 'mp3')
+    .map(a => Number(a.bitrate) || 0).sort((a, b) => b - a)[0];
+  return {
+    id: 'bodian:' + (t.id || ''),
+    name: t.name || '',
+    artist: t.artist || (t.artists || []).map(a => a && a.name).filter(Boolean).join(' / '),
+    album: t.album || '',
+    duration: Number(t.duration || 0),
+    cover: t.albumPic || t.albumPic120 || '',
+    source: 'bodian', sourceLabel: SOURCE_LABELS.bodian,
+    quality: mp3 ? mp3 + 'k' : '',
+    trial: String(payInfo.listen_fragment || '') === '1',
+    vip: String(feeType.vip || '') === '1' && Number(payInfo.limitfree || 0) === 0,
+  };
+}
+
+async function searchProvider(provider, keywords, credential) {
+  if (provider === 'netease') {
+    const songs = await handleSearch(keywords, 20, 0, credential || '');
+    return songs.map(t => ({
+      ...t, source: 'netease', sourceLabel: SOURCE_LABELS.netease,
+      quality: t.quality || '', trial: !!t.trial, vip: !!t.vip || Number(t.fee) === 1,
     }));
-    providers.push({ source: 'kugou', label: SOURCE_LABELS.kugou, ok: lists.length > 0, count: lists.length });
-  } catch (_) { providers.push({ source: 'kugou', label: SOURCE_LABELS.kugou, ok: false, count: 0 }); }
-  ['qq', 'qishui', 'bodian'].forEach(src => providers.push({
-    source: src, label: SOURCE_LABELS[src], ok: false, count: 0,
-    note: '需在后台绑定共享账号或自己扫码登录后接入搜索',
+  }
+  if (provider === 'kugou') {
+    const r = await musicGet('/api/kugou/search', { keywords, pagesize: 20 }, credential);
+    const lists = r.body && r.body.data && r.body.data.lists;
+    if (!Array.isArray(lists)) throw new Error('kugou search failed');
+    return lists.map(mapKugouSong).filter(t => t.hash);
+  }
+  if (provider === 'qq') {
+    const r = await musicGet('/api/qq/search',
+      { keyword: keywords, type: 'song', page: 1, limit: 20 }, credential);
+    const items = (r.body && (r.body.items || (r.body.data && r.body.data.items))) || null;
+    if (!Array.isArray(items)) throw new Error('qq search failed');
+    return items.map(mapQqSong).filter(t => t.songmid);
+  }
+  const r = await providerRequest(provider, 'search', { query: keywords, limit: 20, offset: 0 }, credential);
+  if (!r.body || r.body.ok === false) throw new Error(provider + ' search failed');
+  const data = r.body.data || {};
+  if (provider === 'qishui') {
+    const items = data.items || [];
+    return items.map(mapQishuiSong).filter(t => t.id !== 'qishui:');
+  }
+  const items = data.resultList || [];
+  return items.map(mapBodianSong).filter(t => t.id !== 'bodian:');
+}
+
+// 五平台聚合搜歌：每平台自己绑定优先、其次共享账号、都没有匿名尝试。
+async function handleAggregateSearch(keywords, site, request, env) {
+  const credentials = await resolveProviderCredentials(site, request, env);
+  const perProvider = await Promise.all(MUSIC_PROVIDERS.map(async provider => {
+    const { credential, via, sharedRow } = credentials[provider];
+    try {
+      const songs = await searchProvider(provider, keywords, credential);
+      if (via === 'shared') await bumpSharedUsage(env, sharedRow, 'usage_search');
+      return {
+        provider, via, ok: true,
+        songs: songs.map(t => ({ ...t, via })),
+      };
+    } catch (_) {
+      if (via === 'shared') await bumpSharedUsage(env, sharedRow, 'usage_search');
+      return { provider, via, ok: false, songs: [] };
+    }
   }));
+  const out = [];
+  const providers = perProvider.map(result => {
+    result.songs.forEach(t => out.push(t));
+    const entry = {
+      source: result.provider, label: SOURCE_LABELS[result.provider],
+      ok: result.ok, count: result.songs.length, via: result.via,
+    };
+    if (!result.ok) {
+      entry.note = result.via === 'anon'
+        ? '匿名搜索被平台拒绝，绑定账号后可用'
+        : '这个平台暂时搜不了，请稍后再试';
+    }
+    return entry;
+  });
   // 同名同歌手去重保留多来源：按歌名+歌手分组，组内多来源展开
   const groups = new Map();
   out.forEach(t => {
@@ -912,6 +1710,97 @@ async function handleAggregateSearch(keywords, cookieStr) {
   const songs = [];
   groups.forEach(list => { list.forEach((t, i) => songs.push({ ...t, altSources: list.length - 1, groupFirst: i === 0 })); });
   return { songs, providers };
+}
+
+// ---- 试听（/api/dl/preview）：只回试听用途地址，trial 如实标注 ----
+
+function absolutizeMusicUrl(url) {
+  const text = String(url || '');
+  if (!text) return '';
+  if (text.startsWith('/')) return MUSIC_BASE + text;
+  return text;
+}
+
+async function fetchPreviewUrl(provider, body, credential) {
+  const rawId = String(body.id || '');
+  const bareId = rawId.includes(':') ? rawId.slice(rawId.indexOf(':') + 1) : rawId;
+  if (provider === 'netease') {
+    const r = await xeapi('/song/url/v1', { id: bareId, level: 'exhigh' }, credential, 8000);
+    const d = r.body && r.body.data && r.body.data[0];
+    if (!d || !d.url) return null;
+    return { url: d.url, trial: !!d.freeTrialInfo, quality: d.br ? Math.round(d.br / 1000) + 'k' : '' };
+  }
+  if (provider === 'kugou') {
+    const hash = String(body.hash || bareId || '');
+    if (!hash) return null;
+    const r = await musicGet('/api/kugou/song/url', { hash }, credential);
+    const d = (r.body && r.body.data) || {};
+    const url = d.url || d.play_url || d.playUrl || (r.body && r.body.url) || '';
+    if (!url) return null;
+    return {
+      url, trial: !!(d.trial || d.is_trial || d.isTrial),
+      quality: d.bitrate ? d.bitrate + 'k' : '',
+    };
+  }
+  if (provider === 'qq') {
+    const songmid = String(body.songmid || bareId || '');
+    if (!songmid) return null;
+    const params = { songmid, preview: 1 };
+    if (body.mediaId) params.mediaId = String(body.mediaId);
+    if (body.freeSign) params.freeSign = String(body.freeSign);
+    const r = await musicGet('/api/qq/music_play', params, credential);
+    const playUrl = r.body && r.body.data && r.body.data.playUrl;
+    const entry = playUrl && (playUrl[songmid] || Object.values(playUrl)[0]);
+    const url = entry && (entry.url || entry.preview);
+    if (!url) return null;
+    return { url, trial: !!(entry.preview || entry.trial), quality: entry.quality || '' };
+  }
+  const r = await providerRequest(provider, 'audio',
+    { id: provider === 'bodian' && /^\d+$/.test(bareId) ? Number(bareId) : bareId, quality: 'standard' },
+    credential);
+  if (!r.body || r.body.ok === false) return null;
+  const d = r.body.data || {};
+  const url = absolutizeMusicUrl(d.url || d.playUrl || '');
+  if (!url) return null;
+  return {
+    url,
+    trial: !!(d.preview || d.trial || d.isTrial),
+    quality: d.quality || '',
+  };
+}
+
+async function handlePreview(site, request, env) {
+  const respond = response => withCors(response, request);
+  const body = await readRequestBody(request);
+  const provider = String(body.provider || '');
+  if (!isMusicProvider(provider)) {
+    return respond(json({ ok: false, message: '不支持的音乐平台。' }, 400));
+  }
+  const id = String(body.id || '');
+  if (!id || id.length > 200) {
+    return respond(json({ ok: false, message: '缺少歌曲编号。' }, 400));
+  }
+  const credentials = await resolveProviderCredentials(site, request, env);
+  const { credential, via, sharedRow } = credentials[provider];
+  let preview = null;
+  try {
+    preview = await fetchPreviewUrl(provider, body, credential);
+  } catch (_) {
+    preview = null;
+  }
+  if (via === 'shared') await bumpSharedUsage(env, sharedRow, 'usage_preview');
+  if (!preview || !preview.url) {
+    return respond(json({
+      ok: false, source: provider, via,
+      message: via === 'anon'
+        ? '匿名拿不到这首歌的试听，绑定账号后再试。'
+        : '这首歌暂时拿不到试听地址，换一首或稍后再试。',
+    }));
+  }
+  return respond(json({
+    ok: true, url: preview.url, trial: !!preview.trial,
+    quality: preview.quality || '', source: provider, via,
+  }));
 }
 
 // ---------------------------------------------------------------- song url (ported, budgeted for Workers)
@@ -1460,10 +2349,19 @@ async function handleApi(request, url, env) {
     return await proxySiteAuth(pn, request);
   }
 
+  // ---- 共享账号管理: /api/shared/*（管理员，CORS 限 admin/qianzhi 两源）----
+  if (pn === '/api/shared' || pn.startsWith('/api/shared/')) {
+    return await handleShared(request, url, env);
+  }
+
   // ---- music download gate: /api/dl/* 先验本站账号，再把路径改写回 /api/* ----
   // 只拦截 /api/dl 前缀；Mineradio 主站 /api/* 原样走下面各分支，不受影响。
   // 网易云 Cookie 逻辑不变：本站通过后仍需第二步网易云扫码登录。
   if (pn === '/api/dl' || pn.startsWith('/api/dl/')) {
+    if (request.method === 'OPTIONS'
+      && (pn.startsWith('/api/dl/providers/') || pn === '/api/dl/preview')) {
+      return withCors(new Response(null, { status: 204 }), request);
+    }
     const site = await requireSiteAuth(request);
     if (!site) return json({ error: 'SITE_LOGIN_REQUIRED', siteLoggedIn: false }, 401);
     if (pn === '/api/dl/log-download') {
@@ -1496,9 +2394,17 @@ async function handleApi(request, url, env) {
       return handleNeteaseLogoutLocal(request);
     }
     if (pn === '/api/dl/aggregate-search') {
-      const kw = (url.searchParams.get('keywords') || '').trim();
+      const kw = (url.searchParams.get('keywords') || '').trim().slice(0, 100);
       if (!kw) return json({ songs: [], providers: [] });
-      return json(await handleAggregateSearch(kw, readSession(request) || ''));
+      return json(await handleAggregateSearch(kw, site, request, env));
+    }
+    if (pn === '/api/dl/providers/status' || pn.startsWith('/api/dl/providers/qr/')
+      || pn === '/api/dl/providers/unlink') {
+      return await handleOwnProviders(site, request, env, pn);
+    }
+    if (pn === '/api/dl/preview') {
+      if (request.method !== 'POST') return json({ ok: false, message: '请求方式不对。' }, 405);
+      return await handlePreview(site, request, env);
     }
     pn = '/api/' + pn.slice('/api/dl/'.length);
   }

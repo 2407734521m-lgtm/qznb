@@ -23,7 +23,7 @@ test('lyrics are an explicit per-download choice and export as a separate LRC fi
 });
 
 test('the existing MP3 action opens the custom download options', () => {
-  assert.match(html, /openDownloadOptions\(String\(t\.id\), dl\)/);
+  assert.match(html, /openDownloadOptions\(t, dl\)/);
   assert.match(html, /downloadOptionsStart/);
   assert.doesNotMatch(html, /\b(?:alert|confirm|prompt)\s*\(/);
 });

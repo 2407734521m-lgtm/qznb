@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import DateTimeField from '../../components/DateTimeField';
+import { parseCapacityInput } from '../../components/fx5/fx5ProHelpers';
 
 type SignupRow = {
   profile_id: string;
@@ -30,6 +31,8 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [desc, setDesc] = useState('');
   const [at, setAt] = useState('');
   const [loc, setLoc] = useState('');
+  const [cap, setCap] = useState('');
+  const [capEdits, setCapEdits] = useState<Record<number, string>>({});
   const [counts, setCounts] = useState<Record<number, { registered: number; checked_in: number }>>({});
   const [openId, setOpenId] = useState<number | null>(null);
   const [signupData, setSignupData] = useState<Record<number, SignupData>>({});
@@ -115,12 +118,28 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
 
   async function add() {
     if (!title.trim()) return setMsg('先写活动标题');
+    const capacity = parseCapacityInput(cap);
+    if (capacity === undefined) return setMsg('名额要填正整数，不填表示不限名额');
     const { error } = await supabase.from('events').insert({
       title: title.trim().slice(0, 60), description: desc.trim().slice(0, 500) || null,
       event_at: at ? new Date(at).toISOString() : null, location: loc.trim() || null, created_by: me,
+      capacity,
     });
     if (error) setMsg('发布失败：' + adminErrorMessage(error));
-    else { await alog('event_add', { title: title.trim() }); setTitle(''); setDesc(''); setAt(''); setLoc(''); load(); setMsg('活动已发布'); }
+    else { await alog('event_add', { title: title.trim(), capacity }); setTitle(''); setDesc(''); setAt(''); setLoc(''); setCap(''); load(); setMsg('活动已发布'); }
+  }
+  async function saveCapacity(e: any) {
+    const raw = capEdits[e.id] ?? (e.capacity != null ? String(e.capacity) : '');
+    const capacity = parseCapacityInput(raw);
+    if (capacity === undefined) return setMsg('名额要填正整数，清空表示不限名额');
+    setBusyKey('cap-' + e.id);
+    const { error } = await supabase.from('events').update({ capacity }).eq('id', e.id);
+    setBusyKey('');
+    if (error) return setMsg('名额保存失败：' + adminErrorMessage(error));
+    await alog('event_capacity_update', { event_id: e.id, capacity });
+    setCapEdits(prev => { const next = { ...prev }; delete next[e.id]; return next; });
+    load();
+    setMsg(capacity == null ? '已改为不限名额' : `名额已设为 ${capacity} 人`);
   }
   async function del(id: number) {
     if (!(await confirmDialog('删除这个活动？报名数据一起删除。', { danger: true, confirmText: '确认删除' }))) return;
@@ -135,6 +154,8 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
         <DateTimeField value={at} onChange={setAt} style={{ flex: 1, margin: 0 }} />
         <input value={loc} onChange={e => setLoc(e.target.value)} placeholder="地点" style={{ flex: 1 }} />
+        <input value={cap} onChange={e => setCap(e.target.value)} placeholder="名额（可选）" inputMode="numeric"
+          aria-label="名额（可选，不填不限）" style={{ flex: 1, minWidth: 0 }} />
       </div>
       <button className="pri" style={{ width: 'auto', minHeight: 44, padding: '10px 26px' }} onClick={add}>发布活动</button>
       <div style={{ marginTop: 12 }}>
@@ -146,7 +167,18 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
             <div key={e.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
               <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
               <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.location ? ` · ${e.location}` : ''}</div>
-              <div style={mut}>已报名 {c.registered} 人 · 已签到 {c.checked_in} 人</div>
+              <div style={mut}>已报名 {c.registered} 人 · 已签到 {c.checked_in} 人{e.capacity != null ? ` · 名额 ${e.capacity} 人` : ' · 不限名额'}</div>
+              <div className="row" style={{ gap: 8, marginTop: 6, alignItems: 'center' }}>
+                <input
+                  value={capEdits[e.id] ?? (e.capacity != null ? String(e.capacity) : '')}
+                  onChange={ev => setCapEdits(prev => ({ ...prev, [e.id]: ev.target.value }))}
+                  placeholder="名额（可选）" inputMode="numeric" aria-label={`${e.title} 名额（可选，清空不限）`}
+                  style={{ width: 130, minHeight: 44 }} />
+                <button className="mini ghost" style={{ minHeight: 44, padding: '8px 16px' }}
+                  disabled={busyKey === 'cap-' + e.id} onClick={() => saveCapacity(e)}>
+                  {busyKey === 'cap-' + e.id ? '保存中…' : '保存名额'}
+                </button>
+              </div>
               <div style={rowBtn}>
                 <button className="mini" style={{ minHeight: 44, padding: '8px 16px' }} onClick={() => toggleOpen(e.id)}>
                   {open ? '收起名单' : '报名名单'}

@@ -7,9 +7,12 @@
  * 切换四档界面纹丝不动。
  *
  * 现行机制：档位映射为缩放系数，写到 <html> 的 --qz-font-scale 与
- * data-qz-font-size，styles-font-scale.css 用 zoom 把页面内容区
- * （.wrap / .topnav）整体缩放，写死 px 的文字也随之可见地变大变小。
- * Dock、灵动岛、私聊页（chat/inbox shell）不在缩放作用域内，保持原样。
+ * data-qz-font-size，styles-font-scale.css 用 zoom 把全站内容缩放，
+ * 写死 px 的文字也随之可见地变大变小。普通页缩放 .wrap / .topnav；
+ * 私聊会话与列表缩放内层路由容器（外壳壁纸不动、百分比宽高由
+ * zoom 自动换算、输入区不溢出）；Dock 只放大标签字号。灵动岛不在
+ * 缩放作用域内，保持原样。
+ * （2026-12-12 用户真机录屏反馈私聊不跟随「字体大小没用」后扩为全站。）
  * 存储沿用设备级 qznb_font_size_v1（不并入云端同步，与旧行为一致），
  * main.tsx 首帧前重读套用，刷新保留。
  */

@@ -2,13 +2,20 @@
  * 字体大小缩放层（src/lib/fontSize.ts 写入 --qz-font-scale）。
  *
  * 全站字号写死 px，改 body font-size 无效；这里用 zoom 缩放页面
- * 内容区，文字与间距一起按档位变大变小、布局随之重排（等效于
+ * 内容，文字与间距一起按档位变大变小、布局随之重排（等效于
  * 浏览器页面缩放），特大档也不会横向溢出。
  *
- * 作用域：.wrap（各页内容）+ .topnav（顶栏）。
- * 不缩放：Dock（.qz-ios26-dock-host）、灵动岛、私聊页
- * （.chat-shell / .inbox-shell 固定视口布局，缩放会撑坏输入区），
- * 以及 portal 到 body 的弹窗。设置面板文案已明说此范围。
+ * 作用域（2026-12-12 用户真机录屏反馈「字体大小没用」后扩为全站）：
+ * - 普通页：.wrap + .topnav（顶栏）整体 zoom。
+ * - 私聊会话 / 私聊列表：外壳（.chat-shell / .inbox-shell）是固定
+ *   视口布局且带壁纸背景，外壳本身不缩放；只缩放内层路由容器。
+ *   百分比宽高在 zoom 下自动按系数换算，100% 仍正好铺满外壳，
+ *   输入区不被撑出屏幕（实测：再手动除以系数会双重反算、缩成
+ *   一条）。只有 .im-page 的高度来自 VisualViewport 的设备像素
+ *   绝对值，需按系数反算，键盘开合时贴合可见区。
+ * - Dock：只放大四栏标签字号，胶囊几何与四栏布局不变，不撑破。
+ * 不缩放：灵动岛（尺寸有硬约束）、portal 到 body 的弹窗。
+ * 设置面板文案与此范围一致。
  */
 :root {
   --qz-font-scale: 1;
@@ -16,4 +23,24 @@
 .wrap:not(.chat-shell):not(.inbox-shell),
 .topnav {
   zoom: var(--qz-font-scale);
+}
+
+/* 私聊会话 / 列表：只 zoom 内层路由容器，百分比宽高由 zoom 自动
+   换算、仍铺满外壳。 */
+.wrap.chat-shell > .qz-route-transition,
+.wrap.inbox-shell > .qz-route-transition {
+  zoom: var(--qz-font-scale);
+}
+
+/* .im-page 高度是 VisualViewport 设备像素，zoom 后会按系数放大，
+   反算后渲染高度正好等于可见视口，输入区贴底不溢出。 */
+html[data-qz-font-size] .wrap.chat-shell .im-page.im-page,
+html[data-qz-font-size] .wrap.chat-shell .im-profile-sheet {
+  height: calc(var(--im-viewport-height, 100dvh) / var(--qz-font-scale));
+}
+
+/* Dock 标签字号跟随档位（行内 fontSize:11 由 !important 覆盖）；
+   胶囊宽高与四栏 flex 布局不动，特大档也不横向溢出。 */
+.qz-floating-dock .qz-floating-dock-tab {
+  font-size: calc(11px * var(--qz-font-scale)) !important;
 }

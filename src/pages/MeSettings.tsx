@@ -594,7 +594,7 @@ export default function MeSettings() {
                       <p className="qz-settings-row-note">关闭发送回执不会影响收件箱未读计数；重新开启后，下一次打开聊天时恢复更新回执。</p>
                     </>}
                     {row.panel === 'font' && <>
-                      <p>调整页面内容的字号，切换后立刻生效。底部 Dock、灵动岛和私聊页保持原样，不跟着变。</p>
+                      <p>调整全站字号，切换后立刻生效。首页、发现、私聊和底部 Dock 标签都跟着变；灵动岛保持原样。</p>
                       <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="字体大小">
                         {([13, 14, 16, 18] as FontSize[]).map(size => <button type="button" role="radio" aria-checked={fontSize === size} key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
                       </div>

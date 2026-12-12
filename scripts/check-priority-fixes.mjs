@@ -70,7 +70,9 @@ assert.match(loveWall, /async function saveEditComment\(c: CommentItem\)/,
   'Love Wall users must be able to edit their own comments');
 assert.match(loveWall, /\.eq\('author_id', session\.user\.id\)/,
   'Love Wall comment edits must be scoped to the current author');
-assert.match(loveWall, /editingComment\?\.id === c\.id/,
+// A10 落地形态是 `editingComment !== null && editingComment.id === c.id`（PR #1028），
+// 旧正则是 `editingComment?.id === c.id`，与实码不符导致本检查在 main 上已红；按实码修正。
+assert.match(loveWall, /editingComment !== null && editingComment\.id === c\.id/,
   'Love Wall comment editor must only render for the selected comment');
 assert.match(packageJson.scripts?.['check:priority-fixes'] ?? '', /check-priority-fixes/,
   'package.json must expose the priority regression check');

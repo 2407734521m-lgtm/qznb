@@ -434,7 +434,7 @@ export default function MeSettings() {
         .qz-settings-time-row label{flex:1;min-width:118px}
         .qz-settings-time-input{width:auto;min-width:112px;max-width:100%;margin:0;padding:7px 8px;border:1px solid #e6dccf!important;border-radius:9px;background:#fff!important;color:#302b24!important}
         .qz-settings-history{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
-        .qz-settings-history span{padding:6px 10px;border-radius:999px;background:#f1ebe2;color:#5f564c;font-size:12px}
+        .qz-settings-history button{padding:6px 10px;border:0;border-radius:999px;background:#f1ebe2;color:#5f564c;font:inherit;font-size:12px;cursor:pointer}
         .qz-app-list{display:flex;flex-direction:column}
         .qz-app-item{padding:12px 0;border-bottom:1px solid #eee7dd}
         .qz-app-item:last-child{border-bottom:0}
@@ -492,7 +492,7 @@ export default function MeSettings() {
           <h2 className="qz-settings-group-title">{group.title}</h2>
           <div className="qz-settings-card">
             {group.rows.map(row => (
-              <div key={row.label}>
+              <div key={row.label} data-setting-panel={row.panel}>
                 <button type="button" onClick={() => openRow(row)} className="qz-setting-row" aria-expanded={row.panel ? expanded === row.panel : undefined}>
                   <span className="qz-setting-icon" style={{ background: SETTING_ICON_TONES[row.icon] }}><SettingIcon name={row.icon} /></span>
                   <span className="qz-setting-label">{row.label}</span>
@@ -602,7 +602,7 @@ export default function MeSettings() {
                     </>}
                     {row.panel === 'search' && <>
                       <p>最近搜索仅保存在当前账号使用的这台设备中，最多保留 6 条，不会公开给其他成员。</p>
-                      {searchHistory.length ? <div className="qz-settings-history">{searchHistory.map(term => <span key={term}>{term}</span>)}</div> : <p>暂时没有搜索记录。</p>}
+                      {searchHistory.length ? <div className="qz-settings-history">{searchHistory.map(term => <button type="button" key={term} onClick={() => window.dispatchEvent(new CustomEvent('qznb:open-search', { detail: { query: term } }))}>{term}</button>)}</div> : <p>暂时没有搜索记录。</p>}
                       <div className="qz-settings-choice"><button type="button" disabled={!searchHistory.length} onClick={() => void clearSearchHistory()}>清空最近搜索记录</button></div>
                     </>}
                     {row.panel === 'appearance' && <>
@@ -630,7 +630,11 @@ export default function MeSettings() {
                       <label><span>当前环境</span><span className="qz-setting-value">{currentApp ? 'App 内打开' : '浏览器打开'}</span></label>
                       <label><span>外观</span><span className="qz-setting-value">{prefs.colorScheme === 'dark' ? '深色' : prefs.colorScheme === 'light' ? '浅色' : '跟随系统'}</span></label>
                       <div className="qz-settings-choice">
-                        <button type="button" onClick={() => setExpanded('apps')}>检查更新</button>
+                        <button type="button" onClick={() => {
+                          setQuery('');
+                          setExpanded('apps');
+                          window.setTimeout(() => document.querySelector('[data-setting-panel="apps"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+                        }}>检查更新</button>
                         <button type="button" onClick={() => setFeedbackOpen(true)}>问题反馈</button>
                       </div>
                     </>}

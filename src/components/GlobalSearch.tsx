@@ -27,12 +27,12 @@ function readHistory(historyKey: string): string[] {
   }
 }
 
-export default function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function GlobalSearch({ open, onClose, initialQuery = '' }: { open: boolean; onClose: () => void; initialQuery?: string }) {
   const nav = useNavigate();
   const userId = useAuth().session?.user.id || 'guest';
   const historyKey = `qznb_search_history_v2:${userId}`;
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [history, setHistory] = useState<string[]>(() => readHistory(historyKey));
   const [loading, setLoading] = useState(false);

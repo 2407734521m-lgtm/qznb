@@ -181,6 +181,13 @@
   font-size: 32px !important;
 }
 .member-profile-page .mp-profile-identity { min-width: 0; }
+/* 照片位置：编辑资料里选的 left/right/center 在主页真排版 */
+.member-profile-page .mp-layout-right { flex-direction: row-reverse; }
+.member-profile-page .mp-layout-right .mp-profile-identity { text-align: right; }
+.member-profile-page .mp-layout-right .mp-badge-row { justify-content: flex-end; }
+.member-profile-page .mp-layout-center { flex-direction: column; text-align: center; }
+.member-profile-page .mp-layout-center .mp-profile-identity { text-align: center; }
+.member-profile-page .mp-layout-center .mp-badge-row { justify-content: center; }
 .member-profile-page .mp-name {
   margin: 0 !important;
   color: #202a36 !important;

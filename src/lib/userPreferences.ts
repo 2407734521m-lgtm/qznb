@@ -81,7 +81,8 @@ export function normalizeUserPreferences(value: unknown): UserPreferences {
     return Math.round(Math.min(max, Math.max(min, number)) / step) * step;
   };
   return {
-    motion: raw.motion === 'reduce' || raw.motion === 'full' ? raw.motion : 'system',
+    // 'full' 曾是与 'system' 恒等效果的假档位，已撤；存量值归一为跟随设备。
+    motion: raw.motion === 'reduce' ? 'reduce' : 'system',
     colorScheme: normalizeColorScheme(raw.colorScheme),
     notifications: { ...DEFAULT_USER_PREFERENCES.notifications, ...notifications },
     quietHours: {

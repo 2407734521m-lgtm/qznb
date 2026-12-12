@@ -1,7 +1,7 @@
 {
-  "versionName": "3.2",
-  "versionCode": 10,
+  "versionName": "3.3",
+  "versionCode": 11,
   "apkUrl": "https://qianzhi.pw/app/qianzhi-musicdl.apk",
   "forceUpdate": false,
-  "notes": "新版本 3.2：打开自动弹窗提醒更新；网站明显更新弹窗同步、小修静默同步。覆盖安装旧版即可。"
+  "notes": "新版本 3.3：联网打开即是网站最新界面，断网才用本地兜底；游客浏览与检查更新修复。覆盖安装旧版即可。"
 }

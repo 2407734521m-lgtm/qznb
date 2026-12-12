@@ -261,8 +261,12 @@ export default function MeSettings() {
         const version = await fetchMusicDlVersion();
         if (version) fresh = { ...entry, latestName: version.versionName, latestCode: version.versionCode, apkUrl: version.apkUrl, notes: version.notes };
       } else {
-        const { data } = await supabase.rpc(entry.id === 'admin' ? 'public_admin_app_update' : 'public_app_update');
+        const { data, error } = await supabase.rpc(entry.id === 'admin' ? 'public_admin_app_update' : 'public_app_update');
+        // 查不到最新版本时必须报失败，绝不能拿旧数据比对出「已是最新版」
+        // （App v3.0 接口钥匙错误时检查更新恒显最新版的教训）。
+        if (error || !data) throw new Error('没查到最新版本，请检查网络后重试');
         fresh = mergeRpcUpdate(entry, data);
+        if (!fresh.latestCode) throw new Error('没查到最新版本，请检查网络后重试');
       }
       setAppEntries(old => (old ?? []).map(item => item.id === fresh.id ? fresh : item));
       const verdict = evaluateUpdate(fresh);

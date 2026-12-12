@@ -683,6 +683,16 @@ export default function Home() {
         <InView>
         <MagicBentoGrid items={[
           {
+            to: '/music', tileClass: 'vh-explore-music-space', icon: <ExploreIcon name="music" />,
+            title: '音乐空间',
+            subtitle: '搜歌听歌，自己的播放体验',
+          },
+          {
+            to: 'https://radio.qianzhi.pw/download.html', external: true, tileClass: 'vh-explore-musicdl', icon: <ExploreIcon name="music" />,
+            title: '千栀音乐下载',
+            subtitle: '五平台搜歌标来源，试听下载',
+          },
+          {
             to: '/albums', tileClass: 'vh-explore-album', icon: <ExploreIcon name="album" />,
             title: '相册',
             subtitle: stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片',

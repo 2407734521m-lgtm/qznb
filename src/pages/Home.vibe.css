@@ -1550,6 +1550,8 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
 
 .vh-explore-album { --vh-tile-bg: #EEF3F7; --vh-tile-icon: #59748D; }
 .vh-explore-music { --vh-tile-bg: #F1EFF8; --vh-tile-icon: #7A6FA0; }
+.vh-explore-music-space { grid-column: span 2; --vh-tile-bg: #EAF2F8; --vh-tile-icon: #4A7CA5; }
+.vh-explore-musicdl { grid-column: span 2; --vh-tile-bg: #FDF0E6; --vh-tile-icon: #C07A2E; }
 .vh-explore-event { --vh-tile-bg: #EDF3EF; --vh-tile-icon: #47845A; }
 .vh-explore-capsule { --vh-tile-bg: #F8ECEF; --vh-tile-icon: #B34B5A; }
 .vh-explore-question { --vh-tile-bg: #EEF3F7; --vh-tile-icon: #627A98; }

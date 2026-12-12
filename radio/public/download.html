@@ -924,6 +924,13 @@
   // 注册提醒弹窗（站内弹窗，不用浏览器原生弹窗）：未登本站就弹，告诉对方必须先注册。
   function showSiteGatePopup() { $('siteGateModal').classList.add('open'); }
   function hideSiteGatePopup() { $('siteGateModal').classList.remove('open'); }
+  // 网页版：未登录时不再弹“先注册”拦截框，改为滚到本站登录卡并聚焦输入框。
+  function focusSiteLogin() {
+    var card = $('siteCard');
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
+    var el = $('siteIdent');
+    if (el) el.focus();
+  }
 
   // ---- 浅/深色切换（SPlayer stores/setting.ts 移植：themeMode light/dark/auto，
   // 默认 auto；auto 时跟随系统并实时监听变化；按钮按 浅色→深色→跟随系统 循环。
@@ -1053,16 +1060,16 @@
     var st = oneClickState();
     if (st === 'needs-site') {
       // App 内：走系统浏览器授权（原生 MusicDL.openAuth 拼 PKCE 授权 URL），
-      // 不走 WebView 内嵌登录；网页版保持原来的弹窗行为。
+      // 不走 WebView 内嵌登录；网页版不弹“先注册”拦截框，直接滚到本站登录卡。
       if (inApp && window.MusicDL && typeof window.MusicDL.openAuth === 'function') {
         window.__qzAuthPending = true;
         setOneClickStatus('已打开浏览器授权，完成后自动回到 App；如果没回来，再点一次一键登录。');
         window.MusicDL.openAuth();
         return;
       }
-      // a/b：不猜有没有账号，两条路都给——弹窗里“去网站注册 / 我有账号，去登录”都在。
+      // 网页版：不猜有没有账号，直接带到登录卡；注册入口在登录卡里（去网站注册）。
       setOneClickStatus('还没有本站账号？先去注册（QQ 邮箱验证），注册完回来再点一次一键登录；有账号就直接登录本站。');
-      showSiteGatePopup();
+      focusSiteLogin();
       return;
     }
     if (st === 'loading') { setOneClickStatus('正在读取音乐账号绑定状态，稍等一下再点。'); loadProviders(); return; }
@@ -1164,7 +1171,8 @@
     renderSiteLoggedOut('本站登录已失效，请重新登录。');
     $('loginBox').innerHTML = '<p class="mut">请先登录本站账号。</p>';
     renderSyncStatus();
-    showSiteGatePopup();
+    // 网页版不弹“先注册”拦截框（登录卡已在当前页，直接用它重登）；App 内保持原样。
+    if (inApp) showSiteGatePopup();
   }
   // 所有下载相关接口一律走 /api/dl/* 并带本站凭证；Worker 先验本站账号再转 /api/*。
   function apiFetch(path, init) {
@@ -3334,7 +3342,8 @@
       clearMusic();
       renderSiteLoggedOut('');
       $('loginBox').innerHTML = '<p class="mut">请先登录本站账号。</p>';
-      showSiteGatePopup();
+      // 网页版不自动弹“先注册”拦截框；App 内保持原样。
+      if (inApp) showSiteGatePopup();
       renderOneClick();
       return;
     }

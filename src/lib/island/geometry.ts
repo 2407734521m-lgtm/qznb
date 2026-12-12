@@ -102,13 +102,26 @@ export const isMusicExpandedLayer = (contentKey: string): boolean =>
 export const isCallExpandedLayer = (contentKey: string): boolean =>
   contentKey === "expanded:qz-call-session" || contentKey.startsWith("expanded:qz-call-session#");
 
+/**
+ * Centre gap for the battery pill. The shared 28px gap is breathing room
+ * around a song title; between a battery glyph and its percentage it read
+ * as a dead void in an over-wide pill (user recording 2026-12-12), so the
+ * battery activity keeps only a small gap and the pill hugs its content.
+ */
+export const BATTERY_COMPACT_SENSOR_WIDTH = 10;
+
+export const compactSensorWidth = (activityId: string | null, metrics: IslandMetrics): number =>
+  activityId === "qz-battery"
+    ? Math.min(metrics.compact.sensorWidth, BATTERY_COMPACT_SENSOR_WIDTH)
+    : metrics.compact.sensorWidth;
+
 const hiddenBubble = (right: number, height: number) => ({ bubbleLeft: right - height, bubbleRight: right, bubbleHeight: 0 });
 
 /** The two pills of the compact split, or null when the content is too wide and `minimal` takes over. */
-export const splitLayout = (measure: ContentMeasure, metrics: IslandMetrics) => {
+export const splitLayout = (measure: ContentMeasure, metrics: IslandMetrics, sensorWidth = metrics.compact.sensorWidth) => {
   if (!measure.split) return null;
   const s = metrics.split;
-  const sensor = metrics.compact.sensorWidth / 2;
+  const sensor = sensorWidth / 2;
   const { attached, detached } = measure.split;
   const pair = (slots: SlotPair, gap: number) => slots.leading + slots.trailing + (slots.leading > 0 && slots.trailing > 0 ? gap : 0);
   const attachedWidth = s.attached.outerPadding + pair(attached, s.attached.gap) + s.attached.innerPadding;
@@ -156,6 +169,7 @@ export const shapeTarget = (
   measure: ContentMeasure,
   screenWidth: number,
   metrics: IslandMetrics,
+  sensorWidth = metrics.compact.sensorWidth,
 ): ShapeTarget => {
   const top = metrics.top;
   switch (kind) {
@@ -165,7 +179,7 @@ export const shapeTarget = (
     }
     case "compact": {
       const c = metrics.compact;
-      const sensor = c.sensorWidth / 2;
+      const sensor = sensorWidth / 2;
       // Each side fits its own content (the simulator's compact pill is off centre by half the
       // difference between leading and trailing widths), within `compact.balance` of the other.
       const sides = compactSides(measure, metrics);
@@ -175,8 +189,8 @@ export const shapeTarget = (
     }
     case "minimal": {
       const m = metrics.minimal;
-      const sensor = metrics.compact.sensorWidth / 2;
-      const split = splitLayout(measure, metrics);
+      const sensor = sensorWidth / 2;
+      const split = splitLayout(measure, metrics, sensorWidth);
       if (split) return { ...split, top, height: m.height, radius: m.height / 2, bubbleHeight: m.height };
       // Fallback: the attached pill keeps the sensor's trailing end and grows to the left to fit its content.
       const left = measure.attached > 0 ? -(sensor + m.attached.innerPadding + measure.attached + m.attached.outerPadding) : -sensor;

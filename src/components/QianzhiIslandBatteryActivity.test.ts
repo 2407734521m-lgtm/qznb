@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   batteryDetail,
+  batteryDisplaySignature,
+  batteryIslandAction,
   batteryPercent,
   createBatteryIslandActivity,
   shouldShowBatteryIsland,
@@ -35,5 +37,33 @@ describe('createBatteryIslandActivity', () => {
     const activity = createBatteryIslandActivity({ level: 0.62, charging: true, chargingTime: 1800 });
     expect(activity).toMatchObject({ id: 'qz-battery', priority: -2 });
     expect(activity.label).toContain('62%');
+  });
+});
+
+describe('batteryDisplaySignature', () => {
+  it('ignores second-level charging-time jitter, changes with the drawn minute', () => {
+    const base = { level: 0.86, charging: true, chargingTime: 1800 };
+    expect(batteryDisplaySignature({ ...base, chargingTime: 1799 })).toBe(batteryDisplaySignature(base));
+    expect(batteryDisplaySignature({ ...base, chargingTime: 1740 })).not.toBe(batteryDisplaySignature(base));
+    expect(batteryDisplaySignature({ ...base, level: 0.87 })).not.toBe(batteryDisplaySignature(base));
+  });
+});
+
+describe('batteryIslandAction', () => {
+  const charging86 = { level: 0.86, charging: true, chargingTime: 1800 };
+  it('visits on open/plug-in/full, then stays gone while charging ticks', () => {
+    expect(batteryIslandAction(null, charging86, false)).toBe('show-transient');
+    expect(batteryIslandAction({ percent: 86, charging: false }, charging86, false)).toBe('show-transient');
+    expect(batteryIslandAction({ percent: 99, charging: true }, { level: 1, charging: true, chargingTime: 0 }, false)).toBe('show-transient');
+    // Already visited and left: a percentage tick must not pop it back up.
+    expect(batteryIslandAction({ percent: 86, charging: true }, { ...charging86, level: 0.87 }, false)).toBe('none');
+    // Still visiting: refresh in place.
+    expect(batteryIslandAction({ percent: 86, charging: true }, { ...charging86, level: 0.87 }, true)).toBe('update');
+  });
+  it('keeps a low unplugged battery resident and hides when it recovers or unplugs high', () => {
+    expect(batteryIslandAction({ percent: 21, charging: false }, { level: 0.2, charging: false, chargingTime: null }, false)).toBe('show-persistent');
+    expect(batteryIslandAction({ percent: 20, charging: false }, { level: 0.19, charging: false, chargingTime: null }, true)).toBe('show-persistent');
+    expect(batteryIslandAction({ percent: 86, charging: true }, { level: 0.86, charging: false, chargingTime: null }, true)).toBe('hide');
+    expect(batteryIslandAction({ percent: 86, charging: false }, { level: 0.86, charging: false, chargingTime: null }, false)).toBe('none');
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { expandedStageWidth, isCallExpandedLayer, isMusicExpandedLayer, MUSIC_EXPANDED_STAGE_WIDTH, CALL_EXPANDED_STAGE_WIDTH } from "./geometry";
+import { compactSensorWidth, expandedStageWidth, isCallExpandedLayer, isMusicExpandedLayer, BATTERY_COMPACT_SENSOR_WIDTH, MUSIC_EXPANDED_STAGE_WIDTH, CALL_EXPANDED_STAGE_WIDTH } from "./geometry";
+import { islandMetrics } from "./metrics";
 
 describe("expandedStageWidth", () => {
   it("caps the music player's expanded stage at 500 on desktop", () => {
@@ -50,5 +51,14 @@ describe("isMusicExpandedLayer", () => {
     expect(isMusicExpandedLayer("compact:music-playback")).toBe(false);
     expect(isMusicExpandedLayer("expanded:music-playback-2")).toBe(false);
     expect(isMusicExpandedLayer("expanded:music-playbackx")).toBe(false);
+  });
+});
+
+describe("compactSensorWidth", () => {
+  it("hugs the battery pill to its content, leaves other activities on the shared gap", () => {
+    expect(compactSensorWidth("qz-battery", islandMetrics)).toBe(BATTERY_COMPACT_SENSOR_WIDTH);
+    expect(BATTERY_COMPACT_SENSOR_WIDTH).toBeLessThan(islandMetrics.compact.sensorWidth);
+    expect(compactSensorWidth("music-playback", islandMetrics)).toBe(islandMetrics.compact.sensorWidth);
+    expect(compactSensorWidth(null, islandMetrics)).toBe(islandMetrics.compact.sensorWidth);
   });
 });

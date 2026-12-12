@@ -12,7 +12,9 @@ import {
   TILT_YIELD_THRESHOLD_PX,
   clampTiltDeg,
   glareOpacity,
+  isEventFull,
   normalizeCapacity,
+  parseCapacityInput,
   pickEventCapacity,
   ringAriaText,
   ringDashOffset,
@@ -57,6 +59,39 @@ describe('normalizeCapacity / pickEventCapacity（456 名额归一与回退）',
     expect(pickEventCapacity({})).toBeNull();
     expect(pickEventCapacity(null)).toBeNull();
     expect(pickEventCapacity(undefined)).toBeNull();
+  });
+});
+
+describe('isEventFull / parseCapacityInput（活动名额满员判定与输入解析）', () => {
+  it('有名额且报名数达到或超过名额为满员', () => {
+    expect(isEventFull(30, 30)).toBe(true);
+    expect(isEventFull(31, 30)).toBe(true);
+    expect(isEventFull(29, 30)).toBe(false);
+    expect(isEventFull(0, 1)).toBe(false);
+  });
+  it('名额为空/0/无效 = 不限名额，永不满员', () => {
+    expect(isEventFull(999, null)).toBe(false);
+    expect(isEventFull(999, undefined)).toBe(false);
+    expect(isEventFull(999, 0)).toBe(false);
+    expect(isEventFull(999, 'abc')).toBe(false);
+  });
+  it('报名数异常按 0 处理，不误判满员', () => {
+    expect(isEventFull(Number.NaN, 30)).toBe(false);
+    expect(isEventFull(-5, 30)).toBe(false);
+    expect(isEventFull('30', 30)).toBe(false);
+  });
+  it('名额输入：空回 null（不限），正整数通过，小数取整', () => {
+    expect(parseCapacityInput('')).toBeNull();
+    expect(parseCapacityInput('   ')).toBeNull();
+    expect(parseCapacityInput('30')).toBe(30);
+    expect(parseCapacityInput(' 12 ')).toBe(12);
+    expect(parseCapacityInput('8.9')).toBe(8);
+  });
+  it('名额输入：0/负数/非数字回 undefined（无效，不提交）', () => {
+    expect(parseCapacityInput('0')).toBeUndefined();
+    expect(parseCapacityInput('-3')).toBeUndefined();
+    expect(parseCapacityInput('abc')).toBeUndefined();
+    expect(parseCapacityInput('1e999')).toBeUndefined();
   });
 });
 

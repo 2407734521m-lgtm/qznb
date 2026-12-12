@@ -1,6 +1,12 @@
 import { BRAND_NAME } from '../lib/brand';
 import BrandMark from './BrandMark';
 import { supabase } from '../lib/supabase';
+import {
+  ADMIN_PREFERENCES_EVENT,
+  loadAdminPreferences,
+  updateAdminPreferences,
+  type AdminPreferences,
+} from '../lib/adminPreferences';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 type AdminTab = [string, string, boolean];
@@ -14,6 +20,7 @@ interface AdminWorkspaceProps {
   memberSearch: string;
   onMemberSearchChange: (value: string) => void;
   onMemberSearchSubmit: () => void;
+  onRefresh?: () => void;
   children: ReactNode;
 }
 
@@ -25,15 +32,16 @@ export const ADMIN_EXTERNAL_LINKS: Record<string, string> = {
 };
 
 const NAV_GROUPS = [
-  { label: '工作台', ids: ['overview', 'analytics'] },
+  { label: '工作台', ids: ['overview', 'opsStudio', 'analytics'] },
   { label: '成员与权限', ids: ['accounts', 'invite', 'approvals', 'mySecurity'] },
   { label: '内容运营', ids: ['moderate', 'reviewCenter', 'contentManager', 'loveWall', 'songWall', 'musicDownloads', 'authorizedRequests', 'board', 'events', 'game', 'recruit', 'cardsAdmin'] },
-  { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'broadcast', 'feedback', 'zhiOrders', 'coupleQuiz'] },
+  { label: '消息与反馈', ids: ['notifications', 'communication', 'bulkEmail', 'feedback', 'zhiOrders', 'coupleQuiz'] },
   { label: '系统管理', ids: ['backups', 'release', 'appCenter', 'appClickStats', 'logs', 'security', 'system', 'guestAccess', 'settings', 'test'] },
 ] as const;
 
 const ICON_PATHS: Record<string, string> = {
   overview: 'M3 3h7v7H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 14h7v7H3z',
+  opsStudio: 'M4 4h16v16H4z M4 9h16 M9 9v11 M7 6.5h.01 M16 14l2 2 4-4',
   analytics: 'M4 19V5 M4 19h17 M8 15l3-4 3 2 5-7',
   accounts: 'M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-4A4.5 4.5 0 0 0 3 18.5V20 M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7 M17 4.2a3.5 3.5 0 0 1 0 6.6 M17 14h.5a4.5 4.5 0 0 1 4.5 4.5V20',
   invite: 'M12 5v14 M5 12h14 M4 4h16v16H4z',
@@ -93,6 +101,7 @@ function groupFor(id: string) {
 function descriptionFor(id: string) {
   const descriptions: Record<string, string> = {
     overview: '查看站点运行概况、待处理事项与最近活动。',
+    opsStudio: '134 个运营工具：巡检、优先级、简报、导出、健康、安全与班级活动。',
     analytics: '汇总成员活跃、内容增长与站点运行指标。',
     accounts: '管理成员账号、角色、状态与使用权限。',
     invite: '管理邀请入口与注册邀请码。',
@@ -131,6 +140,52 @@ function descriptionFor(id: string) {
   return descriptions[id] ?? `管理 ${BRAND_NAME} 站点的相关功能。`;
 }
 
+const TAB_ALIASES: Record<string, string> = {
+  overview: 'zl zonglan home 首页',
+  opsStudio: 'yy zht yunying zhihuitai 工具 巡检 简报 导出',
+  analytics: 'sjfx shuju fenxi 数据 统计',
+  accounts: 'zhgl zhanghao 成员 账号',
+  invite: 'yqm yaoqingma 邀请',
+  approvals: 'spzx shenpi 审批',
+  moderate: 'sh jb shenhe jubao 举报 审核',
+  reviewCenter: 'shzx jb shenhe zhongxin jubao 待办 队列 举报',
+  contentManager: 'nrgl neirong 相册 内容',
+  loveWall: 'bbq biaobai 表白',
+  songWall: 'gsq gesheng 歌声',
+  board: 'gg gonggao 公告',
+  events: 'hd huodong 活动',
+  communication: 'gtzx goutong 广播 弹窗 消息',
+  bulkEmail: 'plyj youjian 邮件',
+  feedback: 'fk fankui 反馈',
+  zhiOrders: 'gd gongdan 工单',
+  backups: 'bf beifen 备份 恢复',
+  release: 'bbfb banben 发布 部署',
+  appCenter: 'yygl app 软件 应用',
+  logs: 'rz rizhi 日志 审计',
+  security: 'aqfh anquan 安全 敏感词',
+  system: 'xtjk xitong 监控 健康',
+  settings: 'sz shezhi 设置',
+  recruit: 'zp zhaopin 招聘',
+  guestAccess: 'ykgl youke 游客',
+};
+
+type CommandAction = {
+  id: string;
+  label: string;
+  group: string;
+  description: string;
+  run: () => void;
+};
+
+type RecordResult = {
+  id: string;
+  label: string;
+  group: string;
+  description: string;
+  tab: string;
+  memberQuery?: string;
+};
+
 export default function AdminWorkspace({
   tabs,
   activeTab,
@@ -140,9 +195,19 @@ export default function AdminWorkspace({
   memberSearch,
   onMemberSearchChange,
   onMemberSearchSubmit,
+  onRefresh,
   children,
 }: AdminWorkspaceProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('qznb-admin-sidebar-collapsed') === '1'; } catch { return false; }
+  });
+  const [preferences, setPreferences] = useState<AdminPreferences>(loadAdminPreferences);
+  const [recordResults, setRecordResults] = useState<RecordResult[]>([]);
+  const [recordSearching, setRecordSearching] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [showBackTop, setShowBackTop] = useState(false);
+  const goSequenceAt = useRef(0);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem('qznb-admin-collapsed-groups') || '{}');
@@ -187,9 +252,21 @@ export default function AdminWorkspace({
       ...groups,
     ];
   }, [availableItems, favoriteIds, recentIds, groups]);
-  const mobileQuickItems = useMemo(() => availableItems, [availableItems]);
+  const mobileQuickItems = useMemo(() => {
+    const byId = new Map(availableItems.map(item => [item.id, item]));
+    const ids = [
+      'overview', 'opsStudio', 'reviewCenter',
+      ...favoriteIds,
+      ...recentIds,
+      'accounts', 'communication', 'feedback', 'settings',
+    ];
+    return [...new Set(ids)]
+      .map(id => byId.get(id))
+      .filter((item): item is { id: string; label: string; href: string | undefined } => Boolean(item))
+      .slice(0, 8);
+  }, [availableItems, favoriteIds, recentIds]);
   const referenceNavItems = useMemo(() => (
-    ['overview', 'analytics', 'accounts', 'moderate', 'board', 'communication', 'appCenter', 'settings']
+    ['overview', 'opsStudio', 'analytics', 'accounts', 'moderate', 'board', 'communication', 'settings']
       .map(id => availableItems.find(item => item.id === id))
       .filter((item): item is { id: string; label: string; href: string | undefined } => Boolean(item))
   ), [availableItems]);
@@ -202,6 +279,8 @@ export default function AdminWorkspace({
       item.label,
       item.group,
       descriptionFor(item.id),
+      TAB_ALIASES[item.id] ?? '',
+      item.id,
     ].join(' ').toLocaleLowerCase().includes(value));
   }, [flatItems, query]);
 
@@ -217,23 +296,39 @@ export default function AdminWorkspace({
       if (!alive || inFlight || document.visibilityState !== 'visible') return;
       inFlight = true;
       try {
-        const results = await Promise.all([
+        const results = await Promise.allSettled([
           supabase.from('love_wall_posts').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
           supabase.from('song_posts').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
           supabase.from('game_profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
           supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-          supabase.from('feedbacks').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('zhi_work_orders').select('id', { count: 'exact', head: true }).eq('status', 'awaiting_confirm'),
+          supabase.from('feedbacks').select('id', { count: 'exact', head: true }).in('status', ['open', 'in_progress']),
+          supabase.from('zhi_work_orders').select('id', { count: 'exact', head: true }).in('status', ['awaiting_confirm', 'confirmed', 'in_progress']),
+          supabase.from('appeals').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+          supabase.from('moderation_hits').select('id', { count: 'exact', head: true }).is('resolved_at', null),
+          supabase.from('authorized_request_queue').select('id', { count: 'exact', head: true }).eq('status', 'selected'),
+          supabase.from('posts').select('id', { count: 'exact', head: true }).eq('moderation_status', 'hidden'),
+          isSuper
+            ? supabase.from('recruit_applications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+            : Promise.resolve({ count: 0, error: null }),
         ]);
         if (!alive) return;
-        if (results.some(result => result.error)) return;
+        const countAt = (index: number) => {
+          const item = results[index];
+          return item.status === 'fulfilled' && !item.value.error ? item.value.count ?? 0 : 0;
+        };
+        const reviewTotal = countAt(0) + countAt(1) + countAt(2) + countAt(3) + countAt(4) + countAt(6);
         setTodoCounts({
-          loveWall: results[0].count ?? 0,
-          songWall: results[1].count ?? 0,
-          game: results[2].count ?? 0,
-          moderate: results[3].count ?? 0,
-          feedback: results[4].count ?? 0,
-          zhiOrders: results[5].count ?? 0,
+          loveWall: countAt(0),
+          songWall: countAt(1),
+          game: countAt(2),
+          moderate: countAt(3) + countAt(9),
+          feedback: countAt(4),
+          zhiOrders: countAt(5),
+          reviewCenter: reviewTotal,
+          security: countAt(7),
+          authorizedRequests: countAt(8),
+          recruit: countAt(10),
+          opsStudio: reviewTotal + countAt(5) + countAt(7) + countAt(8) + countAt(10),
         });
       } catch {
         // 保持上一次成功结果；首次读取失败时不显示误导性的零数量。
@@ -267,6 +362,159 @@ export default function AdminWorkspace({
   }, [recentIds]);
 
   useEffect(() => {
+    try { localStorage.setItem('qznb-admin-sidebar-collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* storage may be disabled */ }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const onPreferencesChanged = (event: Event) => {
+      const detail = (event as CustomEvent<AdminPreferences>).detail;
+      if (detail) setPreferences(detail);
+    };
+    window.addEventListener(ADMIN_PREFERENCES_EVENT, onPreferencesChanged);
+    return () => window.removeEventListener(ADMIN_PREFERENCES_EVENT, onPreferencesChanged);
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        setScrollProgress(Math.min(1, Math.max(0, window.scrollY / max)));
+        setShowBackTop(window.scrollY > 640);
+      });
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>('.admin-workspace-content');
+    if (!root) return undefined;
+    const clearMarks = () => root.querySelectorAll('[data-admin-privacy-hit="true"]').forEach(node => {
+      node.removeAttribute('data-admin-privacy-hit');
+    });
+    if (!preferences.privacyMask) {
+      clearMarks();
+      return undefined;
+    }
+    let timer = 0;
+    const scan = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        clearMarks();
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const pattern = /(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:\+?86[- ]?)?1[3-9]\d{9})/i;
+        let node = walker.nextNode();
+        while (node) {
+          if (pattern.test(node.textContent ?? '')) {
+            const parent = node.parentElement;
+            if (parent && !parent.closest('button, a, script, style')) {
+              parent.setAttribute('data-admin-privacy-hit', 'true');
+            }
+          }
+          node = walker.nextNode();
+        }
+      }, 120);
+    };
+    scan();
+    const observer = new MutationObserver(scan);
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      clearMarks();
+    };
+  }, [preferences.privacyMask, activeTab]);
+
+  useEffect(() => {
+    const value = query.trim();
+    if (!paletteOpen || value.length < 2) {
+      setRecordResults([]);
+      setRecordSearching(false);
+      return undefined;
+    }
+    let alive = true;
+    setRecordSearching(true);
+    const timer = window.setTimeout(() => {
+      const safe = value.replace(/[%_\\,()]/g, ' ').trim();
+      if (!safe) {
+        setRecordResults([]);
+        setRecordSearching(false);
+        return;
+      }
+      const pattern = `%${safe}%`;
+      void Promise.allSettled([
+        supabase.from('profiles').select('id, display_name, username, role').or(`display_name.ilike.${pattern},username.ilike.${pattern}`).limit(4),
+        supabase.from('posts').select('id, content, created_at, moderation_status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4),
+        supabase.from('feedbacks').select('id, kind, content, status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4),
+        supabase.from('events').select('id, title, event_at').ilike('title', pattern).order('event_at', { ascending: false }).limit(4),
+        isSuper
+          ? supabase.from('zhi_work_orders').select('id, title, content, status').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4)
+          : Promise.resolve({ data: [], error: null }),
+      ]).then(results => {
+        if (!alive) return;
+        const rows = <T,>(index: number): T[] => {
+          const item = results[index];
+          return item.status === 'fulfilled' && !item.value.error && Array.isArray(item.value.data)
+            ? item.value.data as T[]
+            : [];
+        };
+        const next: RecordResult[] = [
+          ...rows<{ id: string; display_name: string | null; username: string | null; role: string | null }>(0).map(row => ({
+            id: `profile-${row.id}`,
+            label: row.display_name || row.username || '未命名成员',
+            group: '成员记录',
+            description: `${row.username ? `@${row.username} · ` : ''}${row.role ?? 'member'}`,
+            tab: 'accounts',
+            memberQuery: row.username || row.display_name || '',
+          })),
+          ...rows<{ id: string; content: string | null; moderation_status: string | null }>(1).map(row => ({
+            id: `post-${row.id}`,
+            label: (row.content || '无文字动态').slice(0, 56),
+            group: '动态记录',
+            description: `审核状态：${row.moderation_status ?? 'visible'}`,
+            tab: 'moderate',
+          })),
+          ...rows<{ id: string; kind: string | null; content: string | null; status: string | null }>(2).map(row => ({
+            id: `feedback-${row.id}`,
+            label: (row.content || '反馈').slice(0, 56),
+            group: '反馈记录',
+            description: `${row.kind ?? '反馈'} · ${row.status ?? ''}`,
+            tab: 'feedback',
+          })),
+          ...rows<{ id: string; title: string | null }>(3).map(row => ({
+            id: `event-${row.id}`,
+            label: row.title || '未命名活动',
+            group: '活动记录',
+            description: '打开活动管理',
+            tab: 'events',
+          })),
+          ...rows<{ id: string; title: string | null; status: string | null }>(4).map(row => ({
+            id: `work-order-${row.id}`,
+            label: row.title || '未命名工单',
+            group: '工单记录',
+            description: `状态：${row.status ?? ''}`,
+            tab: 'zhiOrders',
+          })),
+        ];
+        setRecordResults(next);
+        setRecordSearching(false);
+      });
+    }, 260);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [paletteOpen, query, isSuper]);
+
+  useEffect(() => {
     const activeGroup = groupFor(activeTab);
     setCollapsedGroups(previous => previous[activeGroup]
       ? { ...previous, [activeGroup]: false }
@@ -294,18 +542,61 @@ export default function AdminWorkspace({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target?.closest('input, textarea, select, [contenteditable="true"]'));
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen(open => !open);
         setQuery('');
-      } else if (event.key === 'Escape') {
+        return;
+      }
+      if (event.key === 'Escape') {
         setPaletteOpen(false);
         setMobileOpen(false);
+        return;
+      }
+      if (typing || event.metaKey || event.ctrlKey) return;
+      if (event.altKey && /^[1-8]$/.test(event.key)) {
+        const id = favoriteIds[Number(event.key) - 1];
+        if (id) {
+          event.preventDefault();
+          choose(id);
+        }
+        return;
+      }
+      if (event.key === '?') {
+        event.preventDefault();
+        setQuery('快捷键');
+        setPaletteOpen(true);
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'g') {
+        goSequenceAt.current = Date.now();
+        return;
+      }
+      if (Date.now() - goSequenceAt.current < 900) {
+        const destinations: Record<string, string> = {
+          o: 'overview',
+          p: 'opsStudio',
+          a: 'accounts',
+          r: 'reviewCenter',
+          f: 'feedback',
+          l: 'logs',
+          s: 'settings',
+          c: 'communication',
+        };
+        const id = destinations[key];
+        if (id) {
+          event.preventDefault();
+          goSequenceAt.current = 0;
+          choose(id);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [favoriteIds]);
 
   useEffect(() => {
     if (!paletteOpen) return;
@@ -363,16 +654,94 @@ export default function AdminWorkspace({
     setQuery('');
   }
 
+  const commandActions = useMemo<CommandAction[]>(() => {
+    const all: CommandAction[] = [
+      {
+        id: 'action-refresh', label: '刷新当前页', group: '快捷动作', description: '重新挂载当前后台页面并读取最新数据',
+        run: () => { onRefresh?.(); setPaletteOpen(false); setQuery(''); },
+      },
+      {
+        id: 'action-ops', label: '打开运营指挥台', group: '快捷动作', description: '巡检、简报、导出与 134 个运营工具',
+        run: () => choose('opsStudio'),
+      },
+      {
+        id: 'action-copy-link', label: '复制当前页链接', group: '快捷动作', description: '链接带当前页签，刷新后仍停在本页',
+        run: () => {
+          void navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-density', label: preferences.density === 'compact' ? '切换舒适密度' : '切换紧凑密度',
+        group: '快捷动作', description: '只改变当前浏览器后台排版',
+        run: () => {
+          setPreferences(updateAdminPreferences({ density: preferences.density === 'compact' ? 'comfort' : 'compact' }));
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-privacy', label: preferences.privacyMask ? '关闭隐私遮罩' : '开启隐私遮罩',
+        group: '快捷动作', description: '模糊邮箱、手机号和联系方式',
+        run: () => {
+          setPreferences(updateAdminPreferences({ privacyMask: !preferences.privacyMask }));
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-focus', label: preferences.focusMode ? '关闭专注模式' : '开启专注模式',
+        group: '快捷动作', description: '弱化导航，突出当前处理区',
+        run: () => {
+          setPreferences(updateAdminPreferences({ focusMode: !preferences.focusMode }));
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-top', label: '回到页面顶部', group: '快捷动作', description: '快速返回当前页标题区',
+        run: () => {
+          window.scrollTo({ top: 0, behavior: preferences.reduceMotion ? 'instant' : 'smooth' });
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-fullscreen', label: '切换全屏', group: '快捷动作', description: '适合桌面连续处理审核队列',
+        run: () => {
+          if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+          else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+          setPaletteOpen(false); setQuery('');
+        },
+      },
+      {
+        id: 'action-shortcuts', label: '快捷键说明', group: '快捷动作',
+        description: 'Ctrl/⌘ K 搜索；? 打开说明；g 后接 o/p/a/r/f/l/s/c 跳页；Alt+1–8 打开常用功能',
+        run: () => setQuery('快捷键'),
+      },
+    ];
+    const value = query.trim().toLocaleLowerCase();
+    if (!value) return all.slice(0, 6);
+    return all.filter(item => `${item.label} ${item.group} ${item.description}`.toLocaleLowerCase().includes(value));
+  }, [onRefresh, preferences, query]);
+
+  function chooseRecord(result: RecordResult) {
+    if (result.memberQuery) onMemberSearchChange(result.memberQuery);
+    choose(result.tab);
+  }
+
   function handleCommandKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    const total = commandActions.length + recordResults.length + matchingItems.length;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActiveIndex(index => Math.min(index + 1, Math.max(0, matchingItems.length - 1)));
+      setActiveIndex(index => Math.min(index + 1, Math.max(0, total - 1)));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setActiveIndex(index => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter' && matchingItems[activeIndex]) {
+    } else if (event.key === 'Enter') {
       event.preventDefault();
-      choose(matchingItems[activeIndex].id);
+      if (commandActions[activeIndex]) commandActions[activeIndex].run();
+      else if (recordResults[activeIndex - commandActions.length]) {
+        chooseRecord(recordResults[activeIndex - commandActions.length]);
+      } else if (matchingItems[activeIndex - commandActions.length - recordResults.length]) {
+        choose(matchingItems[activeIndex - commandActions.length - recordResults.length].id);
+      }
     }
   }
 
@@ -381,7 +750,8 @@ export default function AdminWorkspace({
   }
 
   return (
-    <div className={['admin-workspace', 'is-reference-dashboard', mobileOpen ? 'is-mobile-open' : ''].filter(Boolean).join(' ')}>
+    <div className={['admin-workspace', 'is-reference-dashboard', mobileOpen ? 'is-mobile-open' : '', sidebarCollapsed ? 'is-collapsed' : ''].filter(Boolean).join(' ')}>
+      <div className="admin-scroll-progress" aria-hidden="true" style={{ transform: `scaleX(${scrollProgress})` }} />
       {mobileOpen && <button type="button" className="admin-sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
       <aside className="admin-sidebar" aria-label="管理后台导航">
         <div className="admin-sidebar-brand">
@@ -473,6 +843,11 @@ export default function AdminWorkspace({
               <small>安全会话已验证</small>
             </span>
           </div>
+          <button type="button" className="admin-sidebar-collapse" aria-pressed={sidebarCollapsed}
+            onClick={() => setSidebarCollapsed(value => !value)}>
+            <AdminIcon name="chevron" size={16} />
+            <span>{sidebarCollapsed ? '展开侧栏' : '收起侧栏'}</span>
+          </button>
           <button type="button" className="admin-sidebar-logout" onClick={onLogout}>
             <AdminIcon name="logout" size={16} />
             <span>退出管理后台</span>
@@ -550,6 +925,18 @@ export default function AdminWorkspace({
                 </div>
               </form>
             )}
+            <div className="admin-page-actions" aria-label="当前页快捷操作">
+              <button type="button" onClick={() => onRefresh?.()}>刷新本页</button>
+              <button type="button" aria-pressed={favoriteIds.includes(activeTab)} onClick={() => toggleFavorite(activeTab)}>
+                {favoriteIds.includes(activeTab) ? '已常用' : '设为常用'}
+              </button>
+              <button type="button" onClick={() => { void navigator.clipboard?.writeText(window.location.href).catch(() => undefined); }}>
+                复制链接
+              </button>
+              {activeTab !== 'opsStudio' && (
+                <button type="button" onClick={() => choose('opsStudio')}>运营工具</button>
+              )}
+            </div>
           </div>
           <div className="admin-workspace-inner">
             {children}
@@ -607,28 +994,65 @@ export default function AdminWorkspace({
         </button>
       </nav>
 
+      {showBackTop && (
+        <button type="button" className="admin-back-top" aria-label="回到顶部"
+          onClick={() => window.scrollTo({ top: 0, behavior: preferences.reduceMotion ? 'instant' : 'smooth' })}>
+          ↑
+        </button>
+      )}
+
       {paletteOpen && (
         <div className="admin-command-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPaletteOpen(false); }}>
           <section ref={commandDialog} className="admin-command-palette" role="dialog" aria-modal="true" aria-label="搜索管理功能">
             <div className="admin-command-input-wrap">
               <AdminIcon name="search" size={18} />
-              <input ref={commandInput} value={query} aria-label="搜索管理功能" onChange={event => setQuery(event.target.value)}
-                onKeyDown={handleCommandKeyDown} placeholder="搜索功能名称或所属分组…" />
+              <input ref={commandInput} value={query} aria-label="搜索管理功能、动作或记录" onChange={event => setQuery(event.target.value)}
+                onKeyDown={handleCommandKeyDown} placeholder="搜功能、拼音首字母、动作，或输入 2 字以上搜记录…" />
               <kbd>ESC</kbd>
             </div>
             <div className="admin-command-results">
-              {matchingItems.length ? matchingItems.map((item, index) => (
+              {commandActions.map((item, index) => (
                 <button type="button" key={item.id}
                   className={['admin-command-result', index === activeIndex ? 'is-active' : ''].join(' ')}
                   onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => choose(item.id)}>
-                  <span className="admin-command-result-icon"><AdminIcon name={item.id} size={16} /></span>
-                  <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {descriptionFor(item.id)}</small></span>
-                  <AdminIcon name={item.href ? 'external' : 'chevron'} size={15} />
+                  onClick={item.run}>
+                  <span className="admin-command-result-icon"><AdminIcon name="opsStudio" size={16} /></span>
+                  <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {item.description}</small></span>
+                  <AdminIcon name="chevron" size={15} />
                 </button>
-              )) : <div className="admin-command-empty">没有找到匹配的管理功能</div>}
+              ))}
+              {recordSearching && <div className="admin-command-empty">正在搜索成员、动态、反馈、活动与工单…</div>}
+              {recordResults.map((item, index) => {
+                const absoluteIndex = commandActions.length + index;
+                return (
+                  <button type="button" key={item.id}
+                    className={['admin-command-result', absoluteIndex === activeIndex ? 'is-active' : ''].join(' ')}
+                    onMouseEnter={() => setActiveIndex(absoluteIndex)}
+                    onClick={() => chooseRecord(item)}>
+                    <span className="admin-command-result-icon"><AdminIcon name={item.tab} size={16} /></span>
+                    <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {item.description}</small></span>
+                    <AdminIcon name="chevron" size={15} />
+                  </button>
+                );
+              })}
+              {matchingItems.map((item, index) => {
+                const absoluteIndex = commandActions.length + recordResults.length + index;
+                return (
+                  <button type="button" key={item.id}
+                    className={['admin-command-result', absoluteIndex === activeIndex ? 'is-active' : ''].join(' ')}
+                    onMouseEnter={() => setActiveIndex(absoluteIndex)}
+                    onClick={() => choose(item.id)}>
+                    <span className="admin-command-result-icon"><AdminIcon name={item.id} size={16} /></span>
+                    <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {descriptionFor(item.id)}</small></span>
+                    <AdminIcon name={item.href ? 'external' : 'chevron'} size={15} />
+                  </button>
+                );
+              })}
+              {!commandActions.length && !recordResults.length && !matchingItems.length && !recordSearching && (
+                <div className="admin-command-empty">没有找到匹配的功能、动作或记录</div>
+              )}
             </div>
-            <div className="admin-command-foot"><span>↑ ↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span></div>
+            <div className="admin-command-foot"><span>↑ ↓ 选择</span><span>Enter 执行/打开</span><span>? 快捷键</span><span>Esc 关闭</span></div>
           </section>
         </div>
       )}

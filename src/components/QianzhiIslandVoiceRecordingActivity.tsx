@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ActivityOptions } from '../lib/island';
+import { isInApp } from '../lib/installedApp';
 import './QianzhiIslandVoiceRecordingActivity.css';
 
 export function formatVoiceRecordingTime(totalSeconds: number): string {
@@ -29,6 +30,17 @@ function MicrophoneIcon() {
 
 /** A restrained activity indicator; the moving bars signal recording, not measured audio amplitude. */
 function RecordingWaveform() {
+  // App: islandcn recording-activity waveform — 15 bars growing from a
+  // centre line with grey dots where the recording hasn't reached yet.
+  // Web keeps the previous nine-bar wave.
+  if (isInApp()) {
+    return (
+      <span className="qz-voice-island-waveform is-preset" aria-hidden="true">
+        {Array.from({ length: 15 }, (_, index) => <i key={index} />)}
+        {Array.from({ length: 5 }, (_, index) => <b key={index} />)}
+      </span>
+    );
+  }
   return (
     <span className="qz-voice-island-waveform" aria-hidden="true">
       <i /><i /><i /><i /><i /><i /><i /><i /><i />

@@ -88,3 +88,58 @@
   .qz-voice-island-waveform i:nth-child(3n) { height: 15px; }
   .qz-voice-island-waveform i:nth-child(2n) { height: 11px; }
 }
+
+/* App-only islandcn recording-activity preset layout (2026-12-12):
+   50pt leading tile, 17pt title, 15pt secondary line, waveform bars
+   from a centre line with grey dots ahead, red accent #ff375f family.
+   Website keeps the previous card. */
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-expanded-head { gap: 10px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-mic-large {
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-radius: 14px;
+  color: #ff375f;
+  background: rgba(255,55,95,.16);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-expanded-copy { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-expanded-copy strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-expanded-copy small {
+  color: rgba(235,235,245,.62);
+  font-size: 15px;
+  line-height: 20px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-clock {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.qz-voice-island-waveform.is-preset {
+  height: 36px;
+  gap: 3px;
+  color: #ff375f;
+}
+.qz-voice-island-waveform.is-preset i {
+  width: 2.5px;
+  height: 26px;
+  opacity: .95;
+}
+.qz-voice-island-waveform.is-preset i:nth-child(3n) { height: 32px; }
+.qz-voice-island-waveform.is-preset i:nth-child(4n) { height: 18px; }
+.qz-voice-island-waveform.is-preset i:nth-child(1),
+.qz-voice-island-waveform.is-preset i:nth-child(15) { height: 12px; }
+.qz-voice-island-waveform.is-preset b {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(235,235,245,.42);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-voice-island-hint {
+  color: rgba(235,235,245,.5);
+  font-size: 13px;
+}

@@ -213,3 +213,27 @@
 @media (prefers-reduced-motion: reduce) {
   .qz-island-quick-reply input { transition: none; }
 }
+
+/* App-only islandcn preset text/tile specs (2026-12-12): 44pt tile,
+   17pt semibold title, 15pt secondary body. Website unchanged. */
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-expanded { gap: 12px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-expanded-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-expanded-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-copy { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-copy strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-alert-copy small {
+  color: rgba(235,235,245,.62);
+  font-size: 15px;
+  line-height: 20px;
+}

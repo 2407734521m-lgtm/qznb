@@ -163,7 +163,9 @@ function CallExpandedHead({ peer, phase, phaseLabel, startedAt, muted }: {
 export function CallBackgroundTasksEntry() {
   const island = useIsland();
   const count = island.activities.filter(
-    activity => activity.id !== 'qz-call-session' && activity.id !== 'qz-group-call-session',
+    activity => activity.id !== 'qz-call-session' && activity.id !== 'qz-group-call-session'
+      // The app-only battery pill is ambient state, not a background task.
+      && activity.id !== 'qz-battery',
   ).length;
   if (count === 0) return null;
   return (

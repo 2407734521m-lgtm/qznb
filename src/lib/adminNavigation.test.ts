@@ -26,6 +26,9 @@ describe('admin navigation organization', () => {
   it('keeps unified queues before specialist pages', () => {
     const pending = ADMIN_NAV_GROUPS.find(group => group.label === '待处理');
     expect(pending?.ids[0]).toBe('reviewCenter');
+    // 表白/歌声/段位三个墙的审核紧跟统一队列之后（2026-12-12 用户令
+    // 「表白墙那些审核放一起」），举报/回收站的审核排在其后。
+    expect(pending?.ids.slice(0, 4)).toEqual(['reviewCenter', 'loveWall', 'songWall', 'game']);
     expect(adminGroupFor('moderate')).toBe('待处理');
     expect(adminGroupFor('communication')).toBe('消息触达');
     expect(adminGroupFor('notifications')).toBe('消息触达');

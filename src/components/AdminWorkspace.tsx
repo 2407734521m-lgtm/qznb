@@ -8,6 +8,7 @@ import {
   type AdminPreferences,
 } from '../lib/adminPreferences';
 import { ADMIN_NAV_GROUPS, ADMIN_TAB_SHORT_LABELS, adminGroupFor } from '../lib/adminNavigation';
+import { applyFontSize, readFontSize, FONT_SIZES, type FontSize } from '../lib/fontSize';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 type AdminTab = [string, string, boolean];
@@ -221,6 +222,7 @@ export default function AdminWorkspace({
   });
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
   const commandInput = useRef<HTMLInputElement>(null);
   const commandDialog = useRef<HTMLElement>(null);
   const commandTrigger = useRef<HTMLButtonElement>(null);
@@ -714,11 +716,23 @@ export default function AdminWorkspace({
         description: 'Ctrl/⌘ K 搜索；? 打开说明；g 后接 o/p/a/r/f/l/s/c 跳页；Alt+1–8 打开常用功能',
         run: () => setQuery('快捷键'),
       },
+      ...FONT_SIZES.map((size): CommandAction => ({
+        id: `action-font-size-${size}`,
+        label: `字体：${size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}${fontSize === size ? '（当前）' : ''}`,
+        group: '快捷动作',
+        description: '后台字体大小跟主站同一档位，只改变当前浏览器',
+        run: () => {
+          applyFontSize(size, { writeBodyFontSize: false });
+          setFontSize(size);
+          setPaletteOpen(false);
+          setQuery('');
+        },
+      })),
     ];
     const value = query.trim().toLocaleLowerCase();
     if (!value) return all.slice(0, 6);
     return all.filter(item => `${item.label} ${item.group} ${item.description}`.toLocaleLowerCase().includes(value));
-  }, [onRefresh, preferences, query]);
+  }, [onRefresh, preferences, query, fontSize]);
 
   function chooseRecord(result: RecordResult) {
     if (result.memberQuery) onMemberSearchChange(result.memberQuery);

@@ -366,7 +366,7 @@ export default function AdminLogin({
   }
 
   return (
-    <div style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div className="admin-login-page" style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div className="login-card" style={{ background: '#ffffff', color: '#202a35', border: '1px solid #e5e8ec', maxWidth: 380, width: '100%' }}>
         <h1 style={{ fontSize: 20 }}>管理后台</h1>
         <p className="sub">

@@ -18,10 +18,10 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
   },
   {
     label: '待处理',
-    description: '统一队列优先，专项页细查',
+    description: '统一队列优先，表白/歌声/段位审核紧跟其后',
     ids: [
-      'reviewCenter', 'moderate', 'loveWall', 'songWall',
-      'game', 'feedback', 'approvals', 'authorizedRequests',
+      'reviewCenter', 'loveWall', 'songWall', 'game',
+      'moderate', 'feedback', 'approvals', 'authorizedRequests',
     ],
   },
   {

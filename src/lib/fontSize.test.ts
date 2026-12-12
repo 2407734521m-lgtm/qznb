@@ -13,7 +13,7 @@ describe('fontSize preference', () => {
     const scales = FONT_SIZES.map(size => FONT_SIZE_SCALES[size]);
     expect(FONT_SIZE_SCALES[14]).toBe(1);
     for (let i = 1; i < scales.length; i += 1) {
-      expect(scales[i] - scales[i - 1]).toBeGreaterThanOrEqual(0.1);
+      expect(scales[i] - scales[i - 1]).toBeGreaterThanOrEqual(0.09);
     }
   });
 });

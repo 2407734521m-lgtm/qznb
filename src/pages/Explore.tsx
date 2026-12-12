@@ -10,6 +10,7 @@ import DiscoverSwipeCard, {
 } from '../components/DiscoverSwipeCard';
 import StaggeredMenu, { StaggeredMenuToggle, type StaggeredMenuItem } from '../components/fx4/StaggeredMenu';
 import LaserFlow from '../components/fx4/LaserFlow';
+import CardStack from '../components/fx/CardStack';
 import './Explore.css';
 import bloomPhoto from '../assets/discover/card-bloom.jpg';
 import fatePhoto from '../assets/discover/card-fate.jpg';
@@ -557,15 +558,15 @@ export default function Explore() {
           </span>
         </Link>
 
-        {sections.map((section, sectionIndex) => (
+        {sections.map((section) => (
           <section className="discover-section" key={section.title} aria-label={section.title}>
             <header className="discover-section-heading">
               <div><h2>{section.title}</h2><p>{section.description}</p></div>
               <span className="discover-section-count">{String(section.cards.length).padStart(2, '0')}</span>
             </header>
-            <div className="discover-grid">
-              {section.cards.map((card, cardIndex) => {
-                const sequence = sectionIndex * 3 + cardIndex;
+            <CardStack
+              label={section.title}
+              items={section.cards.map((card) => {
                 const content = (
                   <>
                     <img className="discover-photo" src={card.photo} alt="" loading="lazy" decoding="async" aria-hidden="true" />
@@ -577,21 +578,15 @@ export default function Explore() {
                     </span>
                   </>
                 );
-                return (
-                  <motion.article key={card.to} className={`discover-card ${card.className}`}
-                    initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                    whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.12 }}
-                    whileHover={reduceMotion ? undefined : { y: -3 }}
-                    whileTap={reduceMotion ? undefined : { scale: 0.985 }}
-                    transition={reduceMotion ? { duration: 0.01 } : { ...SPRING_GENTLE, delay: sequence * 0.025 }}>
-                    {card.external
-                      ? <a href={card.to} target="_blank" rel="noopener noreferrer" className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</a>
-                      : <Link to={card.to} className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</Link>}
-                  </motion.article>
-                );
+                return {
+                  key: card.to,
+                  className: card.className,
+                  content: card.external
+                    ? <a href={card.to} target="_blank" rel="noopener noreferrer" draggable={false} className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</a>
+                    : <Link to={card.to} draggable={false} className="discover-card-link" onClick={() => { if (card.app) logAppClick(card.app, 'entry_click', 'explore'); }}>{content}</Link>,
+                };
               })}
-            </div>
+            />
           </section>
         ))}
       </motion.main>

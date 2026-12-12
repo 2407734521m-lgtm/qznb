@@ -5,12 +5,32 @@ import PrimeAskCard, { CameraIcon, CameraPrimePreview } from '../components/Prim
 import ElasticSlider from '../components/fx/ElasticSlider';
 import '../styles-particle-flower.css';
 
+// 手势变花形（2026-12-12）：思路借自 GitHub 项目 Rudra04-r/Hand-Gesture-Particle-System
+// （https://github.com/Rudra04-r/Hand-Gesture-Particle-System，手指数量切粒子形状、
+// 捏合缩放）与 camzymb/fire-in-hand（https://github.com/camzymb/fire-in-hand，
+// 手势切花/爱心/土星等粒子造型）。只借思路自研实现，未复制两项目代码：形状目标点
+// 由本站粒子自身的 seed/angle/depth 确定性算出，沿用现有粒子系统、主题配色与
+// FPS 限制器，不另起 WebGL 引擎、不新增依赖、不增加粒子数。
+
 type Point = { x: number; y: number; z: number };
 type Particle = {
   seed: number; angle: number; depth: number; size: number; phase: number; tone: number; petalId: number;
   budX: number; budY: number; budZ: number; bloomX: number; bloomY: number; bloomZ: number;
+  // 当前花形的实际目标位置：每帧向形状目标点 lerp（约 600–900ms 过渡），
+  // 不重建粒子；花朵形时恒等于 bloom，切换形状中途再切也不跳变。
+  morphX: number; morphY: number; morphZ: number;
   x: number; y: number; vx: number; vy: number; projectionScale: number; rim: boolean;
 };
+// 手指数量 → 粒子形状：0 花苞球、1 爱心、2 花朵、3 土星环、4 立方星、5 星系。
+type MorphShape = 0 | 1 | 2 | 3 | 4 | 5;
+const MORPH_SHAPES: { id: MorphShape; name: string; fingers: number; hint: string }[] = [
+  { id: 0, name: '花苞球', fingers: 0, hint: '握拳' },
+  { id: 1, name: '爱心', fingers: 1, hint: '伸 1 根手指' },
+  { id: 2, name: '花朵', fingers: 2, hint: '伸 2 根手指' },
+  { id: 3, name: '土星环', fingers: 3, hint: '伸 3 根手指' },
+  { id: 4, name: '立方星', fingers: 4, hint: '伸 4 根手指' },
+  { id: 5, name: '星系', fingers: 5, hint: '张开手掌' },
+];
 type Mode = 'gesture' | 'demo';
 type ExperienceTool = 'flower' | 'write';
 type InkPoint = { x: number; y: number };
@@ -61,6 +81,79 @@ const MODEL_TIMEOUT_MS = 20000;
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
 function lerp(a: number, b: number, t: number) { return a + (b - a) * t; }
 function distance(a: any, b: any) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// 数伸直的手指：食指/中指/无名指/小指看指尖到腕的距离是否明显大于近节指骨，
+// 拇指阈值放严（1.25），握拳时拇指横搭掌心不会被误数。返回 0–5。
+function countExtendedFingers(landmarks: any[]): number {
+  if (!landmarks || landmarks.length < 21) return 0;
+  const dist = (a: number, b: number) => Math.hypot(landmarks[a].x - landmarks[b].x, landmarks[a].y - landmarks[b].y);
+  let count = 0;
+  if (dist(4, 0) > dist(3, 0) * 1.25) count++;
+  const pairs: [number, number][] = [[8, 6], [12, 10], [16, 14], [20, 18]];
+  for (const [tip, pip] of pairs) {
+    if (dist(tip, 0) > dist(pip, 0) * 1.08) count++;
+  }
+  return count;
+}
+
+// 形状目标点：由粒子自身的 seed/angle/depth 确定性算出，同一粒子每次算出同一点，
+// 帧间不抖；与 bloom 同一套 3D 坐标系、同量级包围盒，缩放与相机不用另调。
+// frac 取 seed 的小数部分（seed 为 0–1000 的随机数），每颗粒子固定。
+function morphTarget(shape: MorphShape, p: Particle, out: Point): void {
+  const frac = p.seed - Math.floor(p.seed);
+  if (shape === 2) { out.x = p.bloomX; out.y = p.bloomY; out.z = p.bloomZ; return; }
+  if (shape === 0 || shape === 3) {
+    // 花苞球：球面均匀分布；土星环的核也是同款小球。
+    const r = (shape === 0 ? 0.17 : 0.13) * Math.pow(shape === 0 ? frac : frac / 0.38, 1 / 3);
+    const phi = Math.acos(clamp(p.depth, -1, 1));
+    out.x = r * Math.sin(phi) * Math.cos(p.angle);
+    out.y = r * Math.cos(phi) * 0.9;
+    out.z = r * Math.sin(phi) * Math.sin(p.angle) * 0.8;
+    if (shape === 0) return;
+  }
+  if (shape === 1) {
+    // 爱心：经典心形参数曲线，外框乘填充系数铺满内部。
+    const t = p.angle;
+    const hx = 16 * Math.pow(Math.sin(t), 3);
+    const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    const fill = 0.3 + 0.7 * Math.sqrt(frac);
+    out.x = hx * 0.0165 * fill;
+    out.y = -hy * 0.0165 * fill * 0.95 + 0.02;
+    out.z = p.depth * 0.035 * fill;
+    return;
+  }
+  if (shape === 3) {
+    // 土星环：约 38% 粒子成核（上面已返回的是 frac < 0.38 的核），其余铺成倾斜圆环。
+    if (frac < 0.38) return;
+    const rr = 0.30 + ((frac - 0.38) / 0.62) * 0.14;
+    const a = p.angle;
+    const z0 = Math.sin(a) * rr;
+    out.x = Math.cos(a) * rr;
+    out.y = -z0 * 0.42 + p.depth * 0.012;
+    out.z = z0 * 0.9;
+    return;
+  }
+  if (shape === 4) {
+    // 立方星：球面方向归一化到立方体表面（最大分量定边长）。
+    const phi = Math.acos(clamp(p.depth, -1, 1));
+    const dx = Math.sin(phi) * Math.cos(p.angle);
+    const dy = Math.cos(phi);
+    const dz = Math.sin(phi) * Math.sin(p.angle);
+    const m = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz), 0.001);
+    const s = 0.24 / m;
+    out.x = dx * s; out.y = dy * s * 0.82; out.z = dz * s * 0.8;
+    return;
+  }
+  // 星系：三条旋臂，半径越大旋得越开。
+  const arm = Math.floor(frac * 3);
+  const tau = Math.PI * 2;
+  const angle01 = (((p.angle % tau) + tau) % tau) / tau;
+  const r = 0.05 + 0.35 * Math.pow(angle01, 0.65);
+  const armAngle = arm * (tau / 3) + r * 5 + p.depth * 0.15;
+  out.x = Math.cos(armAngle) * r;
+  out.y = p.depth * 0.03 * (1 - r * 1.5) + 0.01;
+  out.z = Math.sin(armAngle) * r * 0.75;
+}
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return Promise.race([promise, new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error(message)), ms))]);
 }
@@ -99,6 +192,7 @@ function makeParticles(count: number): Particle[] {
         petalId: 21,
         budX: cosA * r * 0.08, budY: 0.015 + (1 - r) * 0.03, budZ: sinA * r * 0.06,
         bloomX: cosA * r * 0.165, bloomY: -0.028 + (1 - r) * 0.02 - r * 0.006, bloomZ: sinA * r * 0.118,
+        morphX: cosA * r * 0.165, morphY: -0.028 + (1 - r) * 0.02 - r * 0.006, morphZ: sinA * r * 0.118,
         x: 0, y: 0, vx: 0, vy: 0, projectionScale: 1, rim: false
       });
       continue;
@@ -136,7 +230,9 @@ function makeParticles(count: number): Particle[] {
       phase: Math.random() * TAU,
       tone: along < 0.35 ? 0 : layer === 0 ? 1 : layer === 1 ? 2 : 3,
       petalId: layer * 8 + petalIndex,
-      budX, budY, budZ, bloomX, bloomY, bloomZ, x: 0, y: 0, vx: 0, vy: 0, projectionScale: 1,
+      budX, budY, budZ, bloomX, bloomY, bloomZ,
+      morphX: bloomX, morphY: bloomY, morphZ: bloomZ,
+      x: 0, y: 0, vx: 0, vy: 0, projectionScale: 1,
       rim: Math.abs(across) > widthProfile * 0.105 * layerScale * 0.68
     });
   }
@@ -416,6 +512,16 @@ export default function ParticleFlower() {
   const gestureRotationRef = useRef(0);
   const fingerTrailRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const gestureLiftRef = useRef(0);
+  // 手势变花形：当前形状（ref 供渲染循环与手势回调读，state 供界面显示）。
+  const morphShapeRef = useRef<MorphShape>(2);
+  // 捏合缩放：当前倍率（松开后保持）；pinchEngagedRef 为迟滞开关，防临界抖动。
+  const pinchScaleRef = useRef(1);
+  const pinchEngagedRef = useRef(false);
+  // 手指计数去抖：候选数连续 5 帧一致才切换。
+  const fingerCandidateRef = useRef<number | null>(null);
+  const fingerStableFramesRef = useRef(0);
+  // 自动演示轮播形状用：上一次已应用的形状下标。
+  const autoMorphShapeRef = useRef(-1);
   const twoHandBoostRef = useRef(0);
   const autoDemoRef = useRef(false);
   const autoDemoStartedAtRef = useRef(0);
@@ -440,6 +546,9 @@ export default function ParticleFlower() {
   const artThemeRef = useRef<ArtTheme>('sakura');
   const [autoDemo, setAutoDemo] = useState(false);
   const [bloomPhase, setBloomPhase] = useState('花苞');
+  const [morphShape, setMorphShape] = useState<MorphShape>(2);
+  const [fingerCount, setFingerCount] = useState<number | null>(null);
+  const [pinchScaleDisplay, setPinchScaleDisplay] = useState(1);
   const [signature, setSignature] = useState('');
   const [savedArtworks, setSavedArtworks] = useState<Artwork[]>(() => {
     try { return JSON.parse(window.localStorage.getItem('qznb-bloom-artworks') || '[]').slice(0, 8); }
@@ -551,6 +660,19 @@ export default function ParticleFlower() {
     currentInkStrokeRef.current = null;
     smoothedInkPointRef.current = null;
     setIsWriting(false);
+  }, []);
+
+  // 切形状：手势、按钮、自动演示三路共用同一入口；只改目标形状，
+  // 粒子在渲染循环里自行 lerp 过渡，不重建粒子。
+  const applyMorphShape = useCallback((next: MorphShape) => {
+    if (morphShapeRef.current === next) return;
+    morphShapeRef.current = next;
+    setMorphShape(next);
+  }, []);
+
+  const resetPinchScale = useCallback(() => {
+    pinchScaleRef.current = 1;
+    setPinchScaleDisplay(1);
   }, []);
 
   const setExperienceMode = useCallback((next: Mode) => {
@@ -734,6 +856,10 @@ export default function ParticleFlower() {
           : lerp(twoHandBoostRef.current, 0, 0.08);
         if (!hand) {
           landmarksRef.current = null; fingerRef.current = null;
+          fingerCandidateRef.current = null;
+          fingerStableFramesRef.current = 0;
+          pinchEngagedRef.current = false;
+          setFingerCount(null);
           if (pinchingRef.current) {
             pinchingRef.current = false;
             if (currentInkStrokeRef.current) currentInkStrokeRef.current.liftedAt = performance.now() / 1000;
@@ -754,6 +880,33 @@ export default function ParticleFlower() {
         const ratio = tips.reduce((sum, p) => sum + distance(wrist,p), 0) / tips.length / base;
         const raw = clamp((ratio - 1.02) / 1.12, 0, 1);
         targetRef.current = lerp(targetRef.current, raw, 0.2);
+        if (experienceToolRef.current === 'flower') {
+          // 捏合缩放：拇指食指距离（以掌宽归一化）映射整体倍率。
+          // 迟滞开关：捏到 0.75 以下才接管，张到 1.0 以上才放手，松开保持倍率。
+          // 只有拇指与食指都伸直时才接管——握拳时两指尖也很近，不加这道门
+          // 会把闭合花的动作误认成捏合，花越捏越小。捏合接管期间暂停手指计数。
+          const pinchRatio = distance(hand[4], hand[8]) / base;
+          const thumbExtended = distance(hand[4], hand[0]) > distance(hand[3], hand[0]) * 1.25;
+          const indexExtended = distance(hand[8], hand[0]) > distance(hand[6], hand[0]) * 1.08;
+          const pinchGated = thumbExtended && indexExtended;
+          if (pinchGated && (pinchEngagedRef.current ? pinchRatio < 1.0 : pinchRatio < 0.75)) {
+            pinchEngagedRef.current = true;
+            const targetScale = clamp(0.65 + ((pinchRatio - 0.15) / 0.6) * 0.85, 0.6, 1.6);
+            pinchScaleRef.current = lerp(pinchScaleRef.current, targetScale, 0.25);
+            fingerCandidateRef.current = null;
+            fingerStableFramesRef.current = 0;
+          } else {
+            pinchEngagedRef.current = false;
+            // 手指数量数形状：候选数连续 5 帧一致才切换，防抖动乱跳。
+            const counted = countExtendedFingers(hand);
+            if (counted === fingerCandidateRef.current) fingerStableFramesRef.current += 1;
+            else { fingerCandidateRef.current = counted; fingerStableFramesRef.current = 1; }
+            if (fingerStableFramesRef.current >= 5) {
+              setFingerCount(counted);
+              applyMorphShape(counted as MorphShape);
+            }
+          }
+        }
         const index = hand[8];
         const mapped = mapCoverPoint(index, video, viewportRef.current.width, viewportRef.current.height);
         const screenPoint = { x: mapped.x, y: mapped.y };
@@ -870,7 +1023,7 @@ export default function ParticleFlower() {
       setLoading(false);
       startGuardRef.current = false;
     }
-  }, [loading, stopCamera, scheduleInkRecognition]);
+  }, [loading, stopCamera, scheduleInkRecognition, applyMorphShape]);
 
   useEffect(() => {
     if (!loading) return;
@@ -955,6 +1108,9 @@ export default function ParticleFlower() {
       glass: drawPetalSprites(THEME_COLORS.glass)
     };
     const fallingPetals: FallingPetal[] = [];
+    // 形状过渡的复用暂存点与时间常数（每帧每粒子复用同一对象，不分配新对象）。
+    const morphTmp: Point = { x: 0, y: 0, z: 0 };
+    const morphTau = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.35 : mobile ? 0.3 : 0.22;
     const pollen = Array.from({ length: mobile ? 26 : 54 }, () => ({ x: Math.random(), y: Math.random(), speed: 5 + Math.random() * 12, phase: Math.random() * Math.PI * 2, size: 0.5 + Math.random() * 1.5 }));
     const petalTouchTargets = new Float32Array(24);
     const petalTouchCurrent = new Float32Array(24);
@@ -994,6 +1150,13 @@ export default function ParticleFlower() {
       if (autoDemoRef.current && modeRef.current === 'demo' && experienceToolRef.current === 'flower') {
         const cycle = Math.max(0, time - autoDemoStartedAtRef.current) * 0.001 * 0.42;
         targetRef.current = 0.18 + 0.78 * (0.5 - 0.5 * Math.cos(cycle));
+        // 自动演示每 4 秒轮播一个形状：花苞球 → 爱心 → 花朵 → 土星环 → 立方星 → 星系。
+        const autoShape = Math.floor(Math.max(0, time - autoDemoStartedAtRef.current) / 4000) % 6 as MorphShape;
+        if (autoShape !== autoMorphShapeRef.current) {
+          autoMorphShapeRef.current = autoShape;
+          morphShapeRef.current = autoShape;
+          setMorphShape(autoShape);
+        }
       }
       const spring = 18, damping = 8.5;
       const accel = (targetRef.current-currentRef.current)*spring - velocityRef.current*damping;
@@ -1003,7 +1166,8 @@ export default function ParticleFlower() {
       const now = time * 0.001;
       const cx = width * 0.5;
       const cy = height * (!experienceStartedRef.current && mobile ? 0.53 : 0.5) - gestureLiftRef.current * height;
-      const scale = Math.min(width * 0.88, height * 1.05);
+      // 捏合缩放乘到整体 scale；松开后 pinchScaleRef 保持，大小不变。
+      const scale = Math.min(width * 0.88, height * 1.05) * pinchScaleRef.current;
 
       const finger = modeRef.current === 'gesture' ? fingerRef.current : pointerRef.current;
       // 清屏后重绘，保证高刷下没有叠帧过曝或拖影残留。
@@ -1041,9 +1205,16 @@ export default function ParticleFlower() {
         const contactRadiusSquared = contactRadius * contactRadius;
         for(let i=0;i<ps.length;i++){
           const p=ps[i];
-          let worldX=lerp(p.budX,p.bloomX,opennessNow)*breathing;
-          let worldY=lerp(p.budY,p.bloomY,opennessNow)*breathing;
-          let worldZ=lerp(p.budZ,p.bloomZ,opennessNow);
+          // 形状过渡：每颗粒子向当前形状目标点 lerp；时间常数约 0.22s，
+          // 约 600–900ms 到位。手机与减弱动效降一档（0.30–0.35s），防卡顿。
+          morphTarget(morphShapeRef.current, p, morphTmp);
+          const morphK = 1 - Math.exp(-dt / morphTau);
+          p.morphX = lerp(p.morphX, morphTmp.x, morphK);
+          p.morphY = lerp(p.morphY, morphTmp.y, morphK);
+          p.morphZ = lerp(p.morphZ, morphTmp.z, morphK);
+          let worldX=lerp(p.budX,p.morphX,opennessNow)*breathing;
+          let worldY=lerp(p.budY,p.morphY,opennessNow)*breathing;
+          let worldZ=lerp(p.budZ,p.morphZ,opennessNow);
           const flow=Math.sin(now*.38+p.seed*.013+p.phase)*.0058+Math.cos(now*.23+p.seed*.009)*.0034;
           worldX+=Math.cos(p.angle+now*.12)*flow;
           worldY+=Math.sin(now*.31+p.phase)*.004;
@@ -1198,6 +1369,7 @@ export default function ParticleFlower() {
         lastHudRef.current=time;
         const percent=Math.round(opennessNow*100);
         setOpenness(percent);
+        setPinchScaleDisplay(pinchScaleRef.current);
         setBloomPhase(fallingPetals.length > 0 && opennessNow > 0.62 ? '花瓣飘散' : percent > 68 ? '盛放' : percent > 30 ? '初绽' : '花苞');
         if (modeRef.current==='gesture') setStatus(!hasHandRef.current ? '等待手掌' : percent<28 ? '花苞' : percent>68 ? '绽放' : '舒展中');
         else setStatus('演示模式');
@@ -1640,13 +1812,32 @@ export default function ParticleFlower() {
         <button type="button" className={isRecording?'recording':''} onClick={toggleRecording}>{isRecording?'结束录制':'录制 15 秒'}</button>
         <small>{mediaMessage}</small>
       </div>}
+      {experienceStarted && experienceTool === 'flower' && <aside className="bloom-morph-picker" aria-label="花形切换">
+        <div className="bloom-morph-current">
+          <span>花形</span>
+          <strong>{MORPH_SHAPES[morphShape].name}</strong>
+          <small>{mode === 'gesture' ? (fingerCount === null ? '把手放进镜头，伸几根手指切换' : `已数到 ${fingerCount} 根手指`) : autoDemo ? '自动演示轮播中' : '点下面切换，没摄像头也能玩'}</small>
+        </div>
+        <div className="bloom-morph-buttons" role="group" aria-label="选择花形">
+          {MORPH_SHAPES.map(item => (
+            <button type="button" key={item.id} className={morphShape === item.id ? 'active' : ''} aria-pressed={morphShape === item.id} onClick={() => { autoDemoRef.current = false; setAutoDemo(false); autoMorphShapeRef.current = -1; applyMorphShape(item.id); }}>
+              <b>{item.fingers}</b><span>{item.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="bloom-morph-scale">
+          <span>缩放 {Math.round(pinchScaleDisplay * 100)}%</span>
+          <small>{mode === 'gesture' ? '捏合拇指与食指缩放，松开保持' : '手势模式下捏合缩放'}</small>
+          <button type="button" onClick={resetPinchScale}>复位</button>
+        </div>
+      </aside>}
       {experienceStarted && experienceTool === 'flower' && <aside className="bloom-hud bloom-bloom-progress">
         <div className="bloom-hud-label">BLOOM PROGRESS <span>/ 花苞绽放</span></div>
         <div className="bloom-hud-state">{bloomPhase}</div>
         <div className="bloom-hud-en">{statusEnglish}</div>
         <div className="bloom-hud-number">{openness}<small>%</small></div>
         <div className="bloom-progress"><span style={{width:openness+'%'}} /></div>
-        <div className="bloom-hud-meta">{particleCount.toLocaleString()} LIGHT PARTICLES · {THEME_NAMES[artTheme]}</div>
+        <div className="bloom-hud-meta">{particleCount.toLocaleString()} LIGHT PARTICLES · {THEME_NAMES[artTheme]} · {MORPH_SHAPES[morphShape].name}</div>
       </aside>}
       {loading && (
         <div className="bloom-loading" role="status" aria-live="polite">

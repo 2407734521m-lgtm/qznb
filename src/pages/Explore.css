@@ -690,10 +690,122 @@
   font-variant-numeric: tabular-nums;
 }
 
-.discover-grid {
+/* 横向滑动卡堆：卡片同格层叠，后面的卡片向右下错位露出边缘。
+   顶卡可横向拖动切换；卡片宽上限 400px，桌面端居中成牌堆，
+   手机端占满内容宽；右/下留白吃掉错位与旋转的溢出，防横向滚动。 */
+.discover-stack {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  padding: 10px 44px 26px 4px;
+}
+
+.discover-stack:focus-visible {
+  border-radius: 20px;
+  outline: 2px solid #777;
+  outline-offset: 2px;
+}
+
+.discover-stack > * {
+  grid-area: 1 / 1;
+}
+
+.discover-stack-card {
+  width: 100%;
+  max-width: 400px;
+  justify-self: center;
+  will-change: transform;
+}
+
+.discover-stack-card.is-front {
+  cursor: grab;
+}
+
+.discover-stack-card.is-front:active {
+  cursor: grabbing;
+}
+
+.discover-stack-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+}
+
+.discover-stack-arrow {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e8e8e8;
+  border-radius: 50%;
+  color: #454545;
+  background: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.discover-stack-arrow:hover {
+  border-color: #dedede;
+  background: #f7f7f7;
+}
+
+.discover-stack-arrow:focus-visible {
+  outline: 2px solid #777;
+  outline-offset: 2px;
+}
+
+.discover-stack-dots {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 2px;
+}
+
+.discover-stack-dot {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.discover-stack-dot::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: #d8d8d8;
+  content: '';
+  transition: width .2s ease, background .2s ease;
+}
+
+.discover-stack-dot.on::before {
+  width: 20px;
+  background: #454545;
+}
+
+.discover-stack-dot:focus-visible {
+  outline: 2px solid #777;
+  outline-offset: 0;
+  border-radius: 8px;
+}
+
+.discover-stack-counter {
+  flex: 0 0 auto;
+  color: #929292;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 触屏只给拖动：细指针设备才显示左右箭头 */
+@media (pointer: coarse) {
+  .discover-stack-arrow {
+    display: none;
+  }
 }
 
 .discover-card {
@@ -829,10 +941,7 @@
   .discover-featured { min-height: 174px; }
   .discover-featured-copy { padding: 19px 18px; }
   .discover-featured-copy strong { font-size: 23px; }
-  .discover-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
+  .discover-stack { padding: 8px 40px 24px 2px; }
   .discover-card-link { min-height: 211px; }
   .discover-photo { height: 96px; }
   .discover-card-copy { min-height: 115px; padding: 11px 12px 12px; }
@@ -841,7 +950,7 @@
 }
 
 @media (max-width: 360px) {
-  .discover-grid { grid-template-columns: minmax(0, 1fr); }
+  .discover-stack { padding-right: 36px; }
   .discover-card-link { min-height: 205px; }
   .discover-photo { height: 108px; }
   .discover-card-copy { min-height: 97px; }
@@ -851,8 +960,17 @@
   .discover-card,
   .discover-photo,
   .discover-featured > img,
-  .discover-card-action span {
+  .discover-card-action span,
+  .discover-stack-arrow,
+  .discover-stack-dot::before {
     transition: none !important;
+  }
+  /* 卡堆卡片的位置（错位/缩放/旋转）由 framer-motion 写行内 transform，
+     不能用 !important 清掉，否则减弱动效下各卡会完全重叠、拖动也无位移。 */
+  .discover-card:not(.discover-stack-card),
+  .discover-photo,
+  .discover-featured > img,
+  .discover-card-action span {
     transform: none !important;
   }
 }

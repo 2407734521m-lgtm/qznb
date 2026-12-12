@@ -23,6 +23,7 @@
   "dependencies": {
     "@chatscope/chat-ui-kit-react": "^2.1.1",
     "@chatscope/chat-ui-kit-styles": "^1.4.0",
+    "@material/material-color-utilities": "^0.4.0",
     "@supabase/supabase-js": "^2.119.0",
     "@tanstack/react-virtual": "^3.14.26",
     "@use-gesture/react": "^10.3.1",
@@ -30,6 +31,7 @@
     "liquid-glass-react": "^1.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-easy-crop": "^6.2.5",
     "react-router-dom": "^7.18.5",
     "simple-liquid-glass": "^5.7.3",
     "sonner": "^2.0.8",

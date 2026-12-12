@@ -16,6 +16,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import TestSwitchFab from './components/TestSwitchFab';
 import { detectInstalledAdminApp } from './lib/installedApp';
+import { getWallpaper } from './lib/wallpaper';
+import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
 import AppUpdateDialog from './components/AppUpdateDialog';
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
 import './styles.css';
@@ -47,11 +49,22 @@ import './styles-archive.css';
 import './styles-motion-premium.css'; // Final motion layer: keep after all visual overrides.
 import './styles-ui-foundation.css'; // Scoped public-page polish; leaves Dock and admin styles untouched.
 
+/* 换壁纸 Material You 适配：必须在 quiet-premium 等视觉层之后（同特异性
+   靠顺序胜出），toast 之前（Toast 纸面冷白不随壁纸变）。规则以
+   html[data-wallpaper-active] 为门，纯白默认壁纸零影响。 */
+import './styles-wallpaper-material.css';
+
 /* Sonner Toast 纸面冷白覆盖（最后加载，确保盖过 Toast 默认样式）。 */
 import './styles-toast.css';
 
 // 只有精确匹配的管理员域名可以挂载后台；其他任何域名都不能加载 AdminShell。
 const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
+
+// 换壁纸 Material You 适配：首帧前同步套缓存 token，刷新不闪烁；
+// 缓存未命中时由 App 动态加载分析模块补算。后台域名不套用（后台壁纸独立）。
+if (!isAdminHost) {
+  try { applyWallpaperMaterial(readCachedTokens(getWallpaper())); } catch { /* ignore */ }
+}
 
 // 主站不承载后台界面，也不再跳转：后台只在 admin.qianzhi.pw 上打开（用户 2026-11-07 定）。
 

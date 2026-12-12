@@ -11,7 +11,7 @@ export default function SettingsShell({ title, children }: { title: string; chil
         .qz-settings-page{box-sizing:border-box;min-height:100dvh;width:100%;max-width:none;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 4px) 0 24px!important;background:transparent;color:#2b2823}
         .qz-settings-page *{box-sizing:border-box}
         body:has(.qz-settings-page){color-scheme:light;background:#f5f1e9!important;color:#2b2823!important}
-        body:has(.qz-settings-page) .glow,body:has(.qz-settings-page) .app-bg{display:none!important}
+        html:not([data-wallpaper-active]) body:has(.qz-settings-page) .glow,html:not([data-wallpaper-active]) body:has(.qz-settings-page) .app-bg{display:none!important}
         body:has(.qz-settings-page) .wrap{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
         body:has(.qz-settings-page) .topnav{background:rgba(250,247,240,.96)!important;border-bottom:1px solid #e8dfd3!important;color:#29251f!important}
         body:has(.qz-settings-page) .topnav .brand{color:#29251f!important}

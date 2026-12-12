@@ -15,6 +15,7 @@ import { GroupCallProvider } from './lib/groupCall';
 import { startSitePresence } from './lib/sitePresence';
 import { useAuth } from './auth';
 import { getWallpaper } from './lib/wallpaper';
+import { applyWallpaperMaterial, isDefaultWhiteWallpaper, readCachedTokens, storeCachedTokens } from './lib/wallpaperTheme';
 import { readCachedUserPreferences, resolveMotionReduced, useQuietHoursActive } from './lib/userPreferences';
 import { useIslandActions } from './lib/island';
 import { showIslandAlert } from './components/QianzhiIslandAlert';
@@ -1255,6 +1256,31 @@ function Shell() {
     return () => window.removeEventListener('ca:wallpaper', h);
   }, []);
 
+  // Material You 全套适配：界面配色跟着壁纸走（styles-wallpaper-material.css）。
+  // 纯白默认不启用；有缓存同步套用不闪烁；缓存未命中才动态加载分析模块
+  // （material-color-utilities 不进首屏包），分析只在换壁纸时跑一次。
+  useEffect(() => {
+    if (isDefaultWhiteWallpaper(wp)) {
+      applyWallpaperMaterial(null);
+      return;
+    }
+    const cached = readCachedTokens(wp);
+    if (cached) {
+      applyWallpaperMaterial(cached);
+      return;
+    }
+    let live = true;
+    import('./lib/wallpaperMaterial')
+      .then(({ analyzeWallpaper }) => analyzeWallpaper(wp, bgUrl))
+      .then((tokens) => {
+        if (!live || !tokens) return;
+        storeCachedTokens(wp, tokens);
+        applyWallpaperMaterial(tokens);
+      })
+      .catch(() => { /* 分析失败保持原界面，不挡使用 */ });
+    return () => { live = false; };
+  }, [wp]);
+
   // 注册带邀请码：欢迎动画要在 App 层播（登录页验证通过会直接卸载，来不及播）
   const [welcome, setWelcome] = useState<string | null>(null);
   const [loginSuccess, setLoginSuccess] = useState<{ realName: string; durationMs: number } | null>(null);
@@ -1732,6 +1758,9 @@ function Shell() {
       <div className="app-bg qz-ios26-backdrop" style={wp.kind === 'grad'
         ? { background: wp.src, filter: `blur(${wp.blur}px) brightness(${100 - wp.dark}%)` }
         : { backgroundImage: `url(${wp.src === 'default' ? bgUrl : wp.src})`, filter: `blur(${wp.blur}px) brightness(${100 - wp.dark}%)` }} />
+      {/* Material You 自动遮罩：浓淡按壁纸 tone 生成，与手动 blur/dark 叠加；
+          纯白默认时 CSS 隐藏，像素级不变。 */}
+      <div className="app-bg-scrim" aria-hidden="true" />
       <MusicIsland />
       {!showAppUpdate && webSyncPrompt && (
         <WebSyncDialog

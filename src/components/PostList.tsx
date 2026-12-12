@@ -247,6 +247,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [editCommentBusy, setEditCommentBusy] = useState(false);
   const [feedScope, setFeedScope] = useState<'all' | 'friends'>('all');
   const [friendIds, setFriendIds] = useState<string[]>([]);
+  // F8：好友列表读取失败时记失败态——好友视图下在筛选行旁提示并给重试，不擅自切回全部视图。
+  const [friendIdsFailed, setFriendIdsFailed] = useState(false);
   // A2：我拉黑的成员——动态/日常列表在客户端过滤掉他们的内容（服务端 posts 直读无拉黑概念；
   // 表白墙侧在 love_wall_published() 里过滤，见迁移 20261212…）。读取失败时不过滤（不误藏）。
   const [blockedIds, setBlockedIds] = useState<string[]>([]);
@@ -357,15 +359,25 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     setLoadingMore(true);
     try { await load(true); } finally { setLoadingMore(false); }
   }
+  // F8：好友列表读取失败时记 friendIdsFailed（好友视图下提示 + 重试）；成功后清掉。
+  // 重试入口与初次加载共用同一 RPC；失败时保留上一次拿到的好友列表，不清空。
+  async function reloadFriendIds() {
+    const { data, error } = await supabase.rpc('my_friends');
+    if (error) { setFriendIdsFailed(true); return; }
+    setFriendIds(((data ?? []) as Array<{ id: string }>).map(item => item.id));
+    setFriendIdsFailed(false);
+  }
   useEffect(() => {
     if (!isFeed) return;
     let alive = true;
     supabase.rpc('my_friends').then(
       ({ data, error }) => {
-        if (!alive || error) return;
+        if (!alive) return;
+        if (error) { setFriendIdsFailed(true); return; }
         setFriendIds(((data ?? []) as Array<{ id: string }>).map(item => item.id));
+        setFriendIdsFailed(false);
       },
-      () => { /* 好友列表读取失败时保留全部动态视图 */ }
+      () => { if (alive) setFriendIdsFailed(true); },
     );
     return () => { alive = false; };
   }, [me]);
@@ -997,6 +1009,12 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           <button type="button" className={feedScope === 'friends' ? 'on' : ''} onClick={() => setFeedScope('friends')}>好友动态</button>
           {searchQuery.trim() && <span className="feed-search-note">搜索：{searchQuery}<button type="button" onClick={() => nav('/feed', { replace: true })}>清除搜索</button></span>}
         </div>
+        {feedScope === 'friends' && friendIdsFailed && (
+          <div role="alert" style={{ margin: '0 0 12px', padding: '8px 10px', borderRadius: 10, background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12', fontSize: 12.5, lineHeight: 1.55 }}>
+            好友列表暂时无法加载，当前只显示你自己的动态
+            <button type="button" className="mini ghost" style={{ marginLeft: 8 }} onClick={() => void reloadFriendIds()}>重试</button>
+          </div>
+        )}
       </> : <>
         <div className="hero">
           <h1>{embedded ? '帖子' : '日常'}</h1>
@@ -1149,7 +1167,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         searchQuery.trim()
           ? <PostListEmptyState compact title="没有找到匹配的动态" description="换个关键词，或清除搜索条件再试试。" />
           : feedScope === 'friends'
-            ? <PostListEmptyState compact title="好友动态暂时安静" description="可以先看看全部动态，或者稍后再来。"
+            ? <PostListEmptyState compact title={friendIdsFailed ? '好友列表暂时无法加载' : '好友动态暂时安静'} description={friendIdsFailed ? '当前只显示你自己的动态，点「重试」可重新加载好友列表。' : '可以先看看全部动态，或者稍后再来。'}
                 actionLabel="查看全部动态" onAction={() => setFeedScope('all')} />
             : <PostListEmptyState title="这里还没有动态" description="从一句话开始，让这里慢慢有了新鲜的分享。"
                 actionLabel="发布第一条动态" onAction={focusComposer} />

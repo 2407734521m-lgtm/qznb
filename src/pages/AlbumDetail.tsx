@@ -243,7 +243,9 @@ export default function AlbumDetail() {
         if (coverError) throw new Error('无法先更新相册封面：' + coverError.message);
       }
       if (p.photo_url && !p.photo_url.startsWith('http://') && !p.photo_url.startsWith('https://')) {
-        if (!isAdmin && !p.photo_url.startsWith(`${me}/`)) throw new Error('无法确认这张照片属于当前账号，已停止删除。');
+        // F9：历史照片未必是 <uid>/ 前缀——以 uploaded_by 为准：uploaded_by === me 即本人照片，
+        // 直接放行；只有 uploaded_by 为空的历史行才走前缀校验。
+        if (!isAdmin && !p.uploaded_by && !p.photo_url.startsWith(`${me}/`)) throw new Error('无法确认这张照片属于当前账号，已停止删除。');
         const { error: storageError } = await supabase.storage.from('media').remove([p.photo_url]);
         if (storageError) throw new Error('照片文件清理失败：' + storageError.message);
       }

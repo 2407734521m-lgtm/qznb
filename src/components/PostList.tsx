@@ -39,6 +39,8 @@ import AnimatedCircularProgress from './fx/AnimatedCircularProgress';
 import SmoothProgress from './fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from './fx/Skeleton';
 import AppealButton from './AppealButton';
+import ComposerToolbar from './ComposerToolbar';
+import { renderRichText } from '../lib/richText';
 
 type ImpressionPollOption = { id: number; label: string; voteCount: number };
 type ImpressionPoll = {
@@ -855,7 +857,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   <button className="ghost" disabled={editPostBusy} onClick={() => { setEditPostId(null); setEditPostText(''); setEditPostImage(null); setRemovePostImage(false); }}>取消</button>
                 </div>
               </div>
-            ) : <><p className="bd fx4-tweet__body">{p.content}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}{/* fx4 356 LinkPreview：正文含站内路由时在正文下方出静态预览卡（只认白名单，不抓外链） */}<LinkPreview content={p.content} memberNames={memberNames} /></>}
+            ) : <><p className="bd fx4-tweet__body">{renderRichText(p.content, { onMentionClick: id => nav(`/members/${id}`) })}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}{/* fx4 356 LinkPreview：正文含站内路由时在正文下方出静态预览卡（只认白名单，不抓外链） */}<LinkPreview content={p.content} memberNames={memberNames} /></>}
             {isFeed && poll && <section className="impression-poll" aria-label="印象匿名投票" aria-busy={votingPostId === p.id}>
               <div className="impression-poll__top">
                 <strong>✦ 印象投票</strong>
@@ -980,6 +982,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         {searchQuery.trim() && <div className="feed-search-banner">搜索日常：{searchQuery}<button type="button" onClick={() => nav('/daily', { replace: true })}>清除搜索</button></div>}
       </>}
       <div className="composer" ref={composerBlockRef}>
+        <ComposerToolbar textareaRef={composerRef} value={text} onChange={setText} disabled={busy} />
         <textarea ref={composerRef} value={text} onChange={e => setText(e.target.value)} placeholder={isFeed ? '写下此刻的想法，分享给大家…' : (embedded ? '分享点什么…' : '分享今天的小日常…')} rows={3} maxLength={2000} />
         {isFeed && <div className="impression-composer-actions">
           <button type="button" className={impressionEnabled ? 'impression-toggle is-active' : 'impression-toggle'}

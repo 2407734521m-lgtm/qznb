@@ -94,7 +94,7 @@ const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
 import { alertDialog, slideConfirmDialog } from './lib/dialog';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
-import GlobalSearch from './components/GlobalSearch';
+const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
 import MusicIsland from './components/MusicIsland';
 import { BRAND_NAME, BRAND_SUBTITLE, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
 
@@ -2013,7 +2013,11 @@ function Shell() {
           </>
         )}
       </AnimatePresence>
-      <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+        </Suspense>
+      )}
       {gpsOffer && !isAdminPage && session && (
         <div role="dialog" aria-modal="true" aria-labelledby="gps-consent-title" onClick={closeGpsOffer} style={{
           position: 'fixed', inset: 0, zIndex: 700,

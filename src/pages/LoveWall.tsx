@@ -21,6 +21,8 @@ import Particles from '../components/fx/Particles';
 import PulsatingButton from '../components/fx/PulsatingButton';
 import TextRevealCard from '../components/fx4/TextRevealCard';
 import StackCards, { type StackCardItem } from '../components/fx/StackCards';
+import { openPhotoGallery } from '../components/photoGallery';
+import { stripRichText } from '../lib/richText';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -568,7 +570,7 @@ export default function LoveWall() {
           {p.recipient_name && <div style={{ marginTop: 10, fontSize: 12.5, color: '#333946' }}>TO · <b>{p.recipient_name}</b></div>}
           {/* fx4 批次3：263 TextRevealCard——正文默认模糊遮罩，点按逐字显现（全文 aria 可达；深链聚焦自动显字） */}
           <TextRevealCard
-            text={p.content}
+            text={stripRichText(p.content)}
             initialRevealed={focusedPostId === p.id}
             style={{ lineHeight: 1.8, margin: '10px 0 12px', fontSize: 14.5 }}
           />
@@ -741,8 +743,8 @@ function LoveMediaGrid({ items }: { items: MediaItem[] }) {
   const vids = items.filter(i => i.kind === 'video');
   return <div style={{ margin: '2px 0 10px' }}>
     {imgs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: imgs.length === 1 ? '1fr' : 'repeat(3, 1fr)', gap: 6 }}>
-      {imgs.map(m => m.url
-        ? <a key={m.id} href={m.url} target="_blank" rel="noreferrer"><BlurImg src={m.url} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? 'auto' : '1 / 1', maxHeight: imgs.length === 1 ? 340 : undefined, objectFit: 'cover', borderRadius: 12, display: 'block' }} /></a>
+      {imgs.map((m, i) => m.url
+        ? <button key={m.id} type="button" aria-label="查看大图" onClick={() => void openPhotoGallery(imgs.filter(x => x.url).map(x => ({ src: x.url as string })), imgs.filter(x => x.url).findIndex(x => x.id === m.id))} style={{ border: 0, padding: 0, background: 'transparent', cursor: 'zoom-in', display: 'block', width: '100%' }}><BlurImg src={m.url} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? 'auto' : '1 / 1', maxHeight: imgs.length === 1 ? 340 : undefined, objectFit: 'cover', borderRadius: 12, display: 'block' }} /></button>
         : <div key={m.id} style={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 12, background: '#f2f4f7' }} />)}
     </div>}
     {vids.map(m => m.url

@@ -1,0 +1,274 @@
+/*
+ * Konsta 全套替换第 3 批（功能件）规格层。
+ * 编辑器工具栏借 ueberdosis/tiptap（MIT）规格；底部抽屉 emilkowalski/vaul（MIT）；
+ * 全站搜索 pacocoursey/cmdk（MIT）；看图 dimsemenov/PhotoSwipe（MIT）；
+ * 提示 emilkowalski/sonner（MIT，已装，本批收口散落自制 toast）。
+ * 清透冷色白卡，与第 1/2 批同一 token 观感；Dock/灵动岛/私信气泡不在本表范围。
+ */
+
+/* ---------- 编辑器工具栏 ---------- */
+.kb3-toolbar {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.kb3-tool {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(120, 120, 128, 0.12);
+  color: #1c1c1e;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.kb3-tool:active { transform: scale(0.94); background: rgba(120, 120, 128, 0.22); }
+.kb3-tool:disabled { opacity: 0.45; cursor: default; }
+
+/* 帖子正文富文本（renderRichText 产出的 im-* 类在动态流里的浅色版；
+   私信里的深色版在 Chat.polish.css，作用域不同互不影响） */
+.feed-page .bd .im-quote,
+.daily-page .bd .im-quote {
+  display: block;
+  margin: 4px 0;
+  padding: 7px 10px;
+  border-left: 3px solid rgba(0, 122, 255, 0.45);
+  background: rgba(0, 122, 255, 0.06);
+  border-radius: 8px;
+}
+.feed-page .bd .im-code,
+.daily-page .bd .im-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  background: rgba(120, 120, 128, 0.14);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+.feed-page .bd .im-mention,
+.daily-page .bd .im-mention {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(0, 122, 255, 0.12);
+  color: #0062cc;
+  font: inherit;
+  cursor: pointer;
+}
+.feed-page .bd .im-link,
+.daily-page .bd .im-link {
+  color: #0062cc;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 全站搜索（cmdk） ---------- */
+.kb3-search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  background: rgba(16, 20, 28, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 12px 12px;
+  box-sizing: border-box;
+}
+.kb3-search-panel {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100dvh - 28px);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 22px;
+  box-shadow: 0 18px 50px rgba(16, 24, 40, 0.22);
+  overflow: hidden;
+  color: #1c1c1e;
+}
+.kb3-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 4px;
+}
+.kb3-search-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #8e8e93; }
+.kb3-search-head h2 { margin: 2px 0 0; font-size: 18px; letter-spacing: -0.02em; }
+.kb3-search-close {
+  border: 0;
+  background: rgba(120, 120, 128, 0.12);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 15px;
+  cursor: pointer;
+  color: #1c1c1e;
+}
+.kb3-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 16px;
+  padding: 0 12px;
+  background: rgba(120, 120, 128, 0.12);
+  border-radius: 12px;
+}
+.kb3-search-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  padding: 11px 0;
+  color: #1c1c1e;
+}
+.kb3-search-clear {
+  border: 0;
+  background: transparent;
+  color: #0062cc;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 6px 2px;
+}
+.kb3-search-list {
+  overflow-y: auto;
+  padding: 2px 8px 10px;
+  -webkit-overflow-scrolling: touch;
+}
+.kb3-search-group [cmdk-group-heading] {
+  padding: 10px 10px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #8e8e93;
+}
+.kb3-search-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.kb3-search-item[data-selected='true'] { background: rgba(0, 122, 255, 0.09); }
+.kb3-search-mark {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(120, 120, 128, 0.12);
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a3a3c;
+}
+.kb3-search-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.kb3-search-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kb3-search-copy small { font-size: 12px; color: #6e6e73; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb3-search-arrow { color: #c7c7cc; font-size: 16px; }
+.kb3-search-hint { padding: 14px 12px; margin: 0; font-size: 13px; color: #6e6e73; }
+.kb3-search-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 10px 10px; }
+.kb3-search-chip {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: rgba(120, 120, 128, 0.12);
+  font: inherit;
+  font-size: 13px;
+  color: #1c1c1e;
+  cursor: pointer;
+}
+.kb3-search-chip.clear { background: transparent; color: #b3261e; }
+.kb3-search-foot {
+  padding: 8px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 0.5px solid rgba(60, 60, 67, 0.14);
+  font-size: 11.5px;
+  color: #8e8e93;
+}
+
+/* ---------- vaul 抽屉（OptionSheet 本体） ---------- */
+.kb3-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background: rgba(16, 20, 28, 0.45);
+}
+.kb3-drawer-content {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100dvh - 12px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 22px 22px 0 0;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  z-index: 601;
+  color: #1f2a3a;
+  outline: none;
+}
+.kb3-drawer-handle {
+  width: 40px;
+  height: 5px;
+  border-radius: 999px;
+  background: #e5e8ea;
+  margin: 2px auto 10px;
+}
+
+/* ---------- PhotoSwipe 说明条 ---------- */
+.kb3-pswp-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  margin: 0 auto;
+  width: fit-content;
+  max-width: min(88vw, 560px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.62);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+.kb3-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-vaul-drawer],
+  [data-vaul-overlay] {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* 头像裁剪换 react-easy-crop 后，旧手搓裁剪的 img 定位规则不能干扰它 */
+.crop-box .reactEasyCrop_Image {
+  left: 0;
+  top: 0;
+}

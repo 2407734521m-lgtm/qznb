@@ -110,7 +110,8 @@ export default function MePrivacy() {
   async function toggle(flag: string) {
     if (!loaded) return;
     if (flag === 'show_game_id' && !privRef.current.show_game_profile) return;
-    const next = { ...privRef.current, [flag]: !privRef.current[flag] };
+    const prev = privRef.current;
+    const next = { ...prev, [flag]: !prev[flag] };
     if (flag === 'show_game_profile' && !next.show_game_profile) next.show_game_id = false;
     privRef.current = next; setPriv(next);
     setStatus('保存中…');
@@ -125,6 +126,10 @@ export default function MePrivacy() {
       hide_love_wall_name: !!next.hide_love_wall_name,
     };
     const { error } = await withRetry(() => supabase.from('profile_privacy').update(payload).eq('profile_id', uid));
+    if (error) {
+      // F5：保存失败回滚到翻转前的值，开关不停在未落库的状态。
+      privRef.current = prev; setPriv(prev);
+    }
     setStatus(error ? '保存失败：' + error.message : '已保存');
   }
 

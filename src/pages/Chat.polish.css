@@ -7292,3 +7292,61 @@
   .im-page.im-page .im-context-actions button,
   .im-page.im-page .im-context-action { transition: none !important; }
 }
+
+/* F4：受限提示横幅，配色与「我的」受限横幅（MeHub.polish.css
+   .me-hub-status-alert.is-restricted）同款琥珀色。 */
+.im-page .im-chat-restriction {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 12px 8px;
+  padding: 11px 12px;
+  border: 1px solid #e4c278;
+  border-radius: 10px;
+  background: #fff7e2;
+  color: #76500c;
+}
+.im-page .im-chat-restriction-icon {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #98650b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1;
+}
+.im-page .im-chat-restriction > div { min-width: 0; flex: 1; }
+.im-page .im-chat-restriction strong {
+  display: block;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.im-page .im-chat-restriction p {
+  margin: 3px 0 0;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  opacity: .94;
+  overflow-wrap: anywhere;
+}
+.im-page .im-chat-restriction small {
+  display: block;
+  margin-top: 5px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  opacity: .9;
+}
+/* F4：受限时输入区置灰（+ 号 / 格式 / 麦克风本就由 disabled 控，另补透明度）。 */
+.im-page .im-plus:disabled,
+.im-page .im-mic:disabled,
+.im-page .im-format-btn:disabled { opacity: .45; cursor: default; }
+.im-page .im-input-wrap--blocked { background: rgba(238,242,247,.85) !important; }
+.im-page .im-input-wrap--blocked .im-input:disabled { color: #9aa5b5 !important; }

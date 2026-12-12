@@ -58,6 +58,11 @@ export const qianzhiIslandMetrics = {
 } satisfies IslandMetricsOverrides;
 
 
+/** 设置页预览药丸的中央空档宽度：与真岛同公式，默认宽 104 时为 28px。 */
+export function islandPreviewSensorWidth(width: number) {
+  return Math.round(width * 0.27);
+}
+
 /** Build runtime geometry from the user's saved capsule dimensions. */
 export function createQianzhiIslandMetrics(dimensions: { width: number; height: number }) {
   const { width, height } = dimensions;
@@ -67,7 +72,7 @@ export function createQianzhiIslandMetrics(dimensions: { width: number; height: 
     // The saved capsule length still scales the centre gap, at the same
     // ratio as the default profile (104 -> 28), instead of reserving the
     // whole saved width as empty sensor space.
-    compact: { ...qianzhiIslandMetrics.compact, sensorWidth: Math.round(width * 0.27), height },
+    compact: { ...qianzhiIslandMetrics.compact, sensorWidth: islandPreviewSensorWidth(width), height },
     minimal: { ...qianzhiIslandMetrics.minimal, height },
   } satisfies IslandMetricsOverrides;
 }

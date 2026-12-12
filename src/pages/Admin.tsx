@@ -28,6 +28,7 @@ import '../styles-admin-reference-motion.css'; // 全站动效层：切页过渡
 import '../styles-admin-reference-mobile.css'; // 手机端清理 + 按钮统一：390px 顶栏去重、主键统一琥珀药丸、标题防切，必须最最后引入
 import '../styles-admin-overview-grove.css';
 import '../styles-admin-grove.css'; // 总览 Grove 改版：只覆盖总览页，必须最后引入
+import '../styles-admin-ops-studio.css'; // 运营指挥台与全后台偏好：最终覆盖层
 import AdminWorkspace, { ADMIN_EXTERNAL_LINKS } from '../components/AdminWorkspace';
 import AdminGuestAccess from '../components/AdminGuestAccess';
 import AdminSystemCenter from '../components/AdminSystemCenter';
@@ -49,6 +50,12 @@ import AdminAccountManagement from '../components/AdminAccountManagement';
 import AdminCommunicationCenter from '../components/AdminCommunicationCenter';
 import AdminNotificationCenter from '../components/AdminNotificationCenter';
 import AdminSecondaryPassword from '../components/AdminSecondaryPassword';
+import AdminOpsStudio from '../components/AdminOpsStudio';
+import {
+  ADMIN_PREFERENCES_EVENT,
+  loadAdminPreferences,
+  type AdminPreferences,
+} from '../lib/adminPreferences';
 import Logs from './admin/Logs';
 import InviteTab from './admin/InviteTab';
 import FeedbackTab from './admin/FeedbackTab';
@@ -69,6 +76,7 @@ import BoardMgr from './admin/BoardMgr';
 
 const TABS_ALL: [string, string, boolean][] = [
   ['overview', '总览', false],
+  ['opsStudio', '运营指挥台', false],
   ['analytics', '数据分析', true],
   ['backups', '备份与恢复', true],
   ['release', '版本发布', true],
@@ -165,7 +173,33 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isDedicatedAdminHost, session?.user.id]);
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('tab') || 'overview';
+    } catch {
+      return 'overview';
+    }
+  });
+  const [adminPreferences, setAdminPreferences] = useState<AdminPreferences>(loadAdminPreferences);
+  useEffect(() => {
+    const onPreferencesChanged = (event: Event) => {
+      const detail = (event as CustomEvent<AdminPreferences>).detail;
+      if (detail) setAdminPreferences(detail);
+    };
+    const onPopState = () => {
+      try {
+        setTab(new URLSearchParams(window.location.search).get('tab') || 'overview');
+      } catch {
+        setTab('overview');
+      }
+    };
+    window.addEventListener(ADMIN_PREFERENCES_EVENT, onPreferencesChanged);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener(ADMIN_PREFERENCES_EVENT, onPreferencesChanged);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, []);
   const [toast, setToast] = useState<{ id: number; text: string; kind: 'success' | 'error' | 'info'; undoAuditId?: number; relogin?: boolean } | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const toastTimer = useRef<number | null>(null);
@@ -265,6 +299,12 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     const externalHref = ADMIN_EXTERNAL_LINKS[id];
     if (externalHref) { window.open(externalHref, '_blank', 'noopener,noreferrer'); return; }
     setTab(id); setMsg('');
+    try {
+      const url = new URL(window.location.href);
+      if (id === 'overview') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', id);
+      window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch { /* URL 状态写入失败不影响切页 */ }
     // 全局 quiet-premium.css 把 html 设了 scroll-behavior: smooth，裸
     // scrollTo 会变成约 300ms 的滑动，切页中途标题正好一半藏在 sticky
     // 顶栏下（用户手机截图同款）。显式 instant 立即归零。
@@ -291,7 +331,17 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
     return <div className="center" style={{ minHeight: '60vh' }}>登录会话已失效，请返回管理员登录页重新登录。</div>;
   }
   return (
-    <div className="admin-shell-v3" data-has-admin-wallpaper={adminWallpaperBackground ? "true" : undefined} style={adminWallpaperStyle}>
+    <div
+      className="admin-shell-v3"
+      data-has-admin-wallpaper={adminWallpaperBackground ? "true" : undefined}
+      data-admin-density={adminPreferences.density}
+      data-admin-large-text={adminPreferences.largeText ? 'true' : 'false'}
+      data-admin-high-contrast={adminPreferences.highContrast ? 'true' : 'false'}
+      data-admin-reduce-motion={adminPreferences.reduceMotion ? 'true' : 'false'}
+      data-admin-focus-mode={adminPreferences.focusMode ? 'true' : 'false'}
+      data-admin-privacy-mask={adminPreferences.privacyMask ? 'true' : 'false'}
+      style={adminWallpaperStyle}
+    >
       <AdminWorkspace
         tabs={tabs}
         activeTab={tab}
@@ -301,6 +351,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
         memberSearch={q0}
         onMemberSearchChange={setQ0}
         onMemberSearchSubmit={() => switchTab('accounts')}
+        onRefresh={() => setRefreshNonce(value => value + 1)}
       >
         {toast && typeof document !== 'undefined' && createPortal(
           <div key={toast.id} className={`admin-toast admin-toast--${toast.kind}`}
@@ -359,6 +410,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
             transition={reduceMotion ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
           {tab === 'overview' && <Overview setMsg={setMsg} go={switchTab} isSuper={isSuper} />}
+          {tab === 'opsStudio' && <AdminOpsStudio setMsg={setMsg} go={switchTab} isSuper={isSuper} tabs={TABS_ALL} />}
           {tab === 'analytics' && isSuper && <AdminAnalyticsCenter setMsg={setMsg} />}
           {tab === 'backups' && isSuper && <AdminBackupCenter setMsg={setMsg} />}
           {tab === 'release' && isSuper && <AdminReleaseCenter />}

@@ -1,0 +1,464 @@
+/* 换壁纸 Material You 全套适配（2026-12-12 用户点选）。
+ *
+ * 数据来源：src/lib/wallpaperMaterial.ts 用 material-color-utilities 从
+ * 壁纸像素提取种子色、SchemeTonalSpot 生成 token，写到 <html> 的
+ * --wp-* 变量，并设 data-wallpaper-active="1" / data-wallpaper-tone。
+ * 本表所有规则都以 data-wallpaper-active 为门：纯白默认壁纸不设属性，
+ * 界面与适配前像素级一致。导入位置在 quiet-premium 等之后、toast 之前
+ * （见 main.tsx），同特异性靠顺序胜出，硬编码色面用更高特异性覆盖。
+ *
+ * 范围：主站页面标题/正文/卡片/输入/主按钮/顶栏/Dock/设置页/首页。
+ * 不动：私信（.chat-shell 内 token 复位，私信壁纸是另一套）、后台
+ * （admin host 不套用本适配）、Dock 结构（只换颜色材质变量）。
+ * 性能：不新增 backdrop-blur（卡片靠半透明色面 + 壁纸自身模糊 +
+ * scrim 遮罩保证对比），不新增逐帧动画。
+ */
+
+/* ---- 自动遮罩层（App.tsx 渲染 .app-bg-scrim，压在壁纸之上、内容之下） ---- */
+.app-bg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  display: none;
+}
+html[data-wallpaper-active="1"] .app-bg-scrim {
+  display: block;
+  background: var(--wp-scrim-gradient);
+}
+
+/* ---- canonical token 重映射：用 token 的组件自动跟随壁纸 ---- */
+html[data-wallpaper-active="1"] {
+  --qz-ink: var(--wp-ink);
+  --qz-muted: var(--wp-muted);
+  --qz-faint: var(--wp-faint);
+  --qz-surface: var(--wp-surface);
+  --qz-surface-soft: var(--wp-surface-soft);
+  --qz-surface-raised: var(--wp-surface-strong);
+  --qz-line: var(--wp-border);
+  --qz-line-strong: var(--wp-border-strong);
+  --qz-accent: var(--wp-accent);
+  --qz-accent-soft: var(--wp-accent-soft);
+  --qz26-ink: var(--wp-ink);
+  --qz26-muted: var(--wp-muted);
+  --qz26-line: var(--wp-border);
+  --qz26-line-soft: var(--wp-border);
+  --qz26-glass: var(--wp-glass);
+  --qz26-glass-raised: var(--wp-surface-strong);
+  --visual-surface: var(--wp-surface);
+  --visual-surface-raised: var(--wp-surface-strong);
+  --visual-border: var(--wp-border);
+  --visual-text: var(--wp-ink);
+  --visual-secondary: var(--wp-muted);
+  --visual-muted: var(--wp-muted);
+  --visual-accent: var(--wp-accent);
+  --visual-on-accent: var(--wp-on-accent);
+  --fg: var(--wp-ink);
+  --mut: var(--wp-muted);
+  --a: var(--wp-accent);
+  --b: var(--wp-accent);
+  --premium-ink: var(--wp-ink);
+  --premium-muted: var(--wp-muted);
+  --premium-line: var(--wp-border);
+  --premium-glass: var(--wp-glass);
+  --premium-glass-strong: var(--wp-surface-strong);
+}
+html[data-wallpaper-active="1"][data-wallpaper-tone="dark"] {
+  color-scheme: dark;
+}
+
+/* 私信与后台不吃全站壁纸适配：作用域内 token 复位到默认浅色系。 */
+html[data-wallpaper-active="1"] .chat-shell,
+html[data-wallpaper-active="1"] .admin-shell-v3 {
+  --qz-ink: #202733;
+  --qz-muted: #737d8b;
+  --qz-faint: #9aa2ad;
+  --qz-surface: #ffffff;
+  --qz-surface-soft: #f6f7f9;
+  --qz-surface-raised: #f0f2f5;
+  --qz-line: #e7eaee;
+  --qz-line-strong: #d9dee5;
+  --qz-accent: #526b8c;
+  --qz-accent-soft: #eef2f7;
+  --qz26-ink: #172235;
+  --qz26-muted: #66738a;
+  --fg: #202733;
+  --mut: #737d8b;
+  --a: #526b8c;
+  --b: #526b8c;
+  color-scheme: light;
+}
+
+/* ---- 页面文字 ---- */
+html[data-wallpaper-active="1"] body {
+  color: var(--wp-ink);
+}
+html[data-wallpaper-active="1"] .page {
+  color: var(--wp-ink);
+}
+html[data-wallpaper-active="1"] .page :where(h1, h2, h3, h4),
+html[data-wallpaper-active="1"] .page .hero h1 {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .page :where(p, small, .mut, .sub, .tm),
+html[data-wallpaper-active="1"] .page .hero p {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] a {
+  color: var(--wp-accent);
+}
+html[data-wallpaper-active="1"] ::selection {
+  background: var(--wp-accent-soft);
+  color: var(--wp-on-accent-soft);
+}
+
+/* ---- 卡片与表面：带壁纸色调的半透明，不再恒白发灰 ---- */
+html[data-wallpaper-active="1"] .page .hero,
+html[data-wallpaper-active="1"] .page .card,
+html[data-wallpaper-active="1"] .page .composer,
+html[data-wallpaper-active="1"] .page .post,
+html[data-wallpaper-active="1"] .page .tl-item,
+html[data-wallpaper-active="1"] .page .mcard,
+html[data-wallpaper-active="1"] .page .classes-card,
+html[data-wallpaper-active="1"] .page .class-detail-post {
+  background: var(--wp-surface) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-ink);
+}
+html[data-wallpaper-active="1"] .page .mcard:hover,
+html[data-wallpaper-active="1"] .page .mcard:focus-within {
+  border-color: var(--wp-border-strong) !important;
+}
+
+/* ---- 按钮与输入 ---- */
+html[data-wallpaper-active="1"] .page button.pri,
+html[data-wallpaper-active="1"] .page .btn-primary {
+  background: var(--wp-accent) !important;
+  border-color: var(--wp-accent) !important;
+  color: var(--wp-on-accent) !important;
+}
+html[data-wallpaper-active="1"] .page button.ghost,
+html[data-wallpaper-active="1"] .page button.mini.ghost {
+  background: var(--wp-surface-soft) !important;
+  border-color: var(--wp-border-strong) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .page :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+  background: var(--wp-surface-strong) !important;
+  border-color: var(--wp-border-strong) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .page :where(input, textarea, select)::placeholder {
+  color: var(--wp-faint) !important;
+}
+html[data-wallpaper-active="1"] .page :where(input, textarea, select):focus {
+  border-color: var(--wp-accent) !important;
+  box-shadow: 0 0 0 3px var(--wp-accent-soft) !important;
+}
+
+/* ---- 顶栏 ---- */
+html[data-wallpaper-active="1"] .topnav,
+html[data-wallpaper-active="1"] .qz-ios26-topnav-glass {
+  background: var(--wp-glass) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .topnav .brand {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .topnav a,
+html[data-wallpaper-active="1"] .topnav button {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .topnav a.on,
+html[data-wallpaper-active="1"] .topnav a[aria-current="page"] {
+  background: var(--wp-accent-soft) !important;
+  color: var(--wp-on-accent-soft) !important;
+}
+
+/* ---- Dock：只换玻璃色与文字色，结构布局不动 ---- */
+html[data-wallpaper-active="1"] .qz-floating-dock.fx-glass {
+  background: var(--wp-dock-glass);
+  border-color: var(--wp-border);
+}
+html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-tab {
+  color: var(--wp-muted);
+}
+html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-tab[aria-current="page"] {
+  color: var(--wp-ink);
+}
+html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-pill-bg {
+  background: var(--wp-accent-soft);
+  box-shadow: inset 0 1px 0 var(--wp-border);
+}
+html[data-wallpaper-active="1"] .qz-ios26-dock-glass {
+  background: var(--wp-dock-glass) !important;
+  border-color: var(--wp-border) !important;
+}
+html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a.on,
+html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a[aria-current="page"] {
+  background: var(--wp-accent-soft) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-on-accent-soft) !important;
+}
+html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-active-indicator {
+  background: var(--wp-accent) !important;
+}
+html[data-wallpaper-active="1"] .tabbar {
+  background: var(--wp-dock-glass);
+  border-color: var(--wp-border);
+}
+html[data-wallpaper-active="1"] .tabbar a {
+  color: var(--wp-muted);
+}
+html[data-wallpaper-active="1"] .tabbar a.on {
+  background: var(--wp-accent);
+  color: var(--wp-on-accent);
+}
+
+/* ---- 浮层面板 ---- */
+html[data-wallpaper-active="1"] .qz-ios26-dock-more-glass,
+html[data-wallpaper-active="1"] .qz-ios26-dialog-card,
+html[data-wallpaper-active="1"] .global-search-panel {
+  background: var(--wp-surface-strong) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-ink) !important;
+}
+
+/* ---- 首页：白画布让位给壁纸，表面带色调 ---- */
+html[data-wallpaper-active="1"] body:has(.vibe-home) {
+  background: transparent !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home {
+  --vh-ink: var(--wp-ink);
+  --vh-muted: var(--wp-muted);
+  --vh-line: var(--wp-border);
+  --vh-accent: var(--wp-accent);
+  background: transparent !important;
+  color: var(--wp-ink);
+}
+html[data-wallpaper-active="1"] .vh-search,
+html[data-wallpaper-active="1"] .vh-ticker {
+  background: var(--wp-surface) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .vh-search:hover {
+  background: var(--wp-surface-strong) !important;
+  border-color: var(--wp-border-strong) !important;
+}
+html[data-wallpaper-active="1"] .vh-hero:not(.has-image) {
+  background: var(--wp-surface) !important;
+  border-color: var(--wp-border) !important;
+}
+html[data-wallpaper-active="1"] .vh-hero:not(.has-image) .vh-hero-title {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vh-hero:not(.has-image) .vh-hero-kicker,
+html[data-wallpaper-active="1"] .vh-hero:not(.has-image) .vh-hero-sub {
+  color: var(--wp-muted) !important;
+}
+
+/* ---- 设置页：透壁纸（原藏 .app-bg 规则已改为仅纯白默认时生效） ---- */
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) {
+  background: transparent !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-page {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-top h1,
+html[data-wallpaper-active="1"] .qz-settings-back {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-group-title {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-card,
+html[data-wallpaper-active="1"] .qz-sub-card,
+html[data-wallpaper-active="1"] .qz-settings-panel {
+  background: var(--wp-surface) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-setting-row:active {
+  background: var(--wp-surface-soft) !important;
+}
+html[data-wallpaper-active="1"] .qz-setting-icon,
+html[data-wallpaper-active="1"] .qz-setting-label {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-setting-chevron,
+html[data-wallpaper-active="1"] .qz-settings-row-note,
+html[data-wallpaper-active="1"] .qz-sub-card p,
+html[data-wallpaper-active="1"] .qz-settings-panel p {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-search {
+  background: var(--wp-glass) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-search input {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-search input::placeholder,
+html[data-wallpaper-active="1"] .qz-settings-search svg {
+  color: var(--wp-faint) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-choice button,
+html[data-wallpaper-active="1"] .qz-sub-time-row > button,
+html[data-wallpaper-active="1"] .qz-settings-time-input {
+  background: var(--wp-surface-strong) !important;
+  border-color: var(--wp-border-strong) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .qz-settings-choice button.active {
+  background: var(--wp-accent-soft) !important;
+  border-color: var(--wp-accent) !important;
+  color: var(--wp-on-accent-soft) !important;
+}
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) .topnav {
+  background: var(--wp-glass) !important;
+  border-bottom-color: var(--wp-border) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) .topnav .brand {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) .topnav a,
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) .topnav button {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] body:has(.qz-settings-page) .topnav a.on {
+  background: var(--wp-accent-soft) !important;
+  color: var(--wp-on-accent-soft) !important;
+}
+
+/* 减少透明度：表面切近实色，壁纸只作底色氛围。 */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-wallpaper-active="1"] .page .hero,
+  html[data-wallpaper-active="1"] .page .card,
+  html[data-wallpaper-active="1"] .page .composer,
+  html[data-wallpaper-active="1"] .page .post,
+  html[data-wallpaper-active="1"] .page .tl-item,
+  html[data-wallpaper-active="1"] .page .mcard,
+  html[data-wallpaper-active="1"] .qz-settings-card,
+  html[data-wallpaper-active="1"] .qz-sub-card {
+    background: var(--wp-surface-strong) !important;
+  }
+}
+
+/* 登录页有自己的背景系统（login-bg/自定义背景），不吃全站壁纸适配：
+   作用域内复位 token 与文字/输入/主按钮，避免深壁纸把登录标题染白。 */
+html[data-wallpaper-active="1"] .login-wrap {
+  --qz-ink: #202733;
+  --qz-muted: #737d8b;
+  --qz-faint: #9aa2ad;
+  --qz-surface: #ffffff;
+  --qz-line: #e7eaee;
+  --qz-line-strong: #d9dee5;
+  --qz-accent: #526b8c;
+  --qz-accent-soft: #eef2f7;
+  --qz26-ink: #172235;
+  --qz26-muted: #66738a;
+  --fg: #202733;
+  --mut: #737d8b;
+  --a: #526b8c;
+  --b: #526b8c;
+  color-scheme: light;
+}
+html[data-wallpaper-active="1"] .login-wrap .page,
+html[data-wallpaper-active="1"] .login-wrap .page :where(h1, h2, h3, h4) {
+  color: #202733 !important;
+}
+html[data-wallpaper-active="1"] .login-wrap .page :where(p, small, .mut, .sub, .tm) {
+  color: #737d8b !important;
+}
+html[data-wallpaper-active="1"] .login-wrap .page :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+  background: #ffffff !important;
+  border-color: #d9dee5 !important;
+  color: #202733 !important;
+}
+html[data-wallpaper-active="1"] .login-wrap .page button.pri {
+  background: #526b8c !important;
+  border-color: #526b8c !important;
+  color: #ffffff !important;
+}
+
+/* 首页白画布（Home.vibe.css 页面分块后加载、带 #root 特异性）：
+   壁纸激活时用更高特异性让画布透明、透出壁纸 + scrim。 */
+html[data-wallpaper-active="1"] body:has(.vibe-home) #root,
+html[data-wallpaper-active="1"] body:has(.vibe-home) .qz-ios26-scene,
+html[data-wallpaper-active="1"] .wrap:has(.vibe-home) {
+  background: transparent !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home {
+  --vh-canvas: transparent;
+  --vh-tile-bg: var(--wp-surface);
+  --vh-tile-icon: var(--wp-accent);
+  --vh-notice-bg: var(--wp-surface);
+  --vh-notice-border: var(--wp-border);
+  --vh-notice-tag-bg: var(--wp-accent-soft);
+  --vh-notice-tag-fg: var(--wp-on-accent-soft);
+  --vh-filter-border: var(--wp-border-strong);
+  --vh-filter-fg: var(--wp-muted);
+  --vh-filter-selected-bg: var(--wp-accent-soft);
+  --vh-filter-selected-border: var(--wp-accent);
+  --vh-filter-selected-fg: var(--wp-on-accent-soft);
+  --vh-primary: var(--wp-accent);
+  --vh-primary-active: var(--wp-accent);
+}
+html[data-wallpaper-active="1"] .vibe-home .vh-notice,
+html[data-wallpaper-active="1"] .vibe-home .vh-shortcut,
+html[data-wallpaper-active="1"] .vibe-home .vh-countdown,
+html[data-wallpaper-active="1"] .vibe-home .vh-welcome,
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-card,
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-compose,
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-empty,
+html[data-wallpaper-active="1"] .vibe-home .vh-load-error,
+html[data-wallpaper-active="1"] .vibe-home .vh-load-state {
+  background: var(--wp-surface) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .vh-intro h1,
+html[data-wallpaper-active="1"] .vibe-home .vh-section-head :where(h1, h2, h3),
+html[data-wallpaper-active="1"] .vibe-home .vh-notice strong,
+html[data-wallpaper-active="1"] .vibe-home .vh-shortcut-name {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .vh-intro p,
+html[data-wallpaper-active="1"] .vibe-home .vh-brand-eyebrow,
+html[data-wallpaper-active="1"] .vibe-home .vh-notice p,
+html[data-wallpaper-active="1"] .vibe-home .vh-notice time,
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-meta,
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-counts,
+html[data-wallpaper-active="1"] .vibe-home .vh-stats-line {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .fx4-share-row {
+  background: var(--wp-surface) !important;
+  border-color: var(--wp-border) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .fx4-share-row p {
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .fx4-share-row p strong {
+  color: var(--wp-ink) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-filters button {
+  background: var(--wp-surface-soft) !important;
+  border-color: var(--wp-border) !important;
+  color: var(--wp-muted) !important;
+}
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-filters button[aria-pressed="true"],
+html[data-wallpaper-active="1"] .vibe-home .vh-wall-filters button.on {
+  background: var(--wp-accent-soft) !important;
+  border-color: var(--wp-accent) !important;
+  color: var(--wp-on-accent-soft) !important;
+}

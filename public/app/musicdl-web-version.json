@@ -1,5 +1,1 @@
-{
-  "build": "musicdl-3.2",
-  "level": "minor",
-  "notes": ""
-}
+{"build":"musicdl-3.3","level":"major","notes":"下载页大更新：SPlayer 一键登录、下载弹窗、下载任务列表、浅色/深色主题。同步后就能看到新版，不用重装软件。"}

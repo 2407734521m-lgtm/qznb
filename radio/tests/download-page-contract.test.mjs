@@ -54,3 +54,15 @@ test('source filter, history segments and me settings are wired', () => {
   assert.match(html, /\/my-playlists\?provider=/);
   assert.match(html, /我的歌单/);
 });
+
+test('shelf skin: light cover-wash player, lyrics highlight, playlist shelf', () => {
+  assert.match(html, /清透唱片架风/);
+  assert.match(html, /YesPlayMusic/);
+  assert.match(html, /shelf-sheet/);
+  assert.match(html, /shelf-lyric-line/);
+  assert.match(html, /--shelf-rgb/);
+  assert.match(html, /plist-art/);
+  assert.match(html, /shelf-bar-cover/);
+  // 播放页不用毛玻璃，避免与 Dock/试听条嵌套 backdrop-blur
+  assert.doesNotMatch(html, /\.shelf-sheet \{[^}]*backdrop-filter/);
+});

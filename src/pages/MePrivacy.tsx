@@ -305,7 +305,7 @@ export default function MePrivacy() {
         )}
         {locationStatus && <p role="status" style={{ margin: '9px 0 0', fontSize: 12, lineHeight: 1.6 }}>{locationStatus}</p>}
         <p style={{ margin: '8px 0 0', color: 'var(--qz26-muted, #7b8794)', fontSize: 11, lineHeight: 1.5 }}>
-          设备定位会等估算误差不超过 1000 米才采用，坐标先粗化到约 1 公里级别，再由地区识别服务转换为城市 / 地区，网站只保存地区文字；网络位置识别按上网地址估算城市，误差可能超过 1000 米，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
+          设备定位会等估算误差不超过 1000 米才采用，坐标先粗化到约 1 公里级别，再由地区识别服务转换为镇级地区，网站只保存地区文字；网络位置识别按上网地址估算城市，误差可能超过 1000 米，结果会先让你确认。地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>。
         </p>
       </div>
       <div className="qz-settings-subsection" style={{ marginTop: 16 }}>

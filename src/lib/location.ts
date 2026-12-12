@@ -56,7 +56,7 @@ async function geolocationPermissionState(): Promise<'granted' | 'denied' | 'pro
 //   设备报告的精度是浏览器给出的估算半径（约 68% 置信），不是硬保证，
 //   所以文案里统一说「估算误差」。
 // - 坐标离开浏览器前先粗化到 0.01 度网格（约 1.1 公里 × 1 公里），
-//   识别服务只收到粗化后的点；网站只保存识别出的城市/地区文字，
+//   识别服务只收到粗化后的点；网站只保存识别出的镇级地区文字，
 //   不保存原始坐标。粗化位移按每次定位的实际坐标精确计算并计入误差预算，
 //   不是用网格最坏值一刀切：点越靠近网格中心，能接受的设备精度越宽。
 // - GPS 与 OpenStreetMap / BigDataCloud 都是 WGS-84 坐标系，不做 GCJ-02
@@ -245,6 +245,25 @@ function joinRegionParts(parts: Array<string | undefined>): string {
   return normalizeSharedRegion(cleaned.join(' · ').slice(0, LOCATION_MAX_LENGTH));
 }
 
+// 街道级名称一律不要：OSM 的 city 字段常装街道名（如平昌的「同州街道」），
+// BigDataCloud 的 locality 个别地方也可能返回街道名。
+function streetLike(value: unknown): boolean {
+  return typeof value === 'string'
+    && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
+}
+
+// 村名一律不要：村子常常不到 1 公里宽，1000 米误差可能串村；
+// 县城点还会返回街道里的小自然村（如「太平村」），显示出来会误导人。
+function villageLike(value: unknown): boolean {
+  return typeof value === 'string' && /(村|屯|寨|组)$/.test(value.trim());
+}
+
+function pickRegionName(...values: unknown[]): string | undefined {
+  return values.find(
+    value => typeof value === 'string' && value.trim().length > 0 && !streetLike(value),
+  ) as string | undefined;
+}
+
 async function fetchJson(url: string, timeoutMs = 10000): Promise<any> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -260,12 +279,19 @@ async function fetchJson(url: string, timeoutMs = 10000): Promise<any> {
 // BigDataCloud 免费客户端识别：免密钥、支持跨域、中文地名；
 // 带坐标时按坐标识别，不带坐标时按上网 IP 识别，返回结构一致。
 // 只在成员本人点了同意之后才调用，坐标在调用前已经粗化到约 1 公里网格。
+// BigDataCloud 的 locality 只能到县级（实测驷马镇点返回「平昌县」，
+// 给不出镇名），镇级靠服务端与 Nominatim 直连通道；locality 若是
+// 村名或街道名就不要，退到县/市。
 function parseBigDataCloud(result: any): string {
+  const locality = typeof result?.locality === 'string'
+    && !streetLike(result.locality) && !villageLike(result.locality)
+    ? result.locality
+    : undefined;
   return joinRegionParts([
-    result?.locality,
-    result?.city,
-    result?.principalSubdivision,
-    result?.countryName,
+    locality,
+    pickRegionName(result?.city),
+    pickRegionName(result?.principalSubdivision),
+    pickRegionName(result?.countryName),
   ]);
 }
 
@@ -280,7 +306,11 @@ async function reverseGeocodeBigDataCloud(latitude: number, longitude: number): 
 async function reverseGeocodeNominatim(latitude: number, longitude: number): Promise<string> {
   // 最后兜底：直连 OpenStreetMap 识别。国内直连这个域名经常很慢甚至打不开，
   // 所以只排在服务端与 BigDataCloud 都失败之后。坐标已粗化到约 1 公里网格。
-  for (const zoom of ['10', '8']) {
+  // 镇级识别：先用 zoom 14 取镇名，拿不到镇再用 zoom 10 兜底到县/市；
+  // zoom 14 只给村名/街道名、拼不出镇/县/市时不采纳，留到 zoom 10 再找，
+  // 两级都拼不出带镇/县/市的标签时，才用仅有市/省的那一版作最后兜底。
+  let fallback: string | null = null;
+  for (const zoom of ['14', '10']) {
     try {
       const url = new URL('https://nominatim.openstreetmap.org/reverse');
       url.searchParams.set('format', 'jsonv2');
@@ -291,20 +321,21 @@ async function reverseGeocodeNominatim(latitude: number, longitude: number): Pro
       url.searchParams.set('accept-language', 'zh-CN');
       const result = await fetchJson(url.toString());
       const address = result?.address && typeof result.address === 'object' ? result.address : {};
-      // 与服务端同一口径：优先县级地名、滤掉街道级名称（如「同州街道」），
-      // 否则拼出的标签会被地区校验拒绝。
-      const streetLike = (value: unknown) => typeof value === 'string'
-        && /(街道|小区|巷|弄|号|栋|幢|单元|室)/.test(value);
-      const pick = (...values: unknown[]) => values.find(
-        value => typeof value === 'string' && value.trim().length > 0 && !streetLike(value)
-      ) as string | undefined;
-      const local = pick(address.county, address.town, address.village, address.municipality,
-        address.city_district, address.district, address.city);
-      const prefecture = pick(address.region, address.city);
-      const state = pick(address.state, address.province, address.state_district);
-      return joinRegionParts([local, prefecture, state, address.country]);
+      // 与服务端同一口径：优先镇级地名、滤掉街道级名称（如「同州街道」），
+      // 村（village）永远不取，否则拼出的标签会被地区校验拒绝或误导人。
+      // 镇与县是两档，各占一位（「驷马镇 · 平昌县 · 巴中市」）。
+      const town = pickRegionName(address.town);
+      const county = pickRegionName(address.county);
+      const citySlot = pickRegionName(address.city, address.city_district,
+        address.district, address.municipality);
+      const prefecture = pickRegionName(address.region, address.city);
+      const state = pickRegionName(address.state, address.province, address.state_district);
+      const label = joinRegionParts([town, county, citySlot, prefecture, state, address.country]);
+      if (town || county || citySlot) return label;
+      if (fallback === null) fallback = label;
     } catch { /* 换更粗的层级再试 */ }
   }
+  if (fallback !== null) return fallback;
   throw new Error('nominatim empty');
 }
 
@@ -313,7 +344,7 @@ async function reverseGeocodeNominatim(latitude: number, longitude: number): Pro
  * The fix is accepted only when its estimated total error (device-reported
  * accuracy plus the ~1 km grid coarsening displacement) is within 1000 m;
  * coordinates are coarsened to that grid before leaving the browser and only
- * the returned city/region label is used by the caller and persisted to
+ * the returned town-level label is used by the caller and persisted to
  * member_presence. Throws LocationError so the caller can offer the
  * network-based fallback.
  */

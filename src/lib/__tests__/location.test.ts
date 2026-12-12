@@ -188,3 +188,136 @@ describe('resolveApproximateRegion 定位精度门槛', () => {
     await assertion;
   });
 });
+
+describe('镇级识别（resolveApproximateRegion 直连兜底）', () => {
+  // 服务端通道失败时才走直连：BDC → Nominatim。让 invoke 报错，
+  // 再按 URL 分流 mock fetch，核对各通道的取地名口径。
+  function nominatimPayload(zoom: string) {
+    if (zoom === '14') {
+      return {
+        address: {
+          town: '驷马镇',
+          county: '平昌县',
+          region: '巴中市',
+          state: '四川省',
+          country: '中国',
+        },
+      };
+    }
+    return {
+      address: {
+        county: '平昌县',
+        region: '巴中市',
+        state: '四川省',
+        country: '中国',
+      },
+    };
+  }
+
+  function stubFetch(handlers: {
+    bdc?: (url: string) => unknown;
+    nominatim?: (url: string) => unknown;
+  }) {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('bigdatacloud')) {
+        if (!handlers.bdc) throw new Error('bdc down');
+        const body = await handlers.bdc(url);
+        return { ok: true, json: async () => body };
+      }
+      if (url.includes('nominatim')) {
+        const zoom = new URL(url).searchParams.get('zoom') ?? '10';
+        const body = handlers.nominatim
+          ? await handlers.nominatim(url)
+          : nominatimPayload(zoom);
+        return { ok: true, json: async () => body };
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  async function triggerGoodFix() {
+    await flushMicrotasks();
+    // 网格中心附近、精度 20 米：估算误差足够小，立即采用。
+    watchSuccess?.(makePosition(31.5801, 107.0801, 20));
+  }
+
+  it('有镇时优先取镇，先试 zoom 14', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: new Error('server down') });
+    const fetchMock = stubFetch({});
+    const pending = resolveApproximateRegion();
+    await triggerGoodFix();
+    await expect(pending).resolves.toBe('驷马镇 · 平昌县 · 巴中市 · 四川省 · 中国');
+    const urls = fetchMock.mock.calls.map(call => String(call[0]));
+    expect(urls.some(url => url.includes('nominatim') && url.includes('zoom=14'))).toBe(true);
+    const firstNominatim = urls.findIndex(url => url.includes('nominatim'));
+    expect(urls[firstNominatim]).toContain('zoom=14');
+  });
+
+  it('有村无镇时不取村、退回县；city 字段是街道名时过滤掉', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: new Error('server down') });
+    stubFetch({
+      nominatim: () => ({
+        address: {
+          village: '太平村',
+          city: '同州街道',
+          county: '平昌县',
+          region: '巴中市',
+          state: '四川省',
+          country: '中国',
+        },
+      }),
+    });
+    const pending = resolveApproximateRegion();
+    await triggerGoodFix();
+    await expect(pending).resolves.toBe('平昌县 · 巴中市 · 四川省 · 中国');
+  });
+
+  it('zoom 14 拼不出镇/县/市时用 zoom 10 兜底', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: new Error('server down') });
+    const fetchMock = stubFetch({
+      nominatim: (url: string) => {
+        const zoom = new URL(url).searchParams.get('zoom');
+        if (zoom === '14') {
+          return {
+            address: {
+              village: '太平村',
+              region: '巴中市',
+              state: '四川省',
+              country: '中国',
+            },
+          };
+        }
+        return {
+          address: {
+            county: '平昌县',
+            region: '巴中市',
+            state: '四川省',
+            country: '中国',
+          },
+        };
+      },
+    });
+    const pending = resolveApproximateRegion();
+    await triggerGoodFix();
+    await expect(pending).resolves.toBe('平昌县 · 巴中市 · 四川省 · 中国');
+    const urls = fetchMock.mock.calls.map(call => String(call[0]));
+    expect(urls.some(url => url.includes('nominatim') && url.includes('zoom=10'))).toBe(true);
+  });
+
+  it('BigDataCloud 的 locality 是村名时丢掉，退到县/市', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: new Error('server down') });
+    stubFetch({
+      bdc: () => ({
+        locality: '太平村',
+        city: '巴中市',
+        principalSubdivision: '四川省',
+        countryName: '中国',
+      }),
+    });
+    const pending = resolveApproximateRegion();
+    await triggerGoodFix();
+    await expect(pending).resolves.toBe('巴中市 · 四川省 · 中国');
+  });
+});

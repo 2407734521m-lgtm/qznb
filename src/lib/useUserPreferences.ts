@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { DEFAULT_USER_PREFERENCES, normalizeUserPreferences, type UserPreferences } from './userPreferences';
+import { applyColorScheme } from './colorScheme';
 
 export type PreferencesSyncState = 'loading' | 'saved' | 'error';
 
@@ -126,6 +127,7 @@ export function useUserPreferences(uid: string | null | undefined) {
     if (!prefsReady || !uid || loadedUid !== uid) return;
     try { localStorage.setItem('qznb_user_preferences_v1:' + uid, JSON.stringify(prefs)); } catch {}
     try { localStorage.setItem('qznb_motion_preference_v1', prefs.motion); } catch {}
+    applyColorScheme(prefs.colorScheme);
     window.dispatchEvent(new Event('qznb-settings-changed'));
     // 离线改设置不能只记一次 error 就丢掉：300ms 防抖后推云端，失败留待同步再试。
     const timer = window.setTimeout(() => { void flushWithRetry(prefs, uid, true); }, 300);

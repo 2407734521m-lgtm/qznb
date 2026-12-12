@@ -273,7 +273,7 @@ export default function Friends() {
   );
   const [tab, setTab] = useState<'messages' | 'friends' | 'reqs' | 'blocked' | 'discover'>(() => {
     const requestedTab = searchParams.get('tab');
-    return requestedTab === 'reqs' || requestedTab === 'discover' ? requestedTab : 'messages';
+    return requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked' ? requestedTab : 'messages';
   });
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
@@ -282,7 +282,7 @@ export default function Friends() {
       return;
     }
     setSection('private');
-    if (requestedTab === 'reqs' || requestedTab === 'discover') setTab(requestedTab);
+    if (requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked') setTab(requestedTab);
   }, [searchParams]);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [blockedMembers, setBlockedMembers] = useState<Friend[]>([]);

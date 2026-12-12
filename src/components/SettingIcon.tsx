@@ -4,6 +4,27 @@ export type SettingIconName =
   | 'palette' | 'font' | 'device' | 'key' | 'history' | 'content' | 'help'
   | 'photo' | 'calendar' | 'download';
 
+/** Konsta / iOS 设置式彩色图标块底色（白图标压彩块），设置行与快捷入口共用。 */
+export const SETTING_ICON_TONES: Record<SettingIconName, string> = {
+  account: '#007aff',
+  lock: '#8e8e93',
+  settings: '#636366',
+  bell: '#ff3b30',
+  chat: '#34c759',
+  play: '#ff2d55',
+  wallpaper: '#af52de',
+  palette: '#bf5af2',
+  font: '#0a84ff',
+  device: '#5856d6',
+  key: '#ff9500',
+  history: '#ff9500',
+  content: '#64d2ff',
+  help: '#007aff',
+  photo: '#30d158',
+  calendar: '#ff3b30',
+  download: '#007aff',
+};
+
 export default function SettingIcon({ name, size = 23 }: { name: SettingIconName; size?: number }) {
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (

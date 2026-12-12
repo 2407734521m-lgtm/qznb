@@ -18,6 +18,7 @@ import TestSwitchFab from './components/TestSwitchFab';
 import { detectInstalledAdminApp } from './lib/installedApp';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
+import { initColorScheme } from './lib/colorScheme';
 import AppUpdateDialog from './components/AppUpdateDialog';
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
 import './styles.css';
@@ -54,6 +55,9 @@ import './styles-ui-foundation.css'; // Scoped public-page polish; leaves Dock a
    html[data-wallpaper-active] 为门，纯白默认壁纸零影响。 */
 import './styles-wallpaper-material.css';
 
+/* Konsta iOS 规格层：「我的」与设置作用域，必须在壁纸层之后靠顺序胜出。 */
+import './styles-konsta-me.css';
+
 /* Sonner Toast 纸面冷白覆盖（最后加载，确保盖过 Toast 默认样式）。 */
 import './styles-toast.css';
 
@@ -64,6 +68,8 @@ const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw
 // 缓存未命中时由 App 动态加载分析模块补算。后台域名不套用（后台壁纸独立）。
 if (!isAdminHost) {
   try { applyWallpaperMaterial(readCachedTokens(getWallpaper())); } catch { /* ignore */ }
+  // 外观偏好首帧前套用（个人中心与设置作用域），刷新不闪烁。
+  try { initColorScheme(); } catch { /* ignore */ }
 }
 
 // 主站不承载后台界面，也不再跳转：后台只在 admin.qianzhi.pw 上打开（用户 2026-11-07 定）。

@@ -1875,6 +1875,8 @@
       outputDir: 'Download/千栀音乐'
     }));
   };
+  // 扫描转换只有软件版能做：网页版（无原生桥）不放入口、不做假按钮（2026-12-12 定规）
+  if (!window.MusicDL) { var scanCard = $('ncmCard'); if (scanCard) scanCard.hidden = true; }
   // 页面打开时若壳里已有上次扫描汇总，直接展示（不弹窗）
   (function restoreScanSummary() {
     if (!hasNewScanBridge() || typeof window.MusicDL.getScanSummary !== 'function') return;

@@ -56,6 +56,34 @@ export function ringState(value: number, capacity: number | null): RingState {
   return 'open';
 }
 
+/**
+ * 满员判定（成员端报名按钮态）：有名额且已报名数 >= 名额为满员；
+ * 名额为空/无效 = 不限名额，永不满员。与后端 member_event_signup 的
+ * 'event full' 拦截口径一致（本人已报名不算被拦，由调用方先判 joined）。
+ */
+export function isEventFull(signupCount: unknown, capacity: unknown): boolean {
+  const cap = normalizeCapacity(capacity);
+  if (cap == null) return false;
+  const count = typeof signupCount === 'number' && Number.isFinite(signupCount)
+    ? Math.max(0, Math.floor(signupCount))
+    : 0;
+  return count >= cap;
+}
+
+/**
+ * 名额输入解析（后台创建/编辑）：空字符串 = 不限名额回 null；
+ * 正整数通过（小数向下取整）；0/负数/非数字回 undefined 表示输入无效，
+ * 调用方据此提示且不提交。与 events_capacity_check（null 或 >0）对齐。
+ */
+export function parseCapacityInput(raw: string): number | null | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) return undefined;
+  const int = Math.floor(num);
+  return int > 0 ? int : undefined;
+}
+
 export interface RingGeometry {
   radius: number;
   circumference: number;

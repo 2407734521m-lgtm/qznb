@@ -491,6 +491,168 @@ async function proxySiteAuth(pn, request) {
   }
 }
 
+// ---------------------------------------------------------------- App 浏览器授权（/api/dl/authorize*）
+//
+// OAuth2 授权码 + PKCE S256（路线 B）：浏览器（已登录本站）换一次性授权码，
+// App 凭码 + code_verifier 换本站会话。不走 Supabase Admin API。
+// 码明文只在 Worker 内存里出现一次：库里只存 SHA-256 hex；refresh_token 明文
+// 只在 Worker 内存与 HTTPS POST body 里出现，库里只存 AES-GCM 密文
+// （密钥复用 NETEASE_SYNC_KEY，AAD = 'app-auth-refresh:' + user_id）。
+// 全程不记 token、不记 code 明文进日志；密文换完即在库里置 NULL，内存变量用完即弃。
+
+const APP_AUTH_CLIENT_ID = 'musicdl';
+const APP_AUTH_REDIRECT_URI = 'pw.qianzhi.musicdl://auth/callback';
+const APP_AUTH_CODE_TTL_SECONDS = 600;
+const APP_AUTH_REFRESH_AAD_PREFIX = 'app-auth-refresh:';
+const APP_AUTH_BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+function appAuthInvalid(message, status = 400) {
+  return json({ error: message }, status);
+}
+
+// POST /api/dl/authorize：要求本站 Bearer + JSON body
+// {client_id, redirect_uri, code_challenge, code_challenge_method, state, scope, refresh_token}。
+// 回 {code, expires_in: 600, token_type: 'authorization_code'}；code 是 43 位 base64url。
+async function handleAppAuthorize(request, env) {
+  if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }), request);
+  if (request.method !== 'POST') return withCors(json({ error: 'METHOD_NOT_ALLOWED' }, 405), request);
+  const body = await readRequestBody(request);
+  const redirectUri = String(body.redirect_uri || '');
+  const clientId = String(body.client_id || '');
+  const codeChallenge = String(body.code_challenge || '');
+  const challengeMethod = String(body.code_challenge_method || '');
+  const state = typeof body.state === 'string' ? body.state : '';
+  const scope = typeof body.scope === 'string' ? body.scope : '';
+  const refreshToken = typeof body.refresh_token === 'string' ? body.refresh_token : '';
+  if (redirectUri !== APP_AUTH_REDIRECT_URI) {
+    return withCors(appAuthInvalid('invalid_redirect_uri'), request);
+  }
+  if (clientId !== APP_AUTH_CLIENT_ID
+    || challengeMethod !== 'S256'
+    || codeChallenge.length !== 43 || !APP_AUTH_BASE64URL_RE.test(codeChallenge)
+    || !state || state.length > 128
+    || (scope && scope.length > 64)
+    || !refreshToken || refreshToken.length > 8192) {
+    return withCors(appAuthInvalid('invalid_request'), request);
+  }
+  const site = await requireSiteAuth(request);
+  if (!site) return withCors(json({ error: 'SITE_LOGIN_REQUIRED', siteLoggedIn: false }, 401), request);
+  const headers = serviceHeaders(env);
+  if (!headers) return withCors(appAuthInvalid('server_misconfigured', 503), request);
+  const enc = await encryptWithAad(refreshToken, APP_AUTH_REFRESH_AAD_PREFIX + site.id, env);
+  if (!enc) return withCors(appAuthInvalid('server_misconfigured', 503), request);
+  const code = base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+  const codeHash = await sha256Hex(code);
+  if (!codeHash) return withCors(appAuthInvalid('server_misconfigured', 503), request);
+  const expiresAt = new Date(Date.now() + APP_AUTH_CODE_TTL_SECONDS * 1000).toISOString();
+  let res;
+  try {
+    res = await fetch(SUPABASE_URL + '/rest/v1/rpc/app_auth_issue', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        p_user_id: site.id,
+        p_code_hash: codeHash,
+        p_code_challenge: codeChallenge,
+        p_redirect_uri: redirectUri,
+        p_client_id: clientId,
+        p_state: state,
+        p_scope: scope || 'musicdl:read',
+        p_enc_refresh_token: enc.ciphertext,
+        p_enc_refresh_iv: enc.iv,
+        p_expires_at: expiresAt,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (_) {
+    return withCors(json({ error: 'UPSTREAM_UNREACHABLE' }, 502), request);
+  }
+  if (!res.ok) return withCors(json({ error: 'UPSTREAM_UNREACHABLE' }, 502), request);
+  return withCors(json({ code, expires_in: APP_AUTH_CODE_TTL_SECONDS, token_type: 'authorization_code' }), request);
+}
+
+// POST /api/dl/authorize/exchange：不要求 Bearer（code+verifier 本身就是凭证）。
+// Body {code, code_verifier, redirect_uri, client_id}。
+// challenge 校验在 app_auth_exchange() 里用 pgcrypto 做；函数返回空行集时统一回
+// invalid_grant（不区分码不存在/已用/过期/challenge 不对，防枚举）。
+// verifier 格式错（非 43–128 位 base64url）才在 Worker 层回 invalid_verifier。
+// 成功：解密 refresh_token 后立即调 Supabase 换新会话，原样转给 App；
+// 密文已在函数里置 NULL，Worker 内存变量用完即弃。
+async function handleAppAuthorizeExchange(request, env) {
+  if (request.method === 'OPTIONS') return withCors(new Response(null, { status: 204 }), request);
+  if (request.method !== 'POST') return withCors(json({ error: 'METHOD_NOT_ALLOWED' }, 405), request);
+  const body = await readRequestBody(request);
+  const redirectUri = String(body.redirect_uri || '');
+  const clientId = String(body.client_id || '');
+  const code = String(body.code || '');
+  const verifier = String(body.code_verifier || '');
+  if (redirectUri !== APP_AUTH_REDIRECT_URI) {
+    return withCors(appAuthInvalid('invalid_redirect_uri'), request);
+  }
+  if (clientId !== APP_AUTH_CLIENT_ID) {
+    return withCors(appAuthInvalid('invalid_request'), request);
+  }
+  if (code.length !== 43 || !APP_AUTH_BASE64URL_RE.test(code)) {
+    return withCors(appAuthInvalid('invalid_grant'), request);
+  }
+  if (verifier.length < 43 || verifier.length > 128 || !APP_AUTH_BASE64URL_RE.test(verifier)) {
+    return withCors(appAuthInvalid('invalid_verifier'), request);
+  }
+  const headers = serviceHeaders(env);
+  if (!headers) return withCors(appAuthInvalid('server_misconfigured', 503), request);
+  const codeHash = await sha256Hex(code);
+  if (!codeHash) return withCors(appAuthInvalid('server_misconfigured', 503), request);
+  let rpcRes;
+  try {
+    rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/app_auth_exchange', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        p_code_hash: codeHash,
+        p_code_verifier: verifier,
+        p_redirect_uri: redirectUri,
+        p_client_id: clientId,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (_) {
+    return withCors(json({ error: 'UPSTREAM_UNREACHABLE' }, 502), request);
+  }
+  if (!rpcRes.ok) return withCors(json({ error: 'UPSTREAM_UNREACHABLE' }, 502), request);
+  const rows = await rpcRes.json().catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row || !row.user_id || !row.enc_refresh_token || !row.enc_refresh_iv) {
+    return withCors(appAuthInvalid('invalid_grant'), request);
+  }
+  const refreshToken = await decryptWithAad(
+    row.enc_refresh_token, row.enc_refresh_iv, APP_AUTH_REFRESH_AAD_PREFIX + row.user_id, env,
+  );
+  if (!refreshToken) return withCors(appAuthInvalid('invalid_grant'), request);
+  let upstream;
+  try {
+    upstream = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (_) {
+    return withCors(json({ error: 'UPSTREAM_UNREACHABLE' }, 502), request);
+  }
+  if (!upstream.ok) return withCors(appAuthInvalid('invalid_grant'), request);
+  const data = await upstream.json().catch(() => null);
+  if (!data || !data.access_token) return withCors(appAuthInvalid('invalid_grant'), request);
+  return withCors(json({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || '',
+    expires_in: data.expires_in || 3600,
+    user: {
+      id: (data.user && data.user.id) || row.user_id,
+      email: (data.user && data.user.email) || '',
+    },
+  }), request);
+}
+
 // 下载日志同源代理：POST /api/dl/log-download。
 // 手机网络直连 supabase.co 记日志发不出去，与本站登录同理。放在门禁之后，
 // 复用门禁已验证的本站用户：site_user_id / site_username 一律取 token 里的值，不信任客户端
@@ -634,6 +796,14 @@ async function decryptNeteaseCookie(row, siteUserId, env) {
 }
 
 function neteaseLinkHeaders(env) {
+  const serviceKey = env && env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceKey) return null;
+  return { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, 'Content-Type': 'application/json' };
+}
+
+// 授权码流程专用的 service_role 头（与 neteaseLinkHeaders 同形，另起名供新代码用；
+// netease 的函数不动）。未配 SUPABASE_SERVICE_ROLE_KEY 时回 null。
+function serviceHeaders(env) {
   const serviceKey = env && env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return null;
   return { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey, 'Content-Type': 'application/json' };
@@ -947,6 +1117,16 @@ async function decryptWithAad(ciphertext, iv, aadText, env) {
 
 function base64UrlEncode(bytes) {
   return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// SHA-256 hex（授权码只存哈希）；失败回 null（不抛、不记值）。
+async function sha256Hex(text) {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+    return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (_) {
+    return null;
+  }
 }
 
 // 扫码 key 封包：JSON {p:provider,k:上游key,pending:中间态凭证} 加密后
@@ -2484,6 +2664,15 @@ async function handleApi(request, url, env) {
   if (pn === '/api/dl/site-login' || pn === '/api/dl/site-refresh') {
     if (request.method !== 'POST') return json({ error: 'METHOD_NOT_ALLOWED' }, 405);
     return await proxySiteAuth(pn, request);
+  }
+
+  // ---- App 浏览器授权：/api/dl/authorize 与 /api/dl/authorize/exchange ----
+  // exchange 不要求 Bearer（code+verifier 本身就是凭证），必须放在 /api/dl 门禁之前。
+  if (pn === '/api/dl/authorize') {
+    return await handleAppAuthorize(request, env);
+  }
+  if (pn === '/api/dl/authorize/exchange') {
+    return await handleAppAuthorizeExchange(request, env);
   }
 
   // ---- 共享账号管理: /api/shared/*（管理员，CORS 限 admin/qianzhi 两源）----

@@ -47,6 +47,7 @@ import WebSyncDialog from './components/WebSyncDialog';
 import { decideWebSync, fetchLocalWebBuild, fetchRemoteWebVersion, getSyncBridge, WEB_BASE_URL, WEB_MANIFEST_URL, type WebVersionInfo } from './lib/webSync';
 import bgUrl from './assets/bg.jpg';
 const Login = lazyWithRetry(() => import('./pages/Login'));
+const AuthAuthorize = lazyWithRetry(() => import('./pages/AuthAuthorize'));
 import GuestNicknameDialog from './components/GuestNicknameDialog';
 const GuestBrowse = lazyWithRetry(() => import('./pages/GuestBrowse'));
 const Member = lazyWithRetry(() => import('./pages/Member'));
@@ -614,6 +615,7 @@ function Shell() {
   const isAdminPage = loc.pathname === '/admin';
   // 招聘页对外公开：未登录游客也能打开 /jobs 看职位、应聘、查进度。
   const isJobsPage = loc.pathname === '/jobs' || loc.pathname.startsWith('/jobs/');
+  const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
   const isChatPage = loc.pathname.startsWith('/chat/');
   const isBloomPage = loc.pathname === '/particle-flower';
   const isAirInkPage = loc.pathname === '/air-ink';
@@ -1674,6 +1676,22 @@ function Shell() {
       </div>
     );
   }
+  // 音乐下载 App 一键登录：授权确认页未登录也直接渲染，页内内嵌本站登录；
+  // 登录成功后会话一到，同一地址直接变成授权确认页，授权参数不丢失。
+  // 主路由区的 /auth/authorize 只负责已登录情形；未登录时 Shell 的登录
+  // 早退分支会在路由之前拦截，所以这里要像招聘页一样单独放行。
+  if (!session && isAuthAuthorizePage) {
+    if (siteConfigLoading) return <DelayedPageSkeleton />;
+    if (siteConfig?.maintenance === 'true' && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    return (
+      <div style={{ minHeight: '100dvh', background: '#ffffff' }}>
+        <Routes>
+          <Route path="/auth/authorize" element={<AuthAuthorize />} />
+          <Route path="*" element={<Navigate to="/auth/authorize" replace />} />
+        </Routes>
+      </div>
+    );
+  }
   // 从重置密码邮件回来：优先显示设置新密码页。
   if (pwReset) return (<><div className="glow" /><ResetPassword onDone={() => {
     setPwReset(false);
@@ -1851,6 +1869,7 @@ function Shell() {
             <Routes location={displayLoc}>
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/board" element={<Board />} />
+              <Route path="/auth/authorize" element={<AuthAuthorize />} />
               <Route path="/jobs" element={<Jobs />} />
               <Route path="/jobs/status" element={<JobStatus />} />
               <Route path="/jobs/:id" element={<JobDetail />} />

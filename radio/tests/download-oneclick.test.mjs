@@ -91,3 +91,89 @@ test('aggregate search stays behind the site-account gate', async () => {
     siteLoggedIn: false,
   });
 });
+
+// ---- 第二批：SPlayer 组件代码真正移植后的覆盖 ----
+
+test('SPlayer QR state machine: exact tip texts, 1s poll, 802 avatar overlay, 803 auto-regenerate', () => {
+  // LoginQRCode.vue 的 qrCodeTip 原文
+  assert.match(html, /800: '二维码过期，即将重试'/);
+  assert.match(html, /801: '请打开云音乐 APP 扫码登录'/);
+  assert.match(html, /802: '扫描成功，请在客户端确认登录'/);
+  assert.match(html, /803: '登录成功'/);
+  assert.match(html, /function checkQrStatus\(\)/);
+  assert.match(html, /setInterval\(checkQrStatus, 1000\)/);
+  // 802 浮层：头像 + 昵称，二维码变暗虚化
+  assert.match(html, /id="qrLoginData"/);
+  assert.match(html, /id="qrLoginAvatar"/);
+  assert.match(html, /id="qrLoginName"/);
+  assert.match(html, /qr-success/);
+  assert.match(html, /opacity:0\.5; filter:blur\(4px\)/);
+  // 803 无凭证：报错并自动换一张，不是只让用户手动点
+  assert.match(html, /登录出错，请重试，正在换一张二维码/);
+  // 切后台暂停轮询（SPlayer pause prop 的本站实现）
+  assert.match(html, /visibilitychange/);
+  assert.match(html, /function pauseQrPoll\(\)/);
+  assert.match(html, /function resumeQrPoll\(\)/);
+});
+
+test('SPlayer SongCard quality colors and VIP/EP privilege tags', () => {
+  assert.match(html, /function splayerQualityColor\(q\)/);
+  assert.match(html, /Hi-Res\|高清臻音\|无损\|\^SQ\$/);
+  assert.match(html, /q-warning/);
+  assert.match(html, /q-info/);
+  assert.match(html, /q-primary/);
+  // fee=1 → VIP，fee=4 → EP（SPlayer 的 free===1/4）
+  assert.match(html, /Number\(t\.fee\) === 1/);
+  assert.match(html, /Number\(t\.fee\) === 4/);
+  assert.match(html, /ep-badge/);
+  assert.match(html, /EP<\/span>/);
+  // 音质徽标与来源徽标是两个独立 tag
+  assert.match(html, /quality-tag/);
+});
+
+test('SPlayer DownloadModal: compliance notice, quality radios, batch count text', () => {
+  assert.match(html, /请知悉：本站仅支持从官方途径合法合规下载歌曲/);
+  assert.match(html, /严格按你账号的权限提供/);
+  assert.match(html, /name="downloadQuality"/);
+  for (const value of ['standard', 'exhigh', 'lossless', 'hires', 'jymaster']) {
+    assert.match(html, new RegExp(`value="${value}"`));
+  }
+  assert.match(html, /如果歌曲没有对应的音质，将自动下载最高可用音质/);
+  assert.match(html, /已选择 .* 首歌曲，将添加到下载队列/);
+});
+
+test('SPlayer downloading list: header, sort priority, retry/remove, empty state', () => {
+  assert.match(html, /id="downloadTasks"/);
+  assert.match(html, /id="downloadTaskList"/);
+  assert.match(html, /暂无正在下载的任务/);
+  assert.match(html, /function downloadTaskPriority\(st\)/);
+  assert.match(html, /function renderDownloadTasks\(\)/);
+  assert.match(html, /function refreshDownloadTasks\(\)/);
+  assert.match(html, /data-task-retry/);
+  assert.match(html, /data-task-remove/);
+  assert.match(html, /等待下载…/);
+  assert.match(html, /已触发下载/);
+  assert.match(html, /下载失败/);
+  // 不编造下载进度百分比
+  assert.doesNotMatch(html, /downloadTaskProgress|taskProgress%/);
+});
+
+test('SPlayer theme modes: light/dark/auto with live system follow', () => {
+  assert.match(html, /THEME_MODES = \['light', 'dark', 'auto'\]/);
+  assert.match(html, /function themeResolved\(\)/);
+  assert.match(html, /function cycleTheme\(\)/);
+  assert.match(html, /跟随系统/);
+  assert.match(html, /addEventListener\('change', onSystemThemeChange\)/);
+});
+
+test('AGPL-3.0 compliance files name the SPlayer version and commit', () => {
+  const license = readFileSync(new URL('../SPLAYER-LICENSE.txt', import.meta.url), 'utf8');
+  assert.match(license, /GNU AFFERO GENERAL PUBLIC LICENSE/);
+  assert.match(license, /Version 3, 19 November 2007/);
+  const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8');
+  assert.match(notice, /imsyy\/SPlayer/);
+  assert.match(notice, /3\.1\.1/);
+  assert.match(notice, /40d9ec6/);
+  assert.match(notice, /SPLAYER-LICENSE\.txt/);
+  assert.match(notice, /AGPL-3\.0/);
+});

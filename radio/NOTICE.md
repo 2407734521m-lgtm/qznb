@@ -10,7 +10,7 @@ Mineradio 使用了以下第三方项目或服务。各项目版权归其原作�
 - music-tempo
 - NeteaseCloudMusicApi
 - mpg123-decoder
-- SPlayer（imsyy/SPlayer，AGPL-3.0）：千栀音乐下载页“一键登录”版式参考（顶部登录头、扫码入口、曲目行来源徽标、批量下载、浅/深色切换思路），未复制其代码；详见 radio/SPLAYER_ONECLICK_NOTES.md。
+- SPlayer（imsyy/SPlayer，AGPL-3.0，版本 3.1.1，提交 40d9ec6，https://github.com/imsyy/SPlayer）：千栀音乐下载页“一键登录”从 SPlayer 移植的组件代码（扫码登录状态机 LoginQRCode.vue、曲目行徽标 SongCard.vue、下载弹窗 DownloadModal.vue、下载任务列表 downloading.vue、主题模式 stores/setting.ts），已按本站的静态页面与五平台后端改写（无 Vue、无 Electron、无 Naïve UI 依赖）；移植部分同样遵循 AGPL-3.0，完整许可文本见 radio/SPLAYER-LICENSE.txt，逐项登记见 radio/SPLAYER_ONECLICK_NOTES.md。
 
 ## Community Contributions
 

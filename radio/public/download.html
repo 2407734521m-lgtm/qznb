@@ -98,6 +98,15 @@
   .sitefield input { flex:1 1 100%; width:100%; }
   #siteLoginBtn { width:100%; }
   #qrImg { width:min(236px,72vw); height:auto; aspect-ratio:1; padding:7px; margin:15px auto 12px; border:1px solid #eaecf0; border-radius:16px; box-shadow:0 5px 18px rgba(16,24,40,.06); }
+  /* SPlayer LoginQRCode.vue 移植：180px 圆角扫码框；802 待确认时二维码变暗虚化，
+     上方浮出已扫码用户的头像 + 昵称（.qr-login-data），与 SPlayer 的 .success 态一致。 */
+  .qr-box { position:relative; display:flex; align-items:center; justify-content:center; width:180px; height:180px; margin:20px auto; border-radius:12px; overflow:hidden; }
+  .qr-box #qrImg { width:180px; height:180px; min-width:180px; min-height:180px; margin:0; padding:0; border:0; border-radius:0; box-shadow:none; transition:opacity 0.3s, filter 0.3s; }
+  .qr-box.qr-success #qrImg { opacity:0.5; filter:blur(4px); }
+  .qr-login-data { position:absolute; z-index:1; display:flex; flex-direction:column; align-items:center; }
+  .qr-login-data[hidden] { display:none; }
+  .qr-login-data img { width:40px; height:40px; border-radius:50%; object-fit:cover; margin-bottom:8px; }
+  .qr-login-data span { font-size:13px; color:#101828; }
   #qrStat { display:inline-flex; align-items:center; justify-content:center; min-height:32px; padding:6px 12px; margin:0 auto 10px; border-radius:999px; background:#f2f4f7; color:#475467; }
   #loginBox { text-align:center; }
   #loginBox .userline { text-align:left; justify-content:flex-start; padding:4px 0; }
@@ -229,7 +238,12 @@
   .scan-badge { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; margin-left:6px; background:#eef2ff; color:#3730a3; vertical-align:1px; }
   .scan-badge.unsup { background:#fef3f2; color:#b42318; }
   .scan-overall { margin-top:10px; }
-.src-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px;vertical-align:1px;background:#eef2ff;color:#3730a3}.src-kugou{background:#e0f2fe;color:#075985}.src-qq{background:#dcfce7;color:#166534}.src-qishui{background:#ffe4e6;color:#9f1239}.src-bodian{background:#fef3c7;color:#92400e}.vip-badge{background:#fef3c7;color:#92400e}
+.src-badge{display:inline-block;height:18px;line-height:18px;padding:0 7px;border-radius:999px;font-size:10px;margin-left:6px;vertical-align:1px;background:#eef2ff;color:#3730a3}.src-kugou{background:#e0f2fe;color:#075985}.src-qq{background:#dcfce7;color:#166534}.src-qishui{background:#ffe4e6;color:#9f1239}.src-bodian{background:#fef3c7;color:#92400e}.vip-badge{background:#fef3c7;color:#92400e}
+/* SPlayer SongCard.vue 移植：音质徽标颜色（qualityColor）与特权徽标。
+   Hi-Res/无损 → warning（琥珀），HQ/极高 → info（蓝），其余 → primary；
+   VIP（fee=1）与 EP（fee=4）用 SPlayer 的 error 红徽标。 */
+.quality-tag.q-warning{background:#fffaeb;color:#b54708}.quality-tag.q-info{background:#eff8ff;color:#175cd3}.quality-tag.q-primary{background:#eef2ff;color:#3730a3}
+.vip-badge,.ep-badge{background:#fee4e2 !important;color:#b42318 !important}
   .btn-warm { background:linear-gradient(135deg,#de8f3e,#bf671f); color:#fff; }
   .shared-badge { background:#f2f4f7; color:#667085; }
   #providersCard[hidden] { display:none !important; }
@@ -541,10 +555,11 @@
     .shelf-lyric-line, .plist, .shelf-play { transition: none; }
   }
 
-  /* SPlayer 版一键登录（2026-12-12）：界面范式参考 GitHub imsyy/SPlayer
-     （Vue 3 + Naïve UI，AGPL-3.0；仅借顶部登录头/头像/扫码入口/曲目行
-     封面+来源徽标+批量下载/浅深色切换这些版式思路，本站自研 CSS/JS，
-     未复制 SPlayer 代码，未引入其依赖；署名见 radio/SPLAYER_ONECLICK_NOTES.md）。
+  /* SPlayer 版一键登录（2026-12-12）：从 GitHub imsyy/SPlayer（Vue 3 +
+     Naïve UI，AGPL-3.0，版本 3.1.1，提交 40d9ec6）移植组件代码，已按本站
+     静态页面与五平台后端改写为原生 CSS/JS（无 Vue、无 Electron、无 Naïve UI
+     依赖）；移植部分同样 AGPL-3.0，许可文本见 radio/SPLAYER-LICENSE.txt，
+     逐项登记见 radio/SPLAYER_ONECLICK_NOTES.md。
      性能红线：纯 CSS、无新动画引擎；一键登录卡只动 opacity/transform。 */
   .oneclick-card { display:flex; gap:12px; align-items:flex-start; }
   .oneclick-avatar {
@@ -576,6 +591,24 @@
   .batch-bar[hidden] { display:none !important; }
   .batch-bar .mut { flex:1; min-width:120px; }
   .batch-check { width:18px; height:18px; flex:none; accent-color:#2459c5; cursor:pointer; }
+  /* SPlayer downloading.vue 移植：下载任务列表（表头 #/标题/下载状态/操作，
+     失败可重试、可删除、无任务时空态）。本站没有下载进度信号（锚点/原生桥
+     触发后即交由浏览器或系统接管），所以不画假进度条，只写真实状态。 */
+  .dl-task-head, .dl-task { display:flex; align-items:center; gap:8px; padding:10px 12px; }
+  .dl-task-head { height:40px; color:#667085; font-size:12px; }
+  .dl-task { border:1px solid #dbe5ff; border-radius:12px; background:#f8faff; margin-bottom:8px; }
+  .dl-task .num { width:28px; flex:none; text-align:center; color:#667085; }
+  .dl-task-head .num { width:28px; flex:none; text-align:center; }
+  .dl-task .dl-task-title { flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+  .dl-task .dl-task-cover { width:40px; height:40px; flex:none; border-radius:8px; object-fit:cover; background:#eef2ff; }
+  .dl-task .dl-task-name { font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dl-task .dl-task-artist { font-size:12px; color:#667085; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dl-task .dl-task-status { flex:none; width:96px; font-size:12px; color:#667085; }
+  .dl-task .dl-task-status.failed { color:#b42318; }
+  .dl-task .dl-task-actions { flex:none; display:flex; gap:6px; }
+  .dl-task .dl-task-actions .btn { padding:5px 10px; font-size:12px; }
+  html[data-theme="dark"] .dl-task { background:#171e2a; border-color:#232c3d; }
+  html[data-theme="dark"] .dl-task-head { color:#98a2b3; }
   .track-select { display:flex; flex:none; align-items:center; }
   /* 深色（SPlayer Light/Dark 切换的本站实现；默认浅色，跟随项只读系统偏好一次）。 */
   html[data-theme="dark"] {
@@ -646,6 +679,20 @@
         <small id="downloadOptionsMeta">歌手 · 专辑</small>
       </div>
     </div>
+    <!-- SPlayer DownloadModal.vue 移植：请知悉提示 + 音质选择。
+         提示原文含义：仅支持从官方途径合法合规下载，严格按账号权限提供下载。 -->
+    <p class="notice" style="margin:0 0 12px;text-align:left;">请知悉：本站仅支持从官方途径合法合规下载歌曲，用于学习研究；下载严格按你账号的权限提供，VIP、付费或只有试听片段的歌下不了。</p>
+    <fieldset class="download-quality" style="border:0;padding:0;margin:0 0 12px;text-align:left;">
+      <legend style="font-size:13px;font-weight:700;padding:0;margin-bottom:8px;">音质选择</legend>
+      <div class="row" id="downloadQualityRadios" role="radiogroup" aria-label="下载音质">
+        <label><input type="radio" name="downloadQuality" value="standard"> 标准</label>
+        <label><input type="radio" name="downloadQuality" value="exhigh"> 极高</label>
+        <label><input type="radio" name="downloadQuality" value="lossless"> 无损</label>
+        <label><input type="radio" name="downloadQuality" value="hires"> 高清臻音</label>
+        <label><input type="radio" name="downloadQuality" value="jymaster"> 超清母带</label>
+      </div>
+      <p class="mut" style="margin:6px 0 0;">注意：如果歌曲没有对应的音质，将自动下载最高可用音质；超清母带需要会员权限。</p>
+    </fieldset>
     <label class="download-lyrics-option" for="downloadLyricsCheckbox">
       <input id="downloadLyricsCheckbox" type="checkbox">
       <span class="download-lyrics-copy">
@@ -707,7 +754,7 @@
       <div class="oneclick-actions">
         <button class="btn seal" id="oneClickBtn" type="button">一键登录</button>
         <button class="btn ghost" id="oneClickBindBtn" type="button" hidden>去绑定音乐账号</button>
-        <button class="btn ghost" id="themeBtn" type="button" aria-label="切换浅色或深色">深色</button>
+        <button class="btn ghost" id="themeBtn" type="button" aria-label="切换主题：浅色、深色或跟随系统">跟随系统</button>
       </div>
     </div>
   </section>
@@ -762,6 +809,14 @@
       <span class="mut" id="batchStatus">批量下载仅下网易云完整版（不含歌词），其他来源只能试听。</span>
       <button class="btn ghost" id="batchSelectBtn" type="button">全选网易云</button>
       <button class="btn seal" id="batchDownloadBtn" type="button">批量下载所选</button>
+    </div>
+    <!-- SPlayer downloading.vue 移植：下载任务列表（表头 #/标题/下载状态/操作；
+         失败可重试、可删除；无任务时空态）。状态只写真实情况：等待下载 / 已触发
+         下载 / 下载失败，不编造下载进度百分比。 -->
+    <div id="downloadTasks" hidden>
+      <div class="dl-task-head"><span class="num">#</span><span style="flex:1;">标题</span><span style="width:96px;">下载状态</span><span style="width:104px;text-align:center;">操作</span></div>
+      <div id="downloadTaskList"></div>
+      <p class="mut" id="downloadTasksEmpty">暂无正在下载的任务</p>
     </div>
     <div id="playlists"></div>
     <div id="tracks"></div>
@@ -870,22 +925,37 @@
   function showSiteGatePopup() { $('siteGateModal').classList.add('open'); }
   function hideSiteGatePopup() { $('siteGateModal').classList.remove('open'); }
 
-  // ---- 浅/深色切换（SPlayer Light/Dark 范式；默认浅色，首访跟随系统一次）----
+  // ---- 浅/深色切换（SPlayer stores/setting.ts 移植：themeMode light/dark/auto，
+  // 默认 auto；auto 时跟随系统并实时监听变化；按钮按 浅色→深色→跟随系统 循环。
+  // 旧存量只有 light/dark，照旧生效。）
   var THEME_KEY = 'qz_musicdl_theme_v1';
-  function applyTheme(t) {
-    if (t !== 'dark' && t !== 'light') t = 'light';
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+  var THEME_MODES = ['light', 'dark', 'auto'];
+  var themeMode = 'auto';
+  function themeResolved() {
+    if (themeMode === 'dark') return 'dark';
+    if (themeMode === 'light') return 'light';
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  function applyTheme(mode) {
+    themeMode = THEME_MODES.indexOf(mode) >= 0 ? mode : 'auto';
+    document.documentElement.setAttribute('data-theme', themeResolved());
+    try { localStorage.setItem(THEME_KEY, themeMode); } catch (_) {}
     var b = $('themeBtn');
-    if (b) b.textContent = t === 'dark' ? '浅色' : '深色';
+    if (b) b.textContent = themeMode === 'dark' ? '浅色' : (themeMode === 'light' ? '深色' : '跟随系统');
+  }
+  function cycleTheme() {
+    applyTheme(THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length]);
   }
   (function initTheme() {
     var stored = null;
     try { stored = localStorage.getItem(THEME_KEY); } catch (_) {}
-    if (stored !== 'dark' && stored !== 'light') {
-      stored = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    applyTheme(THEME_MODES.indexOf(stored) >= 0 ? stored : 'auto');
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      var onSystemThemeChange = function () { if (themeMode === 'auto') applyTheme('auto'); };
+      if (mq.addEventListener) mq.addEventListener('change', onSystemThemeChange);
+      else if (mq.addListener) mq.addListener(onSystemThemeChange);
     }
-    applyTheme(stored);
   })();
 
   // ---- SPlayer 版一键登录：状态机（本站账号登，不是 QQ 登录）----
@@ -1406,6 +1476,13 @@
     }
     $('downloadLyricsCheckbox').checked = false;
     updateDownloadOptions();
+    // SPlayer DownloadModal.vue 的音质选择：打开弹窗时按既有偏好勾选对应档位。
+    (function syncDownloadQualityRadios() {
+      var q = lsGet('qz_musicdl_quality') || 'standard';
+      document.querySelectorAll('input[name="downloadQuality"]').forEach(function (radio) {
+        radio.checked = radio.value === q;
+      });
+    })();
     $('downloadOptionsModal').classList.add('open');
   }
   function deviceLabel() { return inApp ? 'QianzhiMusicDL/1.0' : 'web'; }
@@ -1751,6 +1828,8 @@
   function setTrackStatus(id, text) {
     var el = document.querySelector('[data-stat="' + id + '"]');
     if (el) el.textContent = text || '';
+    // 下载任务列表的状态跟歌曲行走（真实状态文字推导，见 refreshDownloadTasks）。
+    if (typeof refreshDownloadTasks === 'function') refreshDownloadTasks();
   }
   function setTrackProgress(id, pct) {
     var bar = document.querySelector('[data-prog="' + id + '"]');
@@ -1786,6 +1865,16 @@
     if (t) logDownload(t, 'failed', null, message || 'download failed');
   };
 
+  // ---- SPlayer SongCard.vue 移植：音质徽标颜色（qualityColor）。
+  // SPlayer 只特判三档：Hi-Res / SQ → warning，HQ → info，其余 → primary。
+  // 本站音质是中文档位或码率字串，按同一口径映射：Hi-Res/高清臻音/无损/SQ →
+  // warning；HQ/极高/320k → info；标准/低音质/超清母带等 → primary。
+  function splayerQualityColor(q) {
+    var s = String(q || '');
+    if (/Hi-Res|高清臻音|无损|^SQ$/.test(s)) return 'q-warning';
+    if (/^HQ$|极高|320k/.test(s)) return 'q-info';
+    return 'q-primary';
+  }
   function renderTracks(list, append) {
     var box = $('tracks');
     if (!append) box.innerHTML = '';
@@ -1795,9 +1884,11 @@
       var fav = isFavorite(t.id);
       // 批量下载只对网易云来源开放：非网易云只能试听，不进批量（复选框不画）。
       var selectable = !isNonNeteaseTrack(t);
+      // SPlayer SongCard.vue 的徽标行：来源徽标与音质徽标是两个独立 tag；
+      // 特权徽标按 fee 区分：fee=1 → VIP，fee=4 → EP（SPlayer 的 free===1/4）。
       div.innerHTML = (selectable ? '<label class="track-select"><input type="checkbox" class="batch-check" data-batch="' + esc(t.id) + '" aria-label="选中批量下载"' + (batchSelected[String(t.id)] ? ' checked' : '') + '></label>' : '') +
         '<div class="track-art"><img class="track-cover" alt="" loading="lazy"><span class="track-art-fallback"' + (t.cover ? ' hidden' : '') + '>♫</span></div>' +
-        '<div class="tinfo"><div class="tname">' + esc(t.name) + (t.sourceLabel ? '<span class="src-badge src-' + esc(t.source || '') + '">' + esc(t.sourceLabel) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' : '') + (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') + (t.trial ? '<span class="src-badge">试听30秒</span>' : '') + (t.via === 'shared' ? '<span class="src-badge shared-badge">共享</span>' : '') + '</div>' +
+        '<div class="tinfo"><div class="tname">' + esc(t.name) + (t.sourceLabel ? '<span class="src-badge src-' + esc(t.source || '') + '">' + esc(t.sourceLabel) + '</span>' : '') + (t.quality ? '<span class="src-badge quality-tag ' + splayerQualityColor(t.quality) + '">' + esc(t.quality) + '</span>' : '') + (t.vip || Number(t.fee) === 1 ? '<span class="src-badge vip-badge">VIP</span>' : '') + (Number(t.fee) === 4 ? '<span class="src-badge ep-badge">EP</span>' : '') + (t.trial ? '<span class="src-badge">试听30秒</span>' : '') + (t.via === 'shared' ? '<span class="src-badge shared-badge">共享</span>' : '') + '</div>' +
         '<div class="tmeta">' + esc(t.artist || '') + ' · ' + fmtDur(t.duration) + (t.album ? ' · ' + esc(t.album) : '') + '</div>' +
         '<div class="tstat" data-stat="' + esc(t.id) + '"></div>' +
         '<div class="prog" data-prog="' + esc(t.id) + '"><i></i></div></div>' +
@@ -1853,8 +1944,9 @@
     bar.hidden = available === 0;
     var st = $('batchStatus');
     if (st && !batchRunning) {
+      // SPlayer DownloadModal.vue 的批量文案：已选择 N 首歌曲，将添加到下载队列。
       st.textContent = batchSelectedCount() > 0
-        ? '已选 ' + batchSelectedCount() + ' 首网易云歌曲，批量下载仅 MP3（不含歌词）。'
+        ? '已选择 ' + batchSelectedCount() + ' 首歌曲，将添加到下载队列（仅网易云完整版 MP3，不含歌词）。'
         : '批量下载仅下网易云完整版（不含歌词），其他来源只能试听。';
     }
     var btn = $('batchDownloadBtn');
@@ -1871,6 +1963,7 @@
     if (!loggedIn) { setOneClickStatus('批量下载网易云完整版要先扫码登录网易云，点一键登录重新绑定。'); oneClickLogin({}); return; }
     var queue = batchNeteaseTracks().filter(function (t) { return batchSelected[String(t.id)]; });
     if (!queue.length) return;
+    queue.forEach(function (t) { addDownloadTask(t); });
     batchRunning = true;
     updateBatchBar();
     var st = $('batchStatus');
@@ -1890,6 +1983,85 @@
       }, i * 900);
     });
   }
+  // ---- SPlayer downloading.vue 移植：下载任务列表 ----
+  // 任务状态只写真实情况，从歌曲行的状态文字（setTrackStatus 写的内容）推导：
+  // waiting（等待下载）/ triggered（已触发下载，浏览器或 App 已接管）/
+  // failed（下载失败，可重试）。SPlayer 的下载中 > 等待中 > 失败的排序、
+  // 失败重试、删除任务、无任务空态都按原样移植；进度百分比与已传大小没有
+  // 可靠信号（锚点/原生桥触发后即交由浏览器或系统接管），不编造。
+  var downloadTasks = [];
+  function downloadTaskPriority(st) {
+    if (st === 'triggered') return 1;
+    if (st === 'waiting') return 2;
+    return 3;
+  }
+  function downloadTaskStatusText(st) {
+    return st === 'triggered' ? '已触发下载' : (st === 'failed' ? '下载失败' : '等待下载…');
+  }
+  function addDownloadTask(t) {
+    var id = String(t.id);
+    if (downloadTasks.some(function (x) { return x.id === id; })) return;
+    downloadTasks.push({ id: id, name: t.name || '', artist: t.artist || '', cover: t.cover || '', status: 'waiting' });
+    renderDownloadTasks();
+  }
+  function refreshDownloadTasks() {
+    if (!downloadTasks.length) return;
+    downloadTasks.forEach(function (task) {
+      var el = document.querySelector('[data-stat="' + task.id + '"]');
+      var text = el ? (el.textContent || '') : '';
+      if (/下不了|确认失败|下载失败/.test(text)) task.status = 'failed';
+      else if (/已开始下载|已提交|请选择保存位置|MP3 与歌词下载已开始|MP3 已开始下载/.test(text)) task.status = 'triggered';
+    });
+    renderDownloadTasks();
+  }
+  function renderDownloadTasks() {
+    var wrap = $('downloadTasks');
+    if (!wrap) return;
+    wrap.hidden = downloadTasks.length === 0;
+    var list = $('downloadTaskList');
+    var empty = $('downloadTasksEmpty');
+    if (!list) return;
+    if (empty) empty.hidden = downloadTasks.length !== 0;
+    var sorted = downloadTasks.slice().sort(function (a, b) {
+      return downloadTaskPriority(a.status) - downloadTaskPriority(b.status);
+    });
+    list.innerHTML = '';
+    sorted.forEach(function (task, index) {
+      var div = document.createElement('div');
+      div.className = 'dl-task';
+      var cover = task.cover
+        ? '<img class="dl-task-cover" src="/api/cover?url=' + encodeURIComponent(task.cover) + '" alt="">'
+        : '<span class="dl-task-cover" style="display:grid;place-items:center;">♫</span>';
+      div.innerHTML = '<span class="num">' + (index + 1) + '</span>' +
+        '<div class="dl-task-title">' + cover +
+        '<div style="min-width:0;"><div class="dl-task-name">' + esc(task.name) + '</div>' +
+        '<div class="dl-task-artist">' + esc(task.artist || '') + '</div></div></div>' +
+        '<span class="dl-task-status' + (task.status === 'failed' ? ' failed' : '') + '">' + downloadTaskStatusText(task.status) + '</span>' +
+        '<div class="dl-task-actions">' +
+        (task.status === 'failed' ? '<button class="btn" type="button" data-task-retry="' + esc(task.id) + '">重试</button>' : '') +
+        '<button class="btn ghost" type="button" data-task-remove="' + esc(task.id) + '">删除</button></div>';
+      list.appendChild(div);
+    });
+    list.querySelectorAll('[data-task-retry]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var t = tracks.find(function (x) { return String(x.id) === String(btn.getAttribute('data-task-retry')); });
+        if (!t) return;
+        var task = downloadTasks.find(function (x) { return x.id === String(t.id); });
+        if (task) task.status = 'waiting';
+        renderDownloadTasks();
+        var row = document.querySelector('[data-dl="' + String(t.id).replace(/"/g, '') + '"]');
+        if (row) downloadTrack(t, row);
+      });
+    });
+    list.querySelectorAll('[data-task-remove]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = String(btn.getAttribute('data-task-remove'));
+        downloadTasks = downloadTasks.filter(function (x) { return x.id !== id; });
+        renderDownloadTasks();
+      });
+    });
+  }
+
   // locked = 网易云未登录。搜歌/试听只需本站登录（共享账号/匿名取源），
   // 只有「我的歌单 / 我的收藏」随网易云登录锁；本站没登录时全锁。
   function setLocked(locked) {
@@ -2118,6 +2290,84 @@
     renderOneClick();
   }
 
+  // ---- SPlayer LoginQRCode.vue 移植：扫码登录状态机 ----
+  // 上游状态码与 SPlayer 的 checkQr 一致：800 过期 / 801 等待扫码 /
+  // 802 已扫码待确认 / 803 登录成功；提示文案直接用 SPlayer 的 qrCodeTip。
+  // 802 时浮出已扫码用户的头像 + 昵称并把二维码变暗虚化（.qr-success）；
+  // 803 必须拿到登录凭证（SPlayer 要求 cookie 含 MUSIC_U，本站 Worker 用
+  // hasCookie 表达同一件事），拿不到就报错并自动换一张二维码；
+  // 轮询间隔 1 秒（SPlayer useIntervalFn 1000ms）；
+  // 页面切到后台时暂停轮询（SPlayer 的 pause prop），回来再继续。
+  var qrCodeTip = {
+    800: '二维码过期，即将重试',
+    801: '请打开云音乐 APP 扫码登录',
+    802: '扫描成功，请在客户端确认登录',
+    803: '登录成功'
+  };
+  var qrStatusCode = 801;
+  var qrPaused = false;
+  function setQrTip(code) {
+    qrStatusCode = code;
+    var st = $('qrStat');
+    if (st) st.textContent = qrCodeTip[code] || '遇到未知状态，请重试';
+  }
+  function showQrLoginData(name, avatar) {
+    var box = $('qrBox');
+    var data = $('qrLoginData');
+    if (!box || !data) return;
+    box.classList.add('qr-success');
+    var img = $('qrLoginAvatar');
+    var nm = $('qrLoginName');
+    if (img) {
+      if (avatar) { img.src = String(avatar).replace(/^http:/, 'https:'); img.hidden = false; }
+      else img.hidden = true;
+    }
+    if (nm) nm.textContent = name || '';
+    data.hidden = false;
+  }
+  function hideQrLoginData() {
+    var box = $('qrBox');
+    var data = $('qrLoginData');
+    if (box) box.classList.remove('qr-success');
+    if (data) data.hidden = true;
+  }
+  function checkQrStatus() {
+    if (!qrKey || qrPaused) return;
+    apiFetch('/login/qr/check?key=' + encodeURIComponent(qrKey), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        var st = $('qrStat');
+        if (!st) return;
+        var code = Number(c.code || 0);
+        if (code === 800) { setQrTip(800); stopQr(); startQr(); }
+        else if (code === 801) { hideQrLoginData(); setQrTip(801); }
+        else if (code === 802) {
+          setQrTip(802);
+          if (c.nickname || c.avatarUrl) showQrLoginData(c.nickname || '', c.avatarUrl || '');
+        }
+        else if (code === 803) {
+          if (c.hasCookie === false) {
+            st.textContent = '登录出错，请重试，正在换一张二维码…';
+            stopQr(); startQr();
+          } else { setQrTip(803); stopQr(); justQrLoggedIn = true; checkLogin(); }
+        }
+        else st.textContent = c.message || '等待扫码…';
+      })
+      .catch(function () { /* 下一轮继续查 */ });
+  }
+  function startQrPoll() {
+    stopQr();
+    qrTimer = setInterval(checkQrStatus, 1000);
+  }
+  function pauseQrPoll() { qrPaused = true; stopQr(); }
+  function resumeQrPoll() {
+    qrPaused = false;
+    if (qrKey && $('qrImg')) startQrPoll();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pauseQrPoll();
+    else resumeQrPoll();
+  });
   function startQr() {
     var box = $('loginBox');
     box.innerHTML = '<p class="mut">正在生成二维码…</p>';
@@ -2130,31 +2380,14 @@
       })
       .then(function (d) {
         if (!d.img) throw new Error('取不到二维码');
+        qrStatusCode = 801;
         $('loginBox').innerHTML = '<p class="mut" style="text-align:center;">用网易云音乐 App 扫码登录</p>' +
-          '<img id="qrImg" src="' + esc(d.img) + '" alt="扫码登录二维码">' +
-          '<p class="mut" id="qrStat" style="text-align:center;">等待扫码…</p>' +
+          '<div class="qr-box" id="qrBox"><img id="qrImg" src="' + esc(d.img) + '" alt="扫码登录二维码">' +
+          '<div class="qr-login-data" id="qrLoginData" hidden><img id="qrLoginAvatar" alt="" hidden><span id="qrLoginName"></span></div></div>' +
+          '<p class="mut" id="qrStat" style="text-align:center;">' + qrCodeTip[801] + '</p>' +
           '<div class="row" style="justify-content:center;"><button class="btn ghost" id="qrRefresh" type="button">换一张二维码</button></div>';
         $('qrRefresh').addEventListener('click', function () { stopQr(); startQr(); });
-        qrTimer = setInterval(function () {
-          apiFetch('/login/qr/check?key=' + encodeURIComponent(qrKey), { credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
-            .then(function (c) {
-              var st = $('qrStat');
-              if (!st) return;
-              if (c.code === 803) {
-                // 803 只代表扫码确认成功，不代表拿到了登录凭证：Worker 没种下
-                // mr_session（hasCookie 为 false）时 checkLogin 必然还是未登录，
-                // 别默默回到二维码，给一句明白话，让用户自己点“换一张二维码”再试。
-                if (c.hasCookie === false) { stopQr(); st.textContent = '扫码成功了，但没拿到登录凭证，请点“换一张二维码”再试一次。'; }
-                else { stopQr(); justQrLoggedIn = true; checkLogin(); }
-              }
-              else if (c.code === 802) st.textContent = '已扫码，手机上点确认登录…';
-              else if (c.code === 801) st.textContent = '等待扫码…';
-              else if (c.code === 800) { st.textContent = '二维码过期了，正在换一张…'; stopQr(); startQr(); }
-              else st.textContent = c.message || '等待扫码…';
-            })
-            .catch(function () { /* 下一轮继续查 */ });
-        }, 2000);
+        startQrPoll();
       })
       .catch(function () {
         if (siteAuthLost) return;
@@ -2911,7 +3144,15 @@
     var includeLyrics = $('downloadLyricsCheckbox').checked;
     $('downloadOptionsModal').classList.remove('open');
     pendingDownload = null;
+    addDownloadTask(selected.track);
     downloadTrack(selected.track, selected.button, includeLyrics);
+  });
+  // SPlayer DownloadModal.vue 移植：音质选择单选组，写入既有的下载音质偏好
+  //（qz_musicdl_quality），下载取源时已有的改写逻辑会按它请求对应音质。
+  document.querySelectorAll('input[name="downloadQuality"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      lsSet('qz_musicdl_quality', radio.value);
+    });
   });
 
   $('providerQrClose').addEventListener('click', closeProviderQr);
@@ -2934,10 +3175,7 @@
 
   // 一键登录 / 浅深色 / 去绑定：按钮都在顶部一键登录卡上。
   $('oneClickBtn').addEventListener('click', function () { oneClickLogin({}); });
-  $('themeBtn').addEventListener('click', function () {
-    var cur = document.documentElement.getAttribute('data-theme') || 'light';
-    applyTheme(cur === 'dark' ? 'light' : 'dark');
-  });
+  $('themeBtn').addEventListener('click', function () { cycleTheme(); });
   $('oneClickBindBtn').addEventListener('click', function () {
     switchToMeView();
     var card = $('providersCard');
@@ -3541,8 +3779,10 @@
         item.className = 'lx-hist-item';
         item.innerHTML = '<div class="lx-hist-main"><div class="lx-hist-name">' + esc(t.name) +
           '<span class="src-badge src-' + esc(t.source || def.provider) + '">' +
-          esc(t.sourceLabel || def.label) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' +
-          (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') +
+          esc(t.sourceLabel || def.label) + '</span>' +
+          (t.quality ? '<span class="src-badge quality-tag ' + splayerQualityColor(t.quality) + '">' + esc(t.quality) + '</span>' : '') +
+          (t.vip || Number(t.fee) === 1 ? '<span class="src-badge vip-badge">VIP</span>' : '') +
+          (Number(t.fee) === 4 ? '<span class="src-badge ep-badge">EP</span>' : '') +
           '</div><div class="lx-hist-meta">' + esc(t.artist || '') + '</div></div>' +
           '<button type="button" class="dlbtn">试听</button>';
         item.querySelector('button').addEventListener('click', function () {

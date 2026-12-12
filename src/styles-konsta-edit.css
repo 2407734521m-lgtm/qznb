@@ -1,0 +1,300 @@
+/*
+ * 编辑资料页 Konsta iOS 规格层（.me-edit-page 作用域）。
+ * 与 styles-konsta-me.css 同一套 token 与规格（inset 分组卡片圆角 20、
+ * 29px 彩色图标块、右侧值+箭头、iOS 开关 51×31、分段选择），
+ * 2026-12-12 用户截图反馈：折叠头灰药丸标签、大片空白、「主题」
+ * 被裁切（.priv-note 负边距 + 折叠面板 overflow:hidden）、主题圆圈粗糙。
+ * 颜色：浅色默认、data-color-scheme=dark 深色、壁纸激活读 --wp-*。
+ */
+.me-edit-page {
+  --k-card: #ffffff;
+  --k-card-soft: #f9f9fb;
+  --k-ink: #1c1c1e;
+  --k-muted: #6e6e73;
+  --k-faint: #8e8e93;
+  --k-line: rgba(60, 60, 67, 0.14);
+  --k-fill: rgba(120, 120, 128, 0.12);
+  --k-fill-strong: rgba(120, 120, 128, 0.2);
+  --k-accent: #007aff;
+  --k-green: #34c759;
+  --k-radius: 20px;
+  --k-seg-active: #ffffff;
+  --k-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  color: var(--k-ink);
+  gap: 16px !important;
+}
+html[data-color-scheme="dark"] .me-edit-page {
+  --k-card: #1c1c1e;
+  --k-card-soft: #2c2c2e;
+  --k-ink: #f5f5f7;
+  --k-muted: #98989f;
+  --k-faint: #8e8e93;
+  --k-line: rgba(84, 84, 88, 0.5);
+  --k-fill: rgba(120, 120, 128, 0.24);
+  --k-fill-strong: rgba(120, 120, 128, 0.36);
+  --k-accent: #0a84ff;
+  --k-green: #30d158;
+  --k-seg-active: #636366;
+  --k-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+html[data-wallpaper-active] .me-edit-page {
+  --k-card: var(--wp-surface-strong);
+  --k-card-soft: var(--wp-surface);
+  --k-ink: var(--wp-ink);
+  --k-muted: var(--wp-muted);
+  --k-faint: var(--wp-muted);
+  --k-line: var(--wp-border);
+  --k-accent: var(--wp-accent);
+  --k-seg-active: var(--wp-surface-strong);
+}
+html:not([data-wallpaper-active]) body:has(.me-edit-page) { background: #f2f2f7 !important; }
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.me-edit-page) {
+  background: #000000 !important;
+  color-scheme: dark;
+}
+
+/* ---------- 头部身份卡 ---------- */
+.me-edit-page .me-head {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 16px !important;
+  gap: 14px !important;
+}
+.me-edit-page .me-head h2 { color: var(--k-ink) !important; font-size: 20px; font-weight: 700; }
+.me-edit-page .me-head .mut { color: var(--k-muted) !important; }
+.me-edit-page .me-ava { width: 60px; height: 60px; border: 0; }
+
+/* ---------- 折叠分组卡 ---------- */
+.me-edit-page .me-edit-section {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.me-edit-page .me-edit-head {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: none;
+  border: 0;
+  color: var(--k-ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.me-edit-page .me-edit-head:active { background: var(--k-fill); }
+.me-edit-page .me-edit-icon {
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+}
+.me-edit-page .me-edit-icon svg { width: 18px; height: 18px; }
+.me-edit-page .me-edit-title { font-size: 16px; font-weight: 600; color: var(--k-ink); }
+.me-edit-page .me-edit-sub { font-size: 13px; color: var(--k-muted); white-space: nowrap; }
+.me-edit-page .me-edit-chevron {
+  flex: none;
+  color: var(--k-faint);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  transition: transform 0.28s cubic-bezier(0.3, 1.1, 0.4, 1);
+}
+.me-edit-page .me-edit-chevron.open { transform: rotate(90deg); }
+.me-edit-page .me-edit-body {
+  padding: 4px 16px 16px 57px;
+  border-top: 0.5px solid var(--k-line);
+}
+@media (max-width: 480px) {
+  .me-edit-page .me-edit-body { padding-left: 16px; }
+}
+
+/* ---------- 字段 / 输入 ---------- */
+.me-edit-page label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--k-muted) !important;
+  margin: 12px 0 0;
+}
+.me-edit-page label:first-child { margin-top: 8px; }
+.me-edit-page input:not([type="file"]),
+.me-edit-page textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 11px 12px;
+  border: 0.5px solid var(--k-line);
+  border-radius: 12px;
+  background: var(--k-card-soft) !important;
+  color: var(--k-ink) !important;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.me-edit-page input:not([type="file"]):focus,
+.me-edit-page textarea:focus {
+  border-color: var(--k-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-accent) 22%, transparent);
+}
+.me-edit-page .mut { color: var(--k-muted) !important; }
+/* 修「主题」裁切：旧 .priv-note 负上边距被折叠面板 overflow 裁掉 */
+.me-edit-page .priv-note {
+  margin: 10px 0 8px !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--k-muted) !important;
+  line-height: 1.5;
+}
+.me-edit-page .priv-note:first-child { margin-top: 8px !important; }
+
+/* ---------- 隐私开关行（Konsta Toggle 51×31） ---------- */
+.me-edit-page .priv-list { gap: 0; margin: 0; }
+.me-edit-page .priv-btn {
+  min-height: 52px;
+  padding: 8px 0;
+  border: 0 !important;
+  border-bottom: 0.5px solid var(--k-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  font-size: 15px;
+}
+.me-edit-page .priv-btn:last-child { border-bottom: 0 !important; }
+.me-edit-page .priv-btn .sw {
+  width: 51px;
+  height: 31px;
+  flex: 0 0 51px;
+  background: var(--k-fill-strong);
+  transition: background 0.22s ease;
+}
+.me-edit-page .priv-btn.on .sw { background: var(--k-green); }
+.me-edit-page .priv-btn .knob {
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+.me-edit-page .priv-btn.on .knob { left: 2px; transform: translateX(20px); }
+
+/* ---------- 主题选择 / 照片位置分段 ---------- */
+.me-edit-page .theme-grid { gap: 10px; margin-bottom: 2px; }
+.me-edit-page .theme-chip {
+  padding: 12px 4px 10px;
+  border: 0.5px solid var(--k-line) !important;
+  border-radius: 16px !important;
+  background: var(--k-card-soft) !important;
+  color: var(--k-ink) !important;
+  font-size: 13px;
+  gap: 8px;
+  min-height: 76px;
+}
+.me-edit-page .theme-chip .dot { width: 34px; height: 34px; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
+.me-edit-page .theme-chip.on {
+  border-color: var(--k-accent) !important;
+  box-shadow: 0 0 0 1.5px var(--k-accent) !important;
+  font-weight: 700;
+}
+.me-edit-page .seg {
+  gap: 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--k-fill);
+}
+.me-edit-page .seg button {
+  min-height: 40px;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  font-size: 14px;
+}
+.me-edit-page .seg button.on {
+  background: var(--k-seg-active) !important;
+  box-shadow: var(--k-seg-shadow);
+  font-weight: 700;
+}
+
+/* ---------- 按钮 ---------- */
+.me-edit-page button.ghost {
+  min-height: 44px;
+  border: 0.5px solid var(--k-line) !important;
+  border-radius: 12px !important;
+  background: var(--k-card-soft) !important;
+  color: var(--k-accent) !important;
+  font-size: 15px;
+  font-weight: 600;
+}
+.me-edit-page button.pri {
+  min-height: 48px;
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: var(--k-accent) !important;
+  color: #ffffff !important;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* ---------- 账号行 / 通知 / 底部状态 ---------- */
+.me-edit-page .me-edit-account-title {
+  padding: 16px 16px 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--k-ink);
+}
+.me-edit-page .me-edit-account-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: none;
+  border: 0;
+  border-top: 0.5px solid var(--k-line);
+  color: var(--k-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  text-align: left;
+}
+.me-edit-page .me-edit-account-row:active { background: var(--k-fill); }
+.me-edit-page .me-edit-account-row .me-edit-chevron { margin-left: auto; }
+.me-edit-page .me-edit-notif { border-bottom: 0.5px solid var(--k-line) !important; color: var(--k-ink); }
+.me-edit-page .me-msg {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+  color: var(--k-ink);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.me-edit-page .autosave { color: var(--k-muted); font-size: 12.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .me-edit-page .me-edit-chevron,
+  .me-edit-page .priv-btn .knob { transition: none; }
+}
+.me-edit-page .me-edit-body textarea,
+.me-edit-page .me-edit-body input:not([type="file"]) {
+  background: var(--k-card-soft) !important;
+  color: var(--k-ink) !important;
+}

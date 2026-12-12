@@ -1,0 +1,19 @@
+/*
+ * 字体大小缩放层（src/lib/fontSize.ts 写入 --qz-font-scale）。
+ *
+ * 全站字号写死 px，改 body font-size 无效；这里用 zoom 缩放页面
+ * 内容区，文字与间距一起按档位变大变小、布局随之重排（等效于
+ * 浏览器页面缩放），特大档也不会横向溢出。
+ *
+ * 作用域：.wrap（各页内容）+ .topnav（顶栏）。
+ * 不缩放：Dock（.qz-ios26-dock-host）、灵动岛、私聊页
+ * （.chat-shell / .inbox-shell 固定视口布局，缩放会撑坏输入区），
+ * 以及 portal 到 body 的弹窗。设置面板文案已明说此范围。
+ */
+:root {
+  --qz-font-scale: 1;
+}
+.wrap:not(.chat-shell):not(.inbox-shell),
+.topnav {
+  zoom: var(--qz-font-scale);
+}

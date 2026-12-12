@@ -19,6 +19,7 @@ import { detectInstalledAdminApp } from './lib/installedApp';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
 import { initColorScheme } from './lib/colorScheme';
+import { applyFontSize, readFontSize } from './lib/fontSize';
 import AppUpdateDialog from './components/AppUpdateDialog';
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
 import './styles.css';
@@ -63,6 +64,10 @@ import './styles-konsta-batch1.css';
 import './styles-konsta-batch2.css';
 /* Konsta 第 3 批：功能件（工具栏/cmdk 搜索/vaul 抽屉/PhotoSwipe 说明）。 */
 import './styles-konsta-batch3.css';
+/* 字体大小缩放层：zoom 内容区，Dock/灵动岛/私聊页不在作用域内。 */
+import './styles-font-scale.css';
+/* 编辑资料页 Konsta 规格层（.me-edit-page 作用域）。 */
+import './styles-konsta-edit.css';
 
 /* Sonner Toast 纸面冷白覆盖（最后加载，确保盖过 Toast 默认样式）。 */
 import './styles-toast.css';
@@ -227,12 +232,10 @@ function SiteIntro() {
   );
 }
 
-// 字体大小设置（设置页写入 qznb_font_size_v1）启动时重读应用，否则刷新后
-// 回到默认、当次设置白调（审计 FIX-3-1）。无效值忽略，不并入云端同步。
-try {
-  const savedFontSize = Number(localStorage.getItem('qznb_font_size_v1'));
-  if ([13, 14, 16, 18].includes(savedFontSize)) document.body.style.fontSize = savedFontSize + 'px';
-} catch { /* storage unavailable */ }
+// 字体大小设置启动时重读套用（缩放系数写 --qz-font-scale，见
+// lib/fontSize.ts），否则刷新后回到默认、当次设置白调。设备级存储，
+// 不并入云端同步；后台域名不套用（后台保持原字号）。
+if (!isAdminHost) applyFontSize(readFontSize());
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode><HashRouter><AuthProvider>

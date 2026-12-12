@@ -680,8 +680,8 @@ export default function Friends() {
   // The result rows display usernames as @handle, so accept that same format when searching.
   const directoryQuery = searchTerm.replace(/^@+/, '').trim();
   const filteredFriends = useMemo(
-    () => friends.filter(f => (f.display_name ?? f.username).toLocaleLowerCase().includes(normalizedQuery)
-      || f.username.toLocaleLowerCase().includes(normalizedQuery)),
+    () => friends.filter(f => ((f.display_name ?? f.username ?? '').toLocaleLowerCase()).includes(normalizedQuery)
+      || (f.username ?? '').toLocaleLowerCase().includes(normalizedQuery)),
     [friends, normalizedQuery],
   );
   const unhiddenConversations = useMemo(
@@ -689,8 +689,8 @@ export default function Friends() {
     [conversations, pendingHiddenIds],
   );
   const filteredConversations = useMemo(
-    () => unhiddenConversations.filter(c => (c.display_name ?? c.username).toLocaleLowerCase().includes(normalizedQuery)
-      || c.username.toLocaleLowerCase().includes(normalizedQuery)
+    () => unhiddenConversations.filter(c => ((c.display_name ?? c.username ?? '').toLocaleLowerCase()).includes(normalizedQuery)
+      || (c.username ?? '').toLocaleLowerCase().includes(normalizedQuery)
       || previewText(c, me).toLocaleLowerCase().includes(normalizedQuery)),
     [unhiddenConversations, normalizedQuery, me],
   );
@@ -712,13 +712,13 @@ export default function Friends() {
     return result;
   }, [conversations]);
   const filteredRequests = useMemo(
-    () => reqs.filter(f => (f.display_name ?? f.username).toLocaleLowerCase().includes(normalizedQuery)
-      || f.username.toLocaleLowerCase().includes(normalizedQuery)),
+    () => reqs.filter(f => ((f.display_name ?? f.username ?? '').toLocaleLowerCase()).includes(normalizedQuery)
+      || (f.username ?? '').toLocaleLowerCase().includes(normalizedQuery)),
     [reqs, normalizedQuery],
   );
   const filteredBlocked = useMemo(
-    () => blockedMembers.filter(f => (f.display_name ?? f.username).toLocaleLowerCase().includes(normalizedQuery)
-      || f.username.toLocaleLowerCase().includes(normalizedQuery)),
+    () => blockedMembers.filter(f => ((f.display_name ?? f.username ?? '').toLocaleLowerCase()).includes(normalizedQuery)
+      || (f.username ?? '').toLocaleLowerCase().includes(normalizedQuery)),
     [blockedMembers, normalizedQuery],
   );
 

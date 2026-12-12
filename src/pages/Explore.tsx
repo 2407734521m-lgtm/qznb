@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { logAppClick, type AppClickApp } from '../lib/appClicks';
 import { SPRING_GENTLE } from '../lib/motion';
 import LargeTitleBar from '../components/LargeTitleBar';
-import PullToRefresh from '../components/PullToRefresh';
 import DiscoverSwipeCard, {
   type DiscoverSwipeCardData,
   type DiscoverSwipeDecision,
@@ -373,12 +372,9 @@ export default function Explore() {
     setHistory([]);
   }
 
-  const handleRefresh = async () => {
-    await new Promise(resolve => setTimeout(resolve, 450));
-  };
-
+  // A4：本页是静态卡片、无服务端数据，下拉刷新原来是 450ms 空操作（旧审计 S5）。
+  // 去掉 PullToRefresh，不做假手势；内容与交互不动。
   return (
-    <PullToRefresh onRefresh={handleRefresh}>
       <motion.main
         className="discover-page fx4-laser-hero kb1 kb1-explore"
         initial={reduceMotion ? false : { opacity: 0, y: 10 }}
@@ -599,6 +595,5 @@ export default function Explore() {
           </section>
         ))}
       </motion.main>
-    </PullToRefresh>
   );
 }

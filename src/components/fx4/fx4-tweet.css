@@ -59,6 +59,23 @@
   white-space: nowrap;
 }
 
+/* A1：头像/名字链到成员主页——链接不改色、不加下划线；名字链保留 58% 截断（截断移到链接上，内层 span 不再二次限宽） */
+.fx4-tweet__profilelink {
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+#root .post.fx4-tweet .fx4-tweet__nameline > a.fx4-tweet__profilelink {
+  display: inline-flex;
+  max-width: 58%;
+}
+#root .post.fx4-tweet .fx4-tweet__nameline > a.fx4-tweet__profilelink .nm.fx4-tweet__name {
+  max-width: none;
+}
+.fx4-tweet__profilelink:hover .nm.fx4-tweet__name {
+  text-decoration: underline;
+}
+
 .fx4-tweet__handle {
   min-width: 0;
   overflow: hidden;

@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
-import { confirmDialog } from '../lib/dialog';
+import { confirmDialog, promptDialog, alertDialog } from '../lib/dialog';
+import { toast } from 'sonner';
 import { getSignedUrls, downscaleImage, uploadWithProgress } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import BlurImg from '../components/fx/BlurImg';
@@ -222,8 +223,20 @@ export default function LoveWall() {
     setCommentsByPost(prev => ({ ...prev, [postId]: rows.map(r => ({ ...r, name: names[r.author_id] || '班级同学' })) }));
   }
 
-  async function sendComment(postId: string) {
-    if (!session || cBusy) return;
+  // A5：表白墙此前没有举报入口（动态有、表白墙没有）。帖子与评论共用 reports 表，
+  // target_type 用 'love_wall' / 'love_wall_comment'，后台审核中心按类型通用展示与搜索。
+  async function reportLove(targetType: 'love_wall' | 'love_wall_comment', targetId: string, label: string) {
+    if (!session) return;
+    const reason = await promptDialog(`举报${label}，请输入原因：`);
+    if (!reason || !reason.trim()) return;
+    const { error } = await supabase.from('reports').insert({
+      reporter_id: session.user.id, target_type: targetType, target_id: targetId, reason: reason.trim().slice(0, 200),
+    });
+    if (error) alertDialog('举报失败：' + error.message);
+    else toast.success('已举报，管理员会处理');
+  }
+
+  async function sendComment(postId: string) {    if (!session || cBusy) return;
     const text = (drafts[postId] || '').trim();
     if (!text) return;
     setCBusy(true);
@@ -246,7 +259,7 @@ export default function LoveWall() {
 
   async function saveEditComment(c: CommentItem) {
     if (!session || c.author_id !== session.user.id || savingComment) return;
-    const content = editingComment?.id === c.id ? editingComment.text.trim() : '';
+    const content = editingComment !== null && editingComment.id === c.id ? editingComment.text.trim() : '';
     if (!content) { setNotice('评论内容不能为空。'); return; }
     if (content.length > 300) { setNotice('评论最多 300 个字。'); return; }
 
@@ -596,9 +609,17 @@ export default function LoveWall() {
           )}
           {p.status === 'published' && (
             <div style={{ marginTop: 10, borderTop: '1px solid #f0f2f6', paddingTop: 10 }}>
-              <button onClick={() => void toggleComments(p.id)} style={{ border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, cursor: 'pointer', padding: 0 }}>
-                评论{counts[p.id] ? `（${counts[p.id]}）` : ''} <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 12, height: 12, verticalAlign: -1, marginLeft: 2, transform: openId === p.id ? 'rotate(180deg)' : 'none', transition: 'transform .18s ease' }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button onClick={() => void toggleComments(p.id)} style={{ border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, cursor: 'pointer', padding: 0 }}>
+                  评论{counts[p.id] ? `（${counts[p.id]}）` : ''} <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 12, height: 12, verticalAlign: -1, marginLeft: 2, transform: openId === p.id ? 'rotate(180deg)' : 'none', transition: 'transform .18s ease' }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                {!(mine && (p as MyPost).author_id === session?.user.id) && (
+                  <button type="button" onClick={() => void reportLove('love_wall', p.id, '这条表白')}
+                    style={{ border: 0, background: 'transparent', color: '#8a93a1', fontSize: 12, cursor: 'pointer', padding: 0 }}>
+                    举报
+                  </button>
+                )}
+              </div>
               {openId === p.id && (
                 <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
                   {(commentsByPost[p.id] || []).length === 0 && <div style={{ fontSize: 12, color: '#8a93a1' }}>还没有评论，来写第一条吧。</div>}
@@ -619,8 +640,14 @@ export default function LoveWall() {
                             删除
                           </button>
                         )}
+                        {session?.user.id !== c.author_id && (
+                          <button type="button" onClick={() => void reportLove('love_wall_comment', c.id, '这条评论')}
+                            style={{ border: 0, background: 'transparent', color: '#8a93a1', fontSize: 11, cursor: 'pointer', padding: 0 }}>
+                            举报
+                          </button>
+                        )}
                       </div>
-                      {editingComment?.id === c.id ? (
+                      {editingComment !== null && editingComment.id === c.id ? (
                         <div style={{ display: 'grid', gap: 7, marginTop: 7 }}>
                           <textarea
                             value={editingComment.text}
@@ -695,7 +722,7 @@ export default function LoveWall() {
               setRecipientId(v);
               setRecipientLabel(selected ? (selected.display_name || selected.username) : '');
             }} />
-          {recipientId && <div style={{ fontSize: 11, color: '#606673', marginTop: 5 }}>收件人会在投稿审核通过后收到通知；投稿者身份仍只对管理员可见。</div>}
+          {recipientId && <div style={{ fontSize: 11, color: '#606673', marginTop: 5 }}>发布后收件人会收到匿名通知；投稿者身份仍只对管理员可见。</div>}
           <label style={{ display: 'block', fontSize: 12, color: '#606673', margin: '12px 0 6px' }}>写下你的心意</label>
           <textarea value={content} onChange={e => setContent(e.target.value)} maxLength={500} rows={4} placeholder="请尊重他人，不要发布联系方式、隐私或让对方不舒服的内容。" style={{ ...field, resize: 'vertical' }} />
           <label style={{ display: 'block', fontSize: 12, color: '#606673', margin: '12px 0 6px' }}>添加照片 / 视频（选填）</label>

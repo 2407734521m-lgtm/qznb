@@ -1,6 +1,7 @@
 import './fx4-tweet.css';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import BorderBeam from '../fx/BorderBeam';
 import { SpotlightLayer } from '../fx/Spotlight';
@@ -59,21 +60,29 @@ export function TweetCard({ id, focused, posInSet, setSize, featured, spotlight,
  * 保留 .hd/.nm/.tm 类名让主题层继续生效，推文排版由 fx4-tweet.css 叠加；
  * 资料未加载（name 为「…」且无 username）时不显示 @用户名，不编造。
  */
-export function TweetHeader({ avatar, name, username, timeLabel, badges }: {
+export function TweetHeader({ avatar, name, username, timeLabel, badges, profileTo }: {
   avatar: ReactNode;
   name: string;
   username?: string | null;
   timeLabel: string;
   badges?: ReactNode;
+  /** 有值时头像与名字链到成员主页（A1 审计：动态卡 previously 不可点，首页墙已通、动态列表未通）。 */
+  profileTo?: string | null;
 }) {
   const handle = tweetHandle(username, name === '…' ? null : name);
   const parts = tweetMetaParts(handle, timeLabel);
+  const avatarNode = profileTo
+    ? <Link to={profileTo} className="fx4-tweet__profilelink" aria-label={`查看${name}的主页`}>{avatar}</Link>
+    : avatar;
+  const nameNode = profileTo
+    ? <Link to={profileTo} className="fx4-tweet__profilelink"><span className="nm fx4-tweet__name" title={name}>{name}</span></Link>
+    : <span className="nm fx4-tweet__name" title={name}>{name}</span>;
   return (
     <div className="hd fx4-tweet__hd">
-      {avatar}
+      {avatarNode}
       <div className="fx4-tweet__id">
         <div className="fx4-tweet__nameline">
-          <span className="nm fx4-tweet__name" title={name}>{name}</span>
+          {nameNode}
           {parts.map((part, index) => (
             <Fragment key={`${part}-${index}`}>
               {index > 0 && <span className="fx4-tweet__dot" aria-hidden="true">·</span>}

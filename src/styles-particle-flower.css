@@ -1514,3 +1514,37 @@
     transition: none !important;
   }
 }
+
+/* 手势变花形（2026-12-12）：花形切换面板。桌面放右下操作区上方；手机端顶栏
+   下方通栏，避免与底部 HUD / 指南 / 操作区挤在一起；专注模式同步隐藏。 */
+.bloom-morph-picker{
+  position:absolute;z-index:29;right:clamp(16px,3vw,34px);bottom:calc(76px + env(safe-area-inset-bottom));
+  width:min(300px,calc(100vw - 32px));padding:12px 13px;
+  border:1px solid rgba(255,231,241,.16);border-radius:16px;color:#f5eaf0;
+  background:rgba(20,12,23,.55);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  pointer-events:auto
+}
+.bloom-morph-current{display:flex;align-items:baseline;gap:8px}
+.bloom-morph-current>span{font:9px Inter,Arial,sans-serif;letter-spacing:2px;color:#c88eaa}
+.bloom-morph-current strong{font:16px "Noto Serif SC","Songti SC",serif;color:#fff0f5}
+.bloom-morph-current small{margin-left:auto;text-align:right;font:8px "Noto Sans SC",sans-serif;color:#b99eae;max-width:150px}
+.bloom-morph-buttons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}
+.bloom-morph-buttons button{
+  min-height:44px;padding:4px 0 5px;border:1px solid rgba(255,228,239,.16);border-radius:11px;
+  color:#e9d5de;background:rgba(255,255,255,.05);font:8px "Noto Sans SC",sans-serif;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:1px
+}
+.bloom-morph-buttons button b{font:13px Inter,Arial,sans-serif;color:#f4c3d6}
+.bloom-morph-buttons button.active{border-color:rgba(244,195,214,.65);background:rgba(232,161,195,.22);color:#fff}
+.bloom-morph-buttons button:active{background:rgba(232,161,195,.25)}
+.bloom-morph-scale{display:flex;align-items:center;gap:8px;margin-top:9px;font:9px "Noto Sans SC",sans-serif;color:#d8c6d2}
+.bloom-morph-scale small{flex:1;color:#b99eae;font-size:8px}
+.bloom-morph-scale button{min-height:26px;padding:0 10px;border:1px solid rgba(255,228,239,.16);border-radius:999px;color:#f4e0eb;background:transparent;font:8px "Noto Sans SC",sans-serif;cursor:pointer}
+.bloom-page.is-focused .bloom-morph-picker{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+@media(max-width:900px){
+  .bloom-morph-picker{left:12px;right:12px;top:calc(62px + env(safe-area-inset-top));bottom:auto;width:auto;padding:9px 11px}
+  .bloom-morph-buttons button{min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){
+  .bloom-morph-buttons button,.bloom-morph-scale button{transition:none}
+}

@@ -33,6 +33,7 @@ import ChatVoiceDraftPreview from '../components/ChatVoiceDraftPreview';
 import ChatVideoPlayer from '../components/ChatVideoPlayer';
 import AvatarCropper from '../components/AvatarCropper';
 import MessageEffectsPicker from '../components/MessageEffectsPicker';
+import AppealButton from '../components/AppealButton';
 import ScreenEffectCanvas from '../components/ScreenEffectCanvas';
 import { getChatBubbleEffect, getScreenEffectKind, stripChatBubbleEffect, withChatBubbleEffect, type ChatBubbleEffect, type ScreenEffectKind } from '../lib/chatMessageEffect';
 import { formatChatTypingLabel, parseChatTypingPayload } from '../lib/chatTyping';
@@ -48,6 +49,33 @@ import './Chat.polish.css';
 
 type ChatReaction = { message_id: number; profile_id: string; reaction: string; created_at: string };
 type ChatPeer = { id: string; username: string; display_name: string | null; avatar_path: string | null };
+
+// F4：与私聊发送相关的受限类型。文案与 MeHub.tsx restrictionCopy 同款
+// （只取与私聊相关的两项），改文案时两处同步。
+type ChatRestriction = {
+  action_type: 'chat_mute' | 'interaction_suspend';
+  reason: string;
+  expires_at: string | null;
+};
+const CHAT_RESTRICTION_COPY: Record<ChatRestriction['action_type'], { title: string; detail: string }> = {
+  chat_mute: {
+    title: '私聊功能已禁用',
+    detail: '暂时无法发送私聊消息。',
+  },
+  interaction_suspend: {
+    title: '全站互动功能已受限',
+    detail: '动态、评论、私聊等互动功能暂不可用。',
+  },
+};
+function formatChatRestrictionExpiry(value: string | null) {
+  if (!value) return '期限：长期，直到管理员解除';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `期限：${date.toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  })}`;
+}
 
 // 主线同步：内容未变时复用旧数组引用，避免无谓重渲染。
 function areChatMessagesUnchanged(previous: ChatMessage[], next: ChatMessage[]): boolean {
@@ -362,6 +390,11 @@ function ChatInner() {
   const reduceMotion = Boolean(useReducedMotion());
   const { cid } = useParams();
   const me = useAuth().session!.user.id;
+  // F4：私信页与「我的」同口径读一次账号状态；命中私聊禁言 / 全站互动
+  // 受限时输入区置灰并显示同款文案与原因。发送拦截以后端 RLS 为准，
+  // 前端只做提示与防误触，不代替后端。
+  const [chatRestriction, setChatRestriction] = useState<ChatRestriction | null>(null);
+  const chatBlocked = chatRestriction !== null;
   const userPreferences = useUserPreferences(me);
   // 回执开关在 markReadSoon 的定时器回调里读：闭包会拿到旧值；ref 与偏好同步更新（与 isGroupRef 同一模式）。
   const userPreferencesRef = useRef(userPreferences);
@@ -391,6 +424,29 @@ function ChatInner() {
   // 点3：当前会话 Ref，异步闭包按它过滤，防切会话串话。
   const cidRef = useRef(cid);
   useEffect(() => { cidRef.current = cid; }, [cid]);
+  // F4：挂载时调一次 my_account_status（与 MeHub 同口径），只取与私聊
+  // 相关的 chat_mute / interaction_suspend；读失败就当未受限，不挡聊天。
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { data, error } = await (supabase as any).rpc('my_account_status');
+        if (!alive || error || !data) return;
+        const restrictions = Array.isArray((data as { restrictions?: unknown }).restrictions)
+          ? (data as { restrictions: Array<Record<string, unknown>> }).restrictions
+          : [];
+        const hit = restrictions.find(item =>
+          item?.action_type === 'chat_mute' || item?.action_type === 'interaction_suspend');
+        if (!hit) return;
+        setChatRestriction({
+          action_type: hit.action_type as 'chat_mute' | 'interaction_suspend',
+          reason: typeof hit.reason === 'string' ? hit.reason : '',
+          expires_at: typeof hit.expires_at === 'string' ? hit.expires_at : null,
+        });
+      } catch { /* 读不到状态就不提示，不挡聊天 */ }
+    })();
+    return () => { alive = false; };
+  }, [me]);
   const pendingReactionIdsRef = useRef(new Set<number>());
   const incrementalInFlightRef = useRef(false);
   const incrementalQueuedRef = useRef(false);
@@ -2054,6 +2110,8 @@ function ChatInner() {
   }
 
   async function persistMediaMessage(body: string, effect: ChatBubbleEffect | null, cleanupPaths: string[] = []) {
+    // F4：受限时不落库；调用方会把这条错误显示出来。
+    if (chatBlocked) throw new Error('私聊功能已禁用，暂时无法发送消息。');
     if (!cid) throw new Error('聊天已关闭，无法发送媒体。');
     const decoratedBody = withChatBubbleEffect(body, effect);
     const { data: inserted, error: sendError } = await supabase.from('messages').insert({
@@ -2490,7 +2548,7 @@ function ChatInner() {
   }
 
   function sendSticker(sticker: string) {
-    if (uploading || !cid) return;
+    if (uploading || !cid || chatBlocked) return;
     queueOutgoing(sticker);
     setShowStickers(false);
   }
@@ -2730,6 +2788,8 @@ function ChatInner() {
   }, [text, cid]);
 
   function send(effect: ChatBubbleEffect | null = null) {
+    // F4：受限时不入队（输入区已置灰，这里是防键盘/特效面板绕过）。
+    if (chatBlocked) return;
     const b = text.trim();
     if (!b || !cid) return;
     try { localStorage.removeItem('qz-chat-draft-' + cid); } catch { /* 静默 */ }
@@ -4258,6 +4318,21 @@ function ChatInner() {
           )}
         </div>
       )}
+      {/* F4：受限提示横幅（文案与原因与「我的」同款），输入区已置灰。 */}
+      {chatRestriction && (
+        <div className="im-chat-restriction" role="alert">
+          <span className="im-chat-restriction-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>{CHAT_RESTRICTION_COPY[chatRestriction.action_type].title}</strong>
+            <p>{CHAT_RESTRICTION_COPY[chatRestriction.action_type].detail}</p>
+            {chatRestriction.reason && <p>处理原因：{chatRestriction.reason}</p>}
+            <small>{formatChatRestrictionExpiry(chatRestriction.expires_at)}</small>
+            <div style={{ marginTop: 8 }}>
+              <AppealButton targetType="discipline" targetId={me} />
+            </div>
+          </div>
+        </div>
+      )}
       <form ref={composerRef} className="im-composer" onSubmit={e => { e.preventDefault(); send(); }}>
         <input ref={imageRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => sendImage(e.target.files?.[0])} />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => sendImage(e.target.files?.[0])} />
@@ -4271,7 +4346,7 @@ function ChatInner() {
           aria-label={showStickers ? '关闭附件菜单' : '打开附件菜单'}
           aria-expanded={showStickers}
           aria-controls="chat-attachment-tray"
-          disabled={uploading || recording}
+          disabled={uploading || recording || chatBlocked}
           onPointerDown={startAttachmentButtonPress}
           onPointerUp={endAttachmentButtonPress}
           onPointerCancel={endAttachmentButtonPress}
@@ -4306,7 +4381,7 @@ function ChatInner() {
             </span>
           </div>
         )}
-        <div className="im-input-wrap">
+        <div className={'im-input-wrap' + (chatBlocked ? ' im-input-wrap--blocked' : '')}>
           {useLiquidGlass ? (
             <LiquidGlass
               ref={inputGlassRef}
@@ -4328,7 +4403,7 @@ function ChatInner() {
               <span className="im-input-inner">
           <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
             aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
-            title="文字格式" disabled={uploading || recording}
+            title="文字格式" disabled={uploading || recording || chatBlocked}
             onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
             onClick={event => {
               // This control only opens/closes the format toolbar. It never applies
@@ -4362,13 +4437,13 @@ function ChatInner() {
               composerSelRef.current = sel;
             }}
             onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-            placeholder={recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
+            placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
           {!text.trim() && !voiceDraft && <button
             type="button"
             className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
             aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
             title="按住录音，松开发送前试听；向左滑动取消"
-            disabled={uploading}
+            disabled={uploading || chatBlocked}
             onPointerDown={startVoicePointer}
             onPointerMove={moveVoicePointer}
             onPointerUp={endVoicePointer}
@@ -4378,7 +4453,7 @@ function ChatInner() {
             {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
           </button>}
           {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
-            disabled={uploading || recording}
+            disabled={uploading || recording || chatBlocked}
             onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
             onPointerCancel={endSendButtonPress}
             onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
@@ -4389,7 +4464,7 @@ function ChatInner() {
           ) : (<>
           <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
             aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
-            title="文字格式" disabled={uploading || recording}
+            title="文字格式" disabled={uploading || recording || chatBlocked}
             onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
             onClick={event => {
               // This control only opens/closes the format toolbar. It never applies
@@ -4423,13 +4498,13 @@ function ChatInner() {
               composerSelRef.current = sel;
             }}
             onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-            placeholder={recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
+            placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
           {!text.trim() && !voiceDraft && <button
             type="button"
             className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
             aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
             title="按住录音，松开发送前试听；向左滑动取消"
-            disabled={uploading}
+            disabled={uploading || chatBlocked}
             onPointerDown={startVoicePointer}
             onPointerMove={moveVoicePointer}
             onPointerUp={endVoicePointer}
@@ -4439,7 +4514,7 @@ function ChatInner() {
             {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
           </button>}
           {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
-            disabled={uploading || recording}
+            disabled={uploading || recording || chatBlocked}
             onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
             onPointerCancel={endSendButtonPress}
             onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}

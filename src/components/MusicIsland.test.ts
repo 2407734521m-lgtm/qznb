@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EQUALIZER_BANDS, EQUALIZER_REST_LEVEL, MUSIC_ISLAND_PAUSE_HIDE_DELAY_MS, MUSIC_ISLAND_QUEUE_END_GRACE_MS, isEndedTrackPush, isMusicTrackFinished, isSameMusicTrack, musicTrackIdentity, resolveMusicEqualizerMode, resolveMusicIslandLabel, shouldCrossfadeMusicTrack, shouldMirrorEqualizerToRoot, shouldShowMainIsland, shouldWriteSpectrumBands } from './MusicIsland';
 import { hasNewIslandActivity, resolveIslandDockGesture, resolveIslandGestureSource, shouldCancelPendingIslandDock, shouldEndTracklessMusicActivity, shouldShowIslandHost, shouldShowMusicEmptyState, volumeIconAction } from './QianzhiMusicIslandActivity';
 import { resolveMetrics } from '../lib/island/config';
-import { createQianzhiIslandMetrics, qianzhiIslandMetrics } from '../lib/island/qianzhi-metrics';
+import { createQianzhiIslandMetrics, islandPreviewSensorWidth, qianzhiIslandMetrics } from '../lib/island/qianzhi-metrics';
 
 const track = (overrides = {}) => ({
   title: 'Hello',
@@ -39,6 +39,16 @@ describe('Qianzhi island geometry profile', () => {
     expect(custom.compact.sensorWidth).toBe(36);
     expect(custom.compact.height).toBe(38);
     expect(custom.minimal.height).toBe(38);
+  });
+
+  // F1：设置页预览药丸的中央空档必须与真岛同公式，否则预览与真岛
+  // 内部布局又会对不上。
+  it('keeps the settings preview gap on the same formula as the live island', () => {
+    expect(islandPreviewSensorWidth(104)).toBe(28);
+    for (const width of [88, 104, 120, 132, 144]) {
+      const live = resolveMetrics(createQianzhiIslandMetrics({ width, height: 32 }));
+      expect(islandPreviewSensorWidth(width)).toBe(live.compact.sensorWidth);
+    }
   });
 
 });

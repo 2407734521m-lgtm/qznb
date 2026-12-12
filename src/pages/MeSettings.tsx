@@ -11,6 +11,7 @@ import { useUserPreferences } from '../lib/useUserPreferences';
 import { applyFontSize, readFontSize, type FontSize } from '../lib/fontSize';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
+import { islandPreviewSensorWidth } from '../lib/island/qianzhi-metrics';
 import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
@@ -110,6 +111,9 @@ export default function MeSettings() {
   // 设置打开时真岛 chrome 本就隐藏（data-qz-island-settings-open），
   // 预览药丸即唯一预览面，拖动观感不变。
   const islandPreviewRef = useRef<HTMLSpanElement | null>(null);
+  const islandPreviewGapRef = useRef<HTMLSpanElement | null>(null);
+  // F1：预览空档宽度与真岛同公式，见 islandPreviewSensorWidth
+  //（src/lib/island/qianzhi-metrics.ts，默认宽 104 时为 28px）。
   const islandValsRef = useRef({ offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height });
   islandValsRef.current = { offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height };
   const islandLabelRefs = {
@@ -126,6 +130,8 @@ export default function MeSettings() {
     el.style.height = `${v.height}px`;
     el.style.top = `${20.5 + v.offsetY}px`;
     el.style.transform = `translateX(calc(-50% + ${v.offsetX}px))`;
+    const gap = islandPreviewGapRef.current;
+    if (gap) gap.style.width = `${islandPreviewSensorWidth(v.width)}px`;
   };
   // The preview pill shows the last song the island played (or a sample title
   // when nothing has played yet on this device), so it reads like the real
@@ -272,7 +278,23 @@ export default function MeSettings() {
         base: window.location.href,
       }));
       if (loadFailed && !musicdl) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
-    })();
+      // F2：加载失败不锁死 appLoadStartedRef，重开面板可再拉一次；失败时
+      // 各 App 的「检查更新」按钮仍是手动重试入口。
+      if (loadFailed) appLoadStartedRef.current = false;
+    })().catch(() => {
+      // 任一路抛错（如断网）也不能把面板钉在「正在拉取…」：先给固定下载
+      // 地址保底，并复位 ref 让重开面板重试。
+      if (!live) return;
+      setAppEntries(buildAppEntries({
+        settings: {},
+        musicdl: null,
+        current: currentApp,
+        role: '',
+        base: window.location.href,
+      }));
+      setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
+      appLoadStartedRef.current = false;
+    });
     return () => { live = false; };
   }, [expanded, currentApp]);
 
@@ -456,9 +478,12 @@ export default function MeSettings() {
         .qz-app-notes{white-space:pre-line}
         .qz-island-settings-stage{height:160px;margin:12px 0 14px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#f3f0eb,#eae6df)}
         .qz-island-settings-stage:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:rgba(5,5,6,.35)}
-        .qz-island-settings-preview{position:absolute;left:50%;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;overflow:hidden;border-radius:999px;background:#050506;box-shadow:0 5px 14px rgba(0,0,0,.2);transition:width .14s ease,height .14s ease,top .14s ease,transform .14s ease}
-        .qz-island-settings-preview-dot{flex:0 0 auto;color:rgba(255,255,255,.9);font-size:10px;line-height:1}
-        .qz-island-settings-preview-title{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.92);font-size:10px;line-height:1.2}
+        .qz-island-settings-preview{position:absolute;left:50%;display:flex;align-items:center;justify-content:flex-start;padding:0 10px;overflow:hidden;border-radius:999px;background:#050506;box-shadow:0 5px 14px rgba(0,0,0,.2);transition:width .14s ease,height .14s ease,top .14s ease,transform .14s ease}
+        .qz-island-settings-preview-dot{flex:0 0 auto;color:rgba(255,255,255,.9);font-size:10px;line-height:1;margin-right:6px}
+        .qz-island-settings-preview-title{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.92);font-size:10px;line-height:1.2;text-align:left}
+        .qz-island-settings-preview-gap{flex:0 0 auto;background:transparent}
+        .qz-island-settings-preview-eq{flex:0 0 auto;display:flex;align-items:flex-end;gap:2px;height:12px;margin-left:6px}
+        .qz-island-settings-preview-eq i{display:block;width:2px;border-radius:1px;background:rgba(255,255,255,.85)}
         .qz-island-range{display:block!important;padding:11px 0!important;border-bottom:1px solid #eee7dd}
         .qz-island-range>span{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#302b24}
         .qz-island-range b{font-size:12px;font-weight:600;color:#80513c;font-variant-numeric:tabular-nums}
@@ -506,7 +531,7 @@ export default function MeSettings() {
                   <GlassPanelPro open={expanded === row.panel} index={PANEL_ORDER.indexOf(row.panel)}>
                   <div className="qz-settings-panel">
                     {row.panel === 'island' && <>
-                      <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，药丸的位置和大小跟真机上看到的一样；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
+                      <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，位置与外尺寸与真机一致，内部按音乐药丸示意；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
                       <div className="qz-island-settings-stage" ref={islandStageRef} aria-label="灵动岛位置预览（屏幕顶部，等比）">
                         <span
                           ref={islandPreviewRef}
@@ -521,6 +546,8 @@ export default function MeSettings() {
                         >
                           <span className="qz-island-settings-preview-dot" aria-hidden="true">♫</span>
                           <span className="qz-island-settings-preview-title">{previewTrack?.title ?? '流沙'}</span>
+                          <span ref={islandPreviewGapRef} className="qz-island-settings-preview-gap" aria-hidden="true" style={{ width: islandPreviewSensorWidth(prefs.island.width) }} />
+                          <span className="qz-island-settings-preview-eq" aria-hidden="true"><i style={{ height: 5 }} /><i style={{ height: 10 }} /><i style={{ height: 7 }} /></span>
                         </span>
                       </div>
                       <label className="qz-island-range">

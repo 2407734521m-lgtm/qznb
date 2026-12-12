@@ -5,7 +5,7 @@ export interface AdminNavGroup {
 }
 
 /**
- * 后台唯一导航分组表：35 个页签各出现一次。
+ * 后台唯一导航分组表：36 个页签各出现一次。
  * 整理原则：先按“现在要处理什么”找入口，再按业务对象细分；
  * 审核中心是统一待办入口，专项页只做细查；沟通中心负责发送，
  * 通知中心负责查记录，避免同名功能不知道去哪一页。
@@ -32,7 +32,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
   {
     label: '内容与活动',
     description: '班级内容、公告、活动与招聘',
-    ids: ['contentManager', 'board', 'events', 'recruit', 'musicDownloads', 'cardsAdmin'],
+    ids: ['contentManager', 'board', 'events', 'recruit', 'musicDownloads', 'musicShared', 'cardsAdmin'],
   },
   {
     label: '消息触达',
@@ -69,6 +69,7 @@ export const ADMIN_TAB_SHORT_LABELS: Record<string, string> = {
   events: '活动',
   recruit: '招聘',
   musicDownloads: '下载',
+  musicShared: '共享',
   cardsAdmin: '贺卡',
   communication: '沟通',
   notifications: '通知',

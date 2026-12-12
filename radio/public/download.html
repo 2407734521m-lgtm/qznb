@@ -230,6 +230,20 @@
   .scan-badge.unsup { background:#fef3f2; color:#b42318; }
   .scan-overall { margin-top:10px; }
 .src-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px;vertical-align:1px;background:#eef2ff;color:#3730a3}.src-kugou{background:#e0f2fe;color:#075985}.src-qq{background:#dcfce7;color:#166534}.src-qishui{background:#ffe4e6;color:#9f1239}.src-bodian{background:#fef3c7;color:#92400e}.vip-badge{background:#fef3c7;color:#92400e}
+  .btn-warm { background:linear-gradient(135deg,#de8f3e,#bf671f); color:#fff; }
+  .shared-badge { background:#f2f4f7; color:#667085; }
+  #providersCard[hidden] { display:none !important; }
+  .prov-wrap { border-top:1px solid #f0f2f5; }
+  .prov-wrap:first-of-type { border-top:0; }
+  .prov-row { display:flex; gap:10px; align-items:center; padding:11px 0; }
+  .prov-main { flex:1; min-width:0; }
+  .prov-name { font-size:14px; font-weight:700; color:#101828; }
+  .prov-stat { font-size:12px; color:#667085; line-height:1.55; margin-top:2px; overflow-wrap:anywhere; }
+  .prov-actions { flex:none; }
+  .prov-confirm { margin:0 0 11px; }
+  .provider-qr-card { max-width:360px; }
+  #providerQrImg { width:min(236px,72vw); height:auto; aspect-ratio:1; padding:7px; margin:12px auto; border:1px solid #eaecf0; border-radius:16px; background:#fff; box-shadow:0 5px 18px rgba(16,24,40,.06); }
+  .qr-status-pill { display:inline-flex; align-items:center; justify-content:center; min-height:32px; padding:6px 12px; margin:0 auto 10px; border-radius:999px; background:#f2f4f7; color:#475467; font-size:12.5px; line-height:1.5; }
 </style>
 </head>
 <body>
@@ -290,14 +304,26 @@
     <button class="btn ghost" id="scanLaterBtn" type="button">稍后</button>
   </div>
 </div>
+<div class="gate-modal" id="providerQrModal" role="dialog" aria-modal="true" aria-labelledby="providerQrTitle">
+  <div class="gate-card provider-qr-card">
+    <button class="upd-close" id="providerQrClose" type="button" aria-label="关闭">×</button>
+    <h2 id="providerQrTitle">扫码绑定</h2>
+    <p id="providerQrHint">用对应 App 扫码，手机上确认后这里会自动完成绑定。</p>
+    <img id="providerQrImg" alt="扫码绑定二维码" hidden>
+    <div><span class="qr-status-pill" id="providerQrStat" role="status" aria-live="polite">正在生成二维码…</span></div>
+    <p class="err" id="providerQrErr" style="text-align:center;"></p>
+    <button class="btn btn-warm" id="providerQrRegen" type="button" hidden>重新生成二维码</button>
+    <button class="btn ghost" id="providerQrCancel" type="button">关闭</button>
+  </div>
+</div>
 <div class="wrap">
   <header class="page-head">
     <div class="eyebrow">QIANZHI MUSIC · MP3</div>
     <h1>音乐下载</h1>
-    <p class="sub">登录账号，连接网易云，选择歌曲并保存为 MP3。</p>
+    <p class="sub">登录本站即可搜歌试听，歌曲后标来源；扫码登录网易云后，还能读自己的歌单、下载完整版 MP3。</p>
     <details class="guide">
       <summary>使用说明与下载规则 <span aria-hidden="true">⌄</span></summary>
-      <div class="guide-copy">本页面仅供本站注册成员使用。先登录本站账号，再扫码登录网易云；页面只读取扫码账号自己的歌单与搜索结果。下载仅提供有可下载版权地址的歌曲；付费、VIP 或无版权地址的歌曲会显示“下不了”。网易云只返回试听片段时，可试听最多 30 秒，但不能下载该试听片段。</div>
+      <div class="guide-copy">本页面仅供本站注册成员使用。登录本站账号即可搜歌、试听，不用先扫码；歌曲名后会标来源（网易云 / 酷狗 / QQ音乐 / 汽水 / 波点），没绑自己的账号时用共享账号或匿名搜歌试听。在「我的音乐账号」里可逐个绑定五平台账号；自己的网易云歌单要扫码登录网易云后才能读。下载只下网易云完整版的免费地址：付费、VIP 或只有试听片段的歌下不了，会显示“下不了”；其他来源暂时只能试听，下载请选网易云完整版。</div>
     </details>
   </header>
 
@@ -309,6 +335,13 @@
   <div class="card" id="loginCard">
     <h2>网易云登录</h2>
     <div id="loginBox"><p class="mut">请先登录本站账号。</p></div>
+  </div>
+
+  <div class="card" id="providersCard" hidden>
+    <h2>我的音乐账号</h2>
+    <p class="mut" style="margin:0 0 4px;">逐个绑定五平台账号；没绑的平台，有共享账号时也能搜歌试听。网易云走上方扫码登录绑定。</p>
+    <div id="providersList"><p class="mut">正在读取绑定状态…</p></div>
+    <p class="err" id="providersErr"></p>
   </div>
 
   <section class="card" id="ncmCard" aria-labelledby="ncmTitle">
@@ -391,6 +424,10 @@
   var previewSeq = 0; // 每次开始/停止试听都递增；旧的异步回调凭序号过期作废
   var previewTrackId = '';
   var autoLinkKey = ''; // 已对该（本站账号 + 网易云账号）组合尝试过自动绑定，避免重复调 link
+  // 五平台绑定状态（/providers/status）；providersState 为 null 表示还没读到。
+  var providersState = null;
+  var providersSeq = 0; // 绑定状态请求序号，旧响应不覆盖新状态
+  var providerQr = { provider: '', label: '', key: '', timer: null, seq: 0, polls: 0 };
 
   function loadSiteSession() {
     try {
@@ -494,6 +531,12 @@
       }
       return r;
     });
+  }
+
+  // POST JSON 到 /api/dl/* 并解析响应；本站 Bearer 由 apiFetch 统一带。
+  function postJson(path, body) {
+    return apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d || {} }; }).catch(function () { return { ok: r.ok, status: r.status, d: {} }; }); });
   }
 
   function getLocal(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
@@ -676,11 +719,11 @@
     });
   }
   function showQrLoginBox() {
-    $('loginBox').innerHTML = '<p class="mut">未登录。登录后才能读你的歌单、拿到可下载的歌。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
+    $('loginBox').innerHTML = '<p class="mut">未登录。登录后才能读你的歌单、下载完整版；不登录也能在下面搜歌试听。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
     $('qrBtn').addEventListener('click', startQr);
   }
   function showExpiredBox() {
-    $('loginBox').innerHTML = '<p class="mut">网易云登录已失效，请重新扫码登录。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
+    $('loginBox').innerHTML = '<p class="mut">网易云登录已失效，歌单和下载完整版要重新扫码登录；搜歌试听不受影响。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
     $('qrBtn').addEventListener('click', startQr);
   }
   // 自动恢复：一次页面加载只试一次；不弹任何弹窗，失败就保持扫码态。
@@ -779,12 +822,15 @@
     pendingDownload = null;
   }
 
-  function openDownloadOptions(id, btn) {
-    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
-    if (!loggedIn) { setTrackStatus(id, '请先扫码登录网易云。'); return; }
-    var t = tracks.find(function (item) { return String(item.id) === String(id); });
+  function openDownloadOptions(trackOrId, btn) {
+    var t = (trackOrId && typeof trackOrId === 'object') ? trackOrId
+      : tracks.find(function (item) { return String(item.id) === String(trackOrId); });
     if (!t) return;
-    pendingDownload = { id:String(id), button:btn };
+    var id = String(t.id);
+    if (isNonNeteaseTrack(t)) { setTrackStatus(id, '这个来源暂时只能试听，下载请选网易云完整版。'); return; }
+    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
+    if (!loggedIn) { setTrackStatus(id, '下载网易云完整版要先扫码登录网易云（上方登录卡）。'); return; }
+    pendingDownload = { track:t, button:btn };
     $('downloadOptionsName').textContent = t.name || '未知歌曲';
     $('downloadOptionsMeta').textContent = [t.artist, t.album].filter(Boolean).join(' · ') || '未知歌手';
     var cover = $('downloadOptionsCover');
@@ -809,7 +855,7 @@
   function deviceLabel() { return inApp ? 'QianzhiMusicDL/1.0' : 'web'; }
 
   // 收藏与搜索历史按网易云账号分开保存在当前设备，不上传到服务端。
-  function localMusicKey(prefix) { return prefix + ':' + (myUserId || 'unknown'); }
+  function localMusicKey(prefix) { return prefix + ':' + (myUserId || (siteSession && siteSession.user_id) || 'unknown'); }
   function loadLocalList(key) {
     try {
       var value = JSON.parse(getLocal(key) || '[]');
@@ -820,13 +866,15 @@
   function isFavorite(id) {
     return getFavorites().some(function (t) { return String(t.id) === String(id); });
   }
-  function toggleFavorite(id) {
-    var t = tracks.find(function (item) { return String(item.id) === String(id); });
+  function toggleFavorite(trackOrId) {
+    var t = (trackOrId && typeof trackOrId === 'object') ? trackOrId
+      : tracks.find(function (item) { return String(item.id) === String(trackOrId); });
     if (!t) return;
+    var id = String(t.id);
     var list = getFavorites();
     var index = list.findIndex(function (item) { return String(item.id) === String(id); });
     if (index >= 0) list.splice(index, 1);
-    else list.unshift({ id:String(t.id), name:t.name || '', artist:t.artist || '', album:t.album || '', cover:t.cover || '', duration:Number(t.duration) || 0 });
+    else list.unshift({ id:String(t.id), name:t.name || '', artist:t.artist || '', album:t.album || '', cover:t.cover || '', duration:Number(t.duration) || 0, source:t.source || '', sourceLabel:t.sourceLabel || '', quality:t.quality || '', via:t.via || '', hash:t.hash || '', songmid:t.songmid || '', mediaId:t.mediaId || '', freeSign:t.freeSign || '' });
     setLocal(localMusicKey('qz_music_favorites_v1'), JSON.stringify(list.slice(0, 300)));
     if (mode === 'favorites') renderSavedTracks();
     else {
@@ -941,115 +989,175 @@
     return /[一-鿿]/.test(msg) ? msg : fallback;
   }
 
-  function previewTrack(id, btn) {
-    if (!siteSession || !loggedIn) { setTrackStatus(id, '请先完成登录。'); return; }
-    var t = tracks.find(function (item) { return String(item.id) === String(id); });
+  function isNonNeteaseTrack(t) {
+    return !!(t && t.source && t.source !== 'netease');
+  }
+
+  // 共享账号音源在来源徽标旁加小字「共享」（结果里已带 via 或试听接口返回 via 时）。
+  function markSharedBadge(id) {
+    var key = (window.CSS && CSS.escape) ? CSS.escape(String(id)) : String(id);
+    var stat = document.querySelector('[data-stat="' + key + '"]');
+    var row = stat && stat.closest ? stat.closest('.track') : null;
+    var nameEl = row ? row.querySelector('.tname') : null;
+    if (!nameEl || nameEl.querySelector('.shared-badge')) return;
+    var badge = document.createElement('span');
+    badge.className = 'src-badge shared-badge';
+    badge.textContent = '共享';
+    nameEl.appendChild(badge);
+  }
+
+  function previewTrack(trackOrId, btn) {
+    var t = (trackOrId && typeof trackOrId === 'object') ? trackOrId
+      : tracks.find(function (item) { return String(item.id) === String(trackOrId); });
     if (!t) return;
+    var id = String(t.id);
+    // 搜歌试听只需本站登录：非网易云走 /preview（共享账号/匿名或已绑账号），
+    // 网易云保持原 /song/url 路径，服务端决定用本人还是共享账号取源。
+    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
     stopPreview(true);
     var seq = ++previewSeq;
-    previewTrackId = String(id);
+    previewTrackId = id;
     if (btn) btn.disabled = true;
     setTrackStatus(id, '正在准备试听音源…');
-    apiFetch('/song/url?id=' + encodeURIComponent(id) + '&quality=standard&name=' + encodeURIComponent(t.name || '') + '&artist=' + encodeURIComponent(t.artist || ''), { credentials:'same-origin' })
-      .then(function (r) { return r.json(); })
+    var request;
+    if (isNonNeteaseTrack(t)) {
+      var body = { provider: t.source, id: t.id };
+      ['hash', 'songmid', 'mediaId', 'freeSign'].forEach(function (k) {
+        if (t[k] != null && t[k] !== '') body[k] = t[k];
+      });
+      request = postJson('/preview', body).then(function (res) {
+        if (!res.ok || !res.d || res.d.ok === false || !res.d.url) {
+          throw new Error(linkErrorText(res.d, '这个来源暂时没有可试听的地址'));
+        }
+        return res.d;
+      });
+    } else {
+      request = apiFetch('/song/url?id=' + encodeURIComponent(id) + '&quality=standard&name=' + encodeURIComponent(t.name || '') + '&artist=' + encodeURIComponent(t.artist || ''), { credentials:'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          // 网易云可能只返回 freeTrialInfo 对应的试听片段。试听允许使用该片段，
+          // 但下载流程仍会单独拒绝 trial=true，不能把试听地址当作完整 MP3 下载。
+          if (!d || !d.url || d.playable !== true) {
+            throw new Error((d && d.message) || '这首歌当前没有可用的试听地址');
+          }
+          return d;
+        });
+    }
+    request
       .then(function (d) {
         if (seq !== previewSeq) return; // 已切到别的歌或已关闭：旧结果直接丢弃
-        // 网易云可能只返回 freeTrialInfo 对应的试听片段。试听允许使用该片段，
-        // 但下载流程仍会单独拒绝 trial=true，不能把试听地址当作完整 MP3 下载。
-        if (!d || !d.url || d.playable !== true) {
-          throw new Error((d && d.message) || '这首歌当前没有可用的试听地址');
-        }
-        var audio = $('previewAudio');
-        $('previewTitle').textContent = (t.name || '未知歌曲') + ' · ' + (t.artist || '未知歌手');
-        $('previewCountdown').textContent = d.trial === true ? '试听片段 · 最多 30 秒' : '最多试听 30 秒';
-        $('previewPanel').hidden = false;
-        previewRemaining = 30;
-        previewPlayedSeconds = 0;
-        previewLastCurrentTime = 0;
-        // 不能把网易云原始 CDN 地址直接交给浏览器：部分音源要求 music.163.com Referer，
-        // 手机浏览器直连时会返回拒绝页，导致 MEDIA_ERR_SRC_NOT_SUPPORTED。
-        // 复用 Worker 的 /api/audio 代理，由服务端补齐 Referer/UA，并转发 Range 请求。
-        audio.src = '/api/audio?url=' + encodeURIComponent(d.url);
-        audio.load();
-
-        audio.onplay = function () {
-          if (seq !== previewSeq) return;
-          if (previewTimer) return;
-          previewLastCurrentTime = Number(audio.currentTime) || 0;
-          previewTimer = setInterval(function () {
-            if (seq !== previewSeq) { clearInterval(previewTimer); previewTimer = null; return; }
-            var currentTime = Number(audio.currentTime) || 0;
-            if (audio.paused || audio.ended || audio.seeking) {
-              previewLastCurrentTime = currentTime;
-              return;
-            }
-            // 以真实播放进度计时：缓冲、暂停不消耗试听时长；拖动进度条也不能跳过 30 秒额度。
-            var delta = currentTime - previewLastCurrentTime;
-            if (delta > 0) previewPlayedSeconds += delta;
-            previewLastCurrentTime = currentTime;
-            previewRemaining = Math.max(0, 30 - previewPlayedSeconds);
-            $('previewCountdown').textContent = '剩余 ' + Math.ceil(previewRemaining) + ' 秒';
-            if (previewRemaining <= 0.02) finishPreviewAtLimit(id, audio, seq);
-          }, 250);
-          setTrackStatus(id, d.trial === true ? '正在试听网易云试听片段 · 最多 30 秒' : '正在试听 · 最多 30 秒');
-        };
-        audio.onpause = function () {
-          if (seq !== previewSeq) return;
-          previewLastCurrentTime = Number(audio.currentTime) || 0;
-        };
-        audio.onseeking = function () {
-          if (seq !== previewSeq) return;
-          previewLastCurrentTime = Number(audio.currentTime) || 0;
-        };
-        audio.onseeked = function () {
-          if (seq !== previewSeq) return;
-          previewLastCurrentTime = Number(audio.currentTime) || 0;
-        };
-        audio.onended = function () {
-          if (seq !== previewSeq) return;
-          if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
-          previewLastCurrentTime = Number(audio.currentTime) || 0;
-          $('previewCountdown').textContent = '试听片段播放完毕';
-          setTrackStatus(id, '试听片段播放完毕');
-        };
-        audio.onerror = function () {
-          if (seq !== previewSeq) return;
-          if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
-          $('previewCountdown').textContent = '音源加载失败';
-          setTrackStatus(id, '试听失败：音源加载失败，请稍后重试。');
-        };
-
-        // 某些手机浏览器会阻止异步请求完成后的自动播放；播放器仍保持可用，
-        // 用户点击原生播放键即可开始，30 秒计时从真正播放时开始。
-        try {
-          var play = audio.play();
-          if (play && typeof play.then === 'function') {
-            play.catch(function (e) {
-              if (seq !== previewSeq) return; // 已被切歌/关闭打断，不是失败
-              if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) {
-                // 自动播放被拦，或播放刚起步就被暂停打断：音源还在，点播放键即可续上
-                $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
-                setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
-              } else if (e && e.name === 'NotSupportedError') {
-                $('previewCountdown').textContent = '音源暂时放不了';
-                setTrackStatus(id, '播放失败：这个音源暂时放不了，请换一首或稍后重试。');
-              } else {
-                $('previewCountdown').textContent = '播放失败';
-                setTrackStatus(id, '播放失败：请稍后重试，或换一首试听。');
-              }
-            });
-          }
-        } catch (e) {
-          if (seq !== previewSeq) return;
-          $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
-          setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
-        }
+        if (d.via === 'shared') { t.via = 'shared'; markSharedBadge(id); }
+        startPreviewPlayback(id, t, d, seq);
       })
       .catch(function (e) {
         if (seq !== previewSeq) return;
         setTrackStatus(id, '无法试听：' + previewErrorText(e, '网络错误，请稍后重试'));
       })
       .finally(function () { if (btn) btn.disabled = false; });
+  }
+
+  // 试听播放器（网易云与非网易云共用）：30 秒额度按真实播放进度计，
+  // 切歌/关闭靠 previewSeq 序号作废旧回调，旧 play() 被打断不报英文原错。
+  function startPreviewPlayback(id, t, d, seq) {
+    var audio = $('previewAudio');
+    var isTrial = d.trial === true;
+    $('previewTitle').textContent = (t.name || '未知歌曲') + ' · ' + (t.artist || '未知歌手');
+    $('previewCountdown').textContent = isTrial ? '试听片段 · 最多 30 秒' : '最多试听 30 秒';
+    $('previewPanel').hidden = false;
+    previewRemaining = 30;
+    previewPlayedSeconds = 0;
+    previewLastCurrentTime = 0;
+    // 网易云原始 CDN 地址不能直接交给浏览器（部分音源要求 music.163.com Referer，
+    // 手机浏览器直连会被拒），走 Worker 的 /api/audio 代理补 Referer/UA 并转发 Range。
+    // 非网易云 /preview 返回的地址先直连；直连加载失败时再兜底走同一代理试一次。
+    var directUrl = String(d.url || '');
+    var triedProxy = !isNonNeteaseTrack(t);
+    audio.src = triedProxy ? '/api/audio?url=' + encodeURIComponent(directUrl) : directUrl;
+    audio.load();
+
+    function tryPlay() {
+      // 某些手机浏览器会阻止异步请求完成后的自动播放；播放器仍保持可用，
+      // 用户点击原生播放键即可开始，30 秒计时从真正播放时开始。
+      try {
+        var play = audio.play();
+        if (play && typeof play.then === 'function') {
+          play.catch(function (e) {
+            if (seq !== previewSeq) return; // 已被切歌/关闭打断，不是失败
+            if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) {
+              // 自动播放被拦，或播放刚起步就被暂停打断：音源还在，点播放键即可续上
+              $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
+              setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
+            } else if (e && e.name === 'NotSupportedError') {
+              $('previewCountdown').textContent = '音源暂时放不了';
+              setTrackStatus(id, '播放失败：这个音源暂时放不了，请换一首或稍后重试。');
+            } else {
+              $('previewCountdown').textContent = '播放失败';
+              setTrackStatus(id, '播放失败：请稍后重试，或换一首试听。');
+            }
+          });
+        }
+      } catch (e) {
+        if (seq !== previewSeq) return;
+        $('previewCountdown').textContent = '音源已就绪 · 点击播放开始 30 秒试听';
+        setTrackStatus(id, '音源已准备好，请点击播放器的播放键开始试听。');
+      }
+    }
+
+    audio.onplay = function () {
+      if (seq !== previewSeq) return;
+      if (previewTimer) return;
+      previewLastCurrentTime = Number(audio.currentTime) || 0;
+      previewTimer = setInterval(function () {
+        if (seq !== previewSeq) { clearInterval(previewTimer); previewTimer = null; return; }
+        var currentTime = Number(audio.currentTime) || 0;
+        if (audio.paused || audio.ended || audio.seeking) {
+          previewLastCurrentTime = currentTime;
+          return;
+        }
+        // 以真实播放进度计时：缓冲、暂停不消耗试听时长；拖动进度条也不能跳过 30 秒额度。
+        var delta = currentTime - previewLastCurrentTime;
+        if (delta > 0) previewPlayedSeconds += delta;
+        previewLastCurrentTime = currentTime;
+        previewRemaining = Math.max(0, 30 - previewPlayedSeconds);
+        $('previewCountdown').textContent = '剩余 ' + Math.ceil(previewRemaining) + ' 秒';
+        if (previewRemaining <= 0.02) finishPreviewAtLimit(id, audio, seq);
+      }, 250);
+      setTrackStatus(id, (isTrial ? '正在试听试听片段 · 最多 30 秒' : '正在试听 · 最多 30 秒') + (d.via === 'shared' ? '（共享账号）' : ''));
+    };
+    audio.onpause = function () {
+      if (seq !== previewSeq) return;
+      previewLastCurrentTime = Number(audio.currentTime) || 0;
+    };
+    audio.onseeking = function () {
+      if (seq !== previewSeq) return;
+      previewLastCurrentTime = Number(audio.currentTime) || 0;
+    };
+    audio.onseeked = function () {
+      if (seq !== previewSeq) return;
+      previewLastCurrentTime = Number(audio.currentTime) || 0;
+    };
+    audio.onended = function () {
+      if (seq !== previewSeq) return;
+      if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+      previewLastCurrentTime = Number(audio.currentTime) || 0;
+      $('previewCountdown').textContent = '试听片段播放完毕';
+      setTrackStatus(id, '试听片段播放完毕');
+    };
+    audio.onerror = function () {
+      if (seq !== previewSeq) return;
+      if (!triedProxy && /^https?:\/\//.test(directUrl)) {
+        triedProxy = true;
+        audio.src = '/api/audio?url=' + encodeURIComponent(directUrl);
+        audio.load();
+        tryPlay();
+        return;
+      }
+      if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+      $('previewCountdown').textContent = '音源加载失败';
+      setTrackStatus(id, '试听失败：音源加载失败，请稍后重试。');
+    };
+
+    tryPlay();
   }
 
   // 下载日志走同源代理 /api/dl/log-download，不直连 supabase.co（手机网络发不出去）。
@@ -1130,7 +1238,7 @@
       div.className = 'track';
       var fav = isFavorite(t.id);
       div.innerHTML = '<div class="track-art"><img class="track-cover" alt="" loading="lazy"><span class="track-art-fallback"' + (t.cover ? ' hidden' : '') + '>♫</span></div>' +
-        '<div class="tinfo"><div class="tname">' + esc(t.name) + (t.sourceLabel ? '<span class="src-badge src-' + esc(t.source || '') + '">' + esc(t.sourceLabel) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' : '') + (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') + (t.trial ? '<span class="src-badge">试听30秒</span>' : '') + '</div>' +
+        '<div class="tinfo"><div class="tname">' + esc(t.name) + (t.sourceLabel ? '<span class="src-badge src-' + esc(t.source || '') + '">' + esc(t.sourceLabel) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' : '') + (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') + (t.trial ? '<span class="src-badge">试听30秒</span>' : '') + (t.via === 'shared' ? '<span class="src-badge shared-badge">共享</span>' : '') + '</div>' +
         '<div class="tmeta">' + esc(t.artist || '') + ' · ' + fmtDur(t.duration) + (t.album ? ' · ' + esc(t.album) : '') + '</div>' +
         '<div class="tstat" data-stat="' + esc(t.id) + '"></div>' +
         '<div class="prog" data-prog="' + esc(t.id) + '"><i></i></div></div>' +
@@ -1155,17 +1263,20 @@
       var preview = div.querySelector('[data-preview]');
       var favBtn = div.querySelector('[data-fav]');
       var lyricsSave = div.querySelector('[data-lyrics-save]');
-      dl.addEventListener('click', function () { openDownloadOptions(String(t.id), dl); });
-      preview.addEventListener('click', function () { previewTrack(String(t.id), preview); });
-      favBtn.addEventListener('click', function () { toggleFavorite(String(t.id)); });
+      dl.addEventListener('click', function () { openDownloadOptions(t, dl); });
+      preview.addEventListener('click', function () { previewTrack(t, preview); });
+      favBtn.addEventListener('click', function () { toggleFavorite(t); });
       lyricsSave.addEventListener('click', function () { downloadPendingLyrics(String(t.id), lyricsSave); });
     });
   }
+  // locked = 网易云未登录。搜歌/试听只需本站登录（共享账号/匿名取源），
+  // 只有「我的歌单 / 我的收藏」随网易云登录锁；本站没登录时全锁。
   function setLocked(locked) {
-    $('kw').disabled = locked;
-    $('searchBtn').disabled = locked;
-    $('favBtn').disabled = locked;
-    $('savedBtn').disabled = locked;
+    var searchLocked = !siteSession;
+    $('kw').disabled = searchLocked;
+    $('searchBtn').disabled = searchLocked;
+    $('favBtn').disabled = locked || searchLocked;
+    $('savedBtn').disabled = locked || searchLocked;
     if (locked) { $('moreBtn').style.display = 'none'; }
   }
 
@@ -1175,7 +1286,7 @@
     $('tracks').innerHTML = '';
     $('playlists').innerHTML = '';
     $('plTitle').textContent = '我的歌单';
-    $('listMeta').textContent = siteSession ? '未登录，请先扫码登录。' : '请先登录本站账号。';
+    $('listMeta').textContent = siteSession ? '登录本站即可搜歌试听（歌曲后标来源）；想看自己的歌单，再扫码登录网易云。' : '请先登录本站账号。';
     renderSearchHistory();
   }
 
@@ -1210,9 +1321,10 @@
         if (!d || d.loggedIn === false) {
           loggedIn = false; myUserId = '';
           neteaseNickname = '';
-          setLocked(true); clearMusic();
-          hideBindConfirm(); renderSyncStatus();
-          $('loginBox').innerHTML = '<p class="mut">登录已失效，请重新扫码登录。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
+          setLocked(true);
+          if (mode !== 'search') clearMusic();
+          hideBindConfirm(); renderSyncStatus(); loadProviders();
+          $('loginBox').innerHTML = '<p class="mut">网易云登录已失效，歌单和下载完整版要重新扫码登录；搜歌试听不受影响。</p><button class="btn" id="qrBtn" type="button">扫码登录</button>';
           $('qrBtn').addEventListener('click', startQr);
           return;
         }
@@ -1246,9 +1358,12 @@
 
   function doSearch() {
     if (!siteSession) { $('listMeta').textContent = '请先登录本站账号。'; return; }
-    if (!loggedIn) { $('listMeta').textContent = '请先扫码登录，登录后才能搜索。'; return; }
     var kw = $('kw').value.trim();
-    if (!kw) { renderPlaylists(); return; }
+    if (!kw) {
+      if (loggedIn) { renderPlaylists(); }
+      else { $('listMeta').textContent = '输入歌名或歌手就能搜；自己的歌单要先扫码登录网易云。'; }
+      return;
+    }
     stopPreview(true);
     mode = 'search'; currentKw = kw; offset = 0; tracks = [];
     saveSearchHistory(kw);
@@ -1263,14 +1378,17 @@
         renderTracks(tracks, false);
         $('moreBtn').style.display = 'none';
       })
-      .catch(function () { $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
+      .catch(function () { if (siteAuthLost) return; $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
   }
 
-  function downloadTrack(id, btn, includeLyrics) {
-    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
-    if (!loggedIn) { setTrackStatus(id, '请先扫码登录。'); return; }
-    var t = tracks.find(function (x) { return String(x.id) === String(id); });
+  function downloadTrack(trackOrId, btn, includeLyrics) {
+    var t = (trackOrId && typeof trackOrId === 'object') ? trackOrId
+      : tracks.find(function (x) { return String(x.id) === String(trackOrId); });
     if (!t) return;
+    var id = String(t.id);
+    if (isNonNeteaseTrack(t)) { setTrackStatus(id, '这个来源暂时只能试听，下载请选网易云完整版。'); return; }
+    if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
+    if (!loggedIn) { setTrackStatus(id, '下载网易云完整版要先扫码登录网易云（上方登录卡）。'); return; }
     var row = btn && btn.closest ? btn.closest('.track') : null;
     var lyricsBtn = row ? row.querySelector('[data-lyrics-save]') : null;
     if (lyricsBtn) {
@@ -1419,6 +1537,7 @@
   function stopQr() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } }
 
   function renderSiteLoggedOut(msg) {
+    hideProvidersCard();
     var box = $('siteBox');
     box.innerHTML = '<div class="sitefield"><input type="text" id="siteIdent" placeholder="QQ 邮箱或用户名" autocomplete="username" autocapitalize="off" spellcheck="false"><input type="password" id="sitePw" placeholder="本站密码" autocomplete="current-password"></div>' +
       '<p class="err" id="siteErr">' + esc(msg || '') + '</p>' +
@@ -1432,6 +1551,8 @@
     var box = $('siteBox');
     box.innerHTML = '<p class="mut">已登录本站账号：<strong style="color:var(--ink);">' + esc(siteSession.label || '') + '</strong></p>' +
       '<div class="row" style="margin-top:10px;"><button class="btn ghost" id="siteLogoutBtn" type="button">退出本站登录</button></div>';
+    setLocked(!loggedIn);
+    loadProviders();
     $('siteLogoutBtn').addEventListener('click', function () {
       stopQr();
       var btn = $('siteLogoutBtn');
@@ -1542,15 +1663,18 @@
           showLoggedIn(info);
           renderSyncStatus();
           ensureNetEaseLink();
+          loadProviders();
           loadMyPlaylists();
         }
         else {
           loggedIn = false; myUserId = '';
           neteaseNickname = '';
           setLocked(true);
-          clearMusic();
+          // 网易云未登录不抹搜索结果：本站登录就能搜歌试听。
+          if (mode !== 'search') clearMusic();
           hideBindConfirm();
           renderSyncStatus();
+          loadProviders();
           // 刚扫码成功就报未登录，多半是上游还没认出新凭证：等 2.5 秒再查一次，
           // 还不行才走恢复/扫码流程，别一上来就把人弹回二维码。
           if (justQrLoggedIn) {
@@ -1574,6 +1698,7 @@
       })
       .catch(function () {
         if (siteAuthLost) return;
+        setLocked(!loggedIn); // 网易云状态没查到也不挡搜歌（本站已登录即可）
         if (justQrLoggedIn) {
           justQrLoggedIn = false;
           $('loginBox').innerHTML = '<p class="mut">登录成功，正在确认…</p>';
@@ -1581,6 +1706,246 @@
           return;
         }
         $('loginBox').innerHTML = '<p class="mut">登录状态检查失败，检查网络后刷新页面重试。</p>';
+      });
+  }
+
+
+  // ---- 我的音乐账号：五平台绑定状态 / 扫码绑定 / 解绑 ----
+  // 接口同源 /api/dl/providers/*，本站 Bearer 由 apiFetch 带；网易云行只说明
+  // 走上方扫码登录绑定（已有流程），其余四平台在这里扫码绑定/解绑。
+  var PROVIDER_DEFS = [
+    { provider: 'netease', label: '网易云音乐' },
+    { provider: 'kugou', label: '酷狗音乐' },
+    { provider: 'qq', label: 'QQ音乐' },
+    { provider: 'qishui', label: '汽水音乐' },
+    { provider: 'bodian', label: '波点音乐' }
+  ];
+  var PROVIDER_ALIASES = { qqmusic: 'qq' };
+
+  function hideProvidersCard() {
+    closeProviderQr();
+    providersState = null;
+    var card = $('providersCard');
+    if (card) card.hidden = true;
+  }
+
+  function loadProviders() {
+    var card = $('providersCard');
+    if (!card) return;
+    if (!siteSession) { card.hidden = true; return; }
+    card.hidden = false;
+    var seq = ++providersSeq;
+    apiFetch('/providers/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d || {} }; }).catch(function () { return { ok: r.ok, d: {} }; }); })
+      .then(function (res) {
+        if (seq !== providersSeq || !siteSession) return;
+        if (!res.ok || !Array.isArray(res.d.providers)) {
+          throw new Error(linkErrorText(res.d, '绑定状态读取失败'));
+        }
+        var byId = {};
+        res.d.providers.forEach(function (p) {
+          if (!p || !p.provider) return;
+          var id = PROVIDER_ALIASES[p.provider] || p.provider;
+          byId[id] = {
+            provider: id,
+            label: p.label || '',
+            bound: p.bound === true,
+            nickname: p.nickname || '',
+            sharedAvailable: p.sharedAvailable === true
+          };
+        });
+        providersState = PROVIDER_DEFS.map(function (def) {
+          var got = byId[def.provider];
+          return got ? { provider: def.provider, label: got.label || def.label, bound: got.bound, nickname: got.nickname, sharedAvailable: got.sharedAvailable }
+                     : { provider: def.provider, label: def.label, bound: false, nickname: '', sharedAvailable: false };
+        });
+        // 后端若多回了未知平台，也如实列出来，不吞掉。
+        Object.keys(byId).forEach(function (id) {
+          if (!providersState.some(function (p) { return p.provider === id; })) providersState.push(byId[id]);
+        });
+        var errEl = $('providersErr');
+        if (errEl) errEl.textContent = '';
+        renderProviders();
+      })
+      .catch(function (e) {
+        if (seq !== providersSeq || siteAuthLost || !siteSession) return;
+        var msg = previewErrorText(e, '绑定状态读取失败，检查网络后重试。');
+        if (providersState) {
+          var errEl = $('providersErr');
+          if (errEl) errEl.textContent = msg;
+          return;
+        }
+        var list = $('providersList');
+        if (list) {
+          list.innerHTML = '<p class="mut">' + esc(msg) + '</p>' +
+            '<div class="row"><button class="btn ghost" id="providersRetryBtn" type="button">重试</button></div>';
+          $('providersRetryBtn').addEventListener('click', loadProviders);
+        }
+      });
+  }
+
+  function providerStatusText(p) {
+    if (p.provider === 'netease') {
+      if (p.bound) return '已绑定' + (p.nickname ? ' · ' + p.nickname : '') + '（在上方网易云登录卡管理）';
+      return '未绑定 · 走上方「网易云登录」扫码绑定' + (p.sharedAvailable ? '；未绑也能搜歌试听（共享账号）' : '');
+    }
+    if (p.bound) return '已绑定' + (p.nickname ? ' · ' + p.nickname : '');
+    if (p.sharedAvailable) return '未绑也能搜歌试听（共享账号）';
+    return '未绑定';
+  }
+
+  function renderProviders() {
+    var list = $('providersList');
+    if (!list || !providersState) return;
+    list.innerHTML = '';
+    providersState.forEach(function (p) {
+      var wrap = document.createElement('div');
+      wrap.className = 'prov-wrap';
+      var row = document.createElement('div');
+      row.className = 'prov-row';
+      row.innerHTML = '<div class="prov-main"><div class="prov-name">' + esc(p.label) + '</div>' +
+        '<div class="prov-stat">' + esc(providerStatusText(p)) + '</div></div>' +
+        '<div class="prov-actions"></div>';
+      wrap.appendChild(row);
+      var actions = row.querySelector('.prov-actions');
+      if (p.provider !== 'netease') {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        if (p.bound) {
+          btn.className = 'btn ghost';
+          btn.textContent = '解绑';
+          btn.addEventListener('click', function () { showProviderUnlinkConfirm(wrap, p); });
+        } else {
+          btn.className = 'btn btn-warm';
+          btn.textContent = '扫码绑定';
+          btn.addEventListener('click', function () { openProviderQr(p); });
+        }
+        actions.appendChild(btn);
+      }
+      list.appendChild(wrap);
+    });
+  }
+
+  // 解绑二次确认（站内卡片，不用 confirm）。
+  function showProviderUnlinkConfirm(wrap, p) {
+    if (wrap.querySelector('.prov-confirm')) return;
+    var box = document.createElement('div');
+    box.className = 'confirm-box prov-confirm';
+    box.innerHTML = '<p class="mut" style="margin:0 0 4px;">确定解绑' + esc(p.label) + (p.nickname ? '（' + esc(p.nickname) + '）' : '') + '吗？解绑后这个平台回到共享账号/匿名搜歌试听。</p>' +
+      '<p class="err"></p>' +
+      '<div class="row"><button class="btn btn-warm" type="button" data-act="yes">确认解绑</button>' +
+      '<button class="btn ghost" type="button" data-act="no">取消</button></div>';
+    wrap.appendChild(box);
+    var yes = box.querySelector('[data-act="yes"]');
+    var no = box.querySelector('[data-act="no"]');
+    var errEl = box.querySelector('.err');
+    no.addEventListener('click', function () { box.remove(); });
+    yes.addEventListener('click', function () {
+      yes.disabled = true; no.disabled = true;
+      errEl.textContent = '';
+      postJson('/providers/unlink', { provider: p.provider })
+        .then(function (res) {
+          if (!res.ok || (res.d && res.d.ok === false)) {
+            throw new Error(linkErrorText(res.d, '解绑失败，请重试。'));
+          }
+          loadProviders();
+        })
+        .catch(function (e) {
+          if (siteAuthLost) return;
+          errEl.textContent = previewErrorText(e, '解绑失败，请检查网络后重试。');
+          yes.disabled = false; no.disabled = false;
+        });
+    });
+  }
+
+  function setProviderQrStatus(text) {
+    var el = $('providerQrStat');
+    if (el) el.textContent = text;
+  }
+  function stopProviderQrPolling() {
+    if (providerQr.timer) { clearInterval(providerQr.timer); providerQr.timer = null; }
+  }
+  function closeProviderQr() {
+    providerQr.seq += 1; // 作废在途的取码/轮询响应，关掉后不再回写弹窗
+    stopProviderQrPolling();
+    var modal = $('providerQrModal');
+    if (modal) modal.classList.remove('open');
+  }
+  function openProviderQr(p) {
+    providerQr.provider = p.provider;
+    providerQr.label = p.label;
+    $('providerQrTitle').textContent = '扫码绑定 · ' + p.label;
+    $('providerQrHint').textContent = '用' + p.label + ' App 扫码，手机上确认后这里会自动完成绑定。';
+    $('providerQrModal').classList.add('open');
+    startProviderQr();
+  }
+  function providerQrFailed(seq, message) {
+    if (seq !== providerQr.seq) return;
+    stopProviderQrPolling();
+    setProviderQrStatus(message);
+    $('providerQrRegen').hidden = false;
+  }
+  function startProviderQr() {
+    var seq = ++providerQr.seq;
+    stopProviderQrPolling();
+    providerQr.key = '';
+    providerQr.polls = 0;
+    $('providerQrImg').hidden = true;
+    $('providerQrImg').removeAttribute('src');
+    $('providerQrRegen').hidden = true;
+    $('providerQrErr').textContent = '';
+    setProviderQrStatus('正在生成二维码…');
+    postJson('/providers/qr/key', { provider: providerQr.provider })
+      .then(function (res) {
+        if (seq !== providerQr.seq) return null;
+        if (!res.ok || !res.d || !res.d.key) throw new Error(linkErrorText(res.d, '二维码生成失败，请重试。'));
+        providerQr.key = String(res.d.key);
+        return postJson('/providers/qr/create', { provider: providerQr.provider, key: providerQr.key });
+      })
+      .then(function (res) {
+        if (!res || seq !== providerQr.seq) return;
+        if (!res.ok || !res.d || !res.d.img) throw new Error(linkErrorText(res.d, '二维码生成失败，请重试。'));
+        var img = $('providerQrImg');
+        img.src = String(res.d.img);
+        img.hidden = false;
+        setProviderQrStatus('等待扫码…');
+        providerQr.timer = setInterval(function () { pollProviderQr(seq); }, 2000);
+      })
+      .catch(function (e) {
+        if (seq !== providerQr.seq || siteAuthLost) return;
+        providerQrFailed(seq, previewErrorText(e, '二维码生成失败，检查网络后重试。'));
+      });
+  }
+  function pollProviderQr(seq) {
+    if (seq !== providerQr.seq) return;
+    providerQr.polls += 1;
+    if (providerQr.polls > 180) { // 约 6 分钟还没确认，按过期处理，不无限轮询
+      providerQrFailed(seq, '等太久了，二维码可能已过期，点重新生成再试。');
+      return;
+    }
+    postJson('/providers/qr/check', { provider: providerQr.provider, key: providerQr.key })
+      .then(function (res) {
+        if (seq !== providerQr.seq) return;
+        var d = res.d || {};
+        if (!res.ok && !d.state) throw new Error(linkErrorText(d, '绑定状态查询失败'));
+        if (d.state === 'confirmed') {
+          stopProviderQrPolling();
+          setProviderQrStatus('绑定成功' + (d.nickname ? ' · ' + d.nickname : ''));
+          loadProviders();
+          setTimeout(function () { if (seq === providerQr.seq) closeProviderQr(); }, 1000);
+        } else if (d.state === 'scanned') {
+          setProviderQrStatus('已扫码，手机上点确认…');
+        } else if (d.state === 'expired') {
+          providerQrFailed(seq, '二维码过期了，点重新生成再扫。');
+        } else if (d.state === 'error') {
+          providerQrFailed(seq, d.message || '绑定失败，点重新生成再试。');
+        } else {
+          setProviderQrStatus(d.message || '等待扫码…');
+        }
+      })
+      .catch(function () {
+        if (seq !== providerQr.seq || siteAuthLost) return;
+        setProviderQrStatus('网络有点慢，正在重试…'); // 下一轮继续查
       });
   }
 
@@ -1898,7 +2263,14 @@
     var includeLyrics = $('downloadLyricsCheckbox').checked;
     $('downloadOptionsModal').classList.remove('open');
     pendingDownload = null;
-    downloadTrack(selected.id, selected.button, includeLyrics);
+    downloadTrack(selected.track, selected.button, includeLyrics);
+  });
+
+  $('providerQrClose').addEventListener('click', closeProviderQr);
+  $('providerQrCancel').addEventListener('click', closeProviderQr);
+  $('providerQrRegen').addEventListener('click', startProviderQr);
+  $('providerQrModal').addEventListener('click', function (event) {
+    if (event.target === $('providerQrModal')) closeProviderQr();
   });
 
   $('searchBtn').addEventListener('click', doSearch);

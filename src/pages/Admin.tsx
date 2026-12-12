@@ -46,6 +46,7 @@ import AdminRecruit from '../components/AdminRecruit';
 import AdminAuthorizedRequests from '../components/AdminAuthorizedRequests';
 import AdminSongWall from '../components/AdminSongWall';
 import AdminMusicDownloads from '../components/AdminMusicDownloads';
+import AdminMusicShared from '../components/AdminMusicShared';
 import AdminBulkEmail from '../components/AdminBulkEmail';
 import AdminAccountManagement from '../components/AdminAccountManagement';
 import AdminCommunicationCenter from '../components/AdminCommunicationCenter';
@@ -93,6 +94,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['authorizedRequests', '开盒队列', false],
   ['songWall', '歌声墙', false],
   ['musicDownloads', '音乐下载记录', false],
+  ['musicShared', '音乐共享账号', false],
   ['bulkEmail', '批量邮件', false],
   ['communication', '沟通中心', false],
   ['notifications', '通知中心', false],
@@ -427,6 +429,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'authorizedRequests' && <AdminAuthorizedRequests setMsg={setMsg} />}
           {tab === 'songWall' && <AdminSongWall setMsg={setMsg} />}
           {tab === 'musicDownloads' && <AdminMusicDownloads setMsg={setMsg} />}
+          {tab === 'musicShared' && <AdminMusicShared setMsg={setMsg} />}
           {tab === 'bulkEmail' && <AdminBulkEmail setMsg={setMsg} />}
           {tab === 'communication' && <AdminCommunicationCenter me={me} isSuper={isSuper} setMsg={setMsg} />}
           {tab === 'notifications' && <AdminNotificationCenter setMsg={setMsg} />}

@@ -51,9 +51,10 @@
   backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat));
 }
 
-/* 系统深色：浅玻璃切深玻璃（文字色由调用方在同一媒体查询里配对切换） */
+/* 系统深色：浅玻璃切深玻璃（文字色由调用方配对切换）。
+   例外：Dock 按用户 2026-12-12 指令固定之前的白色，不随深色/壁纸变色。 */
 @media (prefers-color-scheme: dark) {
-  .fx-glass {
+  .fx-glass:not(.qz-floating-dock) {
     background: var(--fx-glass-dark-bg);
     border-color: var(--fx-glass-dark-border);
     box-shadow: var(--fx-glass-dark-shadow);
@@ -65,7 +66,7 @@
   .fx-glass { background: var(--fx-glass-solid); }
   .fx-glass-dark { background: var(--fx-glass-dark-solid); }
   @media (prefers-color-scheme: dark) {
-    .fx-glass { background: var(--fx-glass-dark-solid); }
+    .fx-glass:not(.qz-floating-dock) { background: var(--fx-glass-dark-solid); }
   }
 }
 
@@ -82,6 +83,6 @@
     background: var(--fx-glass-dark-solid);
   }
   @media (prefers-color-scheme: dark) {
-    .fx-glass { background: var(--fx-glass-dark-solid); }
+    .fx-glass:not(.qz-floating-dock) { background: var(--fx-glass-dark-solid); }
   }
 }

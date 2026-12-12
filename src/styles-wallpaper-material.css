@@ -176,48 +176,10 @@ html[data-wallpaper-active="1"] .topnav a[aria-current="page"] {
   color: var(--wp-on-accent-soft) !important;
 }
 
-/* ---- Dock：只换玻璃色与文字色，结构布局不动 ---- */
-html[data-wallpaper-active="1"] .qz-floating-dock.fx-glass {
-  background: var(--wp-dock-glass);
-  border-color: var(--wp-border);
-}
-html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-tab {
-  color: var(--wp-muted);
-}
-html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-tab[aria-current="page"] {
-  color: var(--wp-ink);
-}
-html[data-wallpaper-active="1"] .qz-floating-dock .qz-floating-dock-pill-bg {
-  background: var(--wp-accent-soft);
-  box-shadow: inset 0 1px 0 var(--wp-border);
-}
-html[data-wallpaper-active="1"] .qz-ios26-dock-glass {
-  background: var(--wp-dock-glass) !important;
-  border-color: var(--wp-border) !important;
-}
-html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a {
-  color: var(--wp-muted) !important;
-}
-html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a.on,
-html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-item > a[aria-current="page"] {
-  background: var(--wp-accent-soft) !important;
-  border-color: var(--wp-border) !important;
-  color: var(--wp-on-accent-soft) !important;
-}
-html[data-wallpaper-active="1"] .qz-ios26-dock-glass .dock-active-indicator {
-  background: var(--wp-accent) !important;
-}
-html[data-wallpaper-active="1"] .tabbar {
-  background: var(--wp-dock-glass);
-  border-color: var(--wp-border);
-}
-html[data-wallpaper-active="1"] .tabbar a {
-  color: var(--wp-muted);
-}
-html[data-wallpaper-active="1"] .tabbar a.on {
-  background: var(--wp-accent);
-  color: var(--wp-on-accent);
-}
+/* ---- Dock：按用户 2026-12-12 指令固定之前的白色，不随壁纸变色 ----
+   现役 FloatingDock（.qz-floating-dock.fx-glass）在此不设任何覆盖，
+   恒为 fx/glass.css 的白色渐变 + 深色文字；旧 .qz-ios26-dock-glass /
+   .tabbar 已无渲染处，其壁纸覆盖一并撤掉，免得复活时又被壁纸带偏。 */
 
 /* ---- 浮层面板 ---- */
 html[data-wallpaper-active="1"] .qz-ios26-dock-more-glass,

@@ -9,6 +9,7 @@ import surface from '../../lib/island/surface.tsx?raw';
 import { readFileSync } from 'node:fs';
 const glass: string = readFileSync(new URL('./glass.css', import.meta.url), 'utf8');
 const islandCss: string = readFileSync(new URL('../MusicIsland.css', import.meta.url), 'utf8');
+const wallpaperCss: string = readFileSync(new URL('../../styles-wallpaper-material.css', import.meta.url), 'utf8');
 
 describe('液态玻璃 token（效果 16，对齐 #927）', () => {
 
@@ -49,9 +50,17 @@ describe('FloatingDock 玻璃材质（几何与交互不动）', () => {
     expect(dock).not.toContain('translate(-50%');
   });
 
-  it('深色配对文字色在组件样式里', () => {
-    expect(dock).toContain('@media (prefers-color-scheme: dark)');
+  it('Dock 固定之前的白色，不随壁纸/深色变色（用户 2026-12-12 指令）', () => {
+    // 组件内无深色文字切换，恒深色文字 + 浅色选中底片
+    expect(dock).not.toContain('@media (prefers-color-scheme: dark)');
+    expect(dock).toContain('color: rgba(44, 62, 80, .94)');
     expect(dock).toContain('.qz-floating-dock-pill-bg');
+    // 玻璃深色切换豁免 Dock（三处：主规则/不支持模糊/减少透明度）
+    expect(glass.match(/\.fx-glass:not\(\.qz-floating-dock\)/g)).toHaveLength(3);
+    expect(glass).toContain('--fx-glass-bg: linear-gradient(145deg, rgba(255, 255, 255, .86), rgba(244, 248, 254, .72))');
+    // 壁纸适配层不再覆盖 Dock
+    expect(wallpaperCss).not.toContain('data-wallpaper-active="1"] .qz-floating-dock');
+    expect(wallpaperCss).not.toContain('--wp-dock-glass');
   });
 });
 

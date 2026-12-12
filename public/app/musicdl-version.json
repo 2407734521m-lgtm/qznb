@@ -1,7 +1,7 @@
 {
-  "versionName": "2.1",
-  "versionCode": 7,
+  "versionName": "3.0",
+  "versionCode": 8,
   "apkUrl": "https://qianzhi.pw/app/qianzhi-musicdl.apk",
   "forceUpdate": false,
-  "notes": "新版本 2.1：按网页界面原生复刻——登录状态、扫码、搜索历史、收藏、试听、歌单分页都在 App 里。覆盖安装旧版即可。"
+  "notes": "新版本 3.0：下载页界面打包进 App，离线也能打开，像正常 App 一样用。覆盖安装旧版即可。"
 }

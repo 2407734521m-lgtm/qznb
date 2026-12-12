@@ -8,6 +8,7 @@ import VisitCounter from '../components/VisitCounter';
 import LargeTitleBar from '../components/LargeTitleBar';
 import PullToRefresh from '../components/PullToRefresh';
 import PostMedia from '../components/PostMedia';
+import AppealButton from '../components/AppealButton';
 import { useSignedUrls } from '../lib/media';
 import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
@@ -67,6 +68,7 @@ type FeedPost = {
   pinned_at: string | null;
   is_featured: boolean;
   moderation_status: string;
+  hidden_reason: string | null;
 };
 
 type WallItem =
@@ -135,6 +137,11 @@ type HomeCache = {
 };
 let homeCache: HomeCache | null = null;
 const HOME_CACHE_TTL = 5 * 60 * 1000;
+
+// F2：发帖/删帖后清首页缓存，回首页立刻看到最新（失败路径不调，只在成功路径调）。
+export function invalidateHomeCache(): void {
+  homeCache = null;
+}
 
 export default function Home() {
   const nav = useNavigate();
@@ -252,7 +259,7 @@ export default function Home() {
             .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
             .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(3),
           supabase.rpc('love_wall_published'),
-          supabase.from('posts').select('id, author_id, content, image_url, created_at, pinned_at, is_featured, moderation_status').eq('section', 'feed').is('deleted_at', null)
+          supabase.from('posts').select('id, author_id, content, image_url, created_at, pinned_at, is_featured, moderation_status, hidden_reason').eq('section', 'feed').is('deleted_at', null)
             .order('pinned_at', { ascending: false, nullsFirst: false })
             .order('created_at', { ascending: false }).limit(100),
           // A2：首页帖子墙同样藏掉我拉黑的人的动态（读取失败时不过滤，不误藏；表白墙侧由 love_wall_published() 服务端过滤）
@@ -634,6 +641,16 @@ export default function Home() {
                   <span className="vh-wall-to">{names[item.feed.author_id] || '成员'}</span>
                   <span className="vh-wall-meta">{timeAgo(item.created_at)}</span>
                 </Link>
+                {item.feed.moderation_status === 'hidden' && (
+                  <div role="note" style={{ margin: '8px 0 2px', padding: '8px 10px', borderRadius: 10, background: '#fdf3e7', border: '1px solid #f0dcbc', color: '#8a5a12', fontSize: 12.5, lineHeight: 1.55 }}>
+                    <strong>已被隐藏</strong>{item.feed.author_id === uid ? '，其他同学看不到这条内容。' : '（仅作者与管理员可见）'}{item.feed.hidden_reason ? ` 原因：${item.feed.hidden_reason}` : ''}
+                    {item.feed.author_id === uid && (
+                      <span style={{ display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }}>
+                        <AppealButton targetType="post" targetId={String(item.feed.id)} />
+                      </span>
+                    )}
+                  </div>
+                )}
                 <Link className="vh-wall-mainlink" to={`/feed?post=${item.feed.id}`} aria-label="查看这条动态" onClick={saveHomeScroll}>
                   <span className="vh-wall-tags">
                     <span className="vh-cat-tag vh-cat-feed">动态</span>

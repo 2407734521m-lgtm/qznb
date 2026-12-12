@@ -14,6 +14,7 @@ import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
 import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
+import { invalidateHomeCache } from './Home';
 import OptionSheet from '../components/OptionSheet';
 import AppealButton from '../components/AppealButton';
 import Daily from './Daily';
@@ -292,8 +293,11 @@ export default function LoveWall() {
   }
 
   async function deleteComment(c: CommentItem) {
-    const { error } = await supabase.from('love_wall_comments')
+    // H1：非管理员删评论时限定作者本人；管理员走原无条件路径（RLS 再作最终授权）。
+    let query = supabase.from('love_wall_comments')
       .update({ deleted_at: new Date().toISOString() }).eq('id', c.id);
+    if (!isAdmin && session) query = query.eq('author_id', session.user.id);
+    const { error } = await query;
     if (error) { setNotice('删除失败，请稍后再试。'); return; }
     setCommentsByPost(prev => ({ ...prev, [c.post_id]: (prev[c.post_id] || []).filter(x => x.id !== c.id) }));
     setEditingComment(current => current?.id === c.id ? null : current);
@@ -352,6 +356,8 @@ export default function LoveWall() {
         delete next[p.id];
         return next;
       });
+      // F2：删帖成功也清首页缓存，首页不再出现已删的投稿。
+      invalidateHomeCache();
       setNotice(mediaCleanupFailed
         ? '投稿已删除，但部分附件文件暂未清理；帖子不会再显示。'
         : '投稿已删除。');
@@ -439,6 +445,8 @@ export default function LoveWall() {
       setContent(''); setRecipientId(''); setRecipientLabel(''); setRecipientSearch('');
       setComposing(false);
       setMine(true);
+      // F2：表白墙发完也清首页缓存，回首页立刻看到最新。
+      invalidateHomeCache();
       setNotice(attachFailed
         ? (cleanupFailed ? '投稿已提交，但附件关联失败且部分文件未清理，请联系管理员。' : '投稿已提交，附件没有关联成功，已清理未关联文件。')
         : recipientId ? '已发布，现在就能在表白墙看到，收件人会收到匿名通知。' : '已发布，现在就能在表白墙看到。');

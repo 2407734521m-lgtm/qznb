@@ -8,6 +8,7 @@ import './PostList.layout.css';
 import './PostList.longform.css';
 import { supabase } from '../lib/supabase';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
+import { invalidateHomeCache } from '../pages/Home';
 import { useAuth } from '../auth';
 import { useSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImage, removeOwnedMedia } from '../lib/media';
 import { timeAgo } from '../lib/time';
@@ -462,6 +463,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         setImpressionOptions(DEFAULT_IMPRESSION_OPTIONS);
       }
       invalidateFeedFirstPageCache(section);
+      invalidateHomeCache();
       if (isFeed) {
         await load();
       } else {
@@ -621,6 +623,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     // fx4 310：碎纸动画进行中不并发第二个删除，避免两张卡同时碎纸互相打断。
     if (shreddingPostId !== null) return;
     if (!(await confirmDialog(isFeed ? '删除这条动态？评论和点赞会一起删除。' : '删除这条日常？评论和点赞会一起删除。', { danger: true, confirmText: '确认删除' }))) return;
+    // H3：删除路径用目标行作者（p.author_id）而非 me 是刻意的——管理员删他人帖子时
+    // 也要能匹配到行，真正权限由 RLS 判定；不要改成 .eq('author_id', me)。
     const { data, error } = await supabase.from('posts').delete()
       .eq('id', p.id).eq('author_id', p.author_id).eq('section', section)
       .select('id').maybeSingle();
@@ -659,6 +663,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
 
   async function delCmt(c: Cmt) {
     if (!(await confirmDialog('删除这条评论？', { danger: true, confirmText: '确认删除' }))) return;
+    // H3：删除路径用目标行作者（c.author_id）而非 me 是刻意的——管理员删他人评论时
+    // 也要能匹配到行，真正权限由 RLS 判定；不要改成 .eq('author_id', me)。
     const { data, error } = await supabase.from('comments').delete()
       .eq('id', c.id).eq('author_id', c.author_id).select('id').maybeSingle();
     if (error) { alertDialog('评论删除失败：' + error.message); return; }

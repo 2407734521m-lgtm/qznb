@@ -196,8 +196,11 @@ export default function AlbumDetail() {
     if (!category || category.length > 20) { alertDialog('相册分类请填写 1–20 个字。'); return; }
     setManageBusy(true);
     try {
-      const { data, error } = await supabase.from('albums').update({ title, category })
-        .eq('id', Number(id)).select('id').maybeSingle();
+      // H2：非管理员改相册时限定创建者本人；管理员走原无条件路径（RLS 再作最终授权）。
+      let query = supabase.from('albums').update({ title, category })
+        .eq('id', Number(id));
+      if (!isAdmin) query = query.eq('created_by', me);
+      const { data, error } = await query.select('id').maybeSingle();
       if (error) throw error;
       if (!data) throw new Error('相册不存在或当前账号没有管理权限。');
       setEditAlbumOpen(false);
@@ -216,8 +219,11 @@ export default function AlbumDetail() {
     if (!(await confirmDialog(message, { danger: true, confirmText: '确认删除' }))) return;
     setManageBusy(true);
     try {
-      const { data, error } = await supabase.from('albums').update({ deleted_at: new Date().toISOString() })
-        .eq('id', Number(id)).select('id').maybeSingle();
+      // H2：非管理员删相册时限定创建者本人；管理员走原无条件路径（RLS 再作最终授权）。
+      let query = supabase.from('albums').update({ deleted_at: new Date().toISOString() })
+        .eq('id', Number(id));
+      if (!isAdmin) query = query.eq('created_by', me);
+      const { data, error } = await query.select('id').maybeSingle();
       if (error) throw error;
       if (!data) throw new Error('相册不存在或当前账号没有管理权限。');
       nav('/albums', { replace: true });

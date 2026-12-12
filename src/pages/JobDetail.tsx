@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { toast } from 'sonner'; // 提示收口到全站 Sonner（第 3 批）
 import { Link, NavLink, useParams } from 'react-router-dom';
 import {
   RECRUIT_COMPANY,
@@ -62,7 +63,6 @@ export default function JobDetail() {
   const [submitted, setSubmitted] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
   const [fav, setFav] = useState(false);
-  const [toast, setToast] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -98,11 +98,6 @@ export default function JobDetail() {
     return () => { alive = false; };
   }, [positionId]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(''), 2500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   const holders = position ? (position.holder_names ?? []) : [];
   const isFilled = holders.length > 0;
@@ -146,14 +141,14 @@ export default function JobDetail() {
   function onToggleFavorite() {
     if (!position) return;
     setFav(toggleFavoritePositionId(position.id));
-    setToast(fav ? '已取消收藏。' : '已收藏这个职位。');
+    toast.success(fav ? '已取消收藏。' : '已收藏这个职位。');
   }
 
   async function onShare() {
     if (!position) return;
     const result = await sharePosition(position.title, position.id);
     if (result === 'shared') return;
-    setToast(result === 'copied' ? '职位链接已复制，可以发给朋友。' : '分享失败，请稍后重试。');
+    if (result === 'copied') toast.success('职位链接已复制，可以发给朋友。'); else toast.error('分享失败，请稍后重试。');
   }
 
   return (
@@ -168,7 +163,6 @@ export default function JobDetail() {
         </nav>
       </header>
 
-      {toast ? <div className="rj-toast" role="status">{toast}</div> : null}
 
       {loading ? (
         <div className="rj-empty">正在加载职位…</div>

@@ -1,7 +1,7 @@
 import { errorMessage } from '../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl, useSignedUrls, uploadMediaWithProgress, downscaleImage } from '../lib/media';
@@ -21,7 +21,7 @@ import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import AppealButton from '../components/AppealButton';
 import DepthCarousel from '../components/fx4/DepthCarousel';
-import PixelTransition from '../components/fx4/PixelTransition';
+import { openPhotoGallery } from '../components/photoGallery';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
 type P = { id: number; photo_url: string; caption: string | null; uploaded_by: string | null; hidden_at?: string | null; hidden_reason?: string | null };
@@ -113,10 +113,16 @@ export default function AlbumDetail() {
   const [album, setAlbum] = useState<any>(null);
   const [photos, setPhotos] = useState<P[]>([]);
   const photoUrls = useSignedUrls('media', photos.map(p => p.photo_url));
+  // 看图（第 3 批）：PhotoSwipe 画廊，滑动/缩放/计数/说明/键盘由它承担。
+  function openViewer(photo: P) {
+    const items = photos
+      .map(item => ({ src: photoUrls[item.photo_url] ?? '', caption: item.caption, id: item.id }))
+      .filter(item => item.src);
+    const index = Math.max(0, items.findIndex(item => item.id === photo.id));
+    void openPhotoGallery(items, index);
+  }
   const coverUrl = useSignedUrl('media', album?.cover_url ?? null);
-  const [view, setView] = useState<P | null>(null);
   // fx4 批次4 · 214：记录最近切换方向供像素波前定向（不改变切换/循环语义）
-  const [viewDir, setViewDir] = useState<1 | -1>(1);
   const [cap, setCap] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [editAlbumOpen, setEditAlbumOpen] = useState(false);
@@ -124,24 +130,7 @@ export default function AlbumDetail() {
   const [editAlbumCategory, setEditAlbumCategory] = useState('');
   const [manageBusy, setManageBusy] = useState(false);
   const [manageNotice, setManageNotice] = useState('');
-  const viewUrl = useSignedUrl('media', view?.photo_url);
   // 查看器左右切换：当前张在 photos 里的下标，首尾循环；键盘 ←/→/Esc 同步支持。
-  const viewIndex = view ? photos.findIndex(photo => photo.id === view.id) : -1;
-  function goView(delta: number) {
-    if (!photos.length || viewIndex < 0) return;
-    setViewDir(delta >= 0 ? 1 : -1);
-    setView(photos[(viewIndex + delta + photos.length) % photos.length]);
-  }
-  useEffect(() => {
-    if (!view) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setView(null);
-      else if (e.key === 'ArrowLeft') goView(-1);
-      else if (e.key === 'ArrowRight') goView(1);
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [view, photos]);
 
   async function load() {
     setErr('');
@@ -328,13 +317,13 @@ export default function AlbumDetail() {
       {photos.length > 1 && (
         <DepthCarousel
           items={photos.map(p => ({ id: p.id, url: photoUrls[p.photo_url] ?? null, caption: p.caption }))}
-          onOpen={photoId => { const target = photos.find(p => p.id === photoId); if (target) setView(target); }}
+          onOpen={photoId => { const target = photos.find(p => p.id === photoId); if (target) openViewer(target); }}
         />
       )}
       <div className="af-masonry">
         {photos.map(p => (
           <div key={p.id} style={{ position: 'relative' }}>
-            <Thumb p={p} url={photoUrls[p.photo_url]} onView={() => setView(p)} />
+            <Thumb p={p} url={photoUrls[p.photo_url]} onView={() => openViewer(p)} />
             {p.hidden_at && (
               <span style={{ position: 'absolute', top: 6, left: 6, fontSize: 11, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.92)', borderRadius: 999, padding: '2px 8px' }}>
                 已被管理员隐藏{p.hidden_reason ? `：${p.hidden_reason}` : ''}
@@ -354,36 +343,6 @@ export default function AlbumDetail() {
       </div>
       {photos.length === 0 && <div className="center" style={{ minHeight: 160 }}><div className="card">空空如也，快上传第一张吧</div></div>}
 
-      <AnimatePresence>
-        {view && (
-          <motion.div className="af-viewer" onClick={() => setView(null)}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.25 }}>
-            <button className="af-viewer-x" onClick={() => setView(null)} aria-label="关闭">✕</button>
-            {photos.length > 1 && viewIndex >= 0 && (
-              <span className="af-viewer-count">{viewIndex + 1} / {photos.length}</span>
-            )}
-            {/* fx4 批次4 · 214 PixelTransition：切图像素逐格显影（≤450ms）；
-                外层保留原打开缩放，254/左右切换/键盘/Esc 逻辑零改动 */}
-            {viewUrl && (
-              <motion.div style={{ display: 'inline-block', maxWidth: '100%' }}
-                initial={reduce ? {} : { scale: 0.94 }} animate={{ scale: 1 }}
-                transition={{ duration: reduce ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}>
-                <PixelTransition src={viewUrl} photoId={view.id} alt={view.caption ?? ''} direction={viewDir} />
-              </motion.div>
-            )}
-            {photos.length > 1 && (
-              <>
-                <button type="button" className="af-viewer-nav af-viewer-prev" aria-label="上一张"
-                  onClick={e => { e.stopPropagation(); goView(-1); }}>‹</button>
-                <button type="button" className="af-viewer-nav af-viewer-next" aria-label="下一张"
-                  onClick={e => { e.stopPropagation(); goView(1); }}>›</button>
-              </>
-            )}
-            {view.caption && <div className="af-viewer-cap">{view.caption}</div>}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

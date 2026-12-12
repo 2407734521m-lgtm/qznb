@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Command } from 'cmdk';
+
+// 全站搜索（第 3 批功能件）：pacocoursey/cmdk（MIT，GitHub 项目）承担
+// 命令面板的键盘导航（↑/↓/回车）、分组与选中态；数据查询/历史/跳转逻辑不变。
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
@@ -163,79 +167,90 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
     { key: 'album', label: '相册' },
     { key: 'notice', label: '公告' },
   ];
+  const showHistory = query.trim().length < 2;
 
   return (
-    <div className="global-search-backdrop" role="presentation" onMouseDown={event => {
+    <div className="kb3-search-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="global-search-panel" role="dialog" aria-modal="true" aria-label="全局搜索">
-        <div className="global-search-head">
+      <Command
+        className="kb3-search-panel"
+        label="全局搜索"
+        shouldFilter={false}
+        loop
+      >
+        <div className="kb3-search-head">
           <div>
-            <div className="global-search-eyebrow">全站搜索</div>
+            <div className="kb3-search-eyebrow">全站搜索</div>
             <h2>搜索全站内容</h2>
           </div>
-          <button type="button" className="global-search-close" onClick={onClose} aria-label="关闭搜索">×</button>
+          <button type="button" className="kb3-search-close" onClick={onClose} aria-label="关闭搜索">×</button>
         </div>
-        <label className="global-search-input-wrap">
+        <label className="kb3-search-input-wrap">
           <span aria-hidden="true">⌕</span>
-          <input
+          <Command.Input
             ref={inputRef}
             value={query}
-            onChange={event => setQuery(event.target.value)}
+            onValueChange={setQuery}
             placeholder="搜索成员、动态、相册或公告"
             autoComplete="off"
             maxLength={80}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && results[0]) openResult(results[0]);
-            }}
           />
-          {query && <button type="button" onClick={() => setQuery('')} aria-label="清空搜索">清空</button>}
+          {query && <button type="button" className="kb3-search-clear" onClick={() => setQuery('')} aria-label="清空搜索">清空</button>}
         </label>
 
-        {query.trim().length < 2 ? (
-          <div className="global-search-history">
-            <div className="global-search-section-title">最近搜索</div>
-            {history.length ? (
-              <div className="global-search-chips">
-                {history.map(item => <button type="button" key={item} onClick={() => useHistory(item)}>{item}</button>)}
-                <button type="button" className="clear-history" onClick={() => {
-                  setHistory([]);
-                  try { localStorage.removeItem(historyKey); } catch {}
-                }}>清除记录</button>
-              </div>
-            ) : <p className="global-search-hint">输入至少两个字符，开始搜索全站内容。</p>}
-          </div>
-        ) : (
-          <div className="global-search-results" aria-live="polite">
-            {loading && <p className="global-search-hint">正在搜索…</p>}
-            {!loading && failed && <p className="global-search-hint">暂时无法完成搜索，请检查网络后重试。</p>}
-            {!loading && !failed && results.length === 0 && <p className="global-search-hint">没有找到匹配内容，试试其他关键词。</p>}
-            {!loading && groups.map(group => {
-              const items = results.filter(item => item.kind === group.key);
-              if (!items.length) return null;
-              return (
-                <section className="global-search-group" key={group.key}>
-                  <div className="global-search-section-title">{group.label}</div>
-                  {items.map((item, index) => (
-                    <button type="button" className="global-search-result" key={group.key + item.target + index}
-                      onClick={() => openResult(item)}>
-                      <span className="global-search-result-mark" aria-hidden="true">
-                        {group.key === 'member' ? '人' : group.key === 'post' ? '动' : group.key === 'album' ? '册' : '告'}
-                      </span>
-                      <span className="global-search-result-copy">
-                        <strong>{item.title}</strong>
-                        <small>{item.subtitle}</small>
-                      </span>
-                      <span className="global-search-result-arrow" aria-hidden="true">›</span>
-                    </button>
+        <Command.List className="kb3-search-list" aria-live="polite">
+          {showHistory ? (
+            history.length ? (
+              <Command.Group className="kb3-search-group" heading="最近搜索">
+                <div className="kb3-search-chips">
+                  {history.map(item => (
+                    <button type="button" className="kb3-search-chip" key={item} onClick={() => useHistory(item)}>{item}</button>
                   ))}
-                </section>
-              );
-            })}
-          </div>
-        )}
-        <div className="global-search-foot">按 Enter 打开第一条结果 · Esc 关闭</div>
-      </section>
+                  <button type="button" className="kb3-search-chip clear" onClick={() => {
+                    setHistory([]);
+                    try { localStorage.removeItem(historyKey); } catch {}
+                  }}>清除记录</button>
+                </div>
+              </Command.Group>
+            ) : <p className="kb3-search-hint">输入至少两个字符，开始搜索全站内容。</p>
+          ) : (
+            <>
+              {loading && <Command.Loading><p className="kb3-search-hint">正在搜索…</p></Command.Loading>}
+              {!loading && failed && <p className="kb3-search-hint">暂时无法完成搜索，请检查网络后重试。</p>}
+              {!loading && !failed && results.length === 0 && (
+                <Command.Empty><p className="kb3-search-hint">没有找到匹配内容，试试其他关键词。</p></Command.Empty>
+              )}
+              {!loading && groups.map(group => {
+                const items = results.filter(item => item.kind === group.key);
+                if (!items.length) return null;
+                return (
+                  <Command.Group className="kb3-search-group" heading={group.label} key={group.key}>
+                    {items.map((item, index) => (
+                      <Command.Item
+                        className="kb3-search-item"
+                        key={group.key + item.target + index}
+                        value={`${group.key}-${index}-${item.title}`}
+                        onSelect={() => openResult(item)}
+                      >
+                        <span className="kb3-search-mark" aria-hidden="true">
+                          {group.key === 'member' ? '人' : group.key === 'post' ? '动' : group.key === 'album' ? '册' : '告'}
+                        </span>
+                        <span className="kb3-search-copy">
+                          <strong>{item.title}</strong>
+                          <small>{item.subtitle}</small>
+                        </span>
+                        <span className="kb3-search-arrow" aria-hidden="true">›</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                );
+              })}
+            </>
+          )}
+        </Command.List>
+        <div className="kb3-search-foot">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
+      </Command>
     </div>
   );
 }

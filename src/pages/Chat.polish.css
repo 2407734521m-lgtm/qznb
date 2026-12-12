@@ -7227,3 +7227,68 @@
     transform: none !important;
   }
 }
+
+/* ============================================================
+   §21 会话页细节精修（2026-12-12 继续优化）
+   日期牌/引用/长按菜单/输入聚焦/已读回执统一冷调玻璃，
+   不动 §20 气泡与输入卡主体。
+   ============================================================ */
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-day,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-message-separator.im-day {
+  background: rgba(255,255,255,.66) !important;
+  border: .5px solid rgba(16,16,18,.06) !important;
+  color: #78787E !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 5px 12px !important;
+  box-shadow: 0 4px 14px rgba(16,16,18,.06), inset 0 1px 0 rgba(255,255,255,.9) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.im-page.im-page .im-context-sheet {
+  border-radius: 28px !important;
+  box-shadow: 0 18px 48px rgba(16,16,18,.18), inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+.im-page.im-page .im-context-actions button,
+.im-page.im-page .im-context-action {
+  border-radius: 16px !important;
+  transition: transform 120ms cubic-bezier(.23,1,.32,1), background .18s ease !important;
+}
+.im-page.im-page .im-context-actions button:active,
+.im-page.im-page .im-context-action:active { transform: scale(.96) !important; }
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner {
+  background: rgba(255,255,255,.78) !important;
+  border-top: .5px solid rgba(16,16,18,.06) !important;
+  color: #101012 !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner-main { color: #55555C !important; }
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner button {
+  background: rgba(16,16,18,.06) !important;
+  color: #101012 !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  font-weight: 600 !important;
+}
+.im-page.im-page .im-send {
+  box-shadow: 0 8px 20px rgba(10,132,255,.38), inset 0 1px 0 rgba(255,255,255,.45) !important;
+}
+.im-page.im-page .im-input-wrap:focus-within,
+.im-page.im-page .im-composer:focus-within .im-input-wrap {
+  border-color: rgba(10,132,255,.45) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.14) !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-message-footer,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-outbox-status {
+  color: #9A9AA2 !important;
+  font-size: 11px !important;
+}
+.im-page.im-page .im-reaction-chip {
+  border-radius: 999px !important;
+  box-shadow: 0 3px 10px rgba(16,16,18,.08) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-context-actions button,
+  .im-page.im-page .im-context-action { transition: none !important; }
+}

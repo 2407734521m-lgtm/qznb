@@ -1096,4 +1096,6 @@ html.fx-scrolling .fx2-gallery-ring {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
+  /* 中心柔光：CSS 背景由合成器绘制，替代逐帧 drawImage 全屏贴图 */
+  background: radial-gradient(circle at 50% 42%, hsla(348, 52%, 82%, .20), hsla(214, 48%, 86%, .10) 60%, hsla(214, 48%, 88%, 0) 100%);
 }

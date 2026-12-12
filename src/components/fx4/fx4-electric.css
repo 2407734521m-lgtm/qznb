@@ -39,6 +39,12 @@
 .fx4-electric-border.is-live .fx4-electric-svg {
   animation: fx4-electric-flicker 3.7s ease-in-out infinite;
 }
+/* 输入聚焦（键盘弹起打字）时暂停电流动画，保打字流畅；失焦恢复 */
+.fx4-electric-host:focus-within .fx4-electric-rect,
+.fx4-electric-host:focus-within .fx4-electric-spark,
+.fx4-electric-host:focus-within .fx4-electric-border.is-live .fx4-electric-svg {
+  animation-play-state: paused;
+}
 .fx-scrolling .fx4-electric-rect,
 .fx-scrolling .fx4-electric-spark,
 .fx-scrolling .fx4-electric-border.is-live .fx4-electric-svg {
@@ -51,7 +57,6 @@
 .fx4-electric-rect-charge-a {
   stroke: rgba(96, 145, 214, .75);
   stroke-width: 2;
-  filter: drop-shadow(0 0 3px rgba(96, 145, 214, .5));
 }
 .fx4-electric-rect-charge-b {
   stroke: rgba(122, 165, 224, .6);
@@ -64,7 +69,6 @@
 .fx4-electric-rect-accent {
   stroke: rgba(180, 67, 85, .8);
   stroke-width: 2;
-  filter: drop-shadow(0 0 3px rgba(180, 67, 85, .45));
 }
 @keyframes fx4-electric-run {
   from { stroke-dashoffset: 0; }

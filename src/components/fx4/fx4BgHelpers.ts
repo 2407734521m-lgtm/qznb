@@ -28,13 +28,13 @@ function clamp01(value: number): number {
 
 /* ---------- 292 CRTWarp CRT 扭曲背景（登录页） ---------- */
 
-/** 画布内部分辨率上限：宽封顶 720、DPR 封顶 1.5（批次5 重效果封顶口径）。 */
-export const CRT_MAX_WIDTH = 720;
+/** 画布内部分辨率上限：宽封顶 480、DPR 封顶 1（登录页真机卡顿后下调：纸面纹理不需要高清）。 */
+export const CRT_MAX_WIDTH = 480;
 export const CRT_MAX_HEIGHT = 1600;
-export const CRT_MAX_DPR = 1.5;
+export const CRT_MAX_DPR = 1;
 
 /**
- * 画布像素尺寸：DPR 封顶 1.5 且总宽封顶 720，高度按宽高比跟随并封顶 1600；
+ * 画布像素尺寸：DPR 封顶 1 且总宽封顶 480，高度按宽高比跟随并封顶 1600；
  * CSS 尺寸非法时回 1×1。登录纸面比视口高（长表单）时高度封顶后由 CSS 拉伸，
  * 网格按画布像素计算，拉伸只让格子略高，不影响扭曲读感。
  */
@@ -52,9 +52,9 @@ export function crtCanvasSize(
   return { width, height };
 }
 
-/** 帧间隔（ms）：常态 42ms ≈ 23.8fps（≤24fps 上限），减弱动效 84ms ≈ 11.9fps。 */
+/** 帧间隔（ms）：常态 67ms ≈ 15fps（纸面纹理缓动足够，真机卡顿后由 24fps 下调），减弱动效 125ms = 8fps。 */
 export function crtFrameIntervalMs(reduced = false): number {
-  return reduced ? 84 : 42;
+  return reduced ? 125 : 67;
 }
 
 /** 扭曲场的时间倍率：减弱动效放慢到约三分之一，网格仍缓缓呼吸。 */

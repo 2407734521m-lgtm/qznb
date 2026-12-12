@@ -19,9 +19,10 @@ import {
 /**
  * CRT 扭曲背景（292 CRTWarp）：登录页纸面背景层。
  * canvas 绘制桶形扭曲网格 + 细密扫描线 + 滚动亮带 + 边缘轻微色散 +
- * 管面暗角，读感是老显像管屏幕的信号面。低帧率绘制（常态约 24fps、
- * 减弱动效约 12fps），画布宽封顶 720、DPR 封顶 1.5；离屏 / 切后台 /
- * 滚动中暂停，滑回恢复。减弱动效时扭曲幅度、色散与漂移速度同步收小，
+ * 管面暗角，读感是老显像管屏幕的信号面。低帧率绘制（常态约 15fps、
+ * 减弱动效约 8fps），画布宽封顶 480、DPR 封顶 1；离屏 / 切后台 /
+ * 滚动中 / 输入聚焦时暂停，滑回或失焦恢复（2026-12-12 真机卡顿后下调，
+ * 扫描线改图案填充、渐变按尺寸缓存，不再逐帧建渐变与逐行 fillRect）。减弱动效时扭曲幅度、色散与漂移速度同步收小，
  * 网格仍缓缓呼吸，不整卡静止。
  * 宿主为登录卡（.fx4-electric-host）：本层 z0 垫在 203 电流边框（z1）
  * 与卡内容（z2）之下，卡片内容在其上不受影响；不捕获指针。
@@ -46,35 +47,68 @@ export default function CRTWarp({ className }: { className?: string }) {
     const wrap = ref.current;
     const canvas = canvasRef.current;
     if (!wrap || !canvas) return undefined;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return undefined;
+    const mainCtx = canvas.getContext('2d');
+    if (!mainCtx) return undefined;
+    let ctx: CanvasRenderingContext2D = mainCtx;
 
     let raf = 0;
     let lastDraw = 0;
+    let inputFocused = false;
+    // 按尺寸缓存：底晕/暗角渐变与扫描线图案，逐帧只贴不重建
+    let cacheKey = '';
+    let washCache: CanvasGradient | null = null;
+    let vignetteCache: CanvasGradient | null = null;
+    let scanPattern: CanvasPattern | null = null;
+    // 静态层缓存：底晕+网格+扫描线+暗角预渲染离屏，网格呼吸靠低频刷新缓存，
+    // 每帧只贴图 + 滚动亮带（真机卡顿后由逐帧全量重绘改为缓存合成）
+    let staticCache: HTMLCanvasElement | null = null;
+    let staticAt = -Infinity;
+    const ensureCache = (width: number, height: number) => {
+      const key = `${width}x${height}`;
+      if (key === cacheKey) return;
+      cacheKey = key;
+      washCache = ctx.createLinearGradient(0, 0, 0, height);
+      washCache.addColorStop(0, 'rgba(238, 245, 252, 0.65)');
+      washCache.addColorStop(0.55, 'rgba(248, 251, 254, 0.28)');
+      washCache.addColorStop(1, 'rgba(240, 246, 252, 0.5)');
+      const corner = crtVignette(0, 0);
+      const radius = Math.max(width, height) * 0.72;
+      vignetteCache = ctx.createRadialGradient(width / 2, height / 2, radius * 0.55, width / 2, height / 2, radius);
+      vignetteCache.addColorStop(0, 'rgba(31, 42, 58, 0)');
+      vignetteCache.addColorStop(1, `rgba(31, 42, 58, ${(0.1 * corner).toFixed(3)})`);
+      const tile = document.createElement('canvas');
+      tile.width = 1;
+      tile.height = 3;
+      const tileCtx = tile.getContext('2d');
+      if (tileCtx) {
+        for (let y = 0; y < 3; y += 1) {
+          tileCtx.fillStyle = `rgba(31, 42, 58, ${(crtScanlineAlpha(y) * 0.055).toFixed(4)})`;
+          tileCtx.fillRect(0, y, 1, 1);
+        }
+        scanPattern = ctx.createPattern(tile, 'repeat');
+      }
+    };
     let elapsed = 0;
     let lastStamp = 0;
     const interval = crtFrameIntervalMs(reduce);
     const timeScale = crtTimeScale(reduce);
 
-    const draw = () => {
+    const drawStatic = () => {
       const width = canvas.width;
       const height = canvas.height;
       if (width <= 0 || height <= 0) return;
       const t = elapsed * timeScale;
-      const flicker = crtFlicker(t, reduce);
       ctx.clearRect(0, 0, width, height);
 
-      // 纸面冷色底晕：极淡蓝灰纵深，让网格有信号面可附着
-      const wash = ctx.createLinearGradient(0, 0, 0, height);
-      wash.addColorStop(0, 'rgba(238, 245, 252, 0.65)');
-      wash.addColorStop(0.55, 'rgba(248, 251, 254, 0.28)');
-      wash.addColorStop(1, 'rgba(240, 246, 252, 0.5)');
-      ctx.fillStyle = wash;
-      ctx.fillRect(0, 0, width, height);
+      ensureCache(width, height);
+      // 纸面冷色底晕：极淡蓝灰纵深，让网格有信号面可附着（渐变缓存）
+      if (washCache) {
+        ctx.fillStyle = washCache;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // 扭曲网格：竖线带红/蓝双色散通道，横线单通道
       const { cols, rows } = crtGridCounts(width, height);
-      ctx.globalAlpha = flicker;
       ctx.lineWidth = 1;
       const traceVertical = (nx: number, chromaSign: number) => {
         ctx.beginPath();
@@ -132,15 +166,44 @@ export default function CRTWarp({ className }: { className?: string }) {
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      // 扫描线：3px 周期细横纹，实际不透明度压到 0.055 以下
-      for (let y = 0; y < height; y += 3) {
-        const alpha = crtScanlineAlpha(y) * 0.055 * flicker;
-        if (alpha <= 0.004) continue;
-        ctx.fillStyle = `rgba(31, 42, 58, ${alpha.toFixed(3)})`;
-        ctx.fillRect(0, y, width, 1);
+      // 扫描线：3px 周期细横纹（图案一次填充，flicker 走 globalAlpha）
+      if (scanPattern) {
+        ctx.fillStyle = scanPattern;
+        ctx.fillRect(0, 0, width, height);
       }
 
-      // 滚动亮带：一道冷白亮带缓缓自上而下扫过
+      // 管面暗角：四角收暗（渐变缓存）
+      if (vignetteCache) {
+        ctx.fillStyle = vignetteCache;
+        ctx.fillRect(0, 0, width, height);
+      }
+    };
+
+    // 每帧合成：静态缓存贴图（flicker 走 globalAlpha）+ 滚动亮带；
+    // 静态层每 1400ms 刷新一次让网格继续呼吸（真动态，非静态版）
+    const draw = () => {
+      const width = canvas.width;
+      const height = canvas.height;
+      if (width <= 0 || height <= 0) return;
+      const nowMs = performance.now();
+      if (!staticCache || staticCache.width !== width || staticCache.height !== height || nowMs - staticAt > 1400) {
+        if (!staticCache) staticCache = document.createElement('canvas');
+        staticCache.width = width;
+        staticCache.height = height;
+        const staticCtx = staticCache.getContext('2d');
+        if (!staticCtx) return;
+        ctx = staticCtx;
+        cacheKey = ''; // 渐变/图案绑定旧 ctx，强制按新 ctx 重建
+        drawStatic();
+        ctx = mainCtx;
+        cacheKey = '';
+        staticAt = nowMs;
+      }
+      const t = elapsed * timeScale;
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalAlpha = crtFlicker(t, reduce);
+      ctx.drawImage(staticCache, 0, 0);
+      ctx.globalAlpha = 1;
       const bandY = crtRollBandY(t, reduce) * height;
       const bandHalf = height * 0.09;
       const band = ctx.createLinearGradient(0, bandY - bandHalf, 0, bandY + bandHalf);
@@ -149,18 +212,6 @@ export default function CRTWarp({ className }: { className?: string }) {
       band.addColorStop(1, 'rgba(210, 228, 248, 0)');
       ctx.fillStyle = band;
       ctx.fillRect(0, bandY - bandHalf, width, bandHalf * 2);
-
-      // 管面暗角：四角收暗（强度由 crtVignette 角点值缩放）
-      const corner = crtVignette(0, 0);
-      const radius = Math.max(width, height) * 0.72;
-      const vignette = ctx.createRadialGradient(
-        width / 2, height / 2, radius * 0.55,
-        width / 2, height / 2, radius,
-      );
-      vignette.addColorStop(0, 'rgba(31, 42, 58, 0)');
-      vignette.addColorStop(1, `rgba(31, 42, 58, ${(0.1 * corner).toFixed(3)})`);
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, width, height);
     };
 
     const resize = () => {
@@ -175,7 +226,7 @@ export default function CRTWarp({ className }: { className?: string }) {
 
     const tick = (stamp: number) => {
       raf = window.requestAnimationFrame(tick);
-      if (!inViewRef.current || document.hidden) { lastStamp = stamp; return; }
+      if (!inViewRef.current || document.hidden || inputFocused) { lastStamp = stamp; return; }
       if (document.documentElement.classList.contains('fx-scrolling')) { lastStamp = stamp; return; }
       if (stamp - lastDraw < interval) return;
       if (lastStamp > 0) elapsed += (stamp - lastStamp) / 1000;
@@ -184,6 +235,13 @@ export default function CRTWarp({ className }: { className?: string }) {
       draw();
     };
 
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      inputFocused = Boolean(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'));
+    };
+    const onFocusOut = () => { inputFocused = false; };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
     resize();
     draw();
     raf = window.requestAnimationFrame(tick);
@@ -196,6 +254,8 @@ export default function CRTWarp({ className }: { className?: string }) {
     }
     return () => {
       window.cancelAnimationFrame(raf);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
       observer?.disconnect();
       window.removeEventListener('resize', resize);
     };

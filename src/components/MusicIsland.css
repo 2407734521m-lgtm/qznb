@@ -139,9 +139,9 @@
   align-items: center;
   gap: 7px;
   width: min(340px, calc(100vw - 32px));
-  min-height: 40px;
+  min-height: 44px;
   margin: 0 auto;
-  padding: 7px 12px;
+  padding: 8px 14px;
   border: 1px solid rgba(255,255,255,.16);
   border-radius: 999px;
   background: rgba(22,26,34,.92);
@@ -312,12 +312,15 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   width: 5px;
   height: 5px;
   border-radius: 999px;
-  background: rgba(20, 24, 34, .26);
+  /* Mid-grey with a hairline ring: the old near-black dots vanished on
+     dark wallpapers, plain white would vanish on light pages. */
+  background: rgba(128, 134, 148, .55);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .16), 0 1px 3px rgba(0, 0, 0, .18);
   transition: width 220ms ease, background-color 220ms ease;
 }
 .qz-island-dot.is-current {
-  width: 14px;
-  background: rgba(20, 24, 34, .7);
+  width: 16px;
+  background: rgba(96, 102, 118, .92);
 }
 @media (prefers-reduced-motion: reduce) {
   .qz-island-dot { transition: none; }
@@ -363,7 +366,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  max-width: 108px;
+  max-width: 124px;
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
@@ -384,15 +387,15 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   height: 22px;
   flex: 0 0 22px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 7px;
   background: #24252a;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
   transform: scale(1);
   filter: saturate(1);
   transition:
     transform 300ms cubic-bezier(.22,1,.36,1),
     filter 300ms ease,
     border-radius 300ms cubic-bezier(.22,1,.36,1);
-  will-change: transform;
 }
 
 .qz-island-art.is-playing {
@@ -454,12 +457,12 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 .qz-island-compact-title {
   display: block;
   min-width: 0;
-  max-width: 78px;
+  max-width: 94px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: rgba(255,255,255,.94);
-  font-size: 11px;
+  color: rgba(255,255,255,.96);
+  font-size: 12px;
   font-weight: 650;
   line-height: 1.2;
 }
@@ -483,11 +486,10 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   height: 100%;
   border-radius: 999px;
   background: #fff;
-  opacity: .72;
+  opacity: .85;
   position: relative;
-  transform: scaleY(var(--qz-music-eq-bass, .16));
+  transform: scaleY(var(--qz-music-eq-bass, .3));
   transform-origin: center;
-  will-change: transform;
   transition: transform 150ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease;
 }
 
@@ -506,11 +508,11 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   width: 4.5px;
 }
 
-.qz-island-wave i:nth-child(2) { transform: scaleY(var(--qz-music-eq-lowMid, .16)); }
-.qz-island-wave i:nth-child(3) { transform: scaleY(var(--qz-music-eq-vocal, .16)); }
-.qz-island-wave i:nth-child(4) { transform: scaleY(var(--qz-music-eq-treble, .16)); }
+.qz-island-wave i:nth-child(2) { transform: scaleY(var(--qz-music-eq-lowMid, .3)); }
+.qz-island-wave i:nth-child(3) { transform: scaleY(var(--qz-music-eq-vocal, .3)); }
+.qz-island-wave i:nth-child(4) { transform: scaleY(var(--qz-music-eq-treble, .3)); }
 /* Bar 5 reuses lowMid, like the fullscreen player's fifth bar. */
-.qz-island-wave i:nth-child(5) { transform: scaleY(var(--qz-music-eq-lowMid, .16)); }
+.qz-island-wave i:nth-child(5) { transform: scaleY(var(--qz-music-eq-lowMid, .3)); }
 /* The glow breathes by fading a pseudo layer. Animating filter: drop-shadow on the bars
    repainted all five of them on every frame for as long as music played; opacity on a
    layer is composited and costs nothing per frame. */
@@ -661,13 +663,13 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 
 .qz-island-expanded-meta span {
-  color: rgba(255,255,255,.78);
+  color: rgba(255,255,255,.72);
   font-size: 13px;
   line-height: 1.25;
 }
 
 .qz-island-expanded-meta small {
-  color: rgba(255,255,255,.65);
+  color: rgba(255,255,255,.52);
   font-size: 12px;
   line-height: 1.2;
 }
@@ -692,18 +694,28 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 
 .qz-island-close {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
   background: rgba(255,255,255,.10);
+  transition: background 160ms ease, transform 160ms cubic-bezier(.22,1,.36,1);
 }
+/* 44px tap target around the 32px visual circle. */
+.qz-island-close::after {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  content: "";
+}
+.qz-island-close:active { background: rgba(255,255,255,.2); }
 
 .qz-island-expanded-bottom {
   display: flex;
   width: 100%;
   min-width: 0;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   pointer-events: auto;
 }
 
@@ -725,7 +737,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   margin: 0;
   min-width: 0;
   overflow: hidden;
-  color: rgba(255,255,255,.82);
+  color: rgba(255,255,255,.72);
   font-size: 12.5px;
   font-weight: 560;
   line-height: 1.35;
@@ -801,8 +813,8 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 
 .qz-island-progress span {
   flex: 0 0 auto;
-  color: rgba(255,255,255,.75);
-  font-size: 12px;
+  color: rgba(255,255,255,.6);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;
@@ -828,7 +840,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 /* Drag feedback (batch 3): the track rests at 3px and thickens to 5px
    under the finger, so the grab reads at a glance. */
 .qz-island-progress input::-webkit-slider-runnable-track {
-  height: 3px;
+  height: 5px;
   border-radius: 999px;
   background: linear-gradient(to right, rgba(255,255,255,.96) 0 var(--qz-music-progress, 0%), rgba(255,255,255,.22) var(--qz-music-progress, 0%) 100%);
   transition: height 120ms cubic-bezier(.22,1,.36,1);
@@ -836,8 +848,8 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 .qz-island-progress input::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
-  margin-top: -4.5px;
-  border: 2px solid #111216;
+  margin-top: -3.5px;
+  border: 0;
   border-radius: 50%;
   appearance: none;
   -webkit-appearance: none;
@@ -845,24 +857,24 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   box-shadow: 0 1px 5px rgba(0,0,0,.32);
   transition: margin-top 120ms cubic-bezier(.22,1,.36,1), transform 120ms cubic-bezier(.22,1,.36,1);
 }
-.qz-island-progress.is-seeking input::-webkit-slider-runnable-track { height: 5px; }
-.qz-island-progress.is-seeking input::-webkit-slider-thumb { margin-top: -3.5px; transform: scale(1.12); }
+.qz-island-progress.is-seeking input::-webkit-slider-runnable-track { height: 7px; }
+.qz-island-progress.is-seeking input::-webkit-slider-thumb { margin-top: -2.5px; transform: scale(1.12); }
 .qz-island-progress input::-moz-range-track {
-  height: 3px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255,255,255,.22);
 }
 .qz-island-progress input::-moz-range-progress {
-  height: 3px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255,255,255,.96);
 }
 .qz-island-progress.is-seeking input::-moz-range-track,
-.qz-island-progress.is-seeking input::-moz-range-progress { height: 5px; }
+.qz-island-progress.is-seeking input::-moz-range-progress { height: 7px; }
 .qz-island-progress input::-moz-range-thumb {
-  width: 9px;
-  height: 9px;
-  border: 2px solid #111216;
+  width: 12px;
+  height: 12px;
+  border: 0;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 5px rgba(0,0,0,.32);
@@ -879,6 +891,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 
 .qz-island-volume button {
+  position: relative;
   display: grid;
   width: 28px;
   height: 28px;
@@ -891,9 +904,17 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background 230ms cubic-bezier(.22,1,.36,1), transform 230ms cubic-bezier(.22,1,.36,1), opacity 230ms cubic-bezier(.22,1,.36,1);
+  transition: background 160ms ease, transform 160ms cubic-bezier(.22,1,.36,1), opacity 160ms ease;
 }
 
+/* 44px tap target around the 28px volume icon. */
+.qz-island-volume button::after {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  content: "";
+}
+.qz-island-volume .qz-island-volume-collapse::after { inset: -10px; }
 .qz-island-volume button:disabled { opacity: .28; cursor: default; }
 .qz-island-volume button:not(:disabled):active { transform: scale(.92); }
 .qz-island-volume button:focus-visible {
@@ -946,15 +967,15 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   touch-action: pan-y;
 }
 .qz-island-volume input::-webkit-slider-runnable-track {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: linear-gradient(to right, rgba(255,255,255,.96) 0 var(--qz-music-volume, 0%), rgba(255,255,255,.22) var(--qz-music-volume, 0%) 100%);
 }
 .qz-island-volume input::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
-  margin-top: -4px;
-  border: 2px solid #111216;
+  margin-top: -3.5px;
+  border: 0;
   border-radius: 50%;
   appearance: none;
   -webkit-appearance: none;
@@ -962,19 +983,19 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   box-shadow: 0 1px 5px rgba(0,0,0,.32);
 }
 .qz-island-volume input::-moz-range-track {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255,255,255,.22);
 }
 .qz-island-volume input::-moz-range-progress {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255,255,255,.96);
 }
 .qz-island-volume input::-moz-range-thumb {
-  width: 9px;
-  height: 9px;
-  border: 2px solid #111216;
+  width: 12px;
+  height: 12px;
+  border: 0;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 5px rgba(0,0,0,.32);
@@ -1006,7 +1027,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  transition: background 230ms cubic-bezier(.22,1,.36,1), transform 230ms cubic-bezier(.22,1,.36,1), opacity 230ms cubic-bezier(.22,1,.36,1);
+  transition: background 160ms ease, transform 160ms cubic-bezier(.22,1,.36,1), opacity 160ms ease;
 }
 
 .qz-island-controls button:disabled { opacity: .28; cursor: default; }
@@ -1031,9 +1052,17 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 
 .qz-island-controls .qz-ctl-secondary {
-  width: 36px;
-  height: 36px;
-  opacity: .72;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  opacity: .8;
+}
+/* 44px tap target around the 40px secondary keys. */
+.qz-island-controls .qz-ctl-secondary::after {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  content: "";
 }
 
 .qz-island-controls .qz-ctl-secondary:disabled { opacity: .28; }
@@ -1203,12 +1232,12 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 /* level-meter: five bars (site rule) at the preset's 2.4/1.9/20 spec */
 .qz-island-host[data-qz-island-presets="app"] .qz-island-wave-expanded {
-  height: 20px;
+  height: 22px;
   width: auto;
   flex-basis: auto;
-  gap: 1.9px;
+  gap: 2.4px;
 }
-.qz-island-host[data-qz-island-presets="app"] .qz-island-wave-expanded i { width: 2.4px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-wave-expanded i { width: 3.2px; }
 .qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-bottom { gap: 6px; }
 .qz-island-host[data-qz-island-presets="app"] .qz-island-lyric {
   color: rgba(235,235,245,.72);

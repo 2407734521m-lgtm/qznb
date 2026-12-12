@@ -12,11 +12,13 @@ test('browser auth: one-click login in App opens system-browser auth instead of 
   assert.match(html, /window\.__qzAuthPending = true/);
   assert.match(html, /已打开浏览器授权，完成后自动回到 App；如果没回来，再点一次一键登录。/);
   assert.match(html, /window\.MusicDL\.openAuth\(\)/);
-  // 授权分支 return 在弹窗之前；网页版（无 openAuth）仍弹 #siteGateModal
+  // 授权分支 return 在网页版落点之前；网页版（无 openAuth）不再弹 #siteGateModal，
+  // 改为滚到本站登录卡并聚焦；App 内其余路径仍保留弹框（inApp 守卫）。
   const pendingAt = html.indexOf('window.__qzAuthPending = true');
-  const gateAt = html.indexOf('showSiteGatePopup()', pendingAt);
-  assert.ok(pendingAt > 0 && gateAt > pendingAt, 'openAuth branch must return before the site gate modal');
-  assert.match(html, /showSiteGatePopup\(\)/);
+  const focusAt = html.indexOf('focusSiteLogin()', pendingAt);
+  assert.ok(pendingAt > 0 && focusAt > pendingAt, 'openAuth branch must return before the web focusSiteLogin fallback');
+  assert.match(html, /function focusSiteLogin\(\)/);
+  assert.match(html, /if \(inApp\) showSiteGatePopup\(\)/);
 });
 
 test('browser auth: __qzSetSiteSession only accepts while auth is pending', () => {

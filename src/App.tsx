@@ -42,6 +42,8 @@ import BlurText from './components/fx/BlurText';
 import ShinyText from './components/fx/ShinyText';
 import { DelayedPageSkeleton, RouteTransitionSkeleton } from './components/fx/Skeleton';
 import AppUpdateDialog from './components/AppUpdateDialog';
+import WebSyncDialog from './components/WebSyncDialog';
+import { decideWebSync, fetchLocalWebBuild, fetchRemoteWebVersion, getSyncBridge, WEB_BASE_URL, WEB_MANIFEST_URL, type WebVersionInfo } from './lib/webSync';
 import bgUrl from './assets/bg.jpg';
 const Login = lazyWithRetry(() => import('./pages/Login'));
 import GuestNicknameDialog from './components/GuestNicknameDialog';
@@ -513,6 +515,27 @@ function Shell() {
     }
   };
   useEffect(() => { void fetchAppUpdate(); }, [session?.user.id]);
+  // 网站更新同步（2026-12-12 定规）：小修静默同步、明显更新弹窗可稍后、
+  // 不兼容必须同步。只在 App 壳内（有同步桥）检查，浏览器打开网站本身即最新。
+  const [webSyncPrompt, setWebSyncPrompt] = useState<{ info: WebVersionInfo; forced: boolean } | null>(null);
+  useEffect(() => {
+    const bridge = getSyncBridge();
+    if (!bridge || (!detectInstalledApp() && !detectInstalledAdminApp())) return;
+    let cancelled = false;
+    void (async () => {
+      const [local, remote] = await Promise.all([fetchLocalWebBuild(), fetchRemoteWebVersion()]);
+      if (cancelled || !remote) return;
+      const decision = decideWebSync(local, remote);
+      if (decision === 'silent') {
+        try { bridge.syncWeb(remote.build, WEB_MANIFEST_URL, WEB_BASE_URL); } catch { /* 静默失败下次再试 */ }
+      } else if (decision === 'prompt' || decision === 'forced') {
+        let later = false;
+        try { later = localStorage.getItem('qz_web_sync_later') === remote.build; } catch { /* ignore */ }
+        if (decision === 'forced' || !later) setWebSyncPrompt({ info: remote, forced: decision === 'forced' });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     const onVis = () => { if (document.visibilityState === 'visible') void fetchAppUpdate(); };
     document.addEventListener('visibilitychange', onVis);
@@ -1710,6 +1733,17 @@ function Shell() {
         ? { background: wp.src, filter: `blur(${wp.blur}px) brightness(${100 - wp.dark}%)` }
         : { backgroundImage: `url(${wp.src === 'default' ? bgUrl : wp.src})`, filter: `blur(${wp.blur}px) brightness(${100 - wp.dark}%)` }} />
       <MusicIsland />
+      {!showAppUpdate && webSyncPrompt && (
+        <WebSyncDialog
+          notes={webSyncPrompt.info.notes || ''}
+          forced={webSyncPrompt.forced}
+          onSync={() => { try { getSyncBridge()?.syncWeb(webSyncPrompt.info.build, WEB_MANIFEST_URL, WEB_BASE_URL); } catch { /* 弹窗内显示失败 */ } }}
+          onLater={() => {
+            try { localStorage.setItem('qz_web_sync_later', webSyncPrompt.info.build); } catch { /* ignore */ }
+            setWebSyncPrompt(null);
+          }}
+        />
+      )}
       {showAppUpdate && installedApp && appUpdate && (
         <AppUpdateDialog app={detectInstalledAdminApp() ? 'admin' : 'main'} currentName={installedApp.name} info={{ ...appUpdate, app_force_update: appForced ? 'true' : 'false' }} onIgnore={ignoreAppUpdate} />
       )}

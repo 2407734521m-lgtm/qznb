@@ -1775,9 +1775,50 @@
     }).catch(function () { /* 拉不到版本文件就不弹，下次打开再查 */ });
   }
 
+  // ---- 网站更新同步（2026-12-12 定规）：小修静默、明显更新弹窗、必须同步不可跳过 ----
+  function checkWebSync() {
+    if (typeof window.QianzhiSync === 'undefined') return;
+    Promise.all([
+      fetch('/web-build.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      fetch('https://qianzhi.pw/app/musicdl-web-version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]).then(function (pair) {
+      var local = pair[0] && pair[0].build, remote = pair[1];
+      if (!local || !remote || !remote.build || remote.build === local) return;
+      var sync = function () {
+        window.__qzSyncEvent = function (type) { if (type === 'done') window.location.reload(); };
+        try { window.QianzhiSync.syncWeb(remote.build, 'https://qianzhi.pw/app/musicdl-web-manifest.json', 'https://radio.qianzhi.pw'); } catch (e) {}
+      };
+      if (remote.level === 'major' || remote.level === 'breaking') {
+        var forced = remote.level === 'breaking';
+        $('updateTitle').textContent = forced ? '需要同步更新' : '网站有明显更新';
+        $('updateVersions').textContent = '';
+        $('updateNotes').textContent = String(remote.notes || '下载页有明显更新，同步后就能看到新版，不用重装软件。');
+        $('updateCloseBtn').style.display = forced ? 'none' : '';
+        $('updateIgnoreBtn').style.display = forced ? 'none' : '';
+        $('updateIgnoreBtn').textContent = '稍后';
+        var go = $('updateGoBtn');
+        go.disabled = false;
+        go.textContent = '立即同步';
+        go.onclick = function () { go.disabled = true; go.textContent = '正在同步…'; sync(); };
+        var later = function () {
+          try { window.localStorage.setItem('qz_musicdl_web_sync_later', remote.build); } catch (e) {}
+          hideUpdateModal();
+        };
+        $('updateIgnoreBtn').onclick = later;
+        $('updateCloseBtn').onclick = later;
+        var laterBuild = null;
+        try { laterBuild = window.localStorage.getItem('qz_musicdl_web_sync_later'); } catch (e) {}
+        if (forced || laterBuild !== remote.build) $('updateModal').classList.add('open');
+      } else {
+        sync();
+      }
+    });
+  }
+
   // 启动：先验本站会话；没登录只显示本站登录，不调任何网易云接口、不显示歌单。
   (function init() {
     checkAppUpdate();
+    checkWebSync();
     var saved = loadSiteSession();
     if (!saved) {
       setLocked(true);

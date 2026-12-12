@@ -494,3 +494,148 @@ html[data-color-scheme="dark"] .qz-settings-page .fx5-glass-panel-pro .fx5-gp-ba
 }
 /* 头像圆形（压过 MeHub 懒加载分块的同特异性规则） */
 body .me-hub .me-hub-avatar { border-radius: 50% !important; }
+
+/* ---------- 个人中心大黑背景修复（2026-12-12 用户截图） ----------
+ * 根因：MeHub.polish.css 在页面懒加载分块里后加载，强制 .me-hub/hero/
+ * stats/shortcuts/group 白底深字，却漏了 .me-hub-quick 与大标题；
+ * 深色外观/深壁纸时 Konsta token 变深卡浅字，于是快捷入口纯黑、
+ * 标题浅字压白底、body 深色露大黑边，三套打架。
+ * 修法：本段以 body 前缀提高特异性（压过懒加载分块同级 !important，
+ * 不依赖加载顺序），全页统一读 --k-* 一套 token：浅色浅底白卡深字、
+ * 深色黑底深灰卡浅字、壁纸读 --wp-*，不许一块黑一块白。
+ * polish 的布局规则保留，只收口颜色/底色。 */
+html:not([data-wallpaper-active]) body:has(.me-hub) {
+  background: #f2f2f7 !important;
+}
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.me-hub),
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.me-hub) .wrap {
+  background: #000000 !important;
+  color-scheme: dark;
+}
+body:has(.me-hub) .topnav {
+  background: color-mix(in srgb, var(--k-bg, #f2f2f7) 88%, transparent) !important;
+  border-bottom: 0.5px solid var(--k-line, rgba(60, 60, 67, 0.18)) !important;
+}
+html[data-color-scheme="dark"] body:has(.me-hub) .topnav {
+  background: rgba(0, 0, 0, 0.82) !important;
+  color: #f5f5f7 !important;
+}
+html[data-color-scheme="dark"] body:has(.me-hub) .topnav .brand,
+html[data-color-scheme="dark"] body:has(.me-hub) .topnav a,
+html[data-color-scheme="dark"] body:has(.me-hub) .topnav button {
+  color: #f5f5f7 !important;
+}
+body .me-hub {
+  --mh-ink: var(--k-ink);
+  --mh-muted: var(--k-muted);
+  --mh-line: var(--k-line);
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  /* 底部留足 Dock 高度，「最近发布」不被 Dock 压住 */
+  padding-bottom: calc(118px + env(safe-area-inset-bottom)) !important;
+}
+body .me-hub .me-hub-large-title h1,
+body .me-hub .me-hub-topbar h1 {
+  color: var(--k-ink) !important;
+}
+body .me-hub .ltb-sticky-title { color: var(--k-ink) !important; }
+body .me-hub .ltb-sticky-bg {
+  background: color-mix(in srgb, var(--k-bg) 86%, transparent) !important;
+  border-bottom-color: var(--k-line) !important;
+}
+html[data-wallpaper-active] body .me-hub .ltb-sticky-bg {
+  background: color-mix(in srgb, var(--wp-surface-strong) 86%, transparent) !important;
+}
+body .me-hub .me-hub-settings-gear,
+body .me-hub .me-hub-head-icon {
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body .me-hub .me-hub-hero,
+body .me-hub .me-hub-stats,
+body .me-hub .me-hub-quick,
+body .me-hub .me-hub-shortcuts,
+body .me-hub .me-hub-group,
+body .me-hub .me-hub-feature,
+body .me-hub .me-hub-tile,
+body .me-hub .me-hub-feed-card,
+body .me-hub .me-hub-pending,
+body .me-hub .me-hub-feed-note,
+body .me-hub .me-hub-feed-empty {
+  background: var(--k-card) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+  color: var(--k-ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body .me-hub .me-hub-identity strong,
+body .me-hub .me-hub-stat-grid strong,
+body .me-hub .me-hub-quick-head h2,
+body .me-hub .me-hub-feed-head h2,
+body .me-hub .me-hub-section-head h2,
+body .me-hub .me-hub-group-head h2,
+body .me-hub .me-hub-feature strong,
+body .me-hub .me-hub-tile-copy strong,
+body .me-hub .me-hub-shortcut strong,
+body .me-hub .me-hub-quick-item strong,
+body .me-hub .me-hub-feed-text,
+body .me-hub .me-hub-feed-empty strong {
+  color: var(--k-ink) !important;
+}
+body .me-hub .me-hub-identity span,
+body .me-hub .me-hub-identity small,
+body .me-hub .me-hub-identity-handle,
+body .me-hub .me-hub-identity-desc,
+body .me-hub .me-hub-eyebrow,
+body .me-hub .me-hub-stat-grid span,
+body .me-hub .me-hub-photo-note,
+body .me-hub .me-hub-section-head p,
+body .me-hub .me-hub-group-head p,
+body .me-hub .me-hub-feature-kicker,
+body .me-hub .me-hub-feature small,
+body .me-hub .me-hub-tile-copy small,
+body .me-hub .me-hub-shortcut small,
+body .me-hub .me-hub-feed-head p,
+body .me-hub .me-hub-feed-count,
+body .me-hub .me-hub-feed-meta,
+body .me-hub .me-hub-feed-question,
+body .me-hub .me-hub-feed-foot,
+body .me-hub .me-hub-arrow {
+  color: var(--k-muted) !important;
+}
+body .me-hub .me-hub-avatar {
+  background: linear-gradient(135deg, #7db8f7, #b48cf2) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+}
+body .me-hub .me-hub-home-link,
+body .me-hub .me-hub-title-chip,
+body .me-hub .me-hub-game-chip,
+body .me-hub .me-hub-edit,
+body .me-hub .me-hub-unread {
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body .me-hub .me-hub-home-link,
+body .me-hub .me-hub-feed-all,
+body .me-hub .me-hub-feed-more,
+body .me-hub .me-hub-pending-link { color: var(--k-accent) !important; }
+body .me-hub .me-hub-stat-grid button,
+body .me-hub .me-hub-photo-note { border-color: var(--k-line) !important; }
+body .me-hub .me-hub-quick-item:active,
+body .me-hub .me-hub-shortcut:hover,
+body .me-hub .me-hub-tile:hover,
+body .me-hub .me-hub-feature:hover { background: var(--k-fill) !important; }
+body .me-hub .me-hub-status-alert {
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+  border: 0 !important;
+}

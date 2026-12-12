@@ -275,7 +275,7 @@ export default function AlbumDetail() {
   if (album === null && err) return <div className="page"><div className="center" role="alert" style={{ padding: 24 }}><p>{err}</p><button className="ghost" onClick={() => void load()}>重试</button><button className="ghost" onClick={() => nav('/albums')}>返回相册</button></div></div>;
 
   return (
-    <div className="page">
+    <div className="page kb2 kb2-album">
       {coverUrl ? (
         <AlbumHero title={album.title} meta={`${album.category} · ${photos.length} 张`}
           coverUrl={coverUrl} onBack={() => nav('/albums')} reduce={reduce} />

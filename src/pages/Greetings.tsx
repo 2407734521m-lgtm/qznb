@@ -103,7 +103,7 @@ export default function Greetings() {
   const stripCards = pickGreetings(greetingCards, 14);
 
   return (
-    <div className="page" style={{ paddingBottom: 16 }}>
+    <div className="page kb2 kb2-greetings" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
       {/* fx4 批次5（298）：切片波浪标题带——波浪水平切片错位流动，标题在其上；
           fx3 批次1：111 FallingText 坠落字作页标题（文案不变） */}

@@ -495,18 +495,19 @@ export default function LoveWall() {
   }
 
   const tabStyle = (selected: boolean): React.CSSProperties => ({
-    border: selected ? '1px solid #202632' : '1px solid #e2e6ed',
+    border: 0,
     borderRadius: 999,
     padding: '10px 16px',
     minHeight: 44,
-    background: selected ? '#202632' : '#fff',
-    color: selected ? '#fff' : '#475160',
+    background: selected ? '#fff' : 'transparent',
+    color: selected ? '#1c1c1e' : '#6e6e73',
+    boxShadow: selected ? '0 1px 4px rgba(0,0,0,.14), 0 0 0 .5px rgba(0,0,0,.04)' : 'none',
     cursor: 'pointer',
     fontSize: 13,
     fontWeight: selected ? 700 : 600,
     whiteSpace: 'nowrap',
   });
-  return <main style={{ maxWidth: 760, margin: '0 auto', padding: '12px 0 110px', color: '#202124' }}>
+  return <main className="kb2 kb2-love" style={{ maxWidth: 760, margin: '0 auto', padding: '12px 0 110px', color: '#202124' }}>
     {/* 效果批次2：顶部粒子星尘（canvas，离屏/滚动暂停），内容层垫高不挡文字 */}
     <div style={{ position: 'relative' }}>
     <Particles className="fx-particles-tall" />
@@ -752,5 +753,5 @@ function LoveMediaGrid({ items }: { items: MediaItem[] }) {
 
 const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', border: '1px solid #dfe3ea', background: '#fff', color: '#202124', padding: '11px 12px', borderRadius: 12, outline: 'none', font: 'inherit', fontSize: 13 };
 const primary: React.CSSProperties = { border: 0, borderRadius: 999, padding: '11px 18px', background: '#202632', color: '#fff', fontWeight: 800, cursor: 'pointer' };
-const ghost: React.CSSProperties = { border: '1px solid #dfe3ea', borderRadius: 999, padding: '7px 14px', background: '#fff', color: '#333946', cursor: 'pointer', fontSize: 12.5 };
-const segOn: React.CSSProperties = { border: '1px solid #202632', borderRadius: 999, padding: '7px 14px', background: '#202632', color: '#fff', cursor: 'pointer', fontSize: 12.5, fontWeight: 700 };
+const ghost: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 16px', minHeight: 40, background: 'rgba(120,120,128,.12)', color: '#1c1c1e', cursor: 'pointer', fontSize: 12.5, fontWeight: 600 };
+const segOn: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 16px', minHeight: 40, background: '#007aff', color: '#fff', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, boxShadow: '0 6px 16px rgba(0,122,255,.28)' };

@@ -348,7 +348,7 @@ export default function Member() {
   );
 
   return (
-    <div className="page member-profile-page">
+    <div className="page member-profile-page kb2 kb2-member">
       <LayoutGroup id="fx3-member-morph">
       <button className="backbtn member-backbtn" onClick={goBack}>← 返回</button>
       {preview && (

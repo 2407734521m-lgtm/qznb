@@ -62,7 +62,7 @@ export default function Events() {
   }
 
   return (
-    <div className="page" style={{ paddingBottom: 16 }}>
+    <div className="page kb2 kb2-events" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/explore" />
       {/* fx3 批次1：128 BoxReveal 色块揭字作横幅标题（原 HyperText 换此，避免双效果叠加） */}
       <div className="hero"><h1><BoxReveal text="班级活动" /></h1><p>聚 会 · 出 游 · 纪 念 日</p></div>

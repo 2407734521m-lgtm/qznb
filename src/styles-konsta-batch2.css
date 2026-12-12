@@ -1,0 +1,454 @@
+/*
+ * Konsta UI（github.com/konstaui/konsta，MIT）iOS 主题规格翻译层 · 第 2 批（内容页）。
+ *
+ * 范围：成员详情(.kb2-member) / 相册详情(.kb2-album) / 活动(.kb2-events) /
+ * 表白墙(.kb2-love) / 公告板(.kb2-board) / 话题(.kb2-topics) / 时间线(.kb2-timeline) /
+ * 每日(.kb2-daily) / 祝福(.kb2-greetings) / 心愿(.kb2-wishes) / 提问箱(.kb2-questions) /
+ * 歌声墙(.kb2-songs) / 记忆日历(.kb2-calendar) / 时光胶囊(.kb2-capsule)。
+ * 与第 1 批同一 --kb-* token 体系：inset grouped 白卡 20px、0.5px 线、
+ * iOS 分段选择、Searchbar 灰填充、按压缩放。本站无 Tailwind、不装 konsta 包。
+ * 方向 A 清透冷色；壁纸激活改读 Material You --wp-*，纯白默认零影响。
+ * Dock/灵动岛/私信/我的/设置/后台/音乐不在本表范围。
+ */
+
+.kb2 {
+  --kb-bg: #f2f2f7;
+  --kb-card: #ffffff;
+  --kb-card-soft: #f9f9fb;
+  --kb-ink: #1c1c1e;
+  --kb-muted: #6e6e73;
+  --kb-faint: #8e8e93;
+  --kb-line: rgba(60, 60, 67, 0.14);
+  --kb-fill: rgba(120, 120, 128, 0.12);
+  --kb-fill-strong: rgba(120, 120, 128, 0.2);
+  --kb-accent: #007aff;
+  --kb-accent-ink: #0062cc;
+  --kb-radius: 20px;
+  --kb-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05);
+  --kb-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  color: var(--kb-ink);
+}
+html[data-wallpaper-active] .kb2 {
+  --kb-card: var(--wp-surface-strong);
+  --kb-card-soft: var(--wp-surface);
+  --kb-ink: var(--wp-ink);
+  --kb-muted: var(--wp-muted);
+  --kb-faint: var(--wp-muted);
+  --kb-line: var(--wp-border);
+  --kb-accent: var(--wp-accent);
+  --kb-accent-ink: var(--wp-accent);
+  --kb-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+/* ---------- 通用：标题 / hero ---------- */
+.kb2 .hero h1,
+.kb2 h1 {
+  color: var(--kb-ink) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+.kb2 .hero p { color: var(--kb-muted) !important; }
+.kb2 .mut { color: var(--kb-muted) !important; }
+.kb2 .err { color: #d70015 !important; }
+.kb2 .backbtn,
+.kb2 .question-back {
+  border-radius: 999px !important;
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  color: var(--kb-accent-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  min-height: 40px;
+  padding-inline: 16px !important;
+  transition: transform 160ms ease;
+}
+.kb2 .backbtn:active,
+.kb2 .question-back:active { transform: scale(0.96); }
+
+/* ---------- 通用：卡片 ---------- */
+.kb2 .card,
+.kb2 .mp-card,
+.kb2 .question-panel,
+.kb2 .question-answer-card,
+.kb2 .mc-calendar-card,
+.kb2 .mc-item,
+.kb2 .capsule-envelope {
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  border-radius: var(--kb-radius) !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  color: var(--kb-ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.kb2 .card { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.kb2 .mc-item:active,
+.kb2 .question-member-result:active { transform: scale(0.985); }
+.kb2 .chip {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  font-weight: 700 !important;
+  border: 0 !important;
+}
+.kb2 .chip.ad { background: rgba(0, 122, 255, 0.12) !important; color: var(--kb-accent-ink) !important; }
+.kb2 .center .card {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px dashed var(--kb-line) !important;
+  color: var(--kb-muted) !important;
+  box-shadow: none !important;
+}
+
+/* ---------- 通用：按钮 ---------- */
+.kb2 .pri {
+  border-radius: 14px !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #f2a65a, #e07f2e) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 6px 16px rgba(224, 127, 46, 0.3) !important;
+  min-height: 44px;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+.kb2 .pri:active { transform: scale(0.97); opacity: 0.92; }
+.kb2 .pri:disabled { opacity: 0.55; box-shadow: none !important; }
+.kb2 .ghost,
+.kb2 .mini {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-ink) !important;
+  font-weight: 600 !important;
+  min-height: 36px;
+  transition: transform 160ms ease;
+}
+.kb2 .ghost:active,
+.kb2 .mini:active { transform: scale(0.96); }
+.kb2 .ghost:disabled { color: var(--kb-faint) !important; }
+.kb2 .mini.danger,
+.kb2 .danger {
+  background: rgba(255, 59, 48, 0.1) !important;
+  color: #d70015 !important;
+}
+.kb2 .mini.pri { min-height: 36px; }
+.kb2 .del,
+.kb2 .tl-del {
+  border-radius: 999px !important;
+  background: rgba(255, 59, 48, 0.1) !important;
+  border: 0 !important;
+  color: #d70015 !important;
+  font-weight: 600 !important;
+  min-height: 32px;
+  padding-inline: 12px !important;
+}
+
+/* ---------- 通用：输入（Konsta inset 输入 + Searchbar） ---------- */
+.kb2 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+.kb2 textarea,
+.kb2 select {
+  border-radius: 14px !important;
+  background: var(--kb-card-soft) !important;
+  border: 0.5px solid var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+  font-size: 16px !important; /* 防 iOS 聚焦缩放 */
+  min-height: 46px;
+  box-sizing: border-box;
+}
+.kb2 textarea { line-height: 1.6 !important; }
+.kb2 input:focus,
+.kb2 textarea:focus,
+.kb2 select:focus {
+  outline: 2px solid color-mix(in srgb, var(--kb-accent) 45%, transparent) !important;
+  outline-offset: 0;
+}
+.kb2 .board-composer-input {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+}
+.kb2 .question-search input,
+.kb2-topics label input {
+  background: transparent !important;
+  border: 0 !important;
+  min-height: 40px;
+}
+.kb2 .question-search,
+.kb2-topics label {
+  border-radius: 12px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+}
+
+/* ---------- 通用：分段选择 / 页签 ---------- */
+.kb2 .question-tabs,
+.kb2 .capsule-filters {
+  display: flex;
+  gap: 2px;
+  padding: 2px !important;
+  border-radius: 12px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kb2 .question-tabs::-webkit-scrollbar,
+.kb2 .capsule-filters::-webkit-scrollbar { display: none; }
+.kb2 .question-tabs > button,
+.kb2 .capsule-filters > button {
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--kb-muted) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  min-height: 38px;
+  white-space: nowrap;
+  transition: transform 160ms ease;
+}
+.kb2 .question-tabs > button[aria-selected="true"],
+.kb2 .question-tabs > button.is-active,
+.kb2 .question-tabs > button.on,
+.kb2 .capsule-filters > button[aria-selected="true"],
+.kb2 .capsule-filters > button.is-active,
+.kb2 .capsule-filters > button.on {
+  background: var(--kb-card) !important;
+  color: var(--kb-ink) !important;
+  box-shadow: var(--kb-seg-shadow) !important;
+}
+.kb2 .question-tabs > button:active,
+.kb2 .capsule-filters > button:active { transform: scale(0.97); }
+
+/* ---------- 头像兜底：渐变字母垫底，失败露字母不白圈 ---------- */
+.kb2 .av,
+.kb2 .question-member-avatar,
+.kb2 .mp-same-game-avatar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #7db8f7, #b48cf2) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+}
+.kb2 .av img,
+.kb2 .mp-same-game-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  border-radius: 999px;
+}
+.kb2-member .mp-avatar {
+  background: linear-gradient(135deg, #7db8f7, #b48cf2) !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+}
+
+/* ---------- 成员详情 ---------- */
+.kb2-member .mp-hero {
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  border-radius: 24px !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+}
+.kb2-member .mp-name { color: var(--kb-ink) !important; letter-spacing: -0.02em !important; }
+.kb2-member .mp-sig,
+.kb2-member .mp-note,
+.kb2-member .mp-loading { color: var(--kb-muted) !important; }
+.kb2-member .mp-title-chip,
+.kb2-member .mp-stamp {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  border: 0 !important;
+  font-weight: 700 !important;
+}
+.kb2-member .mp-act-circle {
+  background: var(--kb-fill) !important;
+  color: var(--kb-ink) !important;
+  border: 0 !important;
+  transition: transform 160ms ease;
+}
+.kb2-member .mp-act.primary .mp-act-circle {
+  background: var(--kb-accent) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(0, 122, 255, 0.28) !important;
+}
+.kb2-member .mp-act:active .mp-act-circle { transform: scale(0.92); }
+.kb2-member .mp-act-label { color: var(--kb-muted) !important; font-weight: 600 !important; }
+.kb2-member .mp-row,
+.kb2-member .mp-same-game-row {
+  border-top: 0.5px solid var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+}
+.kb2-member .mp-k { color: var(--kb-muted) !important; }
+.kb2-member .mp-v { color: var(--kb-ink) !important; font-weight: 600 !important; }
+.kb2-member .mp-preview-bar {
+  border-radius: 14px !important;
+  background: #fff4e8 !important;
+  border: 0.5px solid #f0dcbc !important;
+  color: #8a5a12 !important;
+}
+.kb2-member .mp-text-btn { color: var(--kb-accent-ink) !important; font-weight: 600 !important; }
+.kb2-member .mp-danger-row { color: #d70015 !important; }
+
+/* ---------- 相册详情 ---------- */
+.kb2-album .af-figure {
+  border-radius: 16px !important;
+  overflow: hidden;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.kb2-album .af-figure:active { transform: scale(0.985); }
+.kb2-album .af-viewer-count,
+.kb2-album .af-viewer-cap {
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+.kb2-album .af-viewer-x,
+.kb2-album .af-viewer-nav {
+  border-radius: 999px !important;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* ---------- 活动（capacity 进度环/满员保留，只统一卡与按钮） ---------- */
+.kb2-events .card { border-radius: 24px !important; overflow: hidden; }
+
+/* ---------- 表白墙 / 话题 / 歌声墙（内联样式页：类钩子补规格） ---------- */
+.kb2-love article,
+.kb2-songs section,
+.kb2-songs article {
+  border-radius: var(--kb-radius) !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+}
+html[data-wallpaper-active] .kb2-love article,
+html[data-wallpaper-active] .kb2-songs section,
+html[data-wallpaper-active] .kb2-songs article,
+html[data-wallpaper-active] .kb2-topics section button {
+  background: var(--kb-card) !important;
+  color: var(--kb-ink) !important;
+}
+.kb2-topics section button {
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  transition: transform 160ms ease;
+}
+.kb2-topics section button:active { transform: scale(0.98); }
+
+/* ---------- 公告板 ---------- */
+.kb2-board .board-section-label {
+  color: var(--kb-faint) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+}
+.kb2-board .board-post-title { color: var(--kb-ink) !important; font-weight: 700 !important; }
+.kb2-board .board-post-body { color: var(--kb-ink) !important; line-height: 1.65 !important; }
+.kb2-board .nm { color: var(--kb-ink) !important; font-weight: 700 !important; }
+.kb2-board .tm { color: var(--kb-faint) !important; }
+.kb2-board .board-composer {
+  border-radius: 22px !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), 0 12px 32px rgba(16, 24, 40, 0.12) !important;
+}
+.kb2-board .board-send { border-radius: 999px !important; min-height: 42px; }
+.kb2-board .feed-search-banner {
+  border-radius: 14px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-muted) !important;
+}
+
+/* ---------- 时间线 ---------- */
+.kb2-timeline .tl .d { color: var(--kb-faint) !important; font-weight: 700 !important; }
+
+/* ---------- 祝福 / 心愿 ---------- */
+.kb2-greetings .priv-note,
+.kb2-capsule .priv-note { color: var(--kb-muted) !important; }
+
+/* ---------- 提问箱 ---------- */
+.kb2-questions .question-kicker { color: var(--kb-faint) !important; font-weight: 700 !important; }
+.kb2-questions .question-panel-title { color: var(--kb-ink) !important; font-weight: 700 !important; }
+.kb2-questions .question-muted,
+.kb2-questions .question-empty { color: var(--kb-muted) !important; }
+.kb2-questions .question-label {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  font-weight: 700 !important;
+  border: 0 !important;
+}
+.kb2-questions .question-text { color: var(--kb-ink) !important; line-height: 1.65 !important; }
+.kb2-questions .question-answer {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px solid var(--kb-line) !important;
+  border-radius: 16px !important;
+  color: var(--kb-ink) !important;
+}
+.kb2-questions .question-member-result {
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+  min-height: 56px;
+  transition: transform 160ms ease;
+}
+.kb2-questions .question-arrow { color: var(--kb-faint) !important; }
+.kb2-questions .question-empty {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px dashed var(--kb-line) !important;
+  border-radius: var(--kb-radius) !important;
+}
+
+/* ---------- 记忆日历 ---------- */
+.kb2-calendar .mc-heading h1 { letter-spacing: -0.02em !important; }
+.kb2-calendar .mc-weekdays { color: var(--kb-faint) !important; font-weight: 700 !important; }
+.kb2-calendar .mc-day {
+  border-radius: 12px !important;
+  color: var(--kb-ink) !important;
+  transition: transform 160ms ease;
+}
+.kb2-calendar .mc-day:active { transform: scale(0.94); }
+.kb2-calendar .mc-legend { color: var(--kb-muted) !important; }
+.kb2-calendar .mc-item { border-radius: 16px !important; min-height: 56px; }
+.kb2-calendar .mc-item-arrow { color: var(--kb-faint) !important; }
+.kb2-calendar .mc-state {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px dashed var(--kb-line) !important;
+  border-radius: var(--kb-radius) !important;
+  color: var(--kb-muted) !important;
+}
+.kb2-calendar .mc-error { color: #d70015 !important; }
+
+/* ---------- 时光胶囊（信封造型保留，只统一规格） ---------- */
+.kb2-capsule .capsule-title { color: var(--kb-ink) !important; font-weight: 700 !important; }
+.kb2-capsule .capsule-meta,
+.kb2-capsule .capsule-date,
+.kb2-capsule .capsule-hint { color: var(--kb-muted) !important; }
+.kb2-capsule .capsule-count {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  font-weight: 700 !important;
+}
+.kb2-capsule .capsule-letter,
+.kb2-capsule .capsule-reading {
+  border-radius: 24px !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+}
+
+/* ---------- 手机：防横向溢出、触控目标 ---------- */
+@media (max-width: 640px) {
+  .kb2 { max-width: 100%; overflow-x: clip; }
+  .kb2 .mini { min-height: 38px; padding-inline: 14px; }
+  .kb2 .ghost { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb2 .card, .kb2 .pri, .kb2 .backbtn, .kb2-album .af-figure {
+    transition-duration: 60ms;
+  }
+}

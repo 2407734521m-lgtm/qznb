@@ -150,7 +150,7 @@ export default function QuestionBox() {
   }
 
   return (
-    <motion.main className="question-page"
+    <motion.main className="question-page kb2 kb2-questions"
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduce ? 0 : .3, ease: [0.22, 1, .36, 1] }}>

@@ -96,7 +96,7 @@ function groupFor(id: string) {
 function descriptionFor(id: string) {
   const descriptions: Record<string, string> = {
     overview: '先看今天要处理什么，再进对应队列。',
-    opsStudio: '134 个运营工具：巡检、优先级、简报、导出、健康、安全与班级活动。',
+    opsStudio: '150 个运营工具：巡检、优先级、简报、导出、健康、安全与班级活动。',
     analytics: '看趋势和增长；即时待办去「待处理」或指挥台。',
     accounts: '管理成员账号、角色、状态与使用权限。',
     invite: '管理邀请入口与注册邀请码。',
@@ -657,7 +657,7 @@ export default function AdminWorkspace({
         run: () => { onRefresh?.(); setPaletteOpen(false); setQuery(''); },
       },
       {
-        id: 'action-ops', label: '打开运营指挥台', group: '快捷动作', description: '巡检、简报、导出与 134 个运营工具',
+        id: 'action-ops', label: '打开运营指挥台', group: '快捷动作', description: '巡检、简报、导出与 150 个运营工具',
         run: () => choose('opsStudio'),
       },
       {

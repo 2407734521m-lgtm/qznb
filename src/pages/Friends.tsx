@@ -1050,11 +1050,11 @@ export default function Friends() {
         .im-inbox-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:14px}
         .im-inbox-tabs button{min-width:0;min-height:42px;border-radius:12px;border:1px solid rgba(34,49,74,.12);background:#ffffff;color:#5a6b7f;font-size:13px}
         .im-inbox-tabs button.on{color:#fff;background:#22314a;border-color:#22314a}
-        .im-primary-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 16px;border:1px solid rgba(122,100,66,.18);border-radius:12px;background:#f1e8d5}
-        .im-primary-thumb{position:absolute;top:4px;left:4px;width:calc(50% - 6px);height:calc(100% - 8px);border-radius:9px;background:#fffdf9;border:1px solid rgba(122,100,66,.14);box-shadow:0 1px 3px rgba(74,58,32,.16);transition:transform .3s cubic-bezier(.45,0,.25,1)}
-        .im-primary-thumb::after{content:'';position:absolute;left:50%;bottom:5px;transform:translateX(-50%);width:16px;height:2.5px;border-radius:2px;background:#b0404f}
+        .im-primary-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 16px;border:1px solid rgba(120,145,180,.17);border-radius:12px;background:rgba(241,246,252,.78)}
+        .im-primary-thumb{position:absolute;top:4px;left:4px;width:calc(50% - 6px);height:calc(100% - 8px);border-radius:9px;background:rgba(255,255,255,.94);border:1px solid rgba(255,255,255,.96);box-shadow:0 4px 12px rgba(42,65,101,.08);transition:transform .3s cubic-bezier(.45,0,.25,1)}
+        .im-primary-thumb::after{content:'';position:absolute;left:50%;bottom:5px;transform:translateX(-50%);width:16px;height:2.5px;border-radius:2px;background:#3478d4}
         .im-primary-thumb.right{transform:translateX(calc(100% + 4px))}
-        .im-primary-tabs button{position:relative;z-index:1;min-height:40px;border:0;border-radius:9px;background:transparent;color:#7d7264;font-size:14px;font-weight:600;letter-spacing:.06em;transition:color .2s ease}
+        .im-primary-tabs button{position:relative;z-index:1;min-height:40px;border:0;border-radius:9px;background:transparent;color:#7e8ba0;font-size:14px;font-weight:600;letter-spacing:.06em;transition:color .2s ease}
         .im-primary-tabs button.on{background:transparent;color:#22314a}
         .im-primary-unread{display:inline-block;width:8px;height:8px;margin-left:8px;vertical-align:2px;border-radius:50%;background:#d94f5c;box-shadow:0 0 0 3px rgba(217,79,92,.15)}
         .im-notification-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
@@ -1064,14 +1064,14 @@ export default function Friends() {
         .im-notification-count{margin-left:auto;color:#8a97a5;font-size:11px}
         .im-notification-list{display:flex;flex-direction:column;gap:10px}
         .im-notification-row{display:flex;align-items:flex-start;gap:12px;width:100%;padding:14px;border:1px solid rgba(34,49,74,.1);border-radius:16px;background:#ffffff;color:#22314a;text-align:left;cursor:pointer;transition:border-color .18s ease,transform .18s ease}
-        .im-notification-row.unread{border-color:rgba(176,64,79,.35);background:#fdf6ee}
+        .im-notification-row.unread{border-color:rgba(52,120,212,.35);background:#eef5ff}
         .im-notification-row:active{transform:scale(.99)}
         .im-notification-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;background:#eef1f4;color:#54687f;font-size:18px}
         .im-notification-icon.warning{background:#faf0dd;color:#9a7420}
         .im-notification-main{flex:1;min-width:0}
         .im-notification-title-line{display:flex;align-items:center;gap:8px;min-width:0}
         .im-notification-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650;color:#22314a}
-        .im-notification-unread{flex:none;border-radius:99px;padding:2px 7px;background:#fbe9ea;color:#b0404f;font-size:10px;font-weight:700}
+        .im-notification-unread{flex:none;border-radius:99px;padding:2px 7px;background:#e3efff;color:#245fa6;font-size:10px;font-weight:700}
         .im-notification-body{margin:7px 0 0;color:#5a6b7f;font-size:12px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
         .im-notification-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:#8a97a5;font-size:10px}
         .im-notification-type{padding:2px 7px;border:1px solid rgba(34,49,74,.14);border-radius:99px;white-space:nowrap}
@@ -1079,7 +1079,7 @@ export default function Friends() {
         .im-inbox-list{display:flex;flex-direction:column;gap:9px}
         .im-inbox-row{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;border-radius:16px;border:1px solid rgba(34,49,74,.1);background:#ffffff;color:#22314a;cursor:pointer;transition:transform .18s ease,border-color .18s ease,background .18s ease}
         button.im-inbox-row:active{transform:scale(.985);background:#f2f5f8;border-color:rgba(34,49,74,.2)}
-        .im-list-avatar{flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;color:#54687f;font-size:18px;font-weight:600;background:#ece4d0;border:1px solid rgba(34,49,74,.12)}
+        .im-list-avatar{flex:none;display:grid;place-items:center;border-radius:50%;overflow:hidden;color:#54687f;font-size:18px;font-weight:600;background:#eef2f8;border:1px solid rgba(34,49,74,.12)}
         .im-list-avatar img{width:100%;height:100%;object-fit:cover}
         .im-avatar-link{flex:none;display:inline-block;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;line-height:0;-webkit-tap-highlight-color:transparent}
         .im-avatar-link:active{transform:scale(.94)}
@@ -1105,7 +1105,7 @@ export default function Friends() {
         .im-request-actions button{border-radius:12px;padding:8px 10px}
         .im-friend-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
         .im-friend-actions button{min-height:34px;padding:7px 9px;border-radius:10px;border:1px solid rgba(34,49,74,.16);background:#ffffff;color:#43536a;font-size:11px;white-space:nowrap}
-        .im-friend-actions button.danger{border-color:rgba(176,64,79,.35);background:#fdf0f1;color:#b0404f}
+        .im-friend-actions button.danger{border-color:rgba(217,79,92,.35);background:#fdf0f1;color:#c0394a}
         @media(max-width:520px){.im-inbox-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.im-inbox-row{flex-wrap:wrap}.im-friend-actions{width:100%;justify-content:flex-end;padding-left:58px}}
         .im-inbox-primary{border:1px solid #22314a;background:#22314a;color:white;border-radius:11px;padding:9px 14px;font-weight:600;margin-top:14px}
         .im-inbox-search-caption{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:3px 3px 5px;color:#22314a;font-size:13px;font-weight:650}
@@ -1294,7 +1294,7 @@ export default function Friends() {
 
       {section === 'private' ? (
         <>
-          {tab !== 'messages' && (
+          {(
             <div className="im-inbox-tabs">
               <button type="button" className={tab === 'discover' ? 'on' : ''} onClick={() => setTab('discover')}>找人</button>
               <button type="button" onClick={() => { setTab('messages'); switchFilter('all'); }}>私信 · {loading ? '…' : visibleConversations.length}</button>

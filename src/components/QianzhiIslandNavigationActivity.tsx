@@ -14,7 +14,7 @@ const navigationActivityScheduler = new NavigationActivityScheduler<number>({
 
 export function routeActivityLabel(pathname: string): string {
   if (pathname.startsWith('/chat/')) return '私聊';
-  if (pathname.startsWith('/friends')) return '好友';
+  if (pathname.startsWith('/friends')) return '私聊';
   if (pathname.startsWith('/me')) return '个人中心';
   if (pathname.startsWith('/music')) return '音乐空间';
   if (pathname.startsWith('/explore') || pathname.startsWith('/feed')) return '发现';

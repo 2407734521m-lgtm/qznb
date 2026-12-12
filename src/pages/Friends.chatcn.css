@@ -617,3 +617,118 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
 }
 /* 左滑删除表面与新冷灰底同色，行圆角外不露白条 */
 .im-inbox.chatcn-inbox .swipe-delete-surface { background: #F2F2F4 !important; }
+
+/* ============================================================
+   私信列表视觉重做（2026-12-12，用户截图反馈「有点丑」）
+   修：头像空白白圈、列表灰方块、搜索框双层、页签无选中态。
+   白色玻璃卡片行 + 冷灰底，Appllama 冷调延续。
+   ============================================================ */
+.im-inbox.chatcn-inbox {
+  background: linear-gradient(180deg, #F7F8FA 0%, #EFF1F5 100%) !important;
+}
+.chatcn-inbox-title { font-size: 19px; font-weight: 700; }
+.chatcn-profile-button {
+  background: linear-gradient(145deg, #5B8DEF, #7C6CE8);
+  border: .5px solid rgba(255,255,255,.75);
+  box-shadow: 0 8px 20px rgba(70,100,200,.28), inset 0 1px 0 rgba(255,255,255,.55);
+}
+.chatcn-profile-fallback { color: #fff; font-size: 16px; font-weight: 700; }
+.chatcn-filter-trigger {
+  background: rgba(255,255,255,.82);
+  border: .5px solid rgba(16,16,18,.07);
+  box-shadow: 0 6px 18px rgba(16,16,18,.07), inset 0 1px 0 rgba(255,255,255,.9);
+  font-weight: 600;
+}
+.chatcn-inbox-search {
+  height: 50px;
+  margin-bottom: 14px;
+  border: 0;
+  background: rgba(16,16,18,.055);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65);
+}
+.chatcn-inbox-search .chatcn-search-icon { width: 19px; height: 19px; color: rgba(16,16,18,.42); }
+.chatcn-inbox-search input { background: transparent !important; box-shadow: none !important; }
+.im-inbox.chatcn-inbox .im-inbox-tabs { margin: 0 -2px 14px; gap: 8px; }
+.im-inbox.chatcn-inbox .im-inbox-tabs button {
+  min-height: 38px;
+  padding: 0 15px;
+  border: .5px solid rgba(16,16,18,.06);
+  background: rgba(255,255,255,.78);
+  color: #3A3A40;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(16,16,18,.05), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.im-inbox.chatcn-inbox .im-inbox-tabs button.on {
+  background: #0A84FF;
+  border-color: #0A84FF;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(10,132,255,.32);
+}
+.im-inbox.chatcn-inbox .im-conversation-list { gap: 10px; }
+.im-inbox.chatcn-inbox .swipe-delete { --r: 24px; border-radius: 24px; }
+.im-inbox.chatcn-inbox .swipe-delete-surface {
+  background: transparent !important;
+  border-radius: 24px;
+}
+.im-inbox.chatcn-inbox .chatcn-conversation-item {
+  border: .5px solid rgba(16,16,18,.05);
+  border-bottom: .5px solid rgba(16,16,18,.05);
+  border-radius: 24px;
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 8px 22px rgba(16,16,18,.06), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.im-inbox.chatcn-inbox .chatcn-conversation-item:active { background: rgba(240,244,250,.95); }
+.im-inbox.chatcn-inbox .chatcn-conversation-item.is-pinned { background: rgba(232,243,255,.92); }
+.chatcn-conversation-avatar {
+  position: relative;
+  background: linear-gradient(145deg, #5B8DEF, #7C6CE8);
+  box-shadow: 0 8px 20px rgba(70,100,200,.26), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.im-list-avatar {
+  position: relative;
+  background: linear-gradient(145deg, #5B8DEF, #7C6CE8) !important;
+  color: #fff !important;
+  border: 0 !important;
+  font-size: 20px;
+  font-weight: 700;
+}
+.im-list-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.im-list-avatar img.is-loaded { opacity: 1; }
+.chatcn-profile-button img {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.chatcn-profile-button img.is-loaded { opacity: 1; }
+.chatcn-group-avatar {
+  background: linear-gradient(145deg, #E8EEF7, #D9E4F5) !important;
+  color: #4A6FA5 !important;
+  border: 0 !important;
+}
+.friends-hidden-entry {
+  margin-top: 2px;
+  padding: 14px 16px;
+  border: .5px solid rgba(16,16,18,.05);
+  border-radius: 24px;
+  background: rgba(255,255,255,.72);
+  box-shadow: 0 8px 22px rgba(16,16,18,.05), inset 0 1px 0 rgba(255,255,255,.95);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-inbox.chatcn-inbox .chatcn-conversation-item {
+    background: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

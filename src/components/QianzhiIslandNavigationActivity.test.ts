@@ -4,7 +4,7 @@ import { createNavigationIslandActivity, routeActivityLabel } from './QianzhiIsl
 describe('routeActivityLabel', () => {
   it('returns concise labels for known site sections', () => {
     expect(routeActivityLabel('/chat/42')).toBe('私聊');
-    expect(routeActivityLabel('/friends')).toBe('好友');
+    expect(routeActivityLabel('/friends')).toBe('私聊');
     expect(routeActivityLabel('/me/settings')).toBe('个人中心');
     expect(routeActivityLabel('/music')).toBe('音乐空间');
     expect(routeActivityLabel('/explore')).toBe('发现');

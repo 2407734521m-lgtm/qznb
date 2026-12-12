@@ -14,8 +14,8 @@ import {
 } from './adminOps';
 
 describe('admin ops tool registry', () => {
-  it('contains at least 100 unique useful tools', () => {
-    expect(ADMIN_OPS_TOOLS.length).toBeGreaterThanOrEqual(100);
+  it('contains exactly 150 unique useful tools', () => {
+    expect(ADMIN_OPS_TOOLS.length).toBe(150);
     expect(new Set(ADMIN_OPS_TOOLS.map(tool => tool.id)).size).toBe(ADMIN_OPS_TOOLS.length);
     expect(ADMIN_OPS_TOOLS.every(tool => tool.title && tool.description && tool.action)).toBe(true);
   });

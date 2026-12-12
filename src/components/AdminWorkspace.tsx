@@ -36,7 +36,7 @@ export const ADMIN_EXTERNAL_LINKS: Record<string, string> = {
 
 const NAV_GROUPS = ADMIN_NAV_GROUPS;
 
-const ICON_PATHS: Record<string, string> = {
+export const ICON_PATHS: Record<string, string> = {
   overview: 'M3 3h7v7H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 14h7v7H3z',
   opsStudio: 'M4 4h16v16H4z M4 9h16 M9 9v11 M7 6.5h.01 M16 14l2 2 4-4',
   analytics: 'M4 19V5 M4 19h17 M8 15l3-4 3 2 5-7',
@@ -64,6 +64,7 @@ const ICON_PATHS: Record<string, string> = {
   coupleQuiz: 'M20.8 8.7c0 5.2-8.8 10.3-8.8 10.3S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5z M8 12h3l1.5-3 2 5L16 12h1',
   backups: 'M4 7h16 M4 12h16 M4 17h16 M7 4v6 M17 14v6',
   appClickStats: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
+  appCenter: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2 M12 7v5 M9.5 10.5L12 13l2.5-2.5',
   recruit: 'M3 7h18v13H3z M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M3 13h18 M9 3v4 M15 3v4',
   cardsAdmin: 'M12 7c-1.5 0-4-1-4-2.5C8 3 9.5 2.5 10.5 3.5c.8.8 1.5 3.5 1.5 3.5z M12 7c1.5 0 4-1 4-2.5C16 3 14.5 2.5 13.5 3.5c-.8.8-1.5 3.5-1.5 3.5z M3 7h18v4H3z M5 11v10h14V11 M12 7v14',
   external: 'M14 4h6v6 M20 4L11 13 M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6',
@@ -152,6 +153,15 @@ const TAB_ALIASES: Record<string, string> = {
   loveWall: 'bbq biaobai 表白',
   songWall: 'gsq gesheng 歌声',
   musicShared: 'gxzh gongxiang zhanghao 共享账号 扫码 试听 网易云 酷狗 QQ 汽水 波点',
+  musicDownloads: 'yyzx yinyue xiazai 音乐 下载 记录',
+  notifications: 'tz tongzhi 通知 记录 已读',
+  authorizedRequests: 'kh sq shenqing kaihe 开盒 授权 申请',
+  game: 'yxdw youxi duanwei 游戏 段位',
+  coupleQuiz: 'qlwd qinglv wenda 问答 答题',
+  cardsAdmin: 'sdhk shengdan heka 圣诞 贺卡 信件',
+  appClickStats: 'rjdj dianji tongji 软件 点击 统计',
+  mySecurity: 'wdaq wode anquan 我的 安全 密码',
+  test: 'cs ceshi 测试 回归',
   board: 'gg gonggao 公告',
   events: 'hd huodong 活动',
   communication: 'gtzx goutong 广播 弹窗 消息',

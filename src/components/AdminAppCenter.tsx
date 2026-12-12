@@ -216,7 +216,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
             <div style={{ margin: '9px 0 10px', fontSize: 12.5, color: '#7a8494' }}>1.0 → {(vals.app_version_name ?? '').trim() || '（未填）'}</div>
             <div style={{ background: '#f4f6f9', borderRadius: 13, padding: '11px 12px', fontSize: 12.5, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 130, overflowY: 'auto' }}>{previewNotes}</div>
             <div style={{ display: 'flex', gap: 9, marginTop: 13 }}>
-              <span style={{ flex: 1, height: 42, borderRadius: 999, background: '#2f6fed', color: '#fff', fontSize: 14.5, fontWeight: 650, display: 'grid', placeItems: 'center' }}>更新</span>
+              <span style={{ flex: 1, height: 42, borderRadius: 999, background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff', fontSize: 14.5, fontWeight: 650, display: 'grid', placeItems: 'center' }}>更新</span>
               {!(draftForce || draftMin > 0) && <span style={{ flex: 1, height: 42, borderRadius: 999, background: '#fff', border: '1px solid #dbe2ec', color: '#5d6575', fontSize: 14.5, display: 'grid', placeItems: 'center' }}>忽略</span>}
             </div>
             {(draftForce || draftMin > 0) && <p style={{ fontSize: 11.5, color: '#c23a3a', margin: '9px 0 0' }}>当前设置下是强制更新，框上没有忽略和关闭。</p>}
@@ -245,7 +245,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
             />
           )}
         </div>
-        <p style={{ ...mut, margin: '8px 0 0' }}>注意：现在装的 1.0 版收不到推送，得靠这个链接/二维码手动装一次 {saved.app_version_name || '最新版'}；从 1.1 起就都能在上面推送了。</p>
+        <p style={{ ...mut, margin: '8px 0 0' }}>注意：低于最低可用序号的旧版收不到推送，得靠这个链接/二维码手动装一次 {saved.app_version_name || '最新版'}；装上新版后就能在上面收到推送了。</p>
       </div>
 
       <div style={card}>

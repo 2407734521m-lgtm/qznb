@@ -18,8 +18,8 @@
  * 设置面板文案与此范围一致。
  *
  * 后台作用域（2026-12-12）：admin.qianzhi.pw 字号也跟档位走，但只
- * 缩放内容区——.admin-shell-v3 的 main 元素（顶栏、页头、内容卡片、
- * 页脚都在里面）与登录页。壳层（.admin-shell-v3 / .admin-sidebar
+ * 缩放内容区——.admin-shell-v3 的 main 元素（页头与内容卡片在里面）
+ * 与登录页。顶栏、页脚、壳层（.admin-shell-v3 / .admin-sidebar
  * 用了 min-height:100dvh / height:100dvh）与侧栏、手机快捷栏、命令
  * 面板、toast 不 zoom：zoom 整壳会像之前 .im-page 那样出高度问题。
  */

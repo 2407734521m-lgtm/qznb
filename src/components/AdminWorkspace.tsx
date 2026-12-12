@@ -720,7 +720,7 @@ export default function AdminWorkspace({
         id: `action-font-size-${size}`,
         label: `字体：${size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}${fontSize === size ? '（当前）' : ''}`,
         group: '快捷动作',
-        description: '后台字体大小跟主站同一档位，只改变当前浏览器',
+        description: '后台字号大小跟主站同一档位，只改变当前浏览器',
         run: () => {
           applyFontSize(size, { writeBodyFontSize: false });
           setFontSize(size);

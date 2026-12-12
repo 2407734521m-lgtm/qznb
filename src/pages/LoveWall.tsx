@@ -229,7 +229,7 @@ export default function LoveWall() {
       .insert({ post_id: postId, author_id: session.user.id, content: text })
       .select('id,post_id,author_id,content,created_at,deleted_at').single();
     setCBusy(false);
-    if (error || !data) { setNotice('评论发送失败：请确认你已加入班级后再试。'); return; }
+    if (error || !data) { setNotice('评论发送失败，请稍后再试；若一直失败请反馈给管理员。'); return; }
     const row = data as CommentRow;
     setCommentsByPost(prev => ({ ...prev, [postId]: [...(prev[postId] || []), { ...row, name: '我' }] }));
     setCounts(prev => ({ ...prev, [postId]: (prev[postId] || 0) + 1 }));

@@ -1,0 +1,496 @@
+/*
+ * Konsta UI（github.com/konstaui/konsta，MIT）iOS 主题规格翻译层。
+ *
+ * 本站无 Tailwind、不装 konsta 包；这里把 Konsta 的 iOS inset grouped
+ * List / ListItem / Toggle / Segmented 规格（分组圆角、分隔线缩进、
+ * 彩色图标块、开关尺寸、分段选择）翻译成站内 CSS，只作用于
+ * 「我的」(.me-hub) 与设置 (.qz-settings-page) 作用域。
+ * 颜色走 --k-* token：浅色默认、html[data-color-scheme="dark"] 深色、
+ * 壁纸激活时改读 Material You 的 --wp-*，保证深图/照片壁纸可读。
+ */
+
+.me-hub,
+.qz-settings-page {
+  --k-bg: #f2f2f7;
+  --k-card: #ffffff;
+  --k-card-soft: #f9f9fb;
+  --k-ink: #1c1c1e;
+  --k-muted: #6e6e73;
+  --k-faint: #8e8e93;
+  --k-line: rgba(60, 60, 67, 0.14);
+  --k-fill: rgba(120, 120, 128, 0.12);
+  --k-fill-strong: rgba(120, 120, 128, 0.2);
+  --k-accent: #007aff;
+  --k-green: #34c759;
+  --k-radius: 20px;
+  --k-seg-active: #ffffff;
+  --k-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+html[data-color-scheme="dark"] .me-hub,
+html[data-color-scheme="dark"] .qz-settings-page {
+  --k-bg: #000000;
+  --k-card: #1c1c1e;
+  --k-card-soft: #2c2c2e;
+  --k-ink: #f5f5f7;
+  --k-muted: #98989f;
+  --k-faint: #8e8e93;
+  --k-line: rgba(84, 84, 88, 0.5);
+  --k-fill: rgba(120, 120, 128, 0.24);
+  --k-fill-strong: rgba(120, 120, 128, 0.36);
+  --k-accent: #0a84ff;
+  --k-green: #30d158;
+  --k-seg-active: #636366;
+  --k-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* 壁纸激活：卡片与文字改读 Material You token（深图自动深卡浅字）。 */
+html[data-wallpaper-active] .me-hub,
+html[data-wallpaper-active] .qz-settings-page {
+  --k-card: var(--wp-surface-strong);
+  --k-card-soft: var(--wp-surface);
+  --k-ink: var(--wp-ink);
+  --k-muted: var(--wp-muted);
+  --k-faint: var(--wp-muted);
+  --k-line: var(--wp-border);
+  --k-accent: var(--wp-accent);
+  --k-seg-active: var(--wp-surface-strong);
+}
+
+/* ---------- 页面底色（壁纸激活时透出壁纸） ---------- */
+html:not([data-wallpaper-active]) body:has(.qz-settings-page) {
+  background: #f2f2f7 !important;
+}
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.qz-settings-page) {
+  background: #000000 !important;
+  color-scheme: dark;
+}
+body:has(.qz-settings-page) .topnav {
+  background: color-mix(in srgb, var(--k-bg, #f2f2f7) 88%, transparent) !important;
+  border-bottom: 0.5px solid rgba(60, 60, 67, 0.18) !important;
+}
+html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav {
+  background: rgba(0, 0, 0, 0.82) !important;
+  border-bottom-color: rgba(84, 84, 88, 0.5) !important;
+  color: #f5f5f7 !important;
+}
+html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav .brand,
+html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav a,
+html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav button {
+  color: #f5f5f7 !important;
+}
+
+/* ---------- 设置：Konsta inset grouped list ---------- */
+.qz-settings-page { color: var(--k-ink) !important; }
+.qz-settings-page .qz-settings-top h1 {
+  color: var(--k-ink) !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+.qz-settings-page .qz-settings-back {
+  width: 44px !important;
+  height: 44px !important;
+  color: var(--k-accent) !important;
+}
+.qz-settings-page .qz-settings-group { margin-bottom: 26px !important; }
+.qz-settings-page .qz-settings-group-title {
+  margin: 0 0 7px 16px !important;
+  color: var(--k-muted) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em;
+}
+.qz-settings-page .qz-settings-card,
+.qz-settings-page .qz-sub-card {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+  overflow: hidden;
+}
+.qz-settings-page .qz-setting-row {
+  min-height: 52px !important;
+  padding: 6px 16px !important;
+  gap: 12px !important;
+  color: var(--k-ink) !important;
+}
+.qz-settings-page .qz-setting-row:active { background: var(--k-fill) !important; }
+/* 分隔线缩进到图标块之后（Konsta ListItem media 对齐） */
+.qz-settings-page .qz-setting-row + .qz-setting-row::before,
+.qz-settings-page .qz-settings-card > div + div > .qz-setting-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 57px;
+  right: 0;
+  height: 0.5px;
+  background: var(--k-line) !important;
+}
+.qz-settings-page .qz-settings-card > div { position: relative; }
+.qz-settings-page .qz-setting-icon {
+  width: 29px !important;
+  height: 29px !important;
+  flex: 0 0 29px !important;
+  border-radius: 7px;
+  color: #ffffff !important;
+}
+.qz-settings-page .qz-setting-icon svg { width: 18px; height: 18px; }
+.qz-settings-page .qz-setting-label {
+  color: var(--k-ink);
+  font-size: 16px !important;
+}
+.qz-settings-page .qz-setting-value {
+  flex: 0 0 auto;
+  color: var(--k-muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.qz-settings-page .qz-setting-chevron {
+  color: var(--k-faint) !important;
+  font-size: 20px !important;
+  font-weight: 500 !important;
+}
+.qz-settings-page .qz-settings-panel {
+  padding: 12px 16px 16px !important;
+  border-top: 0.5px solid var(--k-line) !important;
+  background: transparent !important;
+  color: var(--k-ink);
+}
+.qz-settings-page .qz-settings-panel p,
+.qz-settings-page .qz-sub-card p { color: var(--k-muted) !important; font-size: 13px !important; }
+.qz-settings-page .qz-settings-panel label,
+.qz-settings-page .qz-sub-card label.qz-sub-row,
+.qz-settings-page .qz-sub-time-row {
+  min-height: 48px;
+  padding: 8px 0 !important;
+  border-bottom: 0.5px solid var(--k-line) !important;
+  color: var(--k-ink) !important;
+  font-size: 15px !important;
+}
+.qz-settings-page .qz-settings-row-note { color: var(--k-faint) !important; font-size: 12px !important; }
+.qz-settings-page .qz-settings-subsection { border-top-color: var(--k-line) !important; }
+
+/* iOS 开关（Konsta Toggle 规格：51×31、开绿、钮 27 白） */
+.qz-settings-page input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 51px !important;
+  height: 31px !important;
+  flex: 0 0 51px !important;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--k-fill-strong);
+  cursor: pointer;
+  transition: background 0.22s ease;
+}
+.qz-settings-page input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+.qz-settings-page input[type="checkbox"]:checked { background: var(--k-green); }
+.qz-settings-page input[type="checkbox"]:checked::after { transform: translateX(20px); }
+.qz-settings-page input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
+.qz-settings-page input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 2px;
+}
+
+/* Konsta Segmented：灰槽 + 浮起白钮 */
+.qz-settings-page .qz-segmented {
+  display: flex !important;
+  gap: 0 !important;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--k-fill);
+}
+.qz-settings-page .qz-segmented button {
+  flex: 1 1 0;
+  min-height: 36px;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  font-size: 13.5px !important;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.qz-settings-page .qz-segmented button.active,
+.qz-settings-page .qz-segmented button.is-selected {
+  background: var(--k-seg-active) !important;
+  box-shadow: var(--k-seg-shadow);
+  font-weight: 600;
+}
+.qz-settings-page .qz-island-perf-options {
+  display: flex;
+  gap: 0 !important;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--k-fill);
+}
+.qz-settings-page .qz-island-perf-options button {
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  min-height: 32px;
+}
+.qz-settings-page .qz-island-perf-options button.is-selected {
+  background: var(--k-seg-active) !important;
+  box-shadow: var(--k-seg-shadow);
+}
+
+/* 普通选择按钮 / 历史标签 / 应用按钮改冷调 */
+.qz-settings-page .qz-settings-choice button {
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--k-fill) !important;
+  color: var(--k-accent) !important;
+  min-height: 40px;
+  padding: 8px 16px !important;
+  font-weight: 600;
+}
+.qz-settings-page .qz-settings-choice button:disabled { opacity: 0.45; }
+.qz-settings-page .qz-settings-choice button.qz-app-btn,
+.qz-settings-page .qz-app-btn {
+  border: 0 !important;
+  background: var(--k-accent) !important;
+  color: #ffffff !important;
+  min-height: 38px;
+}
+.qz-settings-page .qz-app-btn-ghost {
+  background: var(--k-fill) !important;
+  color: var(--k-accent) !important;
+}
+.qz-settings-page .qz-settings-history span {
+  background: var(--k-fill) !important;
+  color: var(--k-muted) !important;
+}
+.qz-settings-page .qz-app-item { border-bottom: 0.5px solid var(--k-line) !important; }
+.qz-settings-page .qz-app-name { color: var(--k-ink) !important; }
+.qz-settings-page .qz-app-desc,
+.qz-settings-page .qz-app-version,
+.qz-settings-page .qz-app-result { color: var(--k-muted) !important; }
+.qz-settings-page .qz-app-current {
+  background: color-mix(in srgb, var(--k-green) 16%, transparent) !important;
+  color: var(--k-green) !important;
+}
+.qz-settings-page .qz-island-settings-stage {
+  border-radius: 16px !important;
+  background: var(--k-card-soft) !important;
+  box-shadow: inset 0 0 0 0.5px var(--k-line);
+}
+.qz-settings-page .qz-island-range { border-bottom: 0.5px solid var(--k-line) !important; }
+.qz-settings-page .qz-island-range > span { color: var(--k-ink) !important; }
+.qz-settings-page .qz-island-range b { color: var(--k-accent) !important; }
+.qz-settings-page .qz-island-perf-row { border-bottom: 0.5px solid var(--k-line) !important; color: var(--k-ink) !important; }
+.qz-settings-page .qz-island-settings-actions button {
+  border: 0 !important;
+  background: var(--k-fill) !important;
+  color: var(--k-accent) !important;
+  min-height: 40px;
+  font-weight: 600;
+}
+.qz-settings-page .qz-settings-time-input,
+.qz-settings-page .qz-sub-time-row > button {
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+  min-height: 40px;
+}
+/* 搜索设置：悬浮玻璃胶囊（单层 blur，不嵌套） */
+.qz-settings-page .qz-settings-search {
+  border: 0.5px solid var(--k-line) !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--k-card) 86%, transparent) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12) !important;
+}
+.qz-settings-page .qz-settings-search svg { color: var(--k-faint) !important; }
+.qz-settings-page .qz-settings-search input { color: var(--k-ink) !important; }
+.qz-settings-page .qz-settings-search input::placeholder { color: var(--k-faint) !important; }
+
+/* ---------- 我的：Konsta 分组卡片 ---------- */
+.me-hub {
+  --mh-ink: var(--k-ink);
+  --mh-muted: var(--k-muted);
+  --mh-line: var(--k-line);
+  color: var(--k-ink) !important;
+  background: transparent !important;
+}
+.me-hub .me-hub-large-title h1 { color: var(--k-ink) !important; }
+.me-hub .me-hub-settings-gear {
+  width: 44px;
+  height: 44px;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+}
+.me-hub .me-hub-hero,
+.me-hub .me-hub-stats,
+.me-hub .me-hub-quick,
+.me-hub .me-hub-shortcuts,
+.me-hub .me-hub-group,
+.me-hub .me-hub-feature,
+.me-hub .me-hub-tile {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+}
+.me-hub .me-hub-hero { padding: 18px 16px 16px !important; }
+.me-hub .me-hub-profile { margin-top: 2px !important; }
+.me-hub .me-hub-avatar {
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: var(--k-fill) !important;
+  color: var(--k-muted) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line) !important;
+}
+.me-hub .me-hub-identity strong { color: var(--k-ink) !important; font-size: 19px !important; }
+.me-hub .me-hub-identity span,
+.me-hub .me-hub-identity small,
+.me-hub .me-hub-identity-handle,
+.me-hub .me-hub-identity-desc { color: var(--k-muted) !important; }
+.me-hub .me-hub-home-link {
+  border: 0 !important;
+  background: var(--k-fill) !important;
+  color: var(--k-accent) !important;
+  min-height: 44px;
+}
+.me-hub .me-hub-title-chip,
+.me-hub .me-hub-game-chip {
+  border: 0 !important;
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+}
+.me-hub .me-hub-pending {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line);
+}
+.me-hub .me-hub-pending-link { color: var(--k-accent) !important; }
+.me-hub .me-hub-pending-sep,
+.me-hub .me-hub-pending-arrow { color: var(--k-faint) !important; }
+.me-hub .me-hub-stats { margin: 14px 0 !important; padding: 14px 8px 10px !important; }
+.me-hub .me-hub-stat-grid strong { color: var(--k-ink) !important; }
+.me-hub .me-hub-stat-grid span { color: var(--k-muted) !important; }
+.me-hub .me-hub-stat-grid button { min-height: 56px; border-color: var(--k-line) !important; }
+.me-hub .me-hub-quick { padding: 14px 12px 12px !important; margin-bottom: 14px !important; }
+.me-hub .me-hub-quick-head h2,
+.me-hub .me-hub-feed-head h2 { color: var(--k-ink) !important; font-size: 17px !important; font-weight: 700 !important; }
+.me-hub .me-hub-quick-item { border-radius: 14px !important; min-height: 68px; }
+.me-hub .me-hub-quick-item:active { background: var(--k-fill) !important; }
+.me-hub .me-hub-quick-icon {
+  width: 44px !important;
+  height: 44px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  color: #ffffff !important;
+}
+.me-hub .me-hub-quick-item strong { color: var(--k-ink) !important; font-size: 12.5px !important; font-weight: 500 !important; }
+.me-hub .me-hub-feed-head p,
+.me-hub .me-hub-feed-count { color: var(--k-muted) !important; }
+.me-hub .me-hub-feed-all { color: var(--k-accent) !important; }
+.me-hub .me-hub-feed-note,
+.me-hub .me-hub-feed-empty {
+  border: 0 !important;
+  border-radius: var(--k-radius) !important;
+  background: var(--k-card) !important;
+  box-shadow: 0 0 0 0.5px var(--k-line);
+  color: var(--k-muted) !important;
+}
+.me-hub .me-hub-feed-empty strong { color: var(--k-ink) !important; }
+.me-hub .me-hub-feed-explore {
+  background: var(--k-accent) !important;
+  color: #ffffff !important;
+}
+.me-hub .me-hub-status-alert {
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: var(--k-fill) !important;
+  color: var(--k-ink) !important;
+}
+.me-hub .me-hub-status-alert p,
+.me-hub .me-hub-status-alert small { color: var(--k-muted) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qz-settings-page input[type="checkbox"],
+  .qz-settings-page input[type="checkbox"]::after,
+  .qz-settings-page .qz-segmented button { transition: none !important; }
+}
+
+/* 设置子页（设备管理等）旧暖纸面色收口到 Konsta token */
+.qz-settings-page .qz-device-hero {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--k-card-soft) !important;
+  box-shadow: inset 0 0 0 0.5px var(--k-line);
+}
+.qz-settings-page .qz-device-eyebrow { color: var(--k-accent) !important; }
+.qz-settings-page .qz-device-title,
+.qz-settings-page .qz-device-action h3,
+.qz-settings-page .qz-device-current-copy strong { color: var(--k-ink) !important; }
+.qz-settings-page .qz-device-desc,
+.qz-settings-page .qz-device-action p,
+.qz-settings-page .qz-device-current-copy span,
+.qz-settings-page .qz-device-foot { color: var(--k-muted) !important; }
+.qz-settings-page .qz-device-current {
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: var(--k-card) !important;
+  box-shadow: inset 0 0 0 0.5px var(--k-line);
+}
+.qz-settings-page .qz-device-icon {
+  border-radius: 12px !important;
+  background: #5856d6 !important;
+  color: #ffffff !important;
+}
+.qz-settings-page .qz-device-current-tag {
+  background: color-mix(in srgb, var(--k-green) 16%, transparent) !important;
+  color: var(--k-green) !important;
+}
+.qz-settings-page .qz-device-action,
+.qz-settings-page .qz-device-foot { border-top-color: var(--k-line) !important; }
+
+/* 深色底色穿透外层 wrap（壁纸激活时仍透壁纸，不盖） */
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.qz-settings-page),
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.me-hub) {
+  background: #000000 !important;
+  color-scheme: dark;
+}
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.qz-settings-page) .wrap,
+html[data-color-scheme="dark"]:not([data-wallpaper-active]) body:has(.me-hub) .wrap {
+  background: #000000 !important;
+}
+html[data-color-scheme="dark"] .me-hub .me-hub-large-title h1 { color: #f5f5f7 !important; }
+/* 展开面板玻璃底跟随 token，深色/壁纸下不再发白 */
+.qz-settings-page .fx5-glass-panel-pro .fx5-gp-base {
+  background: var(--k-card-soft) !important;
+}
+html[data-color-scheme="dark"] .qz-settings-page .fx5-glass-panel-pro .fx5-gp-base {
+  background: #2c2c2e !important;
+}
+/* 分段选择文字色压过普通选择按钮 */
+.qz-settings-page .qz-settings-choice.qz-segmented button {
+  color: var(--k-ink) !important;
+  background: transparent !important;
+}
+.qz-settings-page .qz-settings-choice.qz-segmented button.active {
+  background: var(--k-seg-active) !important;
+  color: var(--k-ink) !important;
+}
+/* 头像圆形（压过 MeHub 懒加载分块的同特异性规则） */
+body .me-hub .me-hub-avatar { border-radius: 50% !important; }

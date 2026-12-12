@@ -6,7 +6,7 @@ import { useSignedUrl, useSignedUrls } from '../lib/media';
 import './MeHub.css';
 import './MeHub.polish.css';
 import LargeTitleBar from '../components/LargeTitleBar';
-import SettingIcon from '../components/SettingIcon';
+import SettingIcon, { SETTING_ICON_TONES } from '../components/SettingIcon';
 import { ME_QUICK_ENTRIES } from '../lib/meQuickEntries';
 import NumberTicker from '../components/fx/NumberTicker';
 import MyFeedCard from '../components/MyFeedCard';
@@ -380,7 +380,7 @@ export default function MeHub() {
         <div className="me-hub-quick-grid">
           {ME_QUICK_ENTRIES.map((entry) => (
             <button key={entry.label} type="button" className="me-hub-quick-item" onClick={() => nav(entry.href(me))}>
-              <span className="me-hub-quick-icon"><SettingIcon name={entry.icon} size={22} /></span>
+              <span className="me-hub-quick-icon" style={{ background: SETTING_ICON_TONES[entry.icon] }}><SettingIcon name={entry.icon} size={22} /></span>
               <strong>{entry.label}</strong>
             </button>
           ))}

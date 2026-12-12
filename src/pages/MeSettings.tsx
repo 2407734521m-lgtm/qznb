@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { confirmDialog } from '../lib/dialog';
+import { alertDialog, confirmDialog } from '../lib/dialog';
 import FeedbackModal from '../components/FeedbackModal';
 import IslandAlignOverlay from '../components/IslandAlignOverlay';
-import SettingIcon, { type SettingIconName } from '../components/SettingIcon';
+import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
 import SponsorModal from '../components/SponsorModal';
 import ElasticSlider from '../components/fx/ElasticSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
@@ -14,6 +14,7 @@ import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
 import { supabase } from '../lib/supabase';
+import { fetchMyFeed } from '../lib/myFeed';
 import {
   APP_SETTINGS_KEYS,
   buildAppEntries,
@@ -26,9 +27,9 @@ import {
   type AppEntry,
 } from '../lib/appDownloads';
 
-type PanelKey = 'font' | 'search' | 'chat' | 'island' | 'apps';
+type PanelKey = 'font' | 'search' | 'chat' | 'island' | 'apps' | 'appearance' | 'storage' | 'about';
 // 392 GlassPanelPro 光泽呼应序号：按面板在设置页的出现顺序（灵动岛→私聊→字体→搜索→应用）。
-const PANEL_ORDER: PanelKey[] = ['island', 'chat', 'font', 'search', 'apps'];
+const PANEL_ORDER: PanelKey[] = ['appearance', 'island', 'chat', 'font', 'search', 'apps', 'storage', 'about'];
 
 type AppCheckState =
   | { status: 'idle' }
@@ -46,7 +47,7 @@ function readSearchHistory(uid: string): string[] {
   } catch { return []; }
 }
 
-type SettingRow = { icon: IconName; label: string; panel?: PanelKey; path?: string; action?: 'feedback' | 'sponsor' | 'profile'; searchTerms?: string };
+type SettingRow = { icon: IconName; label: string; panel?: PanelKey; path?: string; action?: 'feedback' | 'sponsor' | 'profile' | 'export'; value?: string; searchTerms?: string };
 const GROUPS: { title: string; rows: SettingRow[] }[] = [
   { title: '账号', rows: [
     { icon: 'account', label: '账号与安全', path: '/me/account', searchTerms: '邮箱 密码 登录' },
@@ -63,6 +64,7 @@ const GROUPS: { title: string; rows: SettingRow[] }[] = [
     { icon: 'bell', label: '通知设置', path: '/me/settings/notifications', searchTerms: '评论 点赞 留言 公告 表白墙 管理员私信 纪律处理 提醒 免打扰' },
     { icon: 'chat', label: '私聊与已读回执', panel: 'chat', searchTerms: '聊天 私聊 已读 回执 隐私' },
     { icon: 'wallpaper', label: '主页主题与壁纸', path: '/me/edit?sec=look', searchTerms: '动态壁纸 背景 颜色 布局 主页装扮' },
+    { icon: 'palette', label: '外观', panel: 'appearance', searchTerms: '深色 浅色 黑暗模式 跟随系统 主题 颜色' },
     { icon: 'font', label: '字体大小', panel: 'font', searchTerms: '字号 显示 阅读' },
   ]},
   { title: '内容与记录', rows: [
@@ -73,9 +75,15 @@ const GROUPS: { title: string; rows: SettingRow[] }[] = [
     { icon: 'history', label: '内容日历', path: '/calendar', searchTerms: '日期 回看 动态 公告' },
     { icon: 'palette', label: '热门特效', path: '/hot', searchTerms: '互动效果 特效 好玩' },
     { icon: 'chat', label: '我的留言', path: '/me/greetings', searchTerms: '留言 收到 问候' },
+    { icon: 'palette', label: '我的收藏', path: '/me/favorites', searchTerms: '收藏 同学 帖子 喜欢' },
+    { icon: 'lock', label: '黑名单', path: '/friends?tab=blocked', searchTerms: '拉黑 屏蔽 黑名单 解除' },
+    { icon: 'chat', label: '聊天草稿', path: '/friends', searchTerms: '草稿 未发送 私聊' },
   ]},
   { title: '应用', rows: [
     { icon: 'download', label: 'App 下载与更新', panel: 'apps', searchTerms: '下载 app 软件 安卓 apk 安装 更新 检查更新 版本 主站 管理版 音乐下载' },
+    { icon: 'device', label: '存储与缓存', panel: 'storage', searchTerms: '缓存 存储 空间 清理 占用' },
+    { icon: 'content', label: '我的数据导出', action: 'export', searchTerms: '导出 数据 下载 备份 我的资料' },
+    { icon: 'help', label: '关于 Class Memory', panel: 'about', searchTerms: '关于 版本 检查更新 介绍' },
   ]},
   { title: '帮助与支持', rows: [
     { icon: 'help', label: '问题反馈', action: 'feedback', searchTerms: '联系开发者 帮助 建议 bug' },
@@ -125,6 +133,20 @@ export default function MeSettings() {
   // App 下载与更新面板：网页端显示「下载 App」，在某个 App 里打开本站时
   // 那个 App 显示「检查更新」。版本数据在面板第一次展开时拉取。
   const [currentApp] = useState(() => detectCurrentApp());
+  const [storageInfo, setStorageInfo] = useState<{ usage: number; quota: number; caches: number } | null>(null);
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [storageNote, setStorageNote] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [draftCount] = useState(() => {
+    try {
+      let count = 0;
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key?.startsWith('qz-chat-draft-') && (localStorage.getItem(key) ?? '').trim()) count += 1;
+      }
+      return count;
+    } catch { return 0; }
+  });
   const [appEntries, setAppEntries] = useState<AppEntry[] | null>(null);
   const [appLoadError, setAppLoadError] = useState('');
   const [appChecks, setAppChecks] = useState<Partial<Record<AppDownloadId, AppCheckState>>>({});
@@ -191,6 +213,13 @@ export default function MeSettings() {
   }, [expanded, aligning]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const rowValue = (row: SettingRow): string | undefined => {
+    if (row.panel === 'appearance') return prefs.colorScheme === 'dark' ? '深色' : prefs.colorScheme === 'light' ? '浅色' : '跟随系统';
+    if (row.panel === 'font') return fontSize === 13 ? '小' : fontSize === 14 ? '标准' : fontSize === 16 ? '大' : '特大';
+    if (row.label === '聊天草稿') return draftCount > 0 ? `${draftCount} 条` : undefined;
+    if (row.action === 'export' && exportBusy) return '导出中…';
+    return row.value;
+  };
   const visibleGroups = GROUPS.map(group => ({
     ...group,
     rows: group.rows.filter(row => !normalizedQuery || (group.title + row.label + (row.searchTerms || '')).toLocaleLowerCase().includes(normalizedQuery)),
@@ -200,6 +229,7 @@ export default function MeSettings() {
     if (row.action === 'feedback') { setFeedbackOpen(true); return; }
     if (row.action === 'sponsor') { setSponsorOpen(true); return; }
     if (row.action === 'profile') { nav('/members/' + uid); return; }
+    if (row.action === 'export') { void exportMyData(); return; }
     if (row.panel) setExpanded(old => toggleDisclosureKey(old, row.panel!));
     else if (row.path) nav(row.path);
   }
@@ -280,6 +310,81 @@ export default function MeSettings() {
 
   function downloadApp(entry: AppEntry) {
     if (entry.apkUrl) window.location.assign(entry.apkUrl);
+  }
+
+  function formatBytes(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+  }
+
+  async function refreshStorage() {
+    try {
+      const estimate = navigator.storage?.estimate ? await navigator.storage.estimate() : {};
+      const cacheNames = 'caches' in window ? await caches.keys() : [];
+      setStorageInfo({ usage: estimate.usage ?? 0, quota: estimate.quota ?? 0, caches: cacheNames.length });
+    } catch {
+      setStorageInfo({ usage: 0, quota: 0, caches: 0 });
+    }
+  }
+
+  useEffect(() => {
+    if (expanded === 'storage') void refreshStorage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded]);
+
+  // 清缓存只清 Cache Storage 与 sessionStorage：不清登录态、不清偏好与草稿。
+  async function clearCache() {
+    if (!(await confirmDialog('清理本站缓存？登录状态、设置和聊天草稿不会被清掉，下次打开页面会重新加载资源。', { confirmText: '确认清理' }))) return;
+    setStorageBusy(true);
+    try {
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map(name => caches.delete(name)));
+      }
+      try { sessionStorage.clear(); } catch { /* ignore */ }
+      setStorageNote('缓存已清理。');
+      await refreshStorage();
+    } catch {
+      setStorageNote('清理失败，请稍后再试。');
+    } finally {
+      setStorageBusy(false);
+    }
+  }
+
+  // 导出本人数据：资料 + 偏好 + 我的发布 + 收藏，全部走现有查询与 RLS，只含本人行。
+  async function exportMyData() {
+    if (exportBusy) return;
+    setExportBusy(true);
+    try {
+      const [profileResult, favoritesResult, feed] = await Promise.all([
+        supabase.from('profiles').select('display_name, username, avatar_path, profile_title, created_at').eq('id', uid).maybeSingle(),
+        supabase.from('favorites').select('target_type, target_id, created_at').eq('profile_id', uid).order('created_at', { ascending: false }),
+        fetchMyFeed(uid).catch(() => []),
+      ]);
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        account: { id: uid, email: session?.user.email ?? null },
+        profile: profileResult.data ?? null,
+        preferences: prefs,
+        myFeed: feed,
+        favorites: favoritesResult.data ?? [],
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `class-memory-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      await alertDialog('导出失败，请检查网络后重试。');
+    } finally {
+      setExportBusy(false);
+    }
   }
 
   async function clearSearchHistory() {
@@ -390,8 +495,9 @@ export default function MeSettings() {
             {group.rows.map(row => (
               <div key={row.label}>
                 <button type="button" onClick={() => openRow(row)} className="qz-setting-row" aria-expanded={row.panel ? expanded === row.panel : undefined}>
-                  <span className="qz-setting-icon"><SettingIcon name={row.icon} /></span>
+                  <span className="qz-setting-icon" style={{ background: SETTING_ICON_TONES[row.icon] }}><SettingIcon name={row.icon} /></span>
                   <span className="qz-setting-label">{row.label}</span>
+                  {rowValue(row) && <span className="qz-setting-value">{rowValue(row)}</span>}
                   <span className={row.panel ? 'qz-setting-chevron fx3-disclosure-chevron' : 'qz-setting-chevron'} aria-hidden="true"
                     style={row.panel ? { transform: `rotate(${disclosureChevronDeg(expanded === row.panel)}deg)` } : undefined}>›</span>
                 </button>
@@ -490,14 +596,43 @@ export default function MeSettings() {
                     </>}
                     {row.panel === 'font' && <>
                       <p>调整整个网站的基础字号</p>
-                      <div className="qz-settings-choice">
-                        {[13, 14, 16, 18].map(size => <button type="button" key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
+                      <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="字体大小">
+                        {[13, 14, 16, 18].map(size => <button type="button" role="radio" aria-checked={fontSize === size} key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
                       </div>
                     </>}
                     {row.panel === 'search' && <>
                       <p>最近搜索仅保存在当前账号使用的这台设备中，最多保留 6 条，不会公开给其他成员。</p>
                       {searchHistory.length ? <div className="qz-settings-history">{searchHistory.map(term => <span key={term}>{term}</span>)}</div> : <p>暂时没有搜索记录。</p>}
                       <div className="qz-settings-choice"><button type="button" disabled={!searchHistory.length} onClick={() => void clearSearchHistory()}>清空最近搜索记录</button></div>
+                    </>}
+                    {row.panel === 'appearance' && <>
+                      <p>选择个人中心与设置页的外观。跟随系统会按手机的深浅模式自动切换；其他页面继续跟随你选的壁纸配色。</p>
+                      <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="外观">
+                        {([['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']] as const).map(([value, label]) => (
+                          <button type="button" role="radio" aria-checked={prefs.colorScheme === value} key={value}
+                            className={prefs.colorScheme === value ? 'active' : ''}
+                            onClick={() => setPrefs(old => ({ ...old, colorScheme: value }))}>{label}</button>
+                        ))}
+                      </div>
+                      <p className="qz-settings-row-note">选择会同步到你的账号，换设备登录后自动套用。</p>
+                    </>}
+                    {row.panel === 'storage' && <>
+                      <p>本站在这台设备上占用的存储（页面资源缓存等）。清理缓存不会退出登录，也不会清掉设置和聊天草稿。</p>
+                      <label><span>已占用</span><span className="qz-setting-value">{storageInfo ? formatBytes(storageInfo.usage) : '读取中…'}</span></label>
+                      <label><span>缓存组</span><span className="qz-setting-value">{storageInfo ? `${storageInfo.caches} 组` : '读取中…'}</span></label>
+                      {storageNote && <p className="qz-app-result qz-app-result-ok" role="status">{storageNote}</p>}
+                      <div className="qz-settings-choice">
+                        <button type="button" disabled={storageBusy} onClick={() => void clearCache()}>{storageBusy ? '清理中…' : '清理缓存'}</button>
+                      </div>
+                    </>}
+                    {row.panel === 'about' && <>
+                      <p>Class Memory 是班级专属的私密社区：动态、表白墙、相册、活动、私聊都在这里。</p>
+                      <label><span>当前环境</span><span className="qz-setting-value">{currentApp ? 'App 内打开' : '浏览器打开'}</span></label>
+                      <label><span>外观</span><span className="qz-setting-value">{prefs.colorScheme === 'dark' ? '深色' : prefs.colorScheme === 'light' ? '浅色' : '跟随系统'}</span></label>
+                      <div className="qz-settings-choice">
+                        <button type="button" onClick={() => setExpanded('apps')}>检查更新</button>
+                        <button type="button" onClick={() => setFeedbackOpen(true)}>问题反馈</button>
+                      </div>
                     </>}
                     {row.panel === 'apps' && <>
                       <p>{currentApp

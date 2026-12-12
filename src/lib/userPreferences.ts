@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { normalizeColorScheme, type ColorSchemePreference } from './colorScheme';
+
+export type { ColorSchemePreference };
 
 export type QuietHoursPreference = {
   enabled: boolean;
@@ -34,6 +37,8 @@ export const DEFAULT_ISLAND_PREFERENCE: IslandPreference = {
 
 export type UserPreferences = {
   motion: 'system' | 'reduce' | 'full';
+  /** 外观：浅色 / 深色 / 跟随系统（作用于个人中心与设置，见 colorScheme.ts）。 */
+  colorScheme: ColorSchemePreference;
   notifications: Record<string, boolean>;
   quietHours: QuietHoursPreference;
   chat: ChatPreference;
@@ -42,6 +47,7 @@ export type UserPreferences = {
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   motion: 'system',
+  colorScheme: 'system',
   notifications: {
     comment: true,
     like: true,
@@ -76,6 +82,7 @@ export function normalizeUserPreferences(value: unknown): UserPreferences {
   };
   return {
     motion: raw.motion === 'reduce' || raw.motion === 'full' ? raw.motion : 'system',
+    colorScheme: normalizeColorScheme(raw.colorScheme),
     notifications: { ...DEFAULT_USER_PREFERENCES.notifications, ...notifications },
     quietHours: {
       enabled: quiet.enabled === true,

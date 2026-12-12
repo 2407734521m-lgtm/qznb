@@ -3234,6 +3234,9 @@
   // App 的 UA 自带 QianzhiMusicDL/<版本名> (<code>)；只有带
   // MusicDL.downloadUpdate 桥的新版 App 才会弹这张卡，旧版 App 看不到，
   // 仍走它自己的原生更新框。版本文件允许跨域拉取。
+  // 手动检查（“我的 → 记录与设置 → 检查更新”）与自动检查共用同一函数：
+  // 自动只在有新版时弹；手动三种结果都给站内弹窗交代——有新版、已是最新版、
+  // 查不到就报检查失败，绝不谎报“已是最新版”。
   var UPDATE_CHECK_URL = 'https://qianzhi.pw/app/musicdl-version.json';
   var UPDATE_IGNORED_KEY = 'qz_musicdl_update_ignored';
   function appUpdateCurrent() {
@@ -3245,7 +3248,22 @@
     var el = $('updateModal');
     if (el) el.classList.remove('open');
   }
-  function checkAppUpdate() {
+  // 手动检查的结果弹窗：复用更新弹窗，不用浏览器原生框；“忽略”只在有新版时出现。
+  function showManualUpdateResult(title, versions, notes) {
+    $('updateTitle').textContent = title;
+    $('updateVersions').textContent = versions;
+    $('updateNotes').textContent = notes;
+    $('updateCloseBtn').style.display = '';
+    $('updateIgnoreBtn').style.display = 'none';
+    $('updateIgnoreBtn').textContent = '忽略';
+    var go = $('updateGoBtn');
+    go.disabled = false;
+    go.textContent = '好的';
+    go.onclick = hideUpdateModal;
+    $('updateCloseBtn').onclick = hideUpdateModal;
+    $('updateModal').classList.add('open');
+  }
+  function checkAppUpdate(manual) {
     var current = appUpdateCurrent();
     if (!current) return;
     if (typeof window.MusicDL === 'undefined' || typeof window.MusicDL.downloadUpdate !== 'function') return;
@@ -3254,17 +3272,32 @@
       return res.json();
     }).then(function (info) {
       var latestCode = Number(info && info.versionCode) || 0;
-      if (!latestCode || latestCode <= current.code) return;
+      if (!latestCode) {
+        if (manual) showManualUpdateResult('检查失败', '', '没查到新版本信息，请检查网络后重试。');
+        return;
+      }
+      if (latestCode <= current.code) {
+        if (manual) showManualUpdateResult('已是最新版', '当前 v' + current.name + ' · Build ' + current.code, '你已经用上最新版了。');
+        return;
+      }
       var apkUrl = String((info && info.apkUrl) || '');
-      if (!/^https:\/\//.test(apkUrl)) return;
+      if (!/^https:\/\//.test(apkUrl)) {
+        if (manual) showManualUpdateResult('检查失败', '', '没查到新版本信息，请检查网络后重试。');
+        return;
+      }
       var forced = !!(info && info.forceUpdate === true);
-      try {
-        if (!forced && window.localStorage.getItem(UPDATE_IGNORED_KEY) === String(latestCode)) return;
-      } catch (e) { /* 存取失败就照常显示 */ }
+      // 手动点按是用户主动要看，之前点过的“忽略”这次不拦；再点忽略才会重新记下。
+      if (!manual && !forced) {
+        try {
+          if (window.localStorage.getItem(UPDATE_IGNORED_KEY) === String(latestCode)) return;
+        } catch (e) { /* 存取失败就照常显示 */ }
+      }
+      $('updateTitle').textContent = '版本更新';
       $('updateVersions').textContent = '当前 ' + current.name + ' → ' + (info.versionName || '新版本') + ' · Build ' + latestCode;
       $('updateNotes').textContent = String(info.notes || '修复了一些问题，体验更流畅了。').trim();
       $('updateCloseBtn').style.display = forced ? 'none' : '';
       $('updateIgnoreBtn').style.display = forced ? 'none' : '';
+      $('updateIgnoreBtn').textContent = '忽略';
       var go = $('updateGoBtn');
       go.disabled = false;
       go.textContent = '立即更新';
@@ -3288,9 +3321,16 @@
       $('updateIgnoreBtn').onclick = ignore;
       $('updateCloseBtn').onclick = ignore;
       $('updateModal').classList.add('open');
-      logAppClick('update_prompt_shown', info.versionName, latestCode);
-    }).catch(function () { /* 拉不到版本文件就不弹，下次打开再查 */ });
+      logAppClick(manual ? 'update_manual_prompt_shown' : 'update_prompt_shown', info.versionName, latestCode);
+    }).catch(function () {
+      // 自动检查拉不到版本文件就不弹，下次打开再查；手动检查要明确报失败。
+      if (manual) showManualUpdateResult('检查失败', '', '没查到新版本信息，请检查网络后重试。');
+    });
   }
+  // “我的”页手动入口用：第二个 <script> 的四栏壳调这个触发手动检查，
+  // 并用它读当前版本号显示在入口行上；浏览器里没有 MusicDL 桥，入口不渲染。
+  window.__musicdlAppVersion = appUpdateCurrent;
+  window.__musicdlManualUpdateCheck = function () { checkAppUpdate(true); };
 
   // ---- 网站更新同步（2026-12-12 定规）：小修静默、明显更新弹窗、必须同步不可跳过 ----
   function checkWebSync() {
@@ -3642,11 +3682,20 @@
   /* ---------- 我的：下载记录入口 + 设置 ---------- */
   var meCard = document.createElement('div');
   meCard.className = 'card';
+  // 手动检查更新入口：只在 App 内渲染（有下载桥 + 能读到版本号），浏览器里不出现。
+  var appVer = null;
+  try { appVer = (typeof window.__musicdlAppVersion === 'function') ? window.__musicdlAppVersion() : null; } catch (e) { appVer = null; }
+  var canManualUpdate = inApp && !!appVer && typeof window.MusicDL !== 'undefined' && typeof window.MusicDL.downloadUpdate === 'function' && typeof window.__musicdlManualUpdateCheck === 'function';
   meCard.innerHTML =
     '<h2>记录与设置</h2>' +
     '<button type="button" class="lx-me-row" id="lxGoDownloads"><span>下载记录' +
     '<small>查看下载历史（歌名 / 来源 / 时间 / 保存位置）</small></span>' +
     '<span class="lx-arrow">›</span></button>' +
+    (canManualUpdate
+      ? '<button type="button" class="lx-me-row" id="lxCheckUpdate"><span>检查更新' +
+        '<small id="lxCheckUpdateSub">当前版本 v' + appVer.name + ' · 点按检查是否有新版</small></span>' +
+        '<span class="lx-arrow">›</span></button>'
+      : '') +
     '<div style="padding:13px 2px;border-top:1px solid #f0f2f5;">' +
     '<div style="font-size:14px;">默认音质</div>' +
     '<p class="mut" style="margin:3px 0 0;">下载完整版时优先的音质偏好（保存在此设备）；' +
@@ -3672,6 +3721,21 @@
     });
     showView('history');
   });
+  // 手动检查更新：点按后调第一个 <script> 的手动检查，结果由站内更新弹窗交代；
+  // 检查中按钮文案变“正在检查…”，随后恢复，避免重复点按。
+  var updBtn = $('lxCheckUpdate');
+  if (updBtn) {
+    updBtn.addEventListener('click', function () {
+      var sub = $('lxCheckUpdateSub');
+      updBtn.disabled = true;
+      if (sub) sub.textContent = '正在检查…';
+      try { window.__musicdlManualUpdateCheck(); } catch (e) {}
+      setTimeout(function () {
+        updBtn.disabled = false;
+        if (sub && appVer) sub.textContent = '当前版本 v' + appVer.name + ' · 点按检查是否有新版';
+      }, 1500);
+    });
+  }
   var quality = lsGet('qz_musicdl_quality') || 'standard';
   var qBox = $('lxQuality');
   function paintQuality() {

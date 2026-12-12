@@ -220,6 +220,7 @@
     .track-actions button { min-width:0; }
   }
 
+.src-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px;vertical-align:1px;background:#eef2ff;color:#3730a3}.src-kugou{background:#e0f2fe;color:#075985}.src-qq{background:#dcfce7;color:#166534}.src-qishui{background:#ffe4e6;color:#9f1239}.src-bodian{background:#fef3c7;color:#92400e}.vip-badge{background:#fef3c7;color:#92400e}
 </style>
 </head>
 <body>
@@ -1105,7 +1106,7 @@
       div.className = 'track';
       var fav = isFavorite(t.id);
       div.innerHTML = '<div class="track-art"><img class="track-cover" alt="" loading="lazy"><span class="track-art-fallback"' + (t.cover ? ' hidden' : '') + '>♫</span></div>' +
-        '<div class="tinfo"><div class="tname">' + esc(t.name) + '</div>' +
+        '<div class="tinfo"><div class="tname">' + esc(t.name) + (t.sourceLabel ? '<span class="src-badge src-' + esc(t.source || '') + '">' + esc(t.sourceLabel) + (t.quality ? ' · ' + esc(t.quality) : '') + '</span>' : '') + (t.vip ? '<span class="src-badge vip-badge">VIP</span>' : '') + (t.trial ? '<span class="src-badge">试听30秒</span>' : '') + '</div>' +
         '<div class="tmeta">' + esc(t.artist || '') + ' · ' + fmtDur(t.duration) + (t.album ? ' · ' + esc(t.album) : '') + '</div>' +
         '<div class="tstat" data-stat="' + esc(t.id) + '"></div>' +
         '<div class="prog" data-prog="' + esc(t.id) + '"><i></i></div></div>' +
@@ -1229,12 +1230,12 @@
     saveSearchHistory(kw);
     $('playlists').innerHTML = '';
     $('listMeta').textContent = '正在搜索「' + kw + '」…';
-    apiFetch('/search?keywords=' + encodeURIComponent(kw) + '&limit=30', { credentials: 'same-origin' })
+    apiFetch('/aggregate-search?keywords=' + encodeURIComponent(kw), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         tracks = d.songs || [];
         $('plTitle').textContent = '搜索：' + kw;
-        $('listMeta').textContent = '找到 ' + tracks.length + ' 首';
+        $('listMeta').textContent = '找到 ' + tracks.length + ' 首' + ((d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') ? '（' + (d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') + '）' : '');
         renderTracks(tracks, false);
         $('moreBtn').style.display = 'none';
       })

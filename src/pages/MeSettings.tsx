@@ -8,6 +8,7 @@ import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../compon
 import SponsorModal from '../components/SponsorModal';
 import ElasticSlider from '../components/fx/ElasticSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
+import { applyFontSize, readFontSize, type FontSize } from '../lib/fontSize';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
 import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
 import Disclosure from '../components/fx3/Disclosure';
@@ -162,13 +163,11 @@ export default function MeSettings() {
     window.addEventListener(ISLAND_TRACK_EVENT, onTrack);
     return () => window.removeEventListener(ISLAND_TRACK_EVENT, onTrack);
   }, []);
-  const [fontSize, setFontSize] = useState(() => {
-    try { const saved = Number(localStorage.getItem('qznb_font_size_v1')); return [13, 14, 16, 18].includes(saved) ? saved : 14; } catch { return 14; }
-  });
+  const [fontSize, setFontSize] = useState<FontSize>(() => readFontSize());
 
   useEffect(() => {
-    document.body.style.fontSize = fontSize + 'px';
-    try { localStorage.setItem('qznb_font_size_v1', String(fontSize)); } catch {}
+    // 写 --qz-font-scale 缩放内容区（旧版只写 body 字号、全站 px 写死故无效）
+    applyFontSize(fontSize);
     window.dispatchEvent(new Event('qznb-font-size-changed'));
   }, [fontSize]);
 
@@ -595,10 +594,11 @@ export default function MeSettings() {
                       <p className="qz-settings-row-note">关闭发送回执不会影响收件箱未读计数；重新开启后，下一次打开聊天时恢复更新回执。</p>
                     </>}
                     {row.panel === 'font' && <>
-                      <p>调整整个网站的基础字号</p>
+                      <p>调整页面内容的字号，切换后立刻生效。底部 Dock、灵动岛和私聊页保持原样，不跟着变。</p>
                       <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="字体大小">
-                        {[13, 14, 16, 18].map(size => <button type="button" role="radio" aria-checked={fontSize === size} key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
+                        {([13, 14, 16, 18] as FontSize[]).map(size => <button type="button" role="radio" aria-checked={fontSize === size} key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
                       </div>
+                      <p className="qz-settings-row-note">保存在这台设备上，刷新后保留；换设备需重新选。</p>
                     </>}
                     {row.panel === 'search' && <>
                       <p>最近搜索仅保存在当前账号使用的这台设备中，最多保留 6 条，不会公开给其他成员。</p>

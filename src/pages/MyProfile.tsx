@@ -16,7 +16,7 @@ import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib
 import { isPhoneNumber } from '../lib/validate';
 import { confirmDialog } from '../lib/dialog';
 import TagInput from '../components/TagInput';
-import { FolderTab } from '../components/fx/Folder';
+import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
 
 const PROFILE_FIELDS = [['display_name', '名字', 'show_name'], ['age', '年龄', 'show_age'],
   ['personality', '性格', 'show_personality'], ['signature', '个性签名', 'show_signature'],
@@ -49,25 +49,23 @@ function usePersistedSec(key: string, init: boolean) {
   return [v, set] as const;
 }
 
-// 资料夹分节：头部为文件夹页签视觉，展开用 grid-template-rows 0fr→1fr（xpanel 既有机制，
-// fx2-folder-panel 同义重申 + reduced-motion 直接展开）；sid/开关逻辑/内容全保留。
+// Konsta iOS 分组折叠栏：彩色图标块 + 标题 + 右侧值 + 箭头旋转，
+// 展开用 grid-template-rows 0fr→1fr（xpanel 既有机制）；sid/开关/内容全保留。
 function Collapsible({ icon, title, sub, open, onToggle, children, sid }: {
-  icon?: string; title: string; sub?: string; open: boolean; onToggle: () => void; children: React.ReactNode; sid?: string;
+  icon: SettingIconName; title: string; sub?: string; open: boolean; onToggle: () => void; children: React.ReactNode; sid?: string;
 }) {
   const panelId = sid ? `${sid}-panel` : undefined;
   return (
-    <div className="card fx2-folder-section" id={sid} style={{ padding: 0, overflow: 'hidden' }}>
-      <button type="button" className="fx2-folder-head" onClick={onToggle}
-        aria-expanded={open} aria-controls={panelId}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '14px 20px 10px', background: 'none', border: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left', minHeight: 56 }}>
-        <FolderTab className="fx2-folder-tab-lg">
-          <span style={{ fontSize: 16, fontWeight: 700 }}>{icon ? `${icon} ${title}` : title}</span>
-        </FolderTab>
-        {sub && <span style={{ fontSize: 12, color: '#7a8894' }}>{sub}</span>}
+    <div className="card me-edit-section" id={sid}>
+      <button type="button" className="me-edit-head" onClick={onToggle}
+        aria-expanded={open} aria-controls={panelId}>
+        <span className="me-edit-icon" style={{ background: SETTING_ICON_TONES[icon] }}><SettingIcon name={icon} /></span>
+        <span className="me-edit-title">{title}</span>
         <span style={{ flex: 1 }} />
-        <span className="fx2-folder-chevron" style={{ fontSize: 13, color: '#5f6d7d', display: 'inline-block', transform: open ? 'rotate(180deg)' : 'none' }}>▼</span>
+        {sub && <span className="me-edit-sub">{sub}</span>}
+        <span className={'me-edit-chevron' + (open ? ' open' : '')} aria-hidden="true">›</span>
       </button>
-      <div id={panelId} className={'xpanel fx2-folder-panel' + (open ? ' open fx2-folder-open' : '')}><div className="fx2-folder-panel-inner"><div className="xbody" style={{ padding: '0 20px 20px' }}>
+      <div id={panelId} className={'xpanel' + (open ? ' open' : '')}><div><div className="xbody me-edit-body">
         {children}
       </div></div></div>
     </div>
@@ -304,10 +302,10 @@ export default function MyProfile() {
         : <input value={v[k] ?? ''} maxLength={100} placeholder={ph} onChange={e => setV({ ...v, [k]: e.target.value })} />}</label>
   );
 
-  if (loading) return <div className="page me-page"><DelayedPageSkeleton /></div>;
+  if (loading) return <div className="page me-page me-edit-page"><DelayedPageSkeleton /></div>;
 
   return (
-    <div className="page me-page">
+    <div className="page me-page me-edit-page">
       <BackButton fallback="/me" />
       {/* 头部：头像 + 名字 */}
       <div className="card me-head">
@@ -322,7 +320,7 @@ export default function MyProfile() {
           onChange={e => { pickAvatar(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
 
-      <Collapsible sid="sec-base" title="基本资料" open={baseOpen} onToggle={() => setBaseOpen(o => !o)}>
+      <Collapsible sid="sec-base" icon="account" title="基本资料" open={baseOpen} onToggle={() => setBaseOpen(o => !o)}>
         {PROFILE_FIELDS.map(([k, label]) => fieldInput(k, label))}
         {/* 自我介绍视频 */}
         <div style={{ marginTop: 12 }}>
@@ -339,7 +337,7 @@ export default function MyProfile() {
         </div>
       </Collapsible>
 
-      <Collapsible sid="sec-game" title="游戏与社交" open={gameOpen} onToggle={() => setGameOpen(o => !o)}>
+      <Collapsible sid="sec-game" icon="play" title="游戏与社交" open={gameOpen} onToggle={() => setGameOpen(o => !o)}>
         <label>游戏称号</label>
         {!gprof && (<>
           <div className="mut" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>状态：未添加</div>
@@ -369,7 +367,7 @@ export default function MyProfile() {
         <SocialPicker value={v.social ?? ''} onChange={s => setV({ ...v, social: s })} />
       </Collapsible>
 
-      <Collapsible sid="sec-priv" title="隐私设置"
+      <Collapsible sid="sec-priv" icon="lock" title="隐私设置"
         sub={`${PRIV_ROWS.filter(([f]) => f === 'show_game_id' ? !!(priv.show_game_profile && priv.show_game_id) : priv[f]).length}/${PRIV_ROWS.length} 项公开`}
         open={privOpen} onToggle={() => setPrivOpen(o => !o)}>
         <p className="priv-note">哪些资料对其他成员公开，点一下开关就行</p>
@@ -400,7 +398,7 @@ export default function MyProfile() {
         </div>
       </Collapsible>
 
-      <Collapsible sid="sec-look" title="我的主页外观" open={lookOpen} onToggle={() => setLookOpen(o => !o)}>
+      <Collapsible sid="sec-look" icon="palette" title="我的主页外观" open={lookOpen} onToggle={() => setLookOpen(o => !o)}>
         <p className="priv-note">主题</p>
         <div className="theme-grid">
           {THEMES.map(([k, l, c1, c2]) => (
@@ -420,10 +418,10 @@ export default function MyProfile() {
           onClick={() => window.dispatchEvent(new Event('ca:wallpaper:open'))}>换壁纸</button>
       </Collapsible>
 
-      <Collapsible title={`站内通知${notifUnread ? `（${notifUnread} 条未读）` : ''}`} open={notifOpen} onToggle={() => setNotifOpen(o => !o)}>
+      <Collapsible icon="bell" title={`站内通知${notifUnread ? `（${notifUnread} 条未读）` : ''}`} open={notifOpen} onToggle={() => setNotifOpen(o => !o)}>
         {notifs.length === 0 ? <p className="mut" style={{ fontSize: 13 }}>暂无通知</p> :
           notifs.map(n => (
-            <div key={n.id} style={{ padding: '10px 0', borderBottom: '1px solid #edf0f4', opacity: n.is_read ? 0.65 : 1 }}>
+            <div key={n.id} className="me-edit-notif" style={{ padding: '10px 0', opacity: n.is_read ? 0.65 : 1 }}>
               <div style={{ fontSize: 13.5, fontWeight: n.is_read ? 400 : 700 }}>
                 {!n.is_read && <span style={{ color: '#ff4d4f', marginRight: 6 }}>●</span>}{n.title}
               </div>
@@ -437,18 +435,18 @@ export default function MyProfile() {
         </button>
       </Collapsible>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '16px 20px 6px', fontSize: 16, fontWeight: 700 }}>账号</div>
+      <div className="card me-edit-section">
+        <div className="me-edit-account-title">账号</div>
         {(role === 'admin' || role === 'super_admin') &&
           <button type="button" onClick={() => { window.location.href = 'https://admin.qianzhi.pw/'; }}
-            style={{ width: '100%', display: 'flex', alignItems: 'center', padding: '13px 20px', background: 'none', border: 0, borderTop: '1px solid #edf0f4', color: 'inherit', font: 'inherit', fontSize: 14, cursor: 'pointer', textAlign: 'left' }}>
-            管理后台 <span style={{ flex: 1 }} /><span style={{ color: '#8a8f9a', opacity: 1 }}>›</span></button>}
+            className="me-edit-account-row">
+            管理后台 <span className="me-edit-chevron" aria-hidden="true">›</span></button>}
         <button type="button" onClick={() => setFbOpen(true)}
-          style={{ width: '100%', display: 'flex', alignItems: 'center', padding: '13px 20px', background: 'none', border: 0, borderTop: '1px solid #edf0f4', color: 'inherit', font: 'inherit', fontSize: 14, cursor: 'pointer', textAlign: 'left' }}>
-          意见反馈 <span style={{ flex: 1 }} /><span style={{ color: '#8a8f9a', opacity: 1 }}>›</span></button>
+          className="me-edit-account-row">
+          意见反馈 <span className="me-edit-chevron" aria-hidden="true">›</span></button>
         <button type="button" onClick={logout}
-          style={{ width: '100%', display: 'flex', alignItems: 'center', padding: '13px 20px', background: 'none', border: 0, borderTop: '1px solid #edf0f4', color: 'inherit', font: 'inherit', fontSize: 14, cursor: 'pointer', textAlign: 'left' }}>
-          退出登录 <span style={{ flex: 1 }} /><span style={{ color: '#8a8f9a', opacity: 1 }}>›</span></button>
+          className="me-edit-account-row">
+          退出登录 <span className="me-edit-chevron" aria-hidden="true">›</span></button>
       </div>
 
       {msg && <p className="card me-msg">{msg}</p>}

@@ -624,6 +624,7 @@ function Shell() {
     try { return localStorage.getItem('ca_dock_collapsed') === '1'; } catch { return false; }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInitialQuery, setSearchInitialQuery] = useState('');
   const [dockMoreOpen, setDockMoreOpen] = useState(false);
   // 软键盘弹起时隐藏 dock：dock 按 100dvh 定位会骑到键盘上方，
   // 盖住表单底部的确认勾选与提交按钮（命运笔记真机录屏实锤）。
@@ -703,7 +704,11 @@ function Shell() {
   };
   // 搜索入口已从 dock 移到首页：首页搜索条发这个事件打开全站搜索。
   useEffect(() => {
-    const open = () => setSearchOpen(true);
+    const open = (event: Event) => {
+      const query = (event as CustomEvent<{ query?: unknown }>).detail?.query;
+      setSearchInitialQuery(typeof query === 'string' ? query : '');
+      setSearchOpen(true);
+    };
     window.addEventListener('qznb:open-search', open);
     return () => window.removeEventListener('qznb:open-search', open);
   }, []);
@@ -2015,7 +2020,7 @@ function Shell() {
       </AnimatePresence>
       {searchOpen && (
         <Suspense fallback={null}>
-          <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+          <GlobalSearch open={searchOpen} initialQuery={searchInitialQuery} onClose={() => setSearchOpen(false)} />
         </Suspense>
       )}
       {gpsOffer && !isAdminPage && session && (

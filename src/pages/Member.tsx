@@ -372,7 +372,8 @@ export default function Member() {
           onPointerLeave={tilt.onPointerLeave}>
         {tilt.enabled && <motion.span className="tilt-glare" aria-hidden="true" style={{ background: tilt.glare }} />}
         {tilt.enabled && <motion.span className="fx2-profile-holo" aria-hidden="true" style={{ backgroundPosition: tilt.holoPosition }} />}
-        <div className="mp-profile-top">
+        {/* 照片位置（编辑资料「我的主页外观」）：此前只存不读，现按 layout 排版 */}
+        <div className={`mp-profile-top mp-layout-${['left', 'right', 'center'].includes(m?.theme?.layout) ? m.theme.layout : 'left'}`}>
         {morphOpen ? (
           <div className="mp-avatar fx3-morph-placeholder" aria-hidden="true" />
         ) : (

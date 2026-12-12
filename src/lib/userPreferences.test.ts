@@ -23,4 +23,9 @@ describe('resolveMotionReduced', () => {
     expect(resolveMotionReduced('full', false)).toBe(false);
     expect(resolveMotionReduced('full', true)).toBe(true);
   });
+
+  it('normalizes the retired full option to system', () => {
+    expect(normalizeUserPreferences({ motion: 'full' }).motion).toBe('system');
+    expect(normalizeUserPreferences({ motion: 'reduce' }).motion).toBe('reduce');
+  });
 });

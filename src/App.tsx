@@ -1696,7 +1696,11 @@ function Shell() {
     if (siteConfig?.guest_browse_available === true && !guestAutoEntryStarted.current) {
       return <DelayedPageSkeleton />;
     }
-    const showGuestEntry = siteConfig?.guest_browse_available === true && siteConfig?.guest_entry_visible === true;
+    // 配置拉不到（siteConfig 为空）时也显示游客入口：游客浏览默认开启，
+    // 不能因为一次配置请求失败就让登录页看起来没有游客功能（App v3.0 教训）。
+    // 只有配置明确说不可用/隐藏时才不显示。
+    const showGuestEntry = !siteConfig
+      || (siteConfig.guest_browse_available === true && siteConfig.guest_entry_visible === true);
     const openGuestEntry = () => setGuestEntryOpen(true);
     const finishGuestEntry = (nickname: string) => {
       enterGuest(nickname, Number(siteConfig?.guest_session_minutes || 60), String(siteConfig?.guest_session_epoch || '1'));

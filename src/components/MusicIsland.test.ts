@@ -25,7 +25,9 @@ describe('Qianzhi island geometry profile', () => {
     const metrics = resolveMetrics(qianzhiIslandMetrics);
     expect(metrics.idle.width).toBe(104);
     expect(metrics.idle.height).toBe(31.5);
-    expect(metrics.compact.sensorWidth).toBe(104);
+    expect(metrics.compact.sensorWidth).toBe(44);
+    expect(metrics.compact.maxSlotWidth).toBe(108);
+    expect(metrics.sensor.opacity).toBe(0);
     expect(metrics.compact.height).toBe(31.5);
     expect(metrics.minimal.height).toBe(31.5);
   });
@@ -34,7 +36,7 @@ describe('Qianzhi island geometry profile', () => {
     const custom = resolveMetrics(createQianzhiIslandMetrics({ width: 132, height: 38 }));
     expect(custom.idle.width).toBe(132);
     expect(custom.idle.height).toBe(38);
-    expect(custom.compact.sensorWidth).toBe(132);
+    expect(custom.compact.sensorWidth).toBe(55);
     expect(custom.compact.height).toBe(38);
     expect(custom.minimal.height).toBe(38);
   });

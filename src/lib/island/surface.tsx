@@ -2399,10 +2399,15 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
                 .qz-island-glass in MusicIsland.css. Geometry, springs and
                 hit areas are untouched. */}
             <linearGradient id={`${filterId}-glass`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
-              <stop offset="0.16" stopColor="#232936" stopOpacity="0.60" />
-              <stop offset="0.52" stopColor="#0c0f16" stopOpacity="0.78" />
-              <stop offset="1" stopColor="#06070b" stopOpacity="0.88" />
+              {/* Near-opaque dark glass: the old stops (white .22 into dark
+                  .60) washed out over the light page — page headlines stayed
+                  readable through the expanded card and the white island
+                  text lost contrast at the top edge. The sheen now lives in
+                  the top stop's lighter slate, not in transparency. */}
+              <stop offset="0" stopColor="#3a4358" stopOpacity="0.92" />
+              <stop offset="0.16" stopColor="#232936" stopOpacity="0.95" />
+              <stop offset="0.52" stopColor="#0c0f16" stopOpacity="0.97" />
+              <stop offset="1" stopColor="#06070b" stopOpacity="0.98" />
             </linearGradient>
             <filter
               id={filterId}

@@ -353,17 +353,17 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 }
 
 
-/* The leading slot stays at the upstream 88: widening it does NOT show more
-   of the song title — the black sensor capsule in the middle of the pill
-   covers whatever slides under it, so only ~43px beside the camera is ever
-   visible ("01 Ecris"). A wider slot only made the pill itself wider. */
+/* The leading slot matches the profile's maxSlotWidth (108): with the
+   sensor housing gone and the centre gap narrowed, the cover plus ~78px of
+   title fit before the equalizer instead of the title vanishing under a
+   black capsule after three or four characters. */
 .qz-island-compact {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
-  max-width: 88px;
+  max-width: 108px;
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
@@ -454,7 +454,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
 .qz-island-compact-title {
   display: block;
   min-width: 0;
-  max-width: 58px;
+  max-width: 78px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -627,7 +627,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(220px, 42vw);
+  max-width: min(248px, 48vw);
 }
 
 /* The fallback note fills the big round cover in the expanded card. */

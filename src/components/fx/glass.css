@@ -31,7 +31,7 @@
   /* 灵动岛深玻璃（岛内容系统是白字深底，DESIGN §4.6 定 dark translucent capsule） */
   --fx-island-glass-blur: 20px;
   --fx-island-glass-sat: 1.4;
-  --fx-island-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 72%);
+  --fx-island-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015) 42%, rgba(255, 255, 255, 0) 72%);
   --fx-island-glass-solid: #10131a;
 }
 

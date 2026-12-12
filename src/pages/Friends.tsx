@@ -147,7 +147,7 @@ function FriendAvatar({ person, size = 48 }: { person: Friend; size?: number }) 
   return (
     <div className="im-list-avatar" style={{ width: size, height: size }}>
       <span aria-hidden="true">{(person.display_name ?? person.username ?? '?').slice(0, 1)}</span>
-      {url && <img src={url} alt="" onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
+      {url && <img src={url} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
     </div>
   );
 }
@@ -1173,7 +1173,7 @@ export default function Friends() {
       <header className="im-inbox-head chatcn-inbox-head">
         <button type="button" className="chatcn-profile-button" aria-label="打开个人主页" onClick={() => nav('/me')}>
           <span className="chatcn-profile-fallback" aria-hidden="true">{myUsername.slice(0, 1) || '我'}</span>
-          {myAvatarUrl && <img src={myAvatarUrl} alt="" onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
+          {myAvatarUrl && <img src={myAvatarUrl} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
         </button>
         <div className="chatcn-inbox-title">{section === 'private' ? '聊天' : '通知'}</div>
         {section === 'private' && (

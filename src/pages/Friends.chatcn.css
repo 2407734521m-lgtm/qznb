@@ -668,7 +668,7 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
 .im-inbox.chatcn-inbox .im-conversation-list { gap: 10px; }
 .im-inbox.chatcn-inbox .swipe-delete { --r: 24px; border-radius: 24px; }
 .im-inbox.chatcn-inbox .swipe-delete-surface {
-  background: transparent !important;
+  background: #EFF1F5 !important;
   border-radius: 24px;
 }
 .im-inbox.chatcn-inbox .chatcn-conversation-item {
@@ -881,3 +881,5 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
   .im-inbox.chatcn-inbox .im-friend-actions button,
   .im-inbox.chatcn-inbox .im-request-actions button { transition: none; }
 }
+/* 检查补漏：通知工具栏计数不换行挤压 */
+.im-inbox.chatcn-inbox .im-notification-count { flex: none; white-space: nowrap; }

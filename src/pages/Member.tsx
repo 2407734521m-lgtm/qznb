@@ -9,6 +9,7 @@ import Photo from '../components/Photo';
 import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
+import { hasPendingReport } from '../lib/moderation';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import MorphingDialog from '../components/fx3/MorphingDialog';
 import FlipCard from '../components/fx4/FlipCard';
@@ -259,15 +260,8 @@ export default function Member() {
         return;
       }
 
-      const { data: existing, error: lookupError } = await supabase.from('reports')
-        .select('id')
-        .eq('reporter_id', uid)
-        .eq('target_type', 'member')
-        .eq('target_id', id)
-        .eq('status', 'pending')
-        .limit(1)
-        .maybeSingle();
-      if (!lookupError && existing) {
+      // F7：举报去重走共用 hasPendingReport（与动态/表白墙同一实现）。
+      if (await hasPendingReport(uid, 'member', id)) {
         await alertDialog('你已经提交过针对该成员的待处理举报，请等待管理员审核。');
         return;
       }
@@ -493,7 +487,7 @@ export default function Member() {
         </motion.div>
         </ContainerScroll>
       </section>
-      {!isMe && uid && fstat && !fstat.blocked_me && !fstat.friend_status && (
+      {!isMe && uid && fstat && !fstat.blocked_me && !fstat.blocked_by_me && !fstat.friend_status && (
         <label className="mp-email-option">
           <CheckboxBounce checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} ariaLabel="同时发送邮件提醒" />
           <span>同时发送邮件提醒（仅对这次申请生效）</span>

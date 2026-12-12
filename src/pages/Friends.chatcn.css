@@ -732,3 +732,152 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
     backdrop-filter: none;
   }
 }
+
+/* ============================================================
+   私信各页签统一卡片化（2026-12-12 继续优化）
+   好友/找人/请求/黑名单/通知与私信列表同一套白色玻璃卡，
+   操作按钮药丸化，主操作蓝、危险操作软红。
+   ============================================================ */
+.im-inbox.chatcn-inbox .im-inbox-list { gap: 10px; }
+.im-inbox.chatcn-inbox .im-inbox-row {
+  padding: 14px 16px;
+  border: .5px solid rgba(16,16,18,.05);
+  border-radius: 24px;
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 8px 22px rgba(16,16,18,.06), inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.im-inbox.chatcn-inbox .im-inbox-name { font-size: 16px; font-weight: 650; color: #101012; }
+.im-inbox.chatcn-inbox .im-inbox-preview { font-size: 13px; color: #78787E; margin-top: 3px; }
+.im-inbox.chatcn-inbox .im-friend-actions { gap: 7px; }
+.im-inbox.chatcn-inbox .im-friend-actions button,
+.im-inbox.chatcn-inbox .im-request-actions button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(16,16,18,.055);
+  color: #3A3A40;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(.23,1,.32,1), background .18s ease;
+}
+.im-inbox.chatcn-inbox .im-friend-actions button:active,
+.im-inbox.chatcn-inbox .im-request-actions button:active { transform: scale(.94); }
+.im-inbox.chatcn-inbox .im-friend-actions button:first-child,
+.im-inbox.chatcn-inbox .im-request-actions button.pri {
+  background: #0A84FF;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(10,132,255,.30);
+}
+.im-inbox.chatcn-inbox .im-friend-actions button.danger {
+  background: rgba(255,59,48,.09);
+  color: #D92D20;
+}
+.im-inbox.chatcn-inbox .im-friend-actions button:disabled,
+.im-inbox.chatcn-inbox .im-request-actions button:disabled { opacity: .45; }
+.im-inbox.chatcn-inbox .im-inbox-empty {
+  padding: 40px 24px;
+  border: .5px solid rgba(16,16,18,.05);
+  border-radius: 24px;
+  background: rgba(255,255,255,.72);
+  box-shadow: 0 8px 22px rgba(16,16,18,.05), inset 0 1px 0 rgba(255,255,255,.95);
+}
+.im-inbox.chatcn-inbox .im-inbox-empty-title { font-size: 16px; font-weight: 650; color: #101012; }
+.im-inbox.chatcn-inbox .im-inbox-empty-copy { font-size: 13px; color: #78787E; line-height: 1.7; }
+.im-inbox.chatcn-inbox .im-inbox-primary {
+  border: 0;
+  border-radius: 999px;
+  background: #0A84FF;
+  color: #fff;
+  font-weight: 650;
+  padding: 11px 22px;
+  box-shadow: 0 8px 18px rgba(10,132,255,.30);
+}
+.im-inbox.chatcn-inbox .im-inbox-search-caption { padding: 4px 4px 8px; font-size: 14px; color: #101012; }
+.im-inbox.chatcn-inbox .im-inbox-search-action button {
+  min-height: 36px;
+  border: 0 !important;
+  border-radius: 999px;
+  background: #0A84FF;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 6px 16px rgba(10,132,255,.28);
+}
+.im-inbox.chatcn-inbox .im-inbox-search-action button.is-friend {
+  background: rgba(52,199,89,.14);
+  color: #1F8A45;
+  box-shadow: none;
+}
+.im-inbox.chatcn-inbox .im-inbox-search-action button.is-incoming {
+  background: rgba(16,16,18,.07);
+  color: #3A3A40;
+  box-shadow: none;
+}
+.im-inbox.chatcn-inbox .im-notification-toolbar { gap: 8px; margin-bottom: 14px; }
+.im-inbox.chatcn-inbox .im-notification-toolbar button {
+  min-height: 38px;
+  padding: 0 15px;
+  border: .5px solid rgba(16,16,18,.06);
+  border-radius: 999px;
+  background: rgba(255,255,255,.78);
+  color: #3A3A40;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(16,16,18,.05);
+}
+.im-inbox.chatcn-inbox .im-notification-toolbar button.on {
+  background: #0A84FF;
+  border-color: #0A84FF;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(10,132,255,.32);
+}
+.im-inbox.chatcn-inbox .im-notification-list { gap: 10px; }
+.im-inbox.chatcn-inbox .im-notification-row {
+  padding: 16px;
+  border: .5px solid rgba(16,16,18,.05);
+  border-radius: 24px;
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 8px 22px rgba(16,16,18,.06), inset 0 1px 0 rgba(255,255,255,.95);
+}
+.im-inbox.chatcn-inbox .im-notification-row.unread {
+  border-color: rgba(10,132,255,.28);
+  background: rgba(238,246,255,.92);
+}
+.im-inbox.chatcn-inbox .im-notification-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #5B8DEF, #7C6CE8);
+  color: #fff;
+  font-size: 17px;
+  box-shadow: 0 6px 16px rgba(70,100,200,.26);
+}
+.im-inbox.chatcn-inbox .im-notification-icon.warning {
+  background: linear-gradient(145deg, #F5A623, #F0762B);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(240,140,40,.28);
+}
+.im-inbox.chatcn-inbox .im-notification-title { font-size: 15px; font-weight: 650; color: #101012; }
+.im-inbox.chatcn-inbox .im-notification-body { font-size: 13px; color: #55555C; }
+.im-inbox.chatcn-inbox .im-notification-unread { background: #0A84FF; color: #fff; }
+.im-inbox.chatcn-inbox .im-notification-type {
+  border: 0;
+  background: rgba(16,16,18,.055);
+  color: #78787E;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-inbox.chatcn-inbox .im-inbox-row,
+  .im-inbox.chatcn-inbox .im-notification-row {
+    background: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-inbox.chatcn-inbox .im-friend-actions button,
+  .im-inbox.chatcn-inbox .im-request-actions button { transition: none; }
+}

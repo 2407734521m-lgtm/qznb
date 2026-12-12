@@ -1458,7 +1458,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.im-file-download-action:active { background: #f7f2e4; }
+.im-file-download-action:active { background: #eef5ff; }
 .im-file-download-action:disabled { opacity: .55; cursor: default; }
 @media (max-width: 350px) {
   .im-file-download-row { gap: 4px; }

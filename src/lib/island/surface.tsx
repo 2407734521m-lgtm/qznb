@@ -30,6 +30,7 @@ import {
   shapeTransition,
   type ShapeTarget,
   bubbleTrailing,
+  compactSensorWidth,
   splitLayout,
 } from "./geometry";
 import { IslandLayer, type SlotName } from "./layer";
@@ -1894,7 +1895,7 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
       // left W's two-line expanded view 0.33 pt taller than the simulator (107.51 against 107.18).
       expandedHeight: usedHeight(map.expandedInner),
     };
-    const splitShape = splitLayout(measure, m);
+    const splitShape = splitLayout(measure, m, compactSensorWidth(p.activityId, m));
     if (splitShape && measure.split) {
       // The bubble keeps its width; trailing content wider than its room is cut to fit.
       const room = bubbleTrailing(measure.split.detached, splitShape.bubbleRight - splitShape.bubbleLeft, m).room;
@@ -1924,7 +1925,13 @@ export const IslandSurface = (props: IslandSurfaceProps) => {
     // never trips the resize snap (`prev.width !== width`) — only the shape
     // target for this scene takes the capped width, and `shapeTarget` reads it
     // for the expanded kind alone.
-    const target = shapeTarget(p.presentation.kind, measure, expandedStageWidth(p.activityId, width), m);
+    const target = shapeTarget(
+      p.presentation.kind,
+      measure,
+      expandedStageWidth(p.activityId, width),
+      m,
+      compactSensorWidth(p.activityId, m),
+    );
     const prev = last.current;
     const first = prev.key === null;
     const keyChanged = prev.key !== p.contentKey;

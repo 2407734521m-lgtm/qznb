@@ -102,8 +102,10 @@ export const ISLAND_CALL_BANNER_MS = 4000;
  * Activities the heartbeat sweep never touches: calls run on their own signalling, music has
  * its grace window, voice recording ticks locally without store updates, route navigation is
  * ended by its scheduler, the event countdown re-renders on its own minute tick and ends
- * itself when the event passes, and alerts own a guaranteed dismiss timer (sweeping one
- * would kill a quick reply being typed).
+ * itself when the event passes, alerts own a guaranteed dismiss timer (sweeping one
+ * would kill a quick reply being typed), and the battery island ends itself on its own
+ * visit timer or stays as a low-battery reminder — sweeping it after 30 quiet seconds
+ * only made the next battery event rebuild it and replay the shape animation.
  */
 const HEARTBEAT_EXEMPT_IDS: ReadonlySet<string> = new Set([
   ...CALL_PRIMARY_IDS,
@@ -111,6 +113,7 @@ const HEARTBEAT_EXEMPT_IDS: ReadonlySet<string> = new Set([
   "qz-voice-recording",
   "qz-route-navigation",
   "qz-event-countdown",
+  "qz-battery",
 ]);
 const heartbeatExempt = (activity: Activity) =>
   HEARTBEAT_EXEMPT_IDS.has(activity.id) || activity.id.startsWith("qz-alert-");

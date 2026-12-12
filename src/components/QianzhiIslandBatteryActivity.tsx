@@ -9,8 +9,11 @@ import './QianzhiIslandBatteryActivity.css';
  * 15pt secondary line, 34pt trailing value, islandAccent green/red).
  * The reading is always the real navigator.getBattery() value; where the
  * WebView does not expose it, the activity never starts — no percentage
- * is ever invented. It only occupies the pill while charging or at low
- * charge, like the system island, so an idle phone keeps no pill.
+ * is ever invented. Like the system island it only visits the pill:
+ * plugging in, opening the app while charging, or reaching full shows it
+ * for a few seconds, then it leaves; only a low battery that is not
+ * charging stays, as a reminder. (It used to sit there for the whole
+ * charge, covering the page title — user recording 2026-12-12.)
  */
 
 export interface BatteryReading {
@@ -44,6 +47,49 @@ export function batteryDetail(reading: BatteryReading): string {
     return '正在充电';
   }
   return reading.level <= 0.1 ? '电量严重不足，请尽快充电' : '电量不足，请充电';
+}
+
+/** How long a charging visit stays on the pill before it leaves by itself. */
+export const BATTERY_TRANSIENT_MS = 4500;
+
+/**
+ * Everything the pill and card actually draw for a reading. chargingTime is
+ * a seconds-level estimate and chargingtimechange can fire every second in
+ * the WebView; rebuilding the activity for each one restarted the island's
+ * shape spring about once a second, which read on the phone as the pill
+ * flickering between a grey rounded capsule and a black square bar (user
+ * recording 2026-12-12). Only a changed signature may touch the island, so
+ * the estimate only counts once its displayed minute changes.
+ */
+export function batteryDisplaySignature(reading: BatteryReading): string {
+  return `${batteryPercent(reading.level)}|${reading.charging ? 1 : 0}|${batteryDetail(reading)}`;
+}
+
+export interface BatteryPrevReading {
+  percent: number;
+  charging: boolean;
+}
+
+export type BatteryIslandAction = 'show-transient' | 'show-persistent' | 'update' | 'hide' | 'none';
+
+/**
+ * What a fresh reading should do to the pill. Charging is a visit, not a
+ * resident: it shows on the first reading (app opened while charging), on
+ * plug-in, and on reaching full, then leaves on its timer; percentage
+ * ticks while it is already gone never pop it back up. A low battery that
+ * is not charging stays until it is plugged in or recovers.
+ */
+export function batteryIslandAction(
+  prev: BatteryPrevReading | null,
+  reading: BatteryReading,
+  visible: boolean,
+): BatteryIslandAction {
+  if (!shouldShowBatteryIsland(reading)) return visible ? 'hide' : 'none';
+  if (!reading.charging) return 'show-persistent';
+  const percent = batteryPercent(reading.level);
+  const visit = prev === null || !prev.charging || (prev.percent < 100 && percent >= 100);
+  if (visit) return 'show-transient';
+  return visible ? 'update' : 'none';
 }
 
 function BatteryGlyph({ percent, charging }: { percent: number; charging: boolean }) {
@@ -120,6 +166,48 @@ export function BatteryIslandActivity() {
     if (typeof nav.getBattery !== 'function') return;
     let battery: BatteryManagerLike | null = null;
     let cancelled = false;
+    let prev: BatteryPrevReading | null = null;
+    let visible = false;
+    let signature: string | null = null;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearHideTimer = () => {
+      if (hideTimer !== null) clearTimeout(hideTimer);
+      hideTimer = null;
+    };
+    const hide = () => {
+      clearHideTimer();
+      if (!visible) return;
+      visible = false;
+      signature = null;
+      api.end('qz-battery');
+    };
+    const armHideTimer = () => {
+      clearHideTimer();
+      hideTimer = setTimeout(() => {
+        hideTimer = null;
+        // Never yank the card away while the user has it expanded; check
+        // again shortly after they collapse it.
+        const expandedBattery =
+          api.presentation === 'expanded' && api.activities[0]?.id === 'qz-battery';
+        if (expandedBattery) {
+          hideTimer = setTimeout(hide, 2000);
+          return;
+        }
+        hide();
+      }, BATTERY_TRANSIENT_MS);
+    };
+    const show = (reading: BatteryReading, transient: boolean) => {
+      const next = batteryDisplaySignature(reading);
+      if (!visible || next !== signature) {
+        api.start(createBatteryIslandActivity(reading));
+        visible = true;
+        signature = next;
+      }
+      if (transient) armHideTimer();
+      else clearHideTimer();
+    };
+
     const sync = () => {
       if (!battery || cancelled) return;
       const reading: BatteryReading = {
@@ -127,8 +215,19 @@ export function BatteryIslandActivity() {
         charging: battery.charging,
         chargingTime: Number.isFinite(battery.chargingTime) ? battery.chargingTime : null,
       };
-      if (shouldShowBatteryIsland(reading)) api.start(createBatteryIslandActivity(reading));
-      else api.end('qz-battery');
+      const action = batteryIslandAction(prev, reading, visible);
+      prev = { percent: batteryPercent(reading.level), charging: reading.charging };
+      if (action === 'show-transient') show(reading, true);
+      else if (action === 'show-persistent') show(reading, false);
+      else if (action === 'update') {
+        // Still on its visit: refresh the numbers in place, but only when
+        // what is drawn actually changed, and without extending the visit.
+        const next = batteryDisplaySignature(reading);
+        if (next !== signature) {
+          api.start(createBatteryIslandActivity(reading));
+          signature = next;
+        }
+      } else if (action === 'hide') hide();
     };
     nav.getBattery()
       .then((manager) => {
@@ -144,6 +243,7 @@ export function BatteryIslandActivity() {
       });
     return () => {
       cancelled = true;
+      clearHideTimer();
       if (battery) {
         battery.removeEventListener('levelchange', sync);
         battery.removeEventListener('chargingchange', sync);

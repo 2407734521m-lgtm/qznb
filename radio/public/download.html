@@ -220,6 +220,15 @@
     .track-actions button { min-width:0; }
   }
 
+
+  .scan-summary-card { max-width:420px; text-align:left; max-height:86vh; overflow:auto; }
+  .scan-summary-card h2 { text-align:left; }
+  .scan-fmt { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+  .scan-fmt span { background:#f2f4f7; border:1px solid #eaecf0; border-radius:999px; padding:4px 10px; font-size:12px; color:#344054; }
+  .scan-fmt span.unsup { background:#fef3f2; border-color:#fecdca; color:#b42318; }
+  .scan-badge { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; margin-left:6px; background:#eef2ff; color:#3730a3; vertical-align:1px; }
+  .scan-badge.unsup { background:#fef3f2; color:#b42318; }
+  .scan-overall { margin-top:10px; }
 .src-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:6px;vertical-align:1px;background:#eef2ff;color:#3730a3}.src-kugou{background:#e0f2fe;color:#075985}.src-qq{background:#dcfce7;color:#166534}.src-qishui{background:#ffe4e6;color:#9f1239}.src-bodian{background:#fef3c7;color:#92400e}.vip-badge{background:#fef3c7;color:#92400e}
 </style>
 </head>
@@ -269,6 +278,18 @@
     </div>
   </div>
 </div>
+<div class="gate-modal" id="scanSummaryModal" role="dialog" aria-modal="true" aria-labelledby="scanSummaryTitle">
+  <div class="gate-card scan-summary-card">
+    <button class="upd-close" id="scanSummaryClose" type="button" aria-label="关闭">×</button>
+    <h2 id="scanSummaryTitle">扫描完成</h2>
+    <p id="scanSummaryText" style="text-align:left;"></p>
+    <div class="scan-fmt" id="scanSummaryFormats"></div>
+    <p id="scanSummaryNote" style="text-align:left;"></p>
+    <button class="btn" id="scanConvertAllBtn" type="button" style="background:linear-gradient(135deg,#de8f3e,#bf671f);color:#fff;">一键转换全部可转换文件</button>
+    <button class="btn ghost" id="scanDetailBtn" type="button">查看明细，自己勾选</button>
+    <button class="btn ghost" id="scanLaterBtn" type="button">稍后</button>
+  </div>
+</div>
 <div class="wrap">
   <header class="page-head">
     <div class="eyebrow">QIANZHI MUSIC · MP3</div>
@@ -291,20 +312,23 @@
   </div>
 
   <section class="card" id="ncmCard" aria-labelledby="ncmTitle">
-    <h2 id="ncmTitle">NCM 音乐转换</h2>
-    <p class="ncm-intro">扫描你授权的手机文件夹及子文件夹，找出 .ncm 文件。转换在手机本地完成，保留原文件；MP3 / FLAC 按源格式输出。</p>
+    <h2 id="ncmTitle">加密音乐扫描转换</h2>
+    <p class="ncm-intro">扫描手机里的加密音乐文件（网易云 .ncm、QQ音乐 .qmc/.mgg/.mflac、酷狗 .kgm/.kgma、酷我 .kwm），在手机本地转换成普通 MP3 / FLAC 等格式。原文件保留，转换后保存到 Download/千栀音乐，文件名会标注来源格式。普通音频只统计、不转换。媒体库扫描可能漏掉加密文件，扫不到就用「选文件夹扫描」。</p>
     <div class="ncm-toolbar">
-      <button class="btn" id="scanNcmBtn" type="button">扫描手机 NCM 文件</button>
-      <button class="btn ghost" id="selectAllNcmBtn" type="button" disabled>全选</button>
+      <button class="btn" id="scanLibraryBtn" type="button">扫描手机音乐</button>
+      <button class="btn ghost" id="scanFolderBtn" type="button">选文件夹扫描</button>
+      <button class="btn ghost" id="selectAllNcmBtn" type="button" disabled>全选可转换</button>
       <button class="btn ghost" id="clearNcmSelectionBtn" type="button" disabled>清除选择</button>
     </div>
-    <p class="mut" id="ncmMeta" style="margin:8px 0;">尚未扫描文件夹。</p>
+    <p class="mut" id="ncmMeta" style="margin:8px 0;">尚未扫描。</p>
     <div class="ncm-list" id="ncmItems"></div>
     <div class="ncm-toolbar" style="margin-top:14px;">
       <button class="btn" id="convertNcmBtn" type="button" disabled>一键转换所选文件</button>
+      <button class="btn ghost" id="convertAllBtn" type="button" disabled>转换全部可转换文件</button>
       <button class="btn ghost" id="cancelNcmBtn" type="button" hidden>取消转换</button>
     </div>
-    <p class="mut" id="ncmStatus" role="status" aria-live="polite">仅在千栀音乐下载 Android 软件中可扫描手机文件夹。</p>
+    <div class="ncm-progress scan-overall" id="scanOverallBar" hidden><span id="scanOverallFill"></span></div>
+    <p class="mut" id="ncmStatus" role="status" aria-live="polite">仅在千栀音乐下载 Android 软件中可扫描手机文件。</p>
   </section>
 
   <div class="card">
@@ -1560,133 +1584,305 @@
       });
   }
 
-  // ---- 本地 NCM 转换：网页负责选择/展示，Android MusicDLBridge 负责 SAF 与离线转换 ----
-  var ncmItems = [];
-  var ncmConverting = false;
-  function ncmBytes(value) {
+  // ---- 加密音乐扫描转换：页面负责入口/弹窗/展示，Android MusicDLBridge 负责扫描与本地转换 ----
+  // 契约见工程 BRIDGE_CONTRACT.md：scanLibrary/scanFolder/getScanSummary/convertFiles/cancelConversion，
+  // 回调 __musicdlScanStarted/__musicdlLibraryScanned/__musicdlScanError/
+  // __musicdlConvertProgress/__musicdlConvertItemDone/__musicdlConvertFinished。
+  // 旧版 App 只有 NCM 桥时自动降级走旧流程；输出统一 Download/千栀音乐，原文件保留。
+  var scanItems = [];        // 加密文件明细（普通音频只计数不进列表）
+  var scanSummary = null;    // 最近一次汇总 JSON
+  var scanConverting = false;
+  var scanConvertTotal = 0, scanConvertDone = 0;
+  function hasNewScanBridge() {
+    return !!(window.MusicDL && typeof window.MusicDL.scanLibrary === 'function'
+      && typeof window.MusicDL.convertFiles === 'function');
+  }
+  function scanBytes(value) {
     var n = Number(value) || 0;
     if (n < 1024) return n + ' B';
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
     if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
     return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
   }
-  function selectedNcmIds() {
+  function selectedScanIds() {
     return Array.prototype.slice.call(document.querySelectorAll('.ncm-select:checked')).map(function (el) { return el.value; });
   }
-  function updateNcmControls() {
-    var available = ncmItems.filter(function (item) { return !item.error; }).length;
-    var chosen = selectedNcmIds().length;
-    $('selectAllNcmBtn').disabled = ncmConverting || available === 0;
-    $('clearNcmSelectionBtn').disabled = ncmConverting || chosen === 0;
-    $('convertNcmBtn').disabled = ncmConverting || chosen === 0;
-    $('scanNcmBtn').disabled = ncmConverting;
-    $('ncmMeta').textContent = ncmItems.length
-      ? ('找到 ' + ncmItems.length + ' 个 NCM 文件，可转换 ' + available + ' 个，已选择 ' + chosen + ' 个。')
-      : $('ncmMeta').textContent;
+  function formatBreakdown(byFormat) {
+    if (!byFormat) return '';
+    return Object.keys(byFormat).sort().map(function (k) { return k + ' ' + byFormat[k] + ' 个'; }).join('、');
   }
-  function renderNcmItems() {
+  function updateScanControls() {
+    var available = scanItems.filter(function (item) { return item.supported && !item.error; }).length;
+    var chosen = selectedScanIds().length;
+    $('selectAllNcmBtn').disabled = scanConverting || available === 0;
+    $('clearNcmSelectionBtn').disabled = scanConverting || chosen === 0;
+    $('convertNcmBtn').disabled = scanConverting || chosen === 0;
+    $('convertAllBtn').disabled = scanConverting || available === 0;
+    $('scanLibraryBtn').disabled = scanConverting;
+    $('scanFolderBtn').disabled = scanConverting;
+    if (scanSummary) {
+      var enc = scanSummary.encrypted || {}, plain = scanSummary.plain || {};
+      $('ncmMeta').textContent = '加密文件 ' + (enc.total || 0) + ' 个（可转换 ' + (enc.supported || 0)
+        + ' 个' + (enc.unsupported ? '，暂不支持 ' + enc.unsupported + ' 个' : '') + '），普通音频 '
+        + (plain.total || 0) + ' 个，已选择 ' + chosen + ' 个。';
+    }
+  }
+  function renderScanItems() {
     var host = $('ncmItems');
     host.innerHTML = '';
-    ncmItems.forEach(function (item) {
+    scanItems.forEach(function (item) {
       var row = document.createElement('div');
       row.className = 'ncm-item';
       row.setAttribute('data-ncm-row', item.id);
       var checkbox = document.createElement('input');
       checkbox.type = 'checkbox'; checkbox.className = 'ncm-select'; checkbox.value = item.id;
-      checkbox.disabled = !!item.error || ncmConverting;
+      checkbox.disabled = !item.supported || !!item.error || scanConverting;
       checkbox.setAttribute('aria-label', '选择 ' + (item.title || item.name));
       var main = document.createElement('div'); main.className = 'ncm-item-main';
       var title = document.createElement('div'); title.className = 'ncm-item-title';
       title.textContent = item.title || item.name || '未知文件';
+      var badge = document.createElement('span');
+      badge.className = 'scan-badge' + (item.supported ? '' : ' unsup');
+      badge.textContent = (item.sourceFormat || item.ext || '') + (item.supported ? '' : ' · 暂不支持');
+      title.appendChild(badge);
       var meta = document.createElement('div'); meta.className = 'ncm-item-meta';
-      meta.textContent = [item.artist, item.album, item.format, ncmBytes(item.size)].filter(Boolean).join(' · ');
-      var status = document.createElement('div'); status.className = 'ncm-item-status' + (item.error ? ' ncm-item-error' : '');
-      status.textContent = item.error || item.status || '等待转换';
+      meta.textContent = [item.artist, item.album, item.format, scanBytes(item.size), item.name].filter(Boolean).join(' · ');
+      var status = document.createElement('div');
+      status.className = 'ncm-item-status' + ((!item.supported || item.error) ? ' ncm-item-error' : '');
+      status.textContent = item.error || item.status
+        || (item.supported ? '等待转换' : (item.note || '暂不支持转换'));
       var bar = document.createElement('div'); bar.className = 'ncm-progress';
       var fill = document.createElement('span'); fill.setAttribute('data-ncm-progress', item.id); bar.appendChild(fill);
       main.appendChild(title); main.appendChild(meta); main.appendChild(status); main.appendChild(bar);
       row.appendChild(checkbox); row.appendChild(main); host.appendChild(row);
-      checkbox.addEventListener('change', updateNcmControls);
+      checkbox.addEventListener('change', updateScanControls);
     });
-    updateNcmControls();
+    updateScanControls();
   }
-  window.__musicdlNcmScanStarted = function () {
-    ncmItems = []; renderNcmItems();
-    $('ncmMeta').textContent = '正在扫描授权文件夹及子文件夹…';
+  function showScanSummaryModal(summary) {
+    var enc = summary.encrypted || {}, plain = summary.plain || {};
+    $('scanSummaryText').textContent = '加密文件 ' + (enc.total || 0) + ' 个，其中可转换 '
+      + (enc.supported || 0) + ' 个' + (enc.unsupported ? '，暂不支持 ' + enc.unsupported + ' 个' : '')
+      + '；普通音频 ' + (plain.total || 0) + ' 个（无需转换）。';
+    var fmtHost = $('scanSummaryFormats');
+    fmtHost.innerHTML = '';
+    Object.keys(enc.byFormat || {}).sort().forEach(function (k) {
+      var chip = document.createElement('span');
+      chip.textContent = k + ' ' + enc.byFormat[k] + ' 个';
+      fmtHost.appendChild(chip);
+    });
+    Object.keys(plain.byFormat || {}).sort().forEach(function (k) {
+      var chip = document.createElement('span');
+      chip.textContent = k + ' ' + plain.byFormat[k] + ' 个';
+      fmtHost.appendChild(chip);
+    });
+    $('scanSummaryNote').textContent = (enc.unsupported
+      ? '暂不支持的文件会在明细里标注原因（如 QQ 音乐 STag 密钥不在文件内）。' : '')
+      + '转换在手机本地完成，保存到 ' + (summary.outputDir || 'Download/千栀音乐')
+      + '，文件名标注来源格式，原文件保留。';
+    $('scanConvertAllBtn').disabled = !(enc.supported > 0) || scanConverting;
+    $('scanConvertAllBtn').textContent = enc.supported > 0
+      ? ('一键转换全部可转换文件（' + enc.supported + ' 个）') : '没有可转换文件';
+    $('scanSummaryModal').classList.add('open');
+  }
+  function hideScanSummaryModal() { $('scanSummaryModal').classList.remove('open'); }
+  function applyScanSummary(summary, showModal) {
+    scanSummary = summary;
+    scanItems = (summary.items || []).filter(function (item) { return item.category === 'encrypted'; });
+    scanItems.forEach(function (item) {
+      item.status = item.error || (item.supported ? '等待转换' : (item.note || '暂不支持转换'));
+    });
+    renderScanItems();
+    var enc = summary.encrypted || {};
+    $('ncmStatus').textContent = (enc.total || 0) > 0
+      ? '扫描完成。转换后保存到 ' + (summary.outputDir || 'Download/千栀音乐') + '，原文件保留。'
+      : '没有找到加密音乐文件。媒体库可能漏检，可以再用「选文件夹扫描」试试。';
+    if (showModal) showScanSummaryModal(summary);
+  }
+  window.__musicdlScanStarted = function (source) {
+    $('ncmMeta').textContent = source === 'folder' ? '正在扫描授权文件夹及子文件夹…' : '正在扫描手机音乐…';
     $('ncmStatus').textContent = '正在读取文件信息，请保持页面打开。';
   };
-  window.__musicdlNcmScanError = function (message) {
-    $('ncmStatus').textContent = message || 'NCM 操作失败';
+  window.__musicdlScanError = function (message) {
+    $('ncmStatus').textContent = (message || '扫描失败') + '。可以改用「选文件夹扫描」。';
   };
-  window.__musicdlNcmScanned = function (payload) {
-    try { ncmItems = JSON.parse(payload || '[]'); } catch (e) { ncmItems = []; }
-    ncmItems.forEach(function (item) { item.status = item.error || '等待转换'; });
-    renderNcmItems();
-    $('ncmStatus').textContent = ncmItems.length ? '扫描完成。原始 NCM 文件不会被删除。' : '所选文件夹中没有找到 .ncm 文件。';
+  window.__musicdlLibraryScanned = function (payload) {
+    var summary;
+    try { summary = typeof payload === 'string' ? JSON.parse(payload) : payload; } catch (e) { summary = null; }
+    if (!summary || summary.ok === false) {
+      $('ncmStatus').textContent = (summary && summary.message) || '扫描失败，可以改用「选文件夹扫描」。';
+      return;
+    }
+    applyScanSummary(summary, true);
   };
-  window.__musicdlNcmProgress = function (id, percent) {
+  function scanProgressRow(id, percent, text) {
     var row = document.querySelector('[data-ncm-row="' + id + '"]');
     if (!row) return;
     var fill = row.querySelector('[data-ncm-progress]');
     var status = row.querySelector('.ncm-item-status');
-    if (fill) fill.style.width = Math.max(0, Math.min(100, Number(percent) || 0)) + '%';
-    if (status) status.textContent = '正在转换 · ' + Math.max(0, Math.min(100, Number(percent) || 0)) + '%';
+    if (fill && percent != null) fill.style.width = Math.max(0, Math.min(100, Number(percent) || 0)) + '%';
+    if (status && text) status.textContent = text;
+  }
+  window.__musicdlConvertProgress = function (id, percent) {
+    scanProgressRow(id, percent, '正在转换 · ' + Math.max(0, Math.min(100, Number(percent) || 0)) + '%');
   };
-  window.__musicdlNcmItemDone = function (payload) {
+  window.__musicdlConvertItemDone = function (payload) {
     var result;
-    try { result = JSON.parse(payload || '{}'); } catch (e) { return; }
-    var item = ncmItems.find(function (entry) { return entry.id === result.id; });
-    if (item) item.status = result.ok ? ('已保存：' + result.outputName + (result.warning ? '（标签提醒：' + result.warning + '）' : '')) : ('转换失败：' + result.error);
+    try { result = typeof payload === 'string' ? JSON.parse(payload) : payload; } catch (e) { return; }
+    scanConvertDone += 1;
+    if (scanConvertTotal > 0) {
+      $('scanOverallFill').style.width = Math.round(scanConvertDone / scanConvertTotal * 100) + '%';
+    }
+    var item = scanItems.find(function (entry) { return entry.id === result.id; });
+    var text = result.ok
+      ? ('已保存到 ' + (result.outputDir || 'Download/千栀音乐') + '：' + result.outputName
+        + (result.warning ? '（提醒：' + result.warning + '）' : ''))
+      : ('转换失败：' + (result.error || '未知错误'));
+    if (item) item.status = text;
+    scanProgressRow(result.id, result.ok ? 100 : null, text);
     var row = document.querySelector('[data-ncm-row="' + result.id + '"]');
-    if (row) {
+    if (row && !result.ok) {
       var status = row.querySelector('.ncm-item-status');
-      var fill = row.querySelector('[data-ncm-progress]');
-      if (status) status.textContent = item ? item.status : (result.ok ? '转换完成' : result.error);
-      if (fill && result.ok) fill.style.width = '100%';
-      if (status && !result.ok) status.classList.add('ncm-item-error');
+      if (status) status.classList.add('ncm-item-error');
     }
   };
-  window.__musicdlNcmFinished = function (success, failed, cancelled) {
-    ncmConverting = false;
+  window.__musicdlConvertFinished = function (payload) {
+    var r;
+    try { r = typeof payload === 'string' ? JSON.parse(payload) : payload; } catch (e) { r = {}; }
+    scanConverting = false;
     $('cancelNcmBtn').hidden = true;
-    $('ncmStatus').textContent = (cancelled ? '已取消。' : '转换结束。') + ' 成功 ' + success + ' 个，失败 ' + failed + ' 个。原始 NCM 文件已保留。';
-    renderNcmItems();
+    $('scanOverallBar').hidden = true;
+    $('ncmStatus').textContent = (r.cancelled ? '已取消转换。' : '转换完成。')
+      + ' 成功 ' + (r.success || 0) + ' 个，失败 ' + (r.failed || 0) + ' 个'
+      + (r.skipped ? '，跳过 ' + r.skipped + ' 个' : '')
+      + '。文件在 ' + (r.outputDir || 'Download/千栀音乐') + '，原文件已保留。';
+    renderScanItems();
   };
-  $('scanNcmBtn').addEventListener('click', function () {
-    if (!window.MusicDL || typeof window.MusicDL.scanNcmFolder !== 'function') {
-      $('ncmStatus').textContent = '请在千栀音乐下载 Android 软件中使用手机文件夹扫描。';
+  function startConversion(ids) {
+    // ids 为 null 表示全部可转换
+    if (scanConverting) return;
+    if (!hasNewScanBridge()) {
+      $('ncmStatus').textContent = '当前软件版本不支持扫描转换，请先更新千栀音乐下载 App。';
       return;
     }
-    window.MusicDL.scanNcmFolder();
+    var targets = ids || scanItems.filter(function (i) { return i.supported && !i.error; })
+      .map(function (i) { return i.id; });
+    if (!targets.length) return;
+    scanConverting = true;
+    scanConvertTotal = targets.length; scanConvertDone = 0;
+    $('cancelNcmBtn').hidden = false;
+    $('scanOverallBar').hidden = false;
+    $('scanOverallFill').style.width = '0%';
+    $('ncmStatus').textContent = '正在本地转换 ' + targets.length + ' 个文件，切勿强制关闭软件。';
+    scanItems.forEach(function (item) { if (targets.indexOf(item.id) >= 0) item.status = '排队中'; });
+    renderScanItems();
+    hideScanSummaryModal();
+    window.MusicDL.convertFiles(ids ? JSON.stringify(ids) : '[]');
+  }
+  $('scanLibraryBtn').addEventListener('click', function () {
+    if (!hasNewScanBridge()) {
+      $('ncmStatus').textContent = window.MusicDL
+        ? '当前软件版本较旧，请更新 App 后再扫描；也可以先用「选文件夹扫描」。'
+        : '请在千栀音乐下载 Android 软件中扫描手机文件。';
+      return;
+    }
+    window.__musicdlScanStarted('mediastore');
+    var ret = window.MusicDL.scanLibrary();
+    // 未授权时同步返回 permission_requested，授权后经回调回报；已授权同步返回汇总
+    if (ret) {
+      var summary = null;
+      try { summary = JSON.parse(ret); } catch (e) {}
+      if (summary && summary.ok) applyScanSummary(summary, true);
+      else if (summary && summary.status === 'permission_requested') {
+        $('ncmStatus').textContent = summary.message || '请在系统弹窗里允许读取音频权限，授权后自动扫描。';
+      }
+    }
+  });
+  $('scanFolderBtn').addEventListener('click', function () {
+    if (hasNewScanBridge() && typeof window.MusicDL.scanFolder === 'function') {
+      window.MusicDL.scanFolder();
+      return;
+    }
+    if (window.MusicDL && typeof window.MusicDL.scanNcmFolder === 'function') {
+      // 旧版 App 降级：只扫 .ncm
+      $('ncmStatus').textContent = '当前软件版本较旧，只能扫描 .ncm 文件；更新 App 后可扫全部加密格式。';
+      window.MusicDL.scanNcmFolder();
+      return;
+    }
+    $('ncmStatus').textContent = '请在千栀音乐下载 Android 软件中扫描手机文件。';
   });
   $('selectAllNcmBtn').addEventListener('click', function () {
     document.querySelectorAll('.ncm-select:not(:disabled)').forEach(function (el) { el.checked = true; });
-    updateNcmControls();
+    updateScanControls();
   });
   $('clearNcmSelectionBtn').addEventListener('click', function () {
     document.querySelectorAll('.ncm-select').forEach(function (el) { el.checked = false; });
-    updateNcmControls();
+    updateScanControls();
   });
   $('convertNcmBtn').addEventListener('click', function () {
-    if (ncmConverting) return;
-    var ids = selectedNcmIds();
-    if (!ids.length) return;
-    if (!window.MusicDL || typeof window.MusicDL.convertNcm !== 'function') {
-      $('ncmStatus').textContent = '当前环境不支持原生 NCM 转换，请使用千栀音乐下载 Android 软件。';
-      return;
-    }
-    ncmConverting = true; $('cancelNcmBtn').hidden = false;
-    $('ncmStatus').textContent = '正在本地转换，切勿强制关闭软件。';
-    ncmItems.forEach(function (item) { if (ids.indexOf(item.id) >= 0) item.status = '排队中'; });
-    renderNcmItems();
-    window.MusicDL.convertNcm(JSON.stringify(ids));
+    var ids = selectedScanIds();
+    if (ids.length) startConversion(ids);
+  });
+  $('convertAllBtn').addEventListener('click', function () { startConversion(null); });
+  $('scanConvertAllBtn').addEventListener('click', function () { startConversion(null); });
+  $('scanDetailBtn').addEventListener('click', function () {
+    hideScanSummaryModal();
+    var card = $('ncmCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('scanLaterBtn').addEventListener('click', hideScanSummaryModal);
+  $('scanSummaryClose').addEventListener('click', hideScanSummaryModal);
+  $('scanSummaryModal').addEventListener('click', function (event) {
+    if (event.target === $('scanSummaryModal')) hideScanSummaryModal();
   });
   $('cancelNcmBtn').addEventListener('click', function () {
-    if (window.MusicDL && typeof window.MusicDL.cancelNcmConversion === 'function') {
+    if (window.MusicDL && typeof window.MusicDL.cancelConversion === 'function') {
+      window.MusicDL.cancelConversion();
+      $('ncmStatus').textContent = '正在停止当前任务…';
+    } else if (window.MusicDL && typeof window.MusicDL.cancelNcmConversion === 'function') {
       window.MusicDL.cancelNcmConversion();
       $('ncmStatus').textContent = '正在停止当前任务…';
     }
   });
+  // 旧版 App NCM 桥回调兼容（降级流程）
+  window.__musicdlNcmScanStarted = function () {
+    scanItems = []; scanSummary = null; renderScanItems();
+    $('ncmMeta').textContent = '正在扫描授权文件夹及子文件夹…';
+    $('ncmStatus').textContent = '正在读取文件信息，请保持页面打开。';
+  };
+  window.__musicdlNcmScanError = function (message) {
+    $('ncmStatus').textContent = message || '扫描失败';
+  };
+  window.__musicdlNcmScanned = function (payload) {
+    var items;
+    try { items = JSON.parse(payload || '[]'); } catch (e) { items = []; }
+    scanSummary = {
+      ok: true, outputDir: 'Download/千栀音乐', total: items.length,
+      encrypted: { total: items.length, supported: items.filter(function (i) { return !i.error; }).length,
+        unsupported: items.filter(function (i) { return !!i.error; }).length, byFormat: { ncm: items.length } },
+      plain: { total: 0, byFormat: {} },
+      items: items.map(function (i) {
+        return Object.assign({}, i, { category: 'encrypted', sourceFormat: 'ncm', supported: !i.error });
+      })
+    };
+    applyScanSummary(scanSummary, true);
+  };
+  window.__musicdlNcmProgress = window.__musicdlConvertProgress;
+  window.__musicdlNcmItemDone = window.__musicdlConvertItemDone;
+  window.__musicdlNcmFinished = function (success, failed, cancelled) {
+    window.__musicdlConvertFinished(JSON.stringify({
+      success: success, failed: failed, skipped: 0, cancelled: !!cancelled,
+      outputDir: 'Download/千栀音乐'
+    }));
+  };
+  // 页面打开时若壳里已有上次扫描汇总，直接展示（不弹窗）
+  (function restoreScanSummary() {
+    if (!hasNewScanBridge() || typeof window.MusicDL.getScanSummary !== 'function') return;
+    try {
+      var summary = JSON.parse(window.MusicDL.getScanSummary() || 'null');
+      if (summary && summary.ok && summary.total > 0) applyScanSummary(summary, false);
+    } catch (e) { /* 没有汇总就不展示 */ }
+  })();
 
   $('downloadOptionsClose').addEventListener('click', closeDownloadOptions);
   $('downloadOptionsCancel').addEventListener('click', closeDownloadOptions);

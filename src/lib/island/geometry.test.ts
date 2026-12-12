@@ -17,9 +17,9 @@ describe("expandedStageWidth", () => {
     expect(expandedStageWidth(null, 640)).toBe(640);
   });
 
-  it("keeps phones on their own narrower container", () => {
-    expect(expandedStageWidth("music-playback", 390)).toBe(351);
-    expect(expandedStageWidth("music-playback", 320)).toBe(288);
+  it("keeps phones on their own container, music card as wide as the rest", () => {
+    expect(expandedStageWidth("music-playback", 390)).toBe(390);
+    expect(expandedStageWidth("music-playback", 320)).toBe(320);
     expect(expandedStageWidth("qz-call-session", 390)).toBe(390);
     expect(expandedStageWidth("qz-call-session", 320)).toBe(320);
   });

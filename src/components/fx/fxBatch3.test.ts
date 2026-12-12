@@ -66,7 +66,7 @@ describe('灵动岛玻璃材质（度量红线不动）', () => {
   });
 
   it('形状填充走深玻璃渐变，传感器保持纯黑', () => {
-    expect(surface).toContain('stopColor="#232936" stopOpacity="0.60"');
+    expect(surface).toContain('stopColor="#232936" stopOpacity="0.95"');
     expect(surface).toContain('fill={`url(#${filterId}-glass)`}');
     expect(surface).toContain('data-islandcn-sensor');
   });

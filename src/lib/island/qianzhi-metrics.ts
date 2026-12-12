@@ -18,9 +18,25 @@ export const qianzhiIslandMetrics = {
   },
   compact: {
     height: 31.5,
-    sensorWidth: 104,
+    /**
+     * Centre gap between the leading and trailing slots. This used to be the
+     * full 104px idle width, reserving room for a hardware sensor housing
+     * that does not exist inside a web page: the pill stretched past 200px
+     * with a pure-black capsule painted over its middle, eating the song
+     * title (user, 2026-12-12: 灵动岛太不对). 44px keeps a breathing gap
+     * between cover/title and the equalizer without the empty black bar.
+     */
+    sensorWidth: 44,
     edgePadding: 8,
+    /** Wider leading slot so more of the title shows beside the cover. */
+    maxSlotWidth: 108,
   },
+  /**
+   * No sensor housing is drawn: on the web there is no camera cutout for it
+   * to merge with, so the opaque black capsule read as a black bar stuck
+   * across the translucent glass pill and the expanded card's top edge.
+   */
+  sensor: { opacity: 0 },
   minimal: {
     height: 31.5,
   },
@@ -46,7 +62,10 @@ export function createQianzhiIslandMetrics(dimensions: { width: number; height: 
   return {
     ...qianzhiIslandMetrics,
     idle: { ...qianzhiIslandMetrics.idle, width, height },
-    compact: { ...qianzhiIslandMetrics.compact, sensorWidth: width, height },
+    // The saved capsule length still scales the centre gap, at the same
+    // ratio as the default profile (104 -> 44), instead of reserving the
+    // whole saved width as empty sensor space.
+    compact: { ...qianzhiIslandMetrics.compact, sensorWidth: Math.round(width * 0.42), height },
     minimal: { ...qianzhiIslandMetrics.minimal, height },
   } satisfies IslandMetricsOverrides;
 }

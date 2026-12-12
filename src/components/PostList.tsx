@@ -86,9 +86,11 @@ export function invalidateFeedFirstPageCache(section?: PostSection): void {
 
 
 function Avatar({ p, url, size = 42, loading = 'lazy' }: { p?: Profile; url?: string; size?: number; loading?: 'lazy' | 'eager' }) {
+  const [failed, setFailed] = useState(false);
   return (
     <div className="av" style={{ width: size, height: size }}>
-      {url ? <BlurImg src={url} alt="" loading={loading} /> : <span>{(p?.display_name ?? p?.username ?? '?').slice(0, 1)}</span>}
+      <span aria-hidden="true">{(p?.display_name ?? p?.username ?? '?').slice(0, 1)}</span>
+      {url && !failed ? <BlurImg src={url} alt="" loading={loading} onError={() => setFailed(true)} /> : null}
     </div>
   );
 }

@@ -359,7 +359,7 @@ export default function Explore() {
   return (
     <PullToRefresh onRefresh={handleRefresh}>
       <motion.main
-        className="discover-page fx4-laser-hero"
+        className="discover-page fx4-laser-hero kb1 kb1-explore"
         initial={reduceMotion ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}

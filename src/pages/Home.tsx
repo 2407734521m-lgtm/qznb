@@ -465,7 +465,7 @@ export default function Home() {
 
   return (
     <PullToRefresh onRefresh={handleHomeRefresh}>
-    <div className="page vibe-home">
+    <div className="page vibe-home kb1 kb1-home">
       {loadError && (
         <div className="vh-load-error" role="alert">
           <span>{loadError}</span>
@@ -627,9 +627,7 @@ export default function Home() {
               <AnimatedListItem key={`feed-${item.id}`} index={itemIndex}>
               <div className="vh-wall-card">
                 <Link className="vh-wall-authorlink" to={`/members/${item.feed.author_id}`} aria-label={`查看${names[item.feed.author_id] || '成员'}的主页`} onClick={saveHomeScroll}>
-                  {avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]]
-                    ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" />
-                    : <span className="vh-wall-avatar vh-wall-avatar-fallback">{(names[item.feed.author_id] || '成').slice(0, 1)}</span>}
+                  <span className="vh-wall-avatar-wrap"><span className="vh-wall-avatar vh-wall-avatar-fallback">{(names[item.feed.author_id] || '成').slice(0, 1)}</span>{avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]] ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" onError={e => { e.currentTarget.style.display = 'none'; }} /> : null}</span>
                   <span className="vh-wall-to">{names[item.feed.author_id] || '成员'}</span>
                   <span className="vh-wall-meta">{timeAgo(item.created_at)}</span>
                 </Link>

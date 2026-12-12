@@ -1,0 +1,444 @@
+/*
+ * Konsta UI（github.com/konstaui/konsta，MIT）iOS 主题规格翻译层 · 第 1 批。
+ *
+ * 全站统一改造第 1 批：地基 + 首页(.kb1-home) + 动态(.feed-page) +
+ * 发现(.kb1-discover / .kb1-explore) + 登录(.login-wrap) + 游客(.guest-shell)。
+ * 与「我的」/设置同一套 Konsta inset grouped 规格：分组圆角 20px、
+ * 0.5px 分隔线、浅灰底白卡、iOS 分段选择、彩色小标签、按压缩放反馈。
+ * 本站无 Tailwind、不装 konsta 包，规格翻译成站内 CSS（同 styles-konsta-me.css）。
+ * 方向 A 清透冷色；壁纸激活时改读 Material You --wp-*，纯白默认零影响门控
+ * 在 token 层：无壁纸时 --kb-* 为清透冷色定值。Dock/灵动岛/私信/后台不在本表范围。
+ */
+
+.kb1-home,
+.feed-page,
+.kb1-discover,
+.kb1-explore,
+.login-wrap,
+.guest-shell {
+  --kb-bg: #f2f2f7;
+  --kb-card: #ffffff;
+  --kb-card-soft: #f9f9fb;
+  --kb-ink: #1c1c1e;
+  --kb-muted: #6e6e73;
+  --kb-faint: #8e8e93;
+  --kb-line: rgba(60, 60, 67, 0.14);
+  --kb-fill: rgba(120, 120, 128, 0.12);
+  --kb-fill-strong: rgba(120, 120, 128, 0.2);
+  --kb-accent: #007aff;
+  --kb-accent-ink: #0062cc;
+  --kb-radius: 20px;
+  --kb-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05);
+  --kb-seg-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  color: var(--kb-ink);
+}
+html[data-wallpaper-active] .kb1-home,
+html[data-wallpaper-active] .feed-page,
+html[data-wallpaper-active] .kb1-discover,
+html[data-wallpaper-active] .kb1-explore,
+html[data-wallpaper-active] .guest-shell {
+  --kb-card: var(--wp-surface-strong);
+  --kb-card-soft: var(--wp-surface);
+  --kb-ink: var(--wp-ink);
+  --kb-muted: var(--wp-muted);
+  --kb-faint: var(--wp-muted);
+  --kb-line: var(--wp-border);
+  --kb-accent: var(--wp-accent);
+  --kb-accent-ink: var(--wp-accent);
+  --kb-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+/* 登录页作用域：壁纸 token 本就复位（登录自带背景图），卡片恒浅色可读，
+   只统一圆角/输入/按钮规格，不跟随壁纸变色。 */
+
+/* ---------- 通用：标题层级（Konsta Large Title 节奏） ---------- */
+.kb1-home .vh-section-head h2,
+.kb1-explore .discover-section-heading h2,
+.guest-shell .guest-section-heading h2,
+.feed-page .community-page-heading h1 {
+  color: var(--kb-ink) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+.kb1-home .vh-section-head p,
+.kb1-explore .discover-section-heading p,
+.guest-shell .guest-section-heading p {
+  color: var(--kb-muted) !important;
+  font-size: 13px !important;
+}
+.kb1-home .vh-text-link,
+.guest-shell .guest-eyebrow,
+.kb1-explore .discover-eyebrow {
+  color: var(--kb-accent-ink) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- 通用：卡片（inset grouped 白卡） ---------- */
+.kb1-home .vh-wall-card,
+.kb1-home .vh-notice,
+.kb1-home .vh-welcome,
+.kb1-home .fx4-share-row,
+.feed-page .post.fx4-tweet,
+.feed-page .composer,
+.feed-page .pl-panel,
+.kb1-explore .discover-card,
+.guest-shell .guest-post-card,
+.guest-shell .guest-feature-card,
+.guest-shell .guest-discovery-card,
+.guest-shell .guest-cruip-hero {
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  border-radius: var(--kb-radius) !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  color: var(--kb-ink) !important;
+}
+.kb1-home .vh-wall-card,
+.feed-page .post.fx4-tweet,
+.guest-shell .guest-post-card {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+.kb1-home a.vh-wall-card:active,
+.guest-shell .guest-feature-card:active,
+.kb1-explore .discover-card:active {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+.kb1-home .vh-wall-content,
+.feed-page .fx4-tweet__body,
+.guest-shell .guest-post-content {
+  color: var(--kb-ink) !important;
+  line-height: 1.65 !important;
+}
+.kb1-home .vh-wall-meta,
+.kb1-home .vh-wall-counts,
+.feed-page .fx4-tweet__time,
+.feed-page .fx4-tweet__handle,
+.guest-shell .guest-post-author-copy small {
+  color: var(--kb-faint) !important;
+}
+
+/* ---------- 通用：分段选择（Konsta Segmented） ---------- */
+.kb1-home .vh-wall-filters,
+.feed-page .feed-filters,
+.kb1-explore .discover-view-switch,
+.guest-shell .guest-nav {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.kb1-home .vh-wall-filter,
+.feed-page .feed-filters > button,
+.kb1-explore .discover-view-switch > button,
+.guest-shell .guest-nav-link {
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--kb-muted) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+.kb1-home .vh-wall-filter.is-active,
+.feed-page .feed-filters > button.on,
+.kb1-explore .discover-view-switch > button.is-active,
+.guest-shell .guest-nav-link.is-active {
+  background: var(--kb-card) !important;
+  color: var(--kb-ink) !important;
+  box-shadow: var(--kb-seg-shadow) !important;
+}
+.kb1-home .vh-wall-filter:active,
+.feed-page .feed-filters > button:active,
+.guest-shell .guest-nav-link:active {
+  transform: scale(0.97);
+}
+.guest-shell .guest-nav {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.guest-shell .guest-nav::-webkit-scrollbar { display: none; }
+.guest-shell .guest-nav-link { white-space: nowrap; border-bottom: 0 !important; text-decoration: none !important; }
+
+/* ---------- 通用：搜索框（Konsta Searchbar） ---------- */
+.kb1-explore .discover-search,
+.kb1-discover .fx4-vanish-search,
+.feed-page .feed-search-note {
+  border-radius: 12px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-ink) !important;
+}
+.kb1-explore .discover-search input {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--kb-ink) !important;
+  font-size: 16px !important; /* 防 iOS 聚焦缩放 */
+}
+.kb1-home .vh-search-btn {
+  border-radius: 999px !important;
+  background: var(--kb-card) !important;
+  color: var(--kb-accent-ink) !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  transition: transform 160ms ease;
+}
+.kb1-home .vh-search-btn:active { transform: scale(0.94); }
+
+/* ---------- 通用：主/次按钮 ---------- */
+.kb1-home .vh-wall-compose,
+.feed-page .composer .pri,
+.login-wrap .login-card .pri,
+.guest-shell .guest-button-primary {
+  border-radius: 14px !important;
+  border: 0 !important;
+  font-weight: 700 !important;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+.kb1-home .vh-wall-compose,
+.guest-shell .guest-button-primary {
+  background: var(--kb-accent) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(0, 122, 255, 0.28) !important;
+}
+/* 弹窗/表单主按钮：浅暖橙渐变（站规，不用近黑） */
+.feed-page .composer .pri,
+.login-wrap .login-card .pri {
+  background: linear-gradient(135deg, #f2a65a, #e07f2e) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(224, 127, 46, 0.3) !important;
+}
+.kb1-home .vh-wall-compose:active,
+.feed-page .composer .pri:active,
+.login-wrap .login-card .pri:active,
+.guest-shell .guest-button-primary:active {
+  transform: scale(0.97);
+  opacity: 0.92;
+}
+.feed-page .composer .ghost,
+.feed-page .fx4-tweet__actions .mini,
+.guest-shell .guest-button-secondary {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-ink) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- 头像兜底：字母渐变垫底，图加载完盖上，失败露字母 ---------- */
+.kb1-home .vh-wall-avatar-wrap,
+.feed-page .av,
+.postlist-longform .av,
+.guest-shell .guest-post-avatar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7db8f7, #b48cf2) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  flex: none;
+}
+.kb1-home .vh-wall-avatar-wrap { width: 34px; height: 34px; font-size: 14px; }
+.kb1-home .vh-wall-avatar-wrap img,
+.feed-page .av img,
+.postlist-longform .av img {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  border-radius: 999px;
+}
+.kb1-home .vh-wall-avatar-fallback {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+/* ---------- 首页 ---------- */
+.kb1-home .vh-focus-line { color: var(--kb-muted) !important; }
+.kb1-home .vh-notice { text-align: left; width: 100%; }
+.kb1-home .vh-notice:active { transform: scale(0.99); }
+.kb1-home .vh-cat-tag,
+.feed-page .chip {
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+}
+.kb1-home .vh-wall-more-btn {
+  border-radius: 999px !important;
+  background: var(--kb-card) !important;
+  color: var(--kb-accent-ink) !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line) !important;
+  font-weight: 700 !important;
+  min-height: 44px;
+}
+.kb1-home .vh-wall-empty,
+.feed-page .postlist-empty-state,
+.guest-shell .guest-post-state {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px dashed var(--kb-line) !important;
+  border-radius: var(--kb-radius) !important;
+  color: var(--kb-muted) !important;
+}
+.kb1-home .vh-load-error {
+  background: #fff4e8 !important;
+  border: 0.5px solid #f0dcbc !important;
+  border-radius: 14px !important;
+  color: #8a5a12 !important;
+}
+
+/* ---------- 动态 ---------- */
+.feed-page .composer textarea,
+.feed-page .cmt textarea,
+.feed-page .card textarea {
+  border-radius: 14px !important;
+  background: var(--kb-card-soft) !important;
+  border: 0.5px solid var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+  font-size: 16px !important;
+}
+.feed-page .composer textarea:focus,
+.feed-page .cmt textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--kb-accent) 45%, transparent) !important;
+  outline-offset: 0;
+}
+.feed-page .impression-poll {
+  background: var(--kb-card-soft) !important;
+  border: 0.5px solid var(--kb-line) !important;
+  border-radius: 16px !important;
+}
+.feed-page .impression-poll__option {
+  border-radius: 12px !important;
+  background: var(--kb-card) !important;
+  border: 0.5px solid var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+  min-height: 44px;
+}
+.feed-page .impression-poll__option.is-selected {
+  border-color: var(--kb-accent) !important;
+  box-shadow: 0 0 0 1px var(--kb-accent) !important;
+}
+.feed-page .cmt .one {
+  border-top: 0.5px solid var(--kb-line) !important;
+  color: var(--kb-ink) !important;
+}
+.feed-page .pl-rail__link {
+  border-radius: 12px !important;
+  color: var(--kb-muted) !important;
+  font-weight: 600 !important;
+}
+.feed-page .pl-rail__link.is-active {
+  background: var(--kb-fill) !important;
+  color: var(--kb-ink) !important;
+}
+
+/* ---------- 发现 / 探索 ---------- */
+.kb1-discover .disc-velocity,
+.kb1-home .vh-velocity-band { opacity: 0.55; }
+.kb1-explore .discover-card-copy,
+.kb1-explore .discover-swipe-copy { color: var(--kb-ink) !important; }
+.kb1-explore .discover-card-description,
+.kb1-explore .discover-swipe-hint { color: var(--kb-muted) !important; }
+.kb1-explore .discover-action {
+  border-radius: 999px !important;
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  color: var(--kb-ink) !important;
+  min-width: 48px;
+  min-height: 48px;
+  transition: transform 160ms ease;
+}
+.kb1-explore .discover-action:active { transform: scale(0.92); }
+.kb1-explore .discover-action--save { color: #ff375f !important; }
+.kb1-explore .discover-featured {
+  border-radius: 24px !important;
+  overflow: hidden;
+  box-shadow: var(--kb-shadow) !important;
+}
+.kb1-explore .discover-filter-chip {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-muted) !important;
+  font-weight: 600 !important;
+  min-height: 36px;
+}
+
+/* ---------- 登录 ---------- */
+.login-wrap .login-card {
+  border-radius: 28px !important;
+  box-shadow: 0 24px 60px rgba(16, 24, 40, 0.18), 0 0 0 0.5px rgba(60, 60, 67, 0.12) !important;
+}
+.login-wrap .login-card h1 {
+  letter-spacing: -0.02em !important;
+  font-weight: 700 !important;
+}
+.login-wrap .login-card .float-field input:not([type="checkbox"]):not([type="range"]):not([type="file"]),
+.login-wrap .login-card .code-input input {
+  border-radius: 14px !important;
+  font-size: 16px !important;
+  min-height: 52px;
+}
+.login-wrap .login-switch button,
+.login-wrap .linklike {
+  color: var(--kb-accent-ink) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- 游客 ---------- */
+.guest-shell .guest-header {
+  background: color-mix(in srgb, var(--kb-card) 88%, transparent) !important;
+  border-bottom: 0.5px solid var(--kb-line) !important;
+}
+.guest-shell .guest-brand-copy strong { color: var(--kb-ink) !important; letter-spacing: -0.01em; }
+.guest-shell .guest-brand-copy small,
+.guest-shell .guest-status-detail { color: var(--kb-muted) !important; }
+.guest-shell .guest-status-label {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  font-weight: 700 !important;
+}
+.guest-shell .guest-post-visibility {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  color: var(--kb-muted) !important;
+  font-weight: 700 !important;
+}
+.guest-shell .guest-post-login-cta {
+  border-radius: 999px !important;
+  background: var(--kb-fill) !important;
+  border: 0 !important;
+  color: var(--kb-ink) !important;
+  font-weight: 600 !important;
+  min-height: 40px;
+}
+.guest-shell .guest-bottom-note { color: var(--kb-muted) !important; }
+.guest-shell .guest-exit-link {
+  color: var(--kb-accent-ink) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- 手机：防横向溢出、触控目标 ---------- */
+@media (max-width: 640px) {
+  .kb1-home, .feed-page, .kb1-discover, .kb1-explore, .guest-shell {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .kb1-home .vh-wall-filter,
+  .feed-page .feed-filters > button { min-height: 38px; padding-inline: 14px; }
+  .guest-shell .guest-nav-link { min-height: 38px; display: inline-flex; align-items: center; padding-inline: 14px; }
+  .feed-page .fx4-tweet__actions button { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb1-home .vh-wall-card, .feed-page .post.fx4-tweet,
+  .kb1-home .vh-wall-compose, .kb1-explore .discover-action {
+    transition-duration: 60ms;
+  }
+}

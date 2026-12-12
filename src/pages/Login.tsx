@@ -424,7 +424,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
       {/* 效果第二轮批次4 P7：漩涡星云为首屏唯一重效果，替换原极光+光束双背景（二选一）；
           登录卡为全屏纸面，漩涡层嵌卡内（见卡内 CRTWarp 之后）；有自定义壁纸时保留光束 */}
       {bg && <Beams />}
-      <div className="login-wrap">
+      <div className="login-wrap kb1 kb1-login">
         <motion.div className="login-card page fx4-electric-host"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>

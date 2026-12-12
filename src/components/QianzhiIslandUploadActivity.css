@@ -207,3 +207,97 @@
   .qz-upload-island-item-track > span { transition: none; }
   .qz-upload-island-item-track > span.is-indeterminate { animation: none; width: 55%; }
 }
+
+/* App-only islandcn media-row / upload preset layout (2026-12-12):
+   44pt tile radius 16, 14pt grey detail line over the 17pt white
+   sentence, 48pt ring with 17pt figure, 6pt linear progress.
+   Website keeps the previous card. */
+.qz-upload-island-tile {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 16px;
+  color: #0a84ff;
+  background: rgba(10,132,255,.18);
+}
+.qz-upload-island-tile svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-copy { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-copy small {
+  order: -1;
+  color: rgba(235,235,245,.62);
+  font-size: 14px;
+  line-height: 18px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-copy strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-upload-island-ring {
+  position: relative;
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: #0a84ff;
+}
+.qz-upload-island-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 48px;
+  height: 48px;
+  transform: rotate(-90deg);
+}
+.qz-upload-island-ring-track {
+  fill: none;
+  stroke: rgba(255,255,255,.16);
+  stroke-width: 4;
+}
+.qz-upload-island-ring-bar {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 240ms cubic-bezier(.22,1,.36,1);
+}
+.qz-upload-island-ring.is-done { color: #32d74b; }
+.qz-upload-island-ring.is-failed { color: #ff453a; }
+.qz-upload-island-ring-figure {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-track {
+  height: 6px;
+  background: rgba(255,255,255,.2);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-track > span { background: #fff; }
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-item-label {
+  color: rgba(235,235,245,.72);
+  font-size: 13px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-item-track {
+  height: 4px;
+  background: rgba(255,255,255,.16);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-upload-island-item-percent {
+  color: rgba(235,235,245,.62);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qz-upload-island-ring-bar { transition: none; }
+}

@@ -1,4 +1,6 @@
 import { haptic } from '../lib/haptics';
+import { isInApp } from '../lib/installedApp';
+import { BatteryIslandActivity } from './QianzhiIslandBatteryActivity';
 import { smallMusicCoverUrl } from '../lib/musicCover';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -1127,15 +1129,21 @@ export const MusicIslandView = ({
   return (
     <MusicIslandContext.Provider value={value}>
       <>
+        {/* App-only battery island (real getBattery reading; absent on web). */}
+        <BatteryIslandActivity />
         <NavigationActivityIndicator docked={docked} fullscreenSuppressed={fullscreenSuppressed} />
         <CallReminderBanner docked={docked} fullscreenSuppressed={fullscreenSuppressed} />
         <QianzhiIslandTaskDrawer docked={docked || fullscreenSuppressed} />
         {showIslandHost && (
+          /* data-qz-island-presets="app" switches the expanded cards to the
+             islandcn preset layout; the website keeps the previous layout
+             (user rule 2026-12-12: new island work is app-only). */
           <div
             ref={hostRef}
             className={'qz-island-host' + (docked ? ' is-docked' : '') + (fullscreenSuppressed ? ' is-fullscreen-suppressed' : '')}
             data-docked={docked ? 'true' : 'false'}
             data-qz-island-perf={perfTier}
+            data-qz-island-presets={isInApp() ? 'app' : undefined}
             data-qz-island-presentation={presentation}
             data-qz-island-reduced={reduceMotion ? 'true' : undefined}
             aria-hidden={docked || fullscreenSuppressed || undefined}

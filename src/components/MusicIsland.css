@@ -1152,3 +1152,109 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* App-only islandcn preset layout (2026-12-12, user rule: new island  */
+/* work ships in the app shell only; the website keeps the layout      */
+/* above). Specs measured in opencoredev/islandcn presets:             */
+/* now-playing-activity (59.5pt art, radius 14, 16/20 title+artist,    */
+/* 11pt grey times, 6pt scrubber), level-meter (2.4pt bars, 1.9 gap,  */
+/* 20 tall), theme ink (secondary rgba(235,235,245,.62)).              */
+/* ------------------------------------------------------------------ */
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-head {
+  gap: 14px;
+  max-width: min(272px, 58vw);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-head .qz-island-art-expanded {
+  width: 60px;
+  height: 60px;
+  min-width: 60px;
+  min-height: 60px;
+  flex-basis: 60px;
+  border-radius: 14px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-art-slot {
+  flex-basis: 60px;
+  width: 60px;
+  height: 60px;
+  /* Preset art inset (3.2/3.72): keeps the square cover's corner inside
+     the island silhouette instead of clipped by it. */
+  margin: 3px 0 0 3px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-art-expanded.qz-island-art-fallback {
+  font-size: 28px;
+  background: rgba(255,255,255,.14);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-meta { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-meta strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-meta span {
+  color: #a8adb8;
+  font-size: 16px;
+  line-height: 20px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-meta small {
+  color: rgba(235,235,245,.5);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* level-meter: five bars (site rule) at the preset's 2.4/1.9/20 spec */
+.qz-island-host[data-qz-island-presets="app"] .qz-island-wave-expanded {
+  height: 20px;
+  width: auto;
+  flex-basis: auto;
+  gap: 1.9px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-wave-expanded i { width: 2.4px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-expanded-bottom { gap: 6px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-lyric {
+  color: rgba(235,235,245,.72);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+/* Time row: 11pt grey tabular figures at the ends of a 6pt capsule. */
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress { gap: 8px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress span {
+  color: #898989;
+  font-size: 11px;
+  line-height: 14px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress input::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(to right, #fff 0 var(--qz-music-progress, 0%), rgba(255,255,255,.2) var(--qz-music-progress, 0%) 100%);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress input::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -2px;
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,.35);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress.is-seeking input::-webkit-slider-runnable-track { height: 8px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress.is-seeking input::-webkit-slider-thumb { margin-top: -1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress input::-moz-range-track {
+  height: 6px;
+  background: rgba(255,255,255,.2);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-progress input::-moz-range-progress {
+  height: 6px;
+  background: #fff;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-volume .qz-island-volume-level {
+  color: #898989;
+  font-size: 11px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-volume input::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(to right, #fff 0 var(--qz-music-volume, 0%), rgba(255,255,255,.2) var(--qz-music-volume, 0%) 100%);
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-island-volume input::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -2px;
+  border: 0;
+}

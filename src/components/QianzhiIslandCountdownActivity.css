@@ -75,3 +75,17 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+
+/* App-only islandcn preset text specs (2026-12-12): 17pt semibold
+   title, 15pt secondary detail. Website unchanged. */
+.qz-island-host[data-qz-island-presets="app"] .qz-countdown-island-copy { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-countdown-island-copy strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-countdown-island-copy small {
+  color: rgba(235,235,245,.62);
+  font-size: 15px;
+  line-height: 20px;
+}

@@ -1,4 +1,5 @@
 import type { ActivityOptions } from '../lib/island';
+import { isInApp } from '../lib/installedApp';
 import './QianzhiIslandDownloadActivity.css';
 
 export type DownloadIslandStatus = 'downloading' | 'completed' | 'failed';
@@ -36,6 +37,34 @@ function FailedIcon() {
       <path d="M12 4 20 19H4L12 4Z" />
       <path d="M12 10v4M12 16.8h.01" />
     </svg>
+  );
+}
+
+
+/**
+ * App-only expanded trailing ring, after the islandcn upload/media-row
+ * preset: a 48pt ring, 4pt stroke, 17pt semibold percentage inside; a
+ * check replaces the figure when done. The website keeps the old card.
+ */
+function DownloadProgressRing({ progress, status }: { progress: number | null; status: DownloadIslandStatus }) {
+  const radius = 20;
+  const circumference = 2 * Math.PI * radius;
+  const value = status === 'completed' ? 100 : progress;
+  return (
+    <span className={'qz-download-island-ring' + (status === 'completed' ? ' is-done' : status === 'failed' ? ' is-failed' : '')} aria-hidden="true">
+      <svg viewBox="0 0 48 48">
+        <circle className="qz-download-island-ring-track" cx="24" cy="24" r={radius} />
+        <circle
+          className="qz-download-island-ring-bar"
+          cx="24" cy="24" r={radius}
+          strokeDasharray={circumference}
+          strokeDashoffset={value === null ? circumference * 0.72 : circumference * (1 - value / 100)}
+        />
+      </svg>
+      <span className="qz-download-island-ring-figure">
+        {status === 'completed' ? '✓' : status === 'failed' ? '!' : value === null ? '…' : `${value}%`}
+      </span>
+    </span>
   );
 }
 
@@ -94,13 +123,22 @@ export function createDownloadIslandActivity(input: DownloadIslandActivityInput)
     },
     minimal: <span className="qz-download-island-minimal"><DownloadIcon /></span>,
     expanded: {
-      leading: <span className="qz-download-island-label">文件下载</span>,
+      // App: islandcn media-row — 44pt tile, grey detail line over the
+      // white sentence, 48pt progress ring. Web: previous label pill.
+      leading: isInApp()
+        ? (
+          <span className="qz-download-island-tile" aria-hidden="true">
+            {input.status === 'completed' ? <DoneIcon /> : input.status === 'failed' ? <FailedIcon /> : <DownloadIcon />}
+          </span>
+        )
+        : <span className="qz-download-island-label">文件下载</span>,
       center: (
         <span className="qz-download-island-copy">
           <strong>{title}</strong>
           <small>{input.count > 1 && input.status === 'downloading' ? input.count + ' 项 · ' + detail : detail}</small>
         </span>
       ),
+      ...(isInApp() ? { trailing: <DownloadProgressRing progress={progress} status={input.status} /> } : {}),
       bottom: (
         <>
           <span className="qz-download-island-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress ?? undefined}>

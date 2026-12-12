@@ -1,0 +1,72 @@
+/* Battery island (app only). Specs from the islandcn battery preset and
+   theme: accent green #32d74b / red #ff453a, title 17/22 semibold,
+   subtitle 15/20 secondary ink, trailing value 34 bold. */
+.qz-battery-island-compact,
+.qz-battery-island-minimal {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #32d74b;
+}
+.qz-battery-island-compact.is-low,
+.qz-battery-island-minimal.is-low { color: #ff453a; }
+.qz-battery-island-glyph { display: block; width: 30px; height: 16px; }
+.qz-battery-island-shell { fill: none; stroke: rgba(255,255,255,.42); stroke-width: 1.4; }
+.qz-battery-island-fill { fill: currentColor; }
+.qz-battery-island-cap { stroke: rgba(255,255,255,.42); stroke-width: 2.4; stroke-linecap: round; }
+.qz-battery-island-bolt { fill: #fff; }
+.qz-battery-island-percent {
+  color: #32d74b;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.qz-battery-island-percent.is-low { color: #ff453a; }
+.qz-battery-island-tile {
+  display: grid;
+  flex: 0 0 50px;
+  width: 50px;
+  height: 50px;
+  place-items: center;
+  border-radius: 14px;
+  color: #32d74b;
+  background: rgba(50,215,75,.16);
+}
+.qz-battery-island-tile.is-low { color: #ff453a; background: rgba(255,69,58,.16); }
+.qz-battery-island-tile .qz-battery-island-glyph { width: 36px; height: 19px; }
+.qz-battery-island-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+.qz-battery-island-copy strong,
+.qz-battery-island-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qz-battery-island-copy strong {
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-battery-island-copy small {
+  color: rgba(235,235,245,.62);
+  font-size: 15px;
+  line-height: 20px;
+}
+.qz-battery-island-value {
+  color: #32d74b;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.qz-battery-island-value.is-low { color: #ff453a; }

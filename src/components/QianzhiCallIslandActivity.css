@@ -323,3 +323,53 @@
     animation: none;
   }
 }
+
+/* App-only islandcn call-activity preset layout (2026-12-12): 50pt
+   avatar, 14pt grey kind line over the 17pt semibold name, measured
+   button fills (#fe4345 decline, #31d259 accept). Website unchanged. */
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-head { gap: 10px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-avatar {
+  flex-basis: 50px;
+  width: 50px;
+  height: 50px;
+  font-size: 20px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-meta { gap: 1px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-kind {
+  color: rgba(235,235,245,.62);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-meta strong {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-meta small {
+  color: rgba(235,235,245,.62);
+  font-size: 14px;
+  line-height: 18px;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-actions { gap: 10px; }
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-action {
+  min-height: 44px;
+  border-color: transparent;
+  background: rgba(255,255,255,.14);
+  font-size: 14px;
+  font-weight: 600;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-action.is-primary {
+  color: #fff;
+  border-color: transparent;
+  background: #31d259;
+}
+.qz-island-host[data-qz-island-presets="app"] .qz-call-island-action.is-danger {
+  color: #fff;
+  border-color: transparent;
+  background: #fe4345;
+}
+@media (hover: hover) {
+  .qz-island-host[data-qz-island-presets="app"] .qz-call-island-action.is-primary:hover { background-color: #2bc452; }
+  .qz-island-host[data-qz-island-presets="app"] .qz-call-island-action.is-danger:hover { background-color: #f2363a; }
+}

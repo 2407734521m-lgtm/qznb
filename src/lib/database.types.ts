@@ -1476,6 +1476,7 @@ export type Database = {
       }
       events: {
         Row: {
+          capacity: number | null
           created_at: string
           created_by: string | null
           description: string | null
@@ -1486,6 +1487,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          capacity?: number | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -1495,6 +1497,7 @@ export type Database = {
           title: string
         }
         Update: {
+          capacity?: number | null
           created_at?: string
           created_by?: string | null
           description?: string | null

@@ -17,7 +17,7 @@ import { GlowingBorderLayer } from '../components/fx/GlowingEffect';
 import { useSpotlight } from '../components/fx/Spotlight';
 import AnimatedBeam, { nextUpcomingLabel } from '../components/fx/AnimatedBeam';
 import ProgressRingPro from '../components/fx5/ProgressRingPro';
-import { pickEventCapacity } from '../components/fx5/fx5ProHelpers';
+import { pickEventCapacity, isEventFull } from '../components/fx5/fx5ProHelpers';
 
 /** 班级活动：查看 + 报名（数据走 list_events_with_signups，只回人数与本人状态） */
 export default function Events() {
@@ -39,6 +39,7 @@ export default function Events() {
   useEffect(() => { load(); }, []);
 
   function friendly(msg: string) {
+    if (msg.includes('event full')) return '这个活动名额已满，不能再报名了';
     if (msg.includes('event already started')) return '活动已经开始，不能再报名了';
     if (msg.includes('event not found')) return '这个活动不存在了';
     if (msg.includes('forbidden')) return '你还没有入班权限，不能报名';
@@ -72,8 +73,10 @@ export default function Events() {
         const checkedIn = joined && !!e.my_checked_in_at;
         const ended = !!e.event_at && new Date(e.event_at).getTime() < Date.now();
         const busy = busyId === e.id;
-        // fx5 456：名额来自活动已有 capacity 字段（零新增请求）；为空/0 时回退原数字展示。
+        // fx5 456：名额来自活动 capacity 字段（list_events_with_signups 回字段，零新增请求）；
+        // 为空/0 时回退原数字展示。满员且本人未报名时报名按钮置灰「已满员」。
         const capacity = pickEventCapacity(e);
+        const full = !joined && isEventFull(e.signup_count ?? 0, capacity);
         return (
           <div key={e.id} className="card" style={{ position: 'relative' }}
             onPointerMove={spotlight.onPointerMove}
@@ -109,6 +112,10 @@ export default function Events() {
             {ended && !joined ? (
               <button className="ghost" disabled style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#f3f5f8', color: '#8a97a8' }}>
                 已结束
+              </button>
+            ) : full ? (
+              <button className="ghost" disabled style={{ width: 'auto', minHeight: 44, padding: '9px 20px', marginTop: 8, border: '1px solid #dbe2ea', background: '#f3f5f8', color: '#8a97a8' }}>
+                已满员
               </button>
             ) : (
               /* fx4 批次1：280 订阅按钮 morph（报名/取消仍走原 toggle，RPC 零改动） */

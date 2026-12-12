@@ -4,6 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./supabase', () => ({ supabase: {} }));
 import { normalizeUserPreferences, resolveMotionReduced } from './userPreferences';
 
+describe('sendReadReceipts preference', () => {
+  it('is on by default and stays off once switched off', () => {
+    expect(normalizeUserPreferences(null).chat.sendReadReceipts).toBe(true);
+    expect(normalizeUserPreferences({ chat: {} }).chat.sendReadReceipts).toBe(true);
+    // 关开关必须原样落到云端偏好里：服务端 RPC 只认这个布尔值，写丢就等于没关。
+    expect(normalizeUserPreferences({ chat: { sendReadReceipts: false } }).chat.sendReadReceipts).toBe(false);
+  });
+});
+
 describe('island haptics preference', () => {
   it('is on by default and stays off once switched off', () => {
     expect(normalizeUserPreferences(null).island.haptics).toBe(true);

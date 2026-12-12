@@ -12,7 +12,7 @@ import FallingText from '../components/fx3/FallingText';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
-import { moderationBlockMessage } from '../lib/moderation';
+import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import OptionSheet from '../components/OptionSheet';
 import AppealButton from '../components/AppealButton';
@@ -229,6 +229,11 @@ export default function LoveWall() {
     if (!session) return;
     const reason = await promptDialog(`举报${label}，请输入原因：`);
     if (!reason || !reason.trim()) return;
+    // F7：已有待处理举报时不再重复提交。
+    if (await hasPendingReport(session.user.id, targetType, targetId)) {
+      alertDialog('你已提交过针对该内容的待处理举报，请等待管理员审核。');
+      return;
+    }
     const { error } = await supabase.from('reports').insert({
       reporter_id: session.user.id, target_type: targetType, target_id: targetId, reason: reason.trim().slice(0, 200),
     });
@@ -492,6 +497,18 @@ export default function LoveWall() {
     };
   }), [shown, counts, mediaByPost, mine]);
 
+  // F6：抽卡模式可删除的投稿 id（仅「我的投稿」视图下自己的帖子；公开列表不含 author_id，无法判定归属，沿用列表口径只在我的视图给删除入口）。
+  const stackCanDeleteIds = useMemo(() => {
+    if (!mine || !session?.user.id) return undefined;
+    return new Set((shown as MyPost[]).filter(p => p.author_id === session.user.id).map(p => p.id));
+  }, [mine, shown, session]);
+
+  // F6：抽卡「删除投稿」复用列表的 deletePost（含二次确认与作者校验）。
+  function deletePostFromStack(postId: string) {
+    const target = (shown as MyPost[]).find(p => p.id === postId);
+    if (target) void deletePost(target);
+  }
+
   // 抽卡「看评论」：切回列表并定位该帖，复用 ?post 深链高亮口径（展开评论 + 滚动定位 + 高亮）。
   function viewCommentsFromStack(postId: string) {
     setViewMode('list');
@@ -567,6 +584,10 @@ export default function LoveWall() {
         items={stackItems}
         onViewComments={viewCommentsFromStack}
         onExitToList={() => setViewMode('list')}
+        onReport={id => void reportLove('love_wall', id, '这条表白')}
+        canDeleteIds={stackCanDeleteIds}
+        onDelete={deletePostFromStack}
+        deletingId={deletingPostId}
       />
     ) : (
     <div style={{ display: 'grid', gap: 12 }}>

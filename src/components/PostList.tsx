@@ -13,7 +13,7 @@ import { useSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImage, re
 import { timeAgo } from '../lib/time';
 import { withRetry } from '../lib/retry';
 import { fetchMembersByIds } from '../lib/memberDirectory';
-import { moderationBlockMessage } from '../lib/moderation';
+import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import type { ProfileSummary as Profile } from '../types/profile';
 import type { FeedPost as Post, FeedComment as Cmt } from '../types/content';
 import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
@@ -425,6 +425,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       let image_url: string | null = null;
       if (img) {
         const mediaFile = img.type === 'image/gif' || img.type.startsWith('video/') ? img : await downscaleImage(img);
+        // F3：发布前大小预检——media 桶上限 50MB，超大文件不等传一半才被拦。
+        // 文案分支与上方空内容校验一致：动态走 setErr，日常走 toast。
+        if (mediaFile.size > 50 * 1024 * 1024) {
+          publishBtn.reject();
+          if (isFeed) setErr('单个文件不能超过 50MB');
+          else toast.error('单个文件不能超过 50MB');
+          return;
+        }
         image_url = await uploadMediaWithProgress('media', mediaFile, undefined, pct => setUpPct(pct));
         uploadedPath = image_url;
       }
@@ -637,6 +645,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   async function reportPost(p: Post) {
     const reason = await promptDialog(isFeed ? '举报这条动态，请输入原因：' : '举报这条日常，请输入原因：');
     if (!reason || !reason.trim()) return;
+    // F7：已有待处理举报时不再重复提交。
+    if (await hasPendingReport(me, 'post', String(p.id))) {
+      alertDialog('你已提交过针对该内容的待处理举报，请等待管理员审核。');
+      return;
+    }
     const { error } = await supabase.from('reports').insert({
       reporter_id: me, target_type: 'post', target_id: String(p.id), reason: reason.trim().slice(0, 200),
     });

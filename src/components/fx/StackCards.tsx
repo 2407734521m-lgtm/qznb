@@ -83,6 +83,14 @@ export interface StackCardsProps {
   onViewComments: (id: string) => void;
   onExitToList?: () => void;
   emptyText?: string;
+  /** F6：抽卡模式举报入口（与列表同文案「举报」，复用调用方的 reportLove）。 */
+  onReport?: (id: string) => void;
+  /** F6：可删除的卡片 id 集合（自己的投稿）；命中时渲染「删除投稿」而非「举报」。 */
+  canDeleteIds?: Set<string>;
+  /** F6：抽卡模式删除入口，复用调用方的 deletePost。 */
+  onDelete?: (id: string) => void;
+  /** 正在删除的卡片 id（删除中禁用按钮，与列表口径一致）。 */
+  deletingId?: string | null;
 }
 
 interface DragState {
@@ -97,7 +105,7 @@ interface DragState {
   dx: number;
 }
 
-export default function StackCards({ items, onViewComments, onExitToList, emptyText }: StackCardsProps) {
+export default function StackCards({ items, onViewComments, onExitToList, emptyText, onReport, canDeleteIds, onDelete, deletingId }: StackCardsProps) {
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -318,6 +326,22 @@ export default function StackCards({ items, onViewComments, onExitToList, emptyT
                   onPointerDown={e => e.stopPropagation()}
                   onClick={() => onViewComments(top.id)}
                 >看评论</button>
+                {/* F6：抽卡模式举报/删除入口——自己的投稿显示「删除投稿」，其余显示「举报」，与列表同文案。 */}
+                {(() => {
+                  const canDeleteTop = !!onDelete && !!canDeleteIds?.has(top.id);
+                  if (!canDeleteTop && !onReport) return null;
+                  const deleting = canDeleteTop && deletingId === top.id;
+                  return (
+                    <button
+                      type="button"
+                      className="fx2-stack-btn"
+                      disabled={!!deleting}
+                      onPointerDown={e => e.stopPropagation()}
+                      style={canDeleteTop ? { color: '#ad394b', borderColor: '#f0d8dc', background: '#fff7f8' } : undefined}
+                      onClick={() => { if (canDeleteTop) onDelete(top.id); else onReport?.(top.id); }}
+                    >{canDeleteTop ? (deleting ? '删除中…' : '删除投稿') : '举报'}</button>
+                  );
+                })()}
                 <button
                   type="button"
                   className="fx2-stack-btn"

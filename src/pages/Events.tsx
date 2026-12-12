@@ -29,6 +29,8 @@ export default function Events() {
   const spotlight = useSpotlight();
 
   async function load() {
+    // F4：重试入口复用 load()，开头先置 loading 以显示骨架、清掉旧报错卡。
+    setLoading(true);
     const { data, error } = await supabase.rpc('list_events_with_signups');
     // 查询失败不要显示“暂无活动”空态，那会误导用户以为没有活动（审计 FIX-3-3）。
     if (error) { setLoadError('活动暂时无法加载：' + error.message); setLoading(false); return; }
@@ -140,7 +142,7 @@ export default function Events() {
           <span aria-hidden="true">活动加载中…</span>
         </div>
       )}
-      {!loading && loadError && <div className="center"><div className="card">{loadError}</div></div>}
+      {!loading && loadError && <div className="center"><div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}><span>{loadError}</span><button className="ghost" onClick={() => void load()}>重试</button></div></div>}
       {!loading && !loadError && list.length === 0 && <div className="center"><div className="card">暂无活动，敬请期待</div></div>}
       <p style={{ textAlign: 'center', color: 'var(--mut)', fontSize: 12.5 }}>活动由管理员发布</p>
     </div>

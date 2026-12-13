@@ -184,20 +184,17 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
             <button
               key={days}
               type="button"
+              className={'admin-pro-chip' + (range === days ? ' is-active' : '')}
               aria-pressed={range === days}
               onClick={() => { setDrill(null); setRange(days); }}
-              style={{
-                border: '1px solid #e2e8f0', borderRadius: 999, padding: '6px 14px', fontSize: 13,
-                background: range === days ? '#f6c453' : '#fff', color: range === days ? '#4a3716' : '#22314a', cursor: 'pointer',
-              }}
             >
               {label}
             </button>
           ))}
           <button
             type="button"
+            className="admin-pro-chip"
             onClick={() => { setMsg(''); void load(range, appFilter); }}
-            style={{ border: '1px solid #e2e8f0', borderRadius: 999, padding: '6px 14px', fontSize: 13, background: '#fff', color: '#22314a', cursor: 'pointer' }}
           >
             刷新
           </button>
@@ -265,12 +262,9 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
               <button
                 key={k}
                 type="button"
+                className={'admin-pro-chip' + (appFilter === k ? ' is-active' : '')}
                 aria-pressed={appFilter === k}
                 onClick={() => { setDrill(null); setAppFilter(k); }}
-                style={{
-                  border: '1px solid #e2e8f0', borderRadius: 999, padding: '6px 14px', fontSize: 13,
-                  background: appFilter === k ? '#f6c453' : '#fff', color: appFilter === k ? '#4a3716' : '#22314a', cursor: 'pointer',
-                }}
               >
                 {k === 'all' ? '全部软件' : (APP_LABEL[k] || k)}
               </button>

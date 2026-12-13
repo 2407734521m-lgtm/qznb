@@ -1,7 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { card, h3, mut } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
 import DateTimeField from './DateTimeField';
@@ -45,17 +44,17 @@ type Release = {
 type Filter = 'all' | 'mobile' | 'web' | 'unknown';
 
 const control: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', border: '1px solid var(--admin-border, #dce3ed)',
-  borderRadius: 11, padding: '10px 12px', background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)', fontSize: 13, outline: 'none',
+  width: '100%', boxSizing: 'border-box', border: '1px solid #dce3ed',
+  borderRadius: 11, padding: '10px 12px', background: '#f8fafc',
+  color: '#2b2113', fontSize: 13, outline: 'none',
 };
 const action: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #dce3ed)', borderRadius: 10,
-  padding: '8px 11px', background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)', fontSize: 12, fontWeight: 650, cursor: 'pointer',
+  border: '1px solid #dce3ed', borderRadius: 10,
+  padding: '8px 11px', background: '#f8fafc',
+  color: '#2b2113', fontSize: 12, fontWeight: 650, cursor: 'pointer',
 };
-const label: React.CSSProperties = { display: 'block', color: 'var(--admin-muted, #64748b)', fontSize: 11.5, fontWeight: 650, marginBottom: 6 };
-const small: React.CSSProperties = { ...mut, fontSize: 11.5 };
+const label: React.CSSProperties = { display: 'block', color: '#7a6a55', fontSize: 11.5, fontWeight: 650, marginBottom: 6 };
+const small: React.CSSProperties = { color: '#7a6a55', fontSize: 11.5, lineHeight: 1.6 };
 const when = (value?: string | null) => value ? new Date(value).toLocaleString() : '暂无记录';
 
 const VISUAL_STYLE_OPTIONS = [
@@ -225,10 +224,10 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
   }
 
   return <div style={{ display: 'grid', gap: 12 }}>
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div>
-          <h3 style={{ ...h3, marginBottom: 4 }}>软件成员与平台</h3>
+          <h3 className="admin-pro-panel-title">软件成员与平台</h3>
           <p style={{ ...small, margin: 0 }}>显示每位成员最近一次登录时使用的客户端类型。</p>
         </div>
         <button style={action} disabled={loading || busy} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
@@ -238,7 +237,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
           ['移动端软件', counts.mobile, '#16835d'],
           ['网页版', counts.web, '#4567a9'],
           ['待识别', counts.unknown, '#8b6b35'],
-        ] as const).map(([name, count, color]) => <div key={name} style={{ background: 'var(--admin-surface-muted, #f8fafc)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 11, padding: 9 }}>
+        ] as const).map(([name, count, color]) => <div key={name} style={{ background: '#f8fafc', border: '1px solid #e5eaf2', borderRadius: 11, padding: 9 }}>
           <div style={{ ...small, color }}>{name}</div>
           <strong style={{ display: 'block', fontSize: 21, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>{count}</strong>
         </div>)}
@@ -258,7 +257,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       </div>
       {visibleMembers.map(member => {
         const tone = platformStyle(member.client_platform);
-        return <div key={member.id} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+        return <div key={member.id} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '10px 0', borderTop: '1px solid #eef2f7' }}>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 13.5, fontWeight: 750, overflowWrap: 'anywhere' }}>{member.display_name || member.username}</div>
             <div style={small}>@{member.username} · {member.device || '设备信息待采集'}</div>
@@ -271,8 +270,8 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       {!loading && visibleMembers.length === 0 && <p style={small}>当前筛选下没有成员。</p>}
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>发布软件公告</h3>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">发布软件公告</h3>
       <p style={{ ...small, marginTop: -3 }}>公告只发送给最近使用移动端软件的正式成员；网页版用户不会收到这类软件专属公告。</p>
       <label style={label}>公告标题</label>
       <input style={control} value={title} maxLength={100} onChange={event => setTitle(event.target.value)} placeholder="例如：移动端新版本已开放" />
@@ -313,9 +312,9 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       </div>
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>软件公告记录</h3>
-      {announcements.length ? announcements.map(item => <article key={item.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', padding: '10px 0' }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">软件公告记录</h3>
+      {announcements.length ? announcements.map(item => <article key={item.id} style={{ borderTop: '1px solid #eef2f7', padding: '10px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <strong style={{ fontSize: 13.5 }}>{item.title}</strong>
           <span style={{ color: item.is_published ? '#16835d' : '#8a6470', fontSize: 10.5 }}>{item.is_published ? '已发布' : '已撤下'}</span>
@@ -328,9 +327,9 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       </article>) : <p style={small}>暂无软件公告。</p>}
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>软件版本发布历史</h3>
-      {releases.length ? releases.map(item => <div key={item.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', padding: '10px 0' }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">软件版本发布历史</h3>
+      {releases.length ? releases.map(item => <div key={item.id} style={{ borderTop: '1px solid #eef2f7', padding: '10px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <strong style={{ fontSize: 13.5 }}>{item.version_name} · #{item.version_code}</strong>
           <span style={small}>{when(item.published_at)}</span>

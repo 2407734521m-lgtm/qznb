@@ -1,7 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { card, h3, mut } from '../pages/admin/shared';
 import DateTimeField from './DateTimeField';
 
 // RBACStack 的日志表版式（只借筛选/分页/导出版式，不搬其 Node/MySQL 后端；
@@ -176,9 +175,9 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
 
   return (
     <div>
-      <div style={card}>
-        <h3 style={h3}>音乐下载记录</h3>
-        <p style={mut}>只读。记录来自「千栀音乐下载」下载页与 App：每次下载成功、失败、下不了都会记一条。服务端筛选分页，每页 {PAGE_SIZE} 条，共 {total} 条。</p>
+      <div className="admin-pro-panel">
+        <h2 className="admin-pro-panel-title">音乐下载记录</h2>
+        <p className="admin-pro-panel-sub">只读。记录来自「千栀音乐下载」下载页与 App：每次下载成功、失败、下不了都会记一条。服务端筛选分页，每页 {PAGE_SIZE} 条，共 {total} 条。</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
           {FILTERS.map(([k, label]) => (
             <button
@@ -186,10 +185,7 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
               type="button"
               aria-pressed={filter === k}
               onClick={() => changeFilter(k)}
-              style={{
-                border: '1px solid #e2e8f0', borderRadius: 999, padding: '6px 14px', fontSize: 13,
-                background: filter === k ? '#f6c453' : '#fff', color: filter === k ? '#4a3716' : '#22314a', cursor: 'pointer',
-              }}
+              className={'admin-pro-chip' + (filter === k ? ' is-active' : '')}
             >
               {label}（{counts[k] ?? 0}）
             </button>
@@ -197,15 +193,15 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
         </div>
         <div className="opsx-filter-row">
           <div className="opsx-field">
-            <label style={{ ...mut, display: 'block', marginBottom: 4 }}>开始日期</label>
+            <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>开始日期</label>
             <DateTimeField mode="date" value={dateFrom} onChange={v => changeDate(v, dateTo)} placeholder="开始日期" />
           </div>
           <div className="opsx-field">
-            <label style={{ ...mut, display: 'block', marginBottom: 4 }}>结束日期</label>
+            <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>结束日期</label>
             <DateTimeField mode="date" value={dateTo} onChange={v => changeDate(dateFrom, v)} placeholder="结束日期" />
           </div>
           <div className="opsx-field">
-            <label style={{ ...mut, display: 'block', marginBottom: 4 }}>成员名</label>
+            <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>成员名</label>
             <input
               value={memberQuery}
               onChange={e => setMemberQuery(e.target.value)}
@@ -233,22 +229,22 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
         </div>
       </div>
 
-      {loading && <div style={card}><p style={mut}>正在读取…</p></div>}
-      {!loading && err && <div style={card}><p style={mut}>{err}</p></div>}
-      {!loading && !err && rows.length === 0 && <div style={card}><p style={mut}>暂无符合条件的记录。有人在下载页点过下载后，这里会出现记录。</p></div>}
+      {loading && <div className="admin-pro-panel"><p className="admin-pro-panel-sub">正在读取…</p></div>}
+      {!loading && err && <div className="admin-pro-panel"><p className="admin-pro-panel-sub">{err}</p></div>}
+      {!loading && !err && rows.length === 0 && <div className="admin-pro-panel"><p className="admin-pro-panel-sub">暂无符合条件的记录。有人在下载页点过下载后，这里会出现记录。</p></div>}
 
       {/* 主列：成员 / 歌曲 / 时间 / 状态；次要列（歌 ID、大小、设备、原因）折叠进展开行。 */}
       {rows.map(r => {
         const expanded = expandedId === r.id;
         return (
-          <div key={r.id} style={card}>
+          <div key={r.id} className="admin-pro-panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14 }}>{r.song_name || '（未知歌名）'}{r.artist ? ' — ' + r.artist : ''}</strong>
-              <span className={'opsx-badge ' + (r.status === 'success' ? 'opsx-badge-ok' : r.status === 'failed' ? 'opsx-badge-bad' : 'opsx-badge-warn')}>
+              <span className={'admin-pro-status-pill ' + (r.status === 'success' ? 'is-healthy' : r.status === 'failed' ? 'is-error' : 'is-warning')}>
                 {STATUS_LABEL[r.status] || r.status}
               </span>
             </div>
-            <p style={{ ...mut, margin: '6px 0 0' }}>
+            <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>
               成员：{r.site_username || '—'} · {new Date(r.created_at).toLocaleString()}
             </p>
             <div style={{ marginTop: 8 }}>
@@ -258,13 +254,13 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
             </div>
             {expanded && (
               <div style={{ marginTop: 10 }}>
-                <dl style={{ margin: 0, fontSize: 12.5, lineHeight: 1.9 }}>
-                  <div><dt style={{ display: 'inline', color: '#64748b' }}>歌 ID：</dt><dd style={{ display: 'inline', margin: 0 }}>{r.song_id}</dd></div>
-                  <div><dt style={{ display: 'inline', color: '#64748b' }}>大小：</dt><dd style={{ display: 'inline', margin: 0 }}>{fmtSize(r.file_size)}</dd></div>
-                  <div><dt style={{ display: 'inline', color: '#64748b' }}>设备：</dt><dd style={{ display: 'inline', margin: 0 }}>{r.device_label || '—'}</dd></div>
-                  {r.error && <div><dt style={{ display: 'inline', color: '#b0404f' }}>失败原因：</dt><dd style={{ display: 'inline', margin: 0 }}>{r.error}</dd></div>}
+                <dl className="admin-pro-detail-list">
+                  <div className="admin-pro-detail-row"><span>歌 ID</span><span>{r.song_id}</span></div>
+                  <div className="admin-pro-detail-row"><span>大小</span><span>{fmtSize(r.file_size)}</span></div>
+                  <div className="admin-pro-detail-row"><span>设备</span><span>{r.device_label || '—'}</span></div>
+                  {r.error && <div className="admin-pro-detail-row"><span>失败原因</span><span>{r.error}</span></div>}
                 </dl>
-                <div style={{ ...mut, fontSize: 11.5, margin: '8px 0 4px' }}>原始记录（只读 JSON）</div>
+                <div className="admin-pro-panel-sub" style={{ fontSize: 11.5, margin: '8px 0 4px' }}>原始记录（只读 JSON）</div>
                 <pre className="opsx-mono" style={{ margin: 0, padding: '9px 11px', background: '#f8fafc', border: '1px solid #eef2f7', borderRadius: 10, whiteSpace: 'pre-wrap' }}>
                   {JSON.stringify(r, null, 2)}
                 </pre>
@@ -275,10 +271,10 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       })}
 
       {!loading && !err && total > 0 && (
-        <div style={card}>
+        <div className="admin-pro-panel">
           <div className="opsx-pager">
             <button type="button" className="mini ghost" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>上一页</button>
-            <span style={mut}>第 {page + 1} / {pageCount} 页 · 共 {total} 条</span>
+            <span className="admin-pro-panel-sub">第 {page + 1} / {pageCount} 页 · 共 {total} 条</span>
             <button type="button" className="mini ghost" disabled={page + 1 >= pageCount} onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))}>下一页</button>
           </div>
         </div>

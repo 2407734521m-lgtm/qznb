@@ -2,8 +2,8 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { logAppClick } from '../lib/appClicks';
-import { card, h3, mut } from '../pages/admin/shared';
 import AdminSoftwareOperations from './AdminSoftwareOperations';
+import AdminStatCard from './admin-pro/AdminStatCard';
 import { confirmDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 
@@ -171,44 +171,44 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
   const savedUrl = (saved.app_apk_url ?? '').trim();
 
   return (
-    <div>
+    <div style={{ display: 'grid', gap: 12 }}>
       {/* 应用列表：多应用一览 + 四段式导航。 */}
-      <div style={card}>
-        <h3 style={h3}>应用列表</h3>
-        <div className="opsx-stat-grid">
-          <div className="opsx-stat">
-            <div className="opsx-stat-label">主站 App</div>
-            <div className="opsx-stat-value">{saved.app_version_name || '未设置'}</div>
-            <div className="opsx-stat-sub">序号 {saved.app_version_code || '0'} · {saved.app_force_update === 'true' ? '强制更新开' : '强制更新关'}</div>
-            <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => scrollToId('opsx-app-publish')}>去发布</button>
-          </div>
-          <div className="opsx-stat">
-            <div className="opsx-stat-label">管理版 App · 青春管理</div>
-            <div className="opsx-stat-value">{saved.admin_app_version_name || '未设置'}</div>
-            <div className="opsx-stat-sub">序号 {saved.admin_app_version_code || '0'} · {saved.admin_app_force_update === 'true' ? '强制更新开' : '强制更新关'}</div>
-            <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => scrollToId('opsx-app-admin')}>去发布</button>
-          </div>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">应用列表</h3>
+        <div className="admin-pro-stat-grid" aria-label="应用一览">
+          <AdminStatCard
+            label="主站 App"
+            value={saved.app_version_name || '未设置'}
+            hint={`序号 ${saved.app_version_code || '0'} · ${saved.app_force_update === 'true' ? '强制更新开' : '强制更新关'} · 点卡片去发布`}
+            onClick={() => scrollToId('opsx-app-publish')}
+          />
+          <AdminStatCard
+            label="管理版 App · 青春管理"
+            value={saved.admin_app_version_name || '未设置'}
+            hint={`序号 ${saved.admin_app_version_code || '0'} · ${saved.admin_app_force_update === 'true' ? '强制更新开' : '强制更新关'} · 点卡片去发布`}
+            onClick={() => scrollToId('opsx-app-admin')}
+          />
         </div>
-        <div className="opsx-chips" style={{ marginTop: 12 }}>
-          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-publish')}>版本推送</button>
-          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-history')}>发布历史</button>
-          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-rollback')}>回滚</button>
-          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-ops')}>软件公告与成员</button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+          <button type="button" className="admin-pro-chip" onClick={() => scrollToId('opsx-app-publish')}>版本推送</button>
+          <button type="button" className="admin-pro-chip" onClick={() => scrollToId('opsx-app-history')}>发布历史</button>
+          <button type="button" className="admin-pro-chip" onClick={() => scrollToId('opsx-app-rollback')}>回滚</button>
+          <button type="button" className="admin-pro-chip" onClick={() => scrollToId('opsx-app-ops')}>软件公告与成员</button>
         </div>
-        <p style={{ ...mut, margin: '10px 0 0' }}>专属公告与网页版/移动端成员列表沿用本站现有结构，统一在本页签下方（软件运营区）。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>专属公告与网页版/移动端成员列表沿用本站现有结构，统一在本页签下方（软件运营区）。</p>
       </div>
 
-      <div style={card}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h3 style={{ ...h3, margin: 0 }}>应用管理 · 线上状态</h3>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <h3 className="admin-pro-panel-title" style={{ margin: 0 }}>应用管理 · 线上状态</h3>
           <button className="mini ghost" onClick={() => void load()}>刷新</button>
         </div>
-        <div style={{ fontSize: 13.5, lineHeight: 2, marginTop: 6 }}>
-          <div>线上最新版本：<b>{saved.app_version_name || '（未设置）'}</b>（序号 {saved.app_version_code || '0'}）</div>
-          <div>强制更新：{saved.app_force_update === 'true' ? '开（所有旧版必须更新）' : '关'}</div>
-          <div>最低可用序号：{saved.app_min_code && saved.app_min_code !== '0' ? `${saved.app_min_code}（低于它的版本打开就必须更新）` : '不限'}</div>
-          <div style={{ overflowWrap: 'anywhere' }}>下载地址：{savedUrl || '（未设置）'}</div>
-        </div>
+        <dl className="admin-pro-detail-list">
+          <div className="admin-pro-detail-row"><span>线上最新版本</span><span><b>{saved.app_version_name || '（未设置）'}</b>（序号 {saved.app_version_code || '0'}）</span></div>
+          <div className="admin-pro-detail-row"><span>强制更新</span><span>{saved.app_force_update === 'true' ? '开（所有旧版必须更新）' : '关'}</span></div>
+          <div className="admin-pro-detail-row"><span>最低可用序号</span><span>{saved.app_min_code && saved.app_min_code !== '0' ? `${saved.app_min_code}（低于它的版本打开就必须更新）` : '不限'}</span></div>
+          <div className="admin-pro-detail-row"><span>下载地址</span><span>{savedUrl || '（未设置）'}</span></div>
+        </dl>
         <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
           <button className="mini ghost" disabled={reach === 'checking'} onClick={() => void checkReach()}>
             {reach === 'checking' ? '检测中…' : '检测下载地址'}
@@ -218,25 +218,28 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         </div>
       </div>
 
-      <div style={card} id="opsx-app-publish">
-        <h3 style={h3}>版本推送</h3>
-        <p style={{ ...mut, margin: '0 0 10px' }}>同学打开应用时，应用拿自己的序号和这里比：这里更大就弹更新框。填写完成后点击下方「确认发布移动端版本」，系统会保存并生成版本记录。</p>
-        <label style={mut}>最新版本号（如 1.1）</label>
-        <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-          <input value={vals.app_version_name ?? ''} onChange={e => setVals({ ...vals, app_version_name: e.target.value })} style={{ flex: 1 }} placeholder="1.1" />
+      <div className="admin-pro-panel" id="opsx-app-publish">
+        <h3 className="admin-pro-panel-title">版本推送</h3>
+        <p className="admin-pro-panel-sub">同学打开应用时，应用拿自己的序号和这里比：这里更大就弹更新框。填写完成后点击下方「确认发布移动端版本」，系统会保存并生成版本记录。</p>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-version-name">最新版本号（如 1.1）</label>
+          <input id="ac-version-name" value={vals.app_version_name ?? ''} onChange={e => setVals({ ...vals, app_version_name: e.target.value })} placeholder="1.1" />
         </div>
-        <label style={mut}>版本序号（整数，必须比上一版大，推送只认序号）</label>
-        <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-          <input value={vals.app_version_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, app_version_code: e.target.value.replace(/[^0-9]/g, '') })} style={{ flex: 1 }} placeholder="2" />
+        <div className="admin-pro-field">
+          <label htmlFor="ac-version-code">版本序号（整数，必须比上一版大，推送只认序号）</label>
+          <input id="ac-version-code" value={vals.app_version_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, app_version_code: e.target.value.replace(/[^0-9]/g, '') })} placeholder="2" />
         </div>
-        <label style={mut}>安装包下载地址</label>
-        <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-          <input value={vals.app_apk_url ?? ''} onChange={e => setVals({ ...vals, app_apk_url: e.target.value })} style={{ flex: 1 }} placeholder="https://qianzhi.pw/app/qingchun-dangan.apk" />
+        <div className="admin-pro-field">
+          <label htmlFor="ac-apk-url">安装包下载地址</label>
+          <input id="ac-apk-url" value={vals.app_apk_url ?? ''} onChange={e => setVals({ ...vals, app_apk_url: e.target.value })} placeholder="https://qianzhi.pw/app/qingchun-dangan.apk" />
         </div>
-        <label style={mut}>更新说明（显示在更新框里，可多行）</label>
-        <textarea value={vals.app_update_notes ?? ''} onChange={e => setVals({ ...vals, app_update_notes: e.target.value })} rows={5} style={{ width: '100%', marginBottom: 8 }} placeholder={'比如：\n新增了……\n修复了……'} /><label style={mut}>最低可用序号（低于它的应用打开就必须更新，填 0 表示不限）</label>
-        <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-          <input value={vals.app_min_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, app_min_code: e.target.value.replace(/[^0-9]/g, '') })} style={{ flex: 1 }} placeholder="0" />
+        <div className="admin-pro-field">
+          <label htmlFor="ac-update-notes">更新说明（显示在更新框里，可多行）</label>
+          <textarea id="ac-update-notes" value={vals.app_update_notes ?? ''} onChange={e => setVals({ ...vals, app_update_notes: e.target.value })} rows={5} style={{ width: '100%', marginBottom: 8 }} placeholder={'比如：\n新增了……\n修复了……'} />
+        </div>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-min-code">最低可用序号（低于它的应用打开就必须更新，填 0 表示不限）</label>
+          <input id="ac-min-code" value={vals.app_min_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, app_min_code: e.target.value.replace(/[^0-9]/g, '') })} placeholder="0" />
         </div>
         <div className="row" style={{ gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 13.5 }}>强制更新（所有旧版都不能忽略）</span>
@@ -251,15 +254,15 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         </div>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>发布此版本</h3>
-        <p style={{ ...mut, margin: '0 0 10px' }}>版本号、序号、安装包地址、更新说明和强制更新配置会作为一次完整发布保存，并写入版本历史。发布后只向移动端软件成员推送。</p>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">发布此版本</h3>
+        <p className="admin-pro-panel-sub">版本号、序号、安装包地址、更新说明和强制更新配置会作为一次完整发布保存，并写入版本历史。发布后只向移动端软件成员推送。</p>
         <button className="mini" disabled={releaseBusy} onClick={() => void publishRelease()}>{releaseBusy ? '发布中…' : '确认发布移动端版本'}</button>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>更新框预览</h3>
-        <p style={{ ...mut, margin: '0 0 10px' }}>按左边正在填的内容实时预览，同学在应用里看到的就是这样（旧版本号 1.0 为示意）。</p>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">更新框预览</h3>
+        <p className="admin-pro-panel-sub">按左边正在填的内容实时预览，同学在应用里看到的就是这样（旧版本号 1.0 为示意）。</p>
         <div style={{ maxWidth: 340, margin: '0 auto', background: '#eef1f6', borderRadius: 22, padding: 18 }}>
           <div style={{ background: '#fff', borderRadius: 20, padding: '16px 16px 14px', boxShadow: '0 14px 34px rgba(10,25,50,.16)', color: '#1c2733' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -278,10 +281,10 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         </div>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>下载与分享</h3>
-        <p style={{ ...mut, margin: '0 0 8px' }}>把链接或二维码发到班群，同学点开/扫码就能装最新版；已经装了旧版的直接覆盖安装，不用卸载。</p>
-        <div style={{ fontSize: 13, background: '#f4f6f9', borderRadius: 10, padding: '9px 11px', overflowWrap: 'anywhere', userSelect: 'text' }}>{savedUrl || '（先在上面填写下载地址并发布版本）'}</div>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">下载与分享</h3>
+        <p className="admin-pro-panel-sub">把链接或二维码发到班群，同学点开/扫码就能装最新版；已经装了旧版的直接覆盖安装，不用卸载。</p>
+        <div className="admin-pro-note-block" style={{ fontSize: 13, overflowWrap: 'anywhere', userSelect: 'text' }}>{savedUrl || '（先在上面填写下载地址并发布版本）'}</div>
         <div className="row" style={{ gap: 8, marginTop: 10, alignItems: 'flex-start' }}>
           <button className="mini" onClick={() => void copyUrl()}>复制链接</button>
           {savedUrl && (
@@ -299,27 +302,37 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
             />
           )}
         </div>
-        <p style={{ ...mut, margin: '8px 0 0' }}>注意：低于最低可用序号的旧版收不到推送，得靠这个链接/二维码手动装一次 {saved.app_version_name || '最新版'}；装上新版后就能在上面收到推送了。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>注意：低于最低可用序号的旧版收不到推送，得靠这个链接/二维码手动装一次 {saved.app_version_name || '最新版'}；装上新版后就能在上面收到推送了。</p>
       </div>
 
-      <div style={card} id="opsx-app-admin">
-        <h3 style={h3}>管理版应用 · 青春管理</h3>
-        <p style={{ ...mut, margin: '0 0 10px' }}>管理版使用独立版本号、安装包、更新说明和强制更新策略，不会影响学生版。填写完毕后统一发布，系统会保存版本历史。</p>
-        <div style={{ fontSize: 13.5, lineHeight: 2, marginBottom: 10 }}>
-          <div>线上最新版本：<b>{saved.admin_app_version_name || '（未设置）'}</b>（序号 {saved.admin_app_version_code || '0'}）</div>
-          <div>强制更新：{saved.admin_app_force_update === 'true' ? '开启' : '关闭'}</div>
-          <div style={{ overflowWrap: 'anywhere' }}>下载地址：{(saved.admin_app_apk_url ?? '').trim() || '（未设置）'}</div>
+      <div className="admin-pro-panel" id="opsx-app-admin">
+        <h3 className="admin-pro-panel-title">管理版应用 · 青春管理</h3>
+        <p className="admin-pro-panel-sub">管理版使用独立版本号、安装包、更新说明和强制更新策略，不会影响学生版。填写完毕后统一发布，系统会保存版本历史。</p>
+        <dl className="admin-pro-detail-list" style={{ marginBottom: 10 }}>
+          <div className="admin-pro-detail-row"><span>线上最新版本</span><span><b>{saved.admin_app_version_name || '（未设置）'}</b>（序号 {saved.admin_app_version_code || '0'}）</span></div>
+          <div className="admin-pro-detail-row"><span>强制更新</span><span>{saved.admin_app_force_update === 'true' ? '开启' : '关闭'}</span></div>
+          <div className="admin-pro-detail-row"><span>下载地址</span><span>{(saved.admin_app_apk_url ?? '').trim() || '（未设置）'}</span></div>
+        </dl>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-admin-version-name">最新版本号（如 1.1）</label>
+          <input id="ac-admin-version-name" value={vals.admin_app_version_name ?? ''} onChange={e => setVals({ ...vals, admin_app_version_name: e.target.value })} placeholder="1.1" />
         </div>
-        <label style={mut}>最新版本号（如 1.1）</label>
-        <input value={vals.admin_app_version_name ?? ''} onChange={e => setVals({ ...vals, admin_app_version_name: e.target.value })} style={{ width: '100%', marginBottom: 10 }} placeholder="1.1" />
-        <label style={mut}>版本序号（必须大于线上版本）</label>
-        <input value={vals.admin_app_version_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, admin_app_version_code: e.target.value.replace(/[^0-9]/g, '') })} style={{ width: '100%', marginBottom: 10 }} placeholder="2" />
-        <label style={mut}>安装包下载地址（HTTPS）</label>
-        <input value={vals.admin_app_apk_url ?? ''} onChange={e => setVals({ ...vals, admin_app_apk_url: e.target.value })} style={{ width: '100%', marginBottom: 10 }} placeholder="https://qianzhi.pw/app/qingchun-dangan-admin.apk" />
-        <label style={mut}>更新说明（显示在管理版更新弹窗中）</label>
-        <textarea value={vals.admin_app_update_notes ?? ''} onChange={e => setVals({ ...vals, admin_app_update_notes: e.target.value })} rows={4} style={{ width: '100%', marginBottom: 10 }} placeholder={'例如：\n修复后台问题\n优化更新体验'} />
-        <label style={mut}>最低可用序号（低于此序号必须更新，0 表示不限）</label>
-        <input value={vals.admin_app_min_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, admin_app_min_code: e.target.value.replace(/[^0-9]/g, '') })} style={{ width: '100%', marginBottom: 10 }} placeholder="0" />
+        <div className="admin-pro-field">
+          <label htmlFor="ac-admin-version-code">版本序号（必须大于线上版本）</label>
+          <input id="ac-admin-version-code" value={vals.admin_app_version_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, admin_app_version_code: e.target.value.replace(/[^0-9]/g, '') })} placeholder="2" />
+        </div>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-admin-apk-url">安装包下载地址（HTTPS）</label>
+          <input id="ac-admin-apk-url" value={vals.admin_app_apk_url ?? ''} onChange={e => setVals({ ...vals, admin_app_apk_url: e.target.value })} placeholder="https://qianzhi.pw/app/qingchun-dangan-admin.apk" />
+        </div>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-admin-update-notes">更新说明（显示在管理版更新弹窗中）</label>
+          <textarea id="ac-admin-update-notes" value={vals.admin_app_update_notes ?? ''} onChange={e => setVals({ ...vals, admin_app_update_notes: e.target.value })} rows={4} style={{ width: '100%', marginBottom: 10 }} placeholder={'例如：\n修复后台问题\n优化更新体验'} />
+        </div>
+        <div className="admin-pro-field">
+          <label htmlFor="ac-admin-min-code">最低可用序号（低于此序号必须更新，0 表示不限）</label>
+          <input id="ac-admin-min-code" value={vals.admin_app_min_code ?? ''} inputMode="numeric" onChange={e => setVals({ ...vals, admin_app_min_code: e.target.value.replace(/[^0-9]/g, '') })} placeholder="0" />
+        </div>
         <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 12 }}>
           <span style={{ fontSize: 13.5 }}>强制更新（旧版不能忽略）</span>
           <button className={'mini' + (draftAdminForce ? '' : ' ghost')}
@@ -334,66 +347,66 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         <button className="mini" disabled={adminReleaseBusy} onClick={() => void publishAdminRelease()}>
           {adminReleaseBusy ? '发布中…' : '确认发布管理版'}
         </button>
-        <p style={{ ...mut, margin: '9px 0 0' }}>发布会一次性保存版本号、序号、APK 地址、更新说明和强制更新策略，并写入独立版本历史。不会修改学生版配置。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: '9px 0 0' }}>发布会一次性保存版本号、序号、APK 地址、更新说明和强制更新策略，并写入独立版本历史。不会修改学生版配置。</p>
       </div>
 
-      <div style={card} id="opsx-app-history">
-        <h3 style={h3}>主站发布历史</h3>
+      <div className="admin-pro-panel" id="opsx-app-history">
+        <h3 className="admin-pro-panel-title">主站发布历史</h3>
         {appReleases.length ? appReleases.slice(0, 10).map(item => (
-          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid #edf1f5' }}>
+          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <strong>{item.version_name} · #{item.version_code}</strong>
-              <span style={{ ...mut, flexShrink: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
+              <span className="admin-pro-panel-sub" style={{ flexShrink: 0, margin: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
             </div>
-            <div style={mut}>{new Date(item.published_at).toLocaleString()} · 最低序号 {item.min_code}</div>
-            <div style={{ ...mut, overflowWrap: 'anywhere' }}>{item.apk_url}</div>
-            {item.update_notes && <div style={{ ...mut, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{item.update_notes}</div>}
+            <div className="admin-pro-panel-sub">{new Date(item.published_at).toLocaleString()} · 最低序号 {item.min_code}</div>
+            <div className="admin-pro-panel-sub" style={{ overflowWrap: 'anywhere' }}>{item.apk_url}</div>
+            {item.update_notes && <div className="admin-pro-panel-sub" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{item.update_notes}</div>}
           </div>
-        )) : <p style={mut}>暂无主站发布记录。首次发布后会自动显示在这里。</p>}
+        )) : <p className="admin-pro-panel-sub">暂无主站发布记录。首次发布后会自动显示在这里。</p>}
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>管理版发布历史</h3>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">管理版发布历史</h3>
         {adminReleases.length ? adminReleases.slice(0, 10).map(item => (
-          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid #edf1f5' }}>
+          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <strong>{item.version_name} · #{item.version_code}</strong>
-              <span style={{ ...mut, flexShrink: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
+              <span className="admin-pro-panel-sub" style={{ flexShrink: 0, margin: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
             </div>
-            <div style={mut}>{new Date(item.published_at).toLocaleString()} · 最低序号 {item.min_code}</div>
-            <div style={{ ...mut, overflowWrap: 'anywhere' }}>{item.apk_url}</div>
+            <div className="admin-pro-panel-sub">{new Date(item.published_at).toLocaleString()} · 最低序号 {item.min_code}</div>
+            <div className="admin-pro-panel-sub" style={{ overflowWrap: 'anywhere' }}>{item.apk_url}</div>
           </div>
-        )) : <p style={mut}>暂无管理版发布记录。首次发布后会自动显示在这里。</p>}
+        )) : <p className="admin-pro-panel-sub">暂无管理版发布记录。首次发布后会自动显示在这里。</p>}
       </div>
 
       {/* 回滚：用旧版内容填表再发布；序号不能改回旧值，只能发更高序号的新版。 */}
-      <div style={card} id="opsx-app-rollback">
-        <h3 style={h3}>回滚</h3>
-        <p style={{ ...mut, margin: '0 0 10px' }}>点“用此版本填表”，会把该版本的内容（版本号、安装包地址、更新说明、强制策略）填进上方发布表单，序号自动填为当前序号 +1；确认后点对应的「确认发布」即完成回滚。不会删除任何历史记录。</p>
+      <div className="admin-pro-panel" id="opsx-app-rollback">
+        <h3 className="admin-pro-panel-title">回滚</h3>
+        <p className="admin-pro-panel-sub">点“用此版本填表”，会把该版本的内容（版本号、安装包地址、更新说明、强制策略）填进上方发布表单，序号自动填为当前序号 +1；确认后点对应的「确认发布」即完成回滚。不会删除任何历史记录。</p>
         <h4 style={{ fontSize: 13, margin: '0 0 6px' }}>主站 App</h4>
         {appReleases.length ? appReleases.slice(1, 6).map(item => (
           <div key={item.id} className="opsx-task-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>{item.version_name} · #{item.version_code}</div>
-              <div style={mut}>{new Date(item.published_at).toLocaleString()}</div>
+              <div className="admin-pro-panel-sub">{new Date(item.published_at).toLocaleString()}</div>
             </div>
             <button type="button" className="mini ghost" style={{ flexShrink: 0 }} onClick={() => prefillRollback(item, 'main')}>用此版本填表</button>
           </div>
-        )) : <p style={mut}>暂无可回滚的主站旧版（至少发布两版后这里才有上一版）。</p>}
+        )) : <p className="admin-pro-panel-sub">暂无可回滚的主站旧版（至少发布两版后这里才有上一版）。</p>}
         <h4 style={{ fontSize: 13, margin: '12px 0 6px' }}>管理版 App</h4>
         {adminReleases.length ? adminReleases.slice(1, 6).map(item => (
           <div key={item.id} className="opsx-task-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>{item.version_name} · #{item.version_code}</div>
-              <div style={mut}>{new Date(item.published_at).toLocaleString()}</div>
+              <div className="admin-pro-panel-sub">{new Date(item.published_at).toLocaleString()}</div>
             </div>
             <button type="button" className="mini ghost" style={{ flexShrink: 0 }} onClick={() => prefillRollback(item, 'admin')}>用此版本填表</button>
           </div>
-        )) : <p style={mut}>暂无可回滚的管理版旧版（至少发布两版后这里才有上一版）。</p>}
+        )) : <p className="admin-pro-panel-sub">暂无可回滚的管理版旧版（至少发布两版后这里才有上一版）。</p>}
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>发新版的步骤</h3>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">发新版的步骤</h3>
         <div style={{ fontSize: 13.5, lineHeight: 1.9 }}>
           <div>1. 先把新版安装包放好（替换网站里的安装包文件，或拿到新的直链）。</div>
           <div>2. 在「版本推送」里把版本号和版本序号一起改大，序号必须比现在的大。</div>

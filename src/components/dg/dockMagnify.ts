@@ -8,7 +8,8 @@
  *   Iridescence 并存，违反“一次只跑一个 WebGL”。
  * - 落的是原版可见的两点：划过图标液态放大（高斯衰减）+ 跟随指针的液态
  *   透镜高光（CSS 径向高光 + 边缘色散 rim，不用 backdrop-filter，避免与
- *   Dock 本身的 .fx-glass 形成嵌套 blur）。
+ *   Dock 本身的 .fx-glass 形成嵌套 blur）。鼠标悬停与手指划过都驱动
+ *   同一套放大曲线（isTouchSlide 判定手指是否已成划过）。
  * - 放大只动图标区：图标 span 做 transform: scale，不动按钮盒、不动文字、
  *   不写居中 transform（2026-11-08 教训）；布局由 flex 决定，transform
  *   不参与布局，四栏位置恒定。
@@ -16,6 +17,23 @@
 
 /** 图标最大额外放大（1 + 0.22 = 1.22 倍），图标上沿仍留在 56px Dock 内。 */
 export const DG_DOCK_MAG_MAX = 0.22;
+/**
+ * 触屏划过放大起效阈值（px）：与 domvybe 鼠标 6px 起拖同口径——手指横移
+ * 超过它才算“划过”，轻点（几乎不动）不触发放大；竖划是滚页面，不放大。
+ * 放大曲线本身不改（dockMagFactor / DG_DOCK_MAG_MAX 原样复用）。
+ */
+export const DG_DOCK_TOUCH_SLIDE_START_PX = 6;
+
+/**
+ * 手指这一次移动是否已成“划过放大”：横移超阈值、且横向主导。
+ * dx/dy 是相对按下点的位移（px，可正可负）。
+ */
+export function isTouchSlide(dx: number, dy: number): boolean {
+  return (
+    Math.abs(dx) >= DG_DOCK_TOUCH_SLIDE_START_PX &&
+    Math.abs(dx) > Math.abs(dy)
+  );
+}
 /** 放大影响半径（px）：超过此距离的图标完全不受影响。 */
 export const DG_DOCK_MAG_RADIUS_PX = 56;
 /** 透镜直径（px）：与 Dinggao 透镜（半宽 46 * sc）同量级，Dock 高 56px。 */

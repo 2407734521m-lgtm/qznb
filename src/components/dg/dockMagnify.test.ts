@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { DG_DOCK_LENS_PX, DG_DOCK_MAG_MAX, dockDamp, dockLensCenterX, dockMagFactor, dockMagScale } from "./dockMagnify";
+import { DG_DOCK_LENS_PX, DG_DOCK_MAG_MAX, dockDamp, dockLensCenterX, dockMagFactor, dockMagScale, isTouchSlide } from "./dockMagnify";
+
+describe("isTouchSlide（手指划过放大判定）", () => {
+  it("不动、轻点不动不算划过", () => {
+    expect(isTouchSlide(0, 0)).toBe(false);
+    expect(isTouchSlide(3, 0)).toBe(false);
+    expect(isTouchSlide(-5, 1)).toBe(false);
+  });
+
+  it("横移到阈值算划过，正负方向都算", () => {
+    expect(isTouchSlide(6, 0)).toBe(true);
+    expect(isTouchSlide(-20, 2)).toBe(true);
+  });
+
+  it("竖划是滚页面，不算划过", () => {
+    expect(isTouchSlide(4, 40)).toBe(false);
+    expect(isTouchSlide(10, 30)).toBe(false);
+    expect(isTouchSlide(0, 20)).toBe(false);
+  });
+});
 
 describe("dockMagFactor（Dinggao Dock 液态放大衰减）", () => {
   it("指针正对图标中心时满放大", () => {

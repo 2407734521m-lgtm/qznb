@@ -14,6 +14,7 @@ import SmoothProgress from '../components/fx/SmoothProgress';
 import VoiceGlow, { resolveVoiceGlow } from '../components/fx/VoiceGlow';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
+import DgImageMagnifier from '../components/dg/DgImageMagnifier';
 import { useCall } from '../lib/call';
 import { useScrollLock } from '../lib/useScrollLock';
 import { useGroupCall } from '../lib/groupCall';
@@ -119,6 +120,8 @@ const CHAT_EFFECT_LABELS: Record<ChatBubbleEffect, string> = {
 function MessageImagePreview({ url, fullUrl }: { url: string; fullUrl?: string }) {
   const [opened, setOpened] = useState(false);
   const reduceMotion = Boolean(useReducedMotion());
+  // D3 液态玻璃轨道放大镜：被放大的图片元素引用，镜片层据此定位。
+  const previewImgRef = useRef<HTMLImageElement | null>(null);
 
   // 图片预览打开时锁住背后页面滚动（以前只写 body 的 overflow，锁不住；见 useScrollLock）。
   useScrollLock(opened);
@@ -159,6 +162,8 @@ function MessageImagePreview({ url, fullUrl }: { url: string; fullUrl?: string }
               whileTap={reduceMotion ? undefined : { scale: 0.92 }}
             >×</motion.button>
             <motion.img
+              ref={previewImgRef}
+              className="dg-magnifier-target"
               src={fullUrl ?? url}
               alt="聊天图片"
               onClick={event => event.stopPropagation()}
@@ -169,6 +174,7 @@ function MessageImagePreview({ url, fullUrl }: { url: string; fullUrl?: string }
                 ? { duration: 0.01 }
                 : { type: 'spring', stiffness: 280, damping: 27, mass: 0.8 }}
             />
+            <DgImageMagnifier imgRef={previewImgRef} src={fullUrl ?? url} />
           </motion.div>
         )}
       </AnimatePresence>

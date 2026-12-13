@@ -1,0 +1,215 @@
+/* Dinggao 免费 MIT 动效 · D3 批次（玻璃互动），2026-12-13。
+   原版：dinggao.design 单文件演示（motion-liquid-pill / motion-liquid-magnifier /
+   motion-specular-command），零外链、自包含，MIT。
+   落站改写：原版是全屏 WebGL2/2D Canvas 演示循环；这里只取效果本身，
+   用纯 CSS + DOM 重写为轻量实现——只动 transform/opacity、
+   禁嵌套 backdrop-blur、离屏/滚动时暂停、prefers-reduced-motion 直显。
+   玻璃色值对齐 src/components/fx/glass.css 的浅玻璃 token
+   （rgba(255,255,255,.86) 面 + 天青 #38bdf8/#2563eb 液体），
+   但不复用 .fx-glass 类（该类按 glass.css 头注只许 Dock 与灵动岛表面使用）。
+   颜色不新造色板：天青取 Dinggao 原版，暖橙取站内主按钮渐变。 */
+
+/* ============ 1. 液态玻璃形变操作胶囊 DgLiquidPill ============ */
+.dg-liquid-pill-wrap { position: relative; display: block; }
+.dg-liquid-pill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+/* 液体波带：工作态时一道天青波带在按钮内左右扫动（不定进度，不编造百分比） */
+.dg-liquid-pill-wave {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 60%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg,
+    rgba(125, 211, 252, 0) 0%,
+    rgba(125, 211, 252, .55) 45%,
+    rgba(56, 189, 248, .65) 60%,
+    rgba(125, 211, 252, .55) 75%,
+    rgba(125, 211, 252, 0) 100%);
+  transform: translateX(-100%);
+}
+.dg-liquid-pill[data-phase="working"] .dg-liquid-pill-wave {
+  opacity: 1;
+  animation: dg-pill-wave 1.4s linear infinite;
+}
+@keyframes dg-pill-wave {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(167%); }
+}
+/* 进入工作态时一道高光扫过按钮面（只播一次，随 phase 挂载重播） */
+.dg-liquid-pill-sheen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, .5) 50%,
+    rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-110%);
+  animation: dg-pill-sheen .8s ease-out both;
+}
+@keyframes dg-pill-sheen {
+  to { transform: translateX(260%); }
+}
+/* 状态文案：每次换态轻微上浮淡入（只动 transform/opacity） */
+.dg-liquid-pill-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  animation: dg-pill-label-in .28s cubic-bezier(.22, 1.4, .36, 1) both;
+}
+@keyframes dg-pill-label-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 完成态：对勾描边画出 + 按钮外一圈脉冲环（环放在 wrapper 上，不被按钮 overflow 裁掉） */
+.dg-liquid-pill-check { flex: none; }
+.dg-liquid-pill-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: dg-pill-check-draw .45s ease .05s both;
+}
+@keyframes dg-pill-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.dg-liquid-pill-ring {
+  position: absolute;
+  inset: -3px;
+  z-index: 2;
+  border: 2px solid rgba(56, 189, 248, .6);
+  border-radius: 999px;
+  pointer-events: none;
+  animation: dg-pill-ring .9s ease-out both;
+}
+@keyframes dg-pill-ring {
+  from { opacity: .7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.05); }
+}
+
+/* ============ 2. 液态玻璃轨道放大镜 DgImageMagnifier ============ */
+.dg-magnifier-target { cursor: crosshair; touch-action: none; }
+.dg-magnifier-lens {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1200;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  border: 1px solid rgba(255, 255, 255, .65);
+  /* 实体镜片：投影 + 内圈高光 + 下缘天青焦散 + 上缘穹顶反光 */
+  box-shadow:
+    0 18px 44px rgba(2, 6, 16, .42),
+    0 2px 8px rgba(2, 6, 16, .28),
+    inset 0 0 0 1px rgba(255, 255, 255, .35),
+    inset 0 -10px 22px rgba(56, 189, 248, .2),
+    inset 0 12px 22px rgba(255, 255, 255, .38);
+  opacity: 0;
+  transition: opacity .18s ease;
+  will-change: transform, background-position;
+}
+.dg-magnifier-lens::before,
+.dg-magnifier-lens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.dg-magnifier-lens::before {
+  background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, 0) 42%);
+}
+.dg-magnifier-lens::after {
+  background: radial-gradient(circle at 72% 78%, rgba(56, 189, 248, .28) 0%, rgba(56, 189, 248, 0) 46%);
+}
+.dg-magnifier-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 1200;
+  transform: translateX(-50%);
+  background: rgba(20, 28, 42, .72);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  padding: 8px 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity .4s ease;
+}
+.dg-magnifier-hint.is-hidden { opacity: 0; }
+@media (max-width: 480px) {
+  .dg-magnifier-lens { width: 112px; height: 112px; }
+}
+
+/* ============ 3. 光学高光指令栏 DgSpecularFrame ============ */
+/* 只做命令面板框体高光：一段天青高光沿圆角边框匀速环绕。
+   实现：光束本体是超大 conic-gradient 层，只做 transform 旋转（合成器线程，
+   不占主线程）；环形遮罩留在静态外层（与 BorderBeam 同款 mask-composite
+   写法），不随旋转走——转动整层会让掩膜直边斜切进卡片内部，故分开两层。 */
+.dg-specular-frame { position: relative; }
+.dg-specular-beam {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 2px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.dg-specular-beam::before {
+  content: "";
+  position: absolute;
+  inset: -100%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 288deg,
+    rgba(37, 99, 235, .30) 312deg,
+    rgba(255, 255, 255, .98) 338deg,
+    rgba(56, 189, 248, .95) 350deg,
+    transparent 360deg
+  );
+  animation: dg-beam-spin 7s linear infinite;
+}
+@keyframes dg-beam-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============ 暂停与减动效 ============ */
+html.fx-scrolling .dg-specular-beam::before,
+html.fx-scrolling .dg-liquid-pill-wave {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-liquid-pill-wave,
+  .dg-liquid-pill-sheen,
+  .dg-liquid-pill-ring,
+  .dg-specular-beam::before {
+    animation: none;
+  }
+  .dg-liquid-pill-wave { opacity: 0; }
+  .dg-liquid-pill-label { animation: none; }
+  .dg-liquid-pill-check path { stroke-dashoffset: 0; animation: none; }
+  .dg-magnifier-lens { transition: none; }
+  .dg-magnifier-hint { transition: none; }
+}

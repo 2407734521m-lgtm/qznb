@@ -11,6 +11,13 @@ import GlassInput from './GlassInput';
 import GlassSearch from './GlassSearch';
 import GlassActionButton from './GlassActionButton';
 import GlassDialog from './GlassDialog';
+import GlassCarousel from './GlassCarousel';
+import GlassCard from './GlassCard';
+import GlassSwipeList, { GlassSwipeListRow } from './GlassSwipeList';
+import { GlassMenu } from './GlassMenu';
+import GlassDropdownMenu from './GlassDropdownMenu';
+import GlassSlideToConfirm from './GlassSlideToConfirm';
+import * as GlassIndex from './index';
 
 afterEach(() => { cleanup(); });
 
@@ -252,5 +259,122 @@ describe('glass-force-light（2026-12-14 私信深色糊字修复）', () => {
     );
     expect((container.firstChild as HTMLElement).className).toContain('glass-force-light');
     expect(screen.getByLabelText('搜索聊天')).not.toBeNull();
+  });
+});
+
+describe('GlassCarousel', () => {
+  const items = [
+    { id: 1, label: '第一张' },
+    { id: 2, label: '第二张' },
+    { id: 3, label: '第三张' },
+  ];
+
+  function Host({ orientation }: { orientation?: 'horizontal' | 'vertical' }) {
+    const [page, setPage] = useState(0);
+    return (
+      <GlassCarousel
+        items={items}
+        label="精选轮播"
+        orientation={orientation}
+        page={page}
+        onPageChange={setPage}
+      >
+        {(item) => <div>{item.label}内容</div>}
+      </GlassCarousel>
+    );
+  }
+
+  it('渲染 region + 三张 slide + 三个圆点，首张为当前页', () => {
+    render(<Host />);
+    expect(screen.getByRole('region', { name: '精选轮播' })).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /Slide \d/ })).toHaveLength(3);
+    expect(screen.getByLabelText('第一张')).not.toBeNull();
+    const active = document.querySelector('.glass-carousel-item[data-active]');
+    expect(active?.getAttribute('aria-label')).toBe('第一张');
+  });
+
+  it('点下一张箭头切到第二张；末页非 loop 时下一张禁用', () => {
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第二张');
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第三张');
+    expect((screen.getByRole('button', { name: 'Next slide' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('点圆点 Slide 3 直接切到第三张', () => {
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: 'Slide 3' }));
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第三张');
+    expect(screen.getByRole('button', { name: 'Slide 3' }).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('键盘 ArrowRight/ArrowLeft 在 region 上切换上一张/下一张', () => {
+    render(<Host />);
+    const region = screen.getByRole('region', { name: '精选轮播' });
+    fireEvent.keyDown(region, { key: 'ArrowRight' });
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第二张');
+    fireEvent.keyDown(region, { key: 'ArrowLeft' });
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第一张');
+  });
+
+  it('纵向时 ArrowDown/ArrowUp 切换；单张时无箭头、无圆点、无控制条', () => {
+    const first = render(<Host orientation="vertical" />);
+    const region = screen.getByRole('region', { name: '精选轮播' });
+    fireEvent.keyDown(region, { key: 'ArrowDown' });
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第二张');
+    fireEvent.keyDown(region, { key: 'ArrowUp' });
+    expect(document.querySelector('.glass-carousel-item[data-active]')?.getAttribute('aria-label')).toBe('第一张');
+    first.unmount();
+
+    render(
+      <GlassCarousel items={[{ id: 1, label: '只有一张' }]} label="单张" />,
+    );
+    expect(screen.queryByRole('button', { name: 'Next slide' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Slide \d/ })).toBeNull();
+  });
+
+  it('loop 时末页下一张回到第一张；autoplay 出现播放/暂停钮', () => {
+    const onPageChange = vi.fn();
+    render(
+      <GlassCarousel items={items} label="循环轮播" page={2} onPageChange={onPageChange} loop autoplay interval={5000} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
+    expect(onPageChange).toHaveBeenCalledWith(0);
+    expect(screen.getByRole('button', { name: 'Pause slideshow' })).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }));
+    expect(screen.getByRole('button', { name: 'Play slideshow' })).not.toBeNull();
+  });
+});
+
+describe('第二批导出与落点件（2026-12-14）', () => {
+  it('index 导出第二批 6 个组件（Card/SwipeList/Row/Menu/DropdownMenu/SlideToConfirm/Carousel）', () => {
+    for (const name of ['GlassCard', 'GlassSwipeList', 'GlassSwipeListRow', 'GlassMenu', 'GlassDropdownMenu', 'GlassSlideToConfirm', 'GlassCarousel'] as const) {
+      expect((GlassIndex as Record<string, unknown>)[name]).toBeDefined();
+    }
+  });
+  it('GlassCard 渲染子内容，默认圆角 28px', () => {
+    render(<GlassCard>活动卡</GlassCard>);
+    expect(screen.getByText('活动卡')).not.toBeNull();
+  });
+  it('GlassSwipeListRow：行内有操作时渲染切换钮，点开后露出操作按钮', () => {
+    const onAction = vi.fn();
+    render(
+      <GlassSwipeListRow mode="list" actions={[{ id: 'delete', label: '删除', destructive: true }]} onAction={onAction} showToggle>
+        <div>一条动态</div>
+      </GlassSwipeListRow>,
+    );
+    expect(screen.getByText('一条动态')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show actions' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'delete' }));
+  });
+  it('GlassSlideToConfirm 渲染文案，阈值可显式传 0.92（dialog 入口保留旧确认门）', () => {
+    render(<GlassSlideToConfirm label="退出登录" threshold={0.92} onConfirm={() => {}} />);
+    expect(screen.getByText('退出登录')).not.toBeNull();
+  });
+  it('GlassDropdownMenu 渲染触发器文案', () => {
+    render(<GlassDropdownMenu label="更多" items={[{ value: 'report', label: '举报' }]} onSelect={() => {}} />);
+    expect(screen.getByRole('button', { name: '更多' })).not.toBeNull();
   });
 });

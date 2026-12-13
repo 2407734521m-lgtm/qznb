@@ -4,7 +4,8 @@ import { MotionConfig, motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
-import SwipeToDelete, { showUndoToast } from '../components/SwipeToDelete';
+import { showUndoToast } from '../components/SwipeToDelete';
+import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { useThumbSignedUrls } from '../lib/media';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
@@ -105,7 +106,13 @@ export default function MePosts() {
       <MotionConfig reducedMotion="user">
         {posts.map((p, index) => (
           <motion.div key={p.id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}>
-            <SwipeToDelete onSwipeDelete={() => swipeDeletePost(p, index)}>
+            {/* LiquidGlass 第二批：左滑由“滑过即删”改成“左滑露操作、点删除才执行”，
+                提交仍走 swipeDeletePost 的 5 秒撤销窗口（先拿掉、可撤销、超时才删库）。 */}
+            <GlassSwipeListRow
+              mode="wrap" showToggle={false}
+              actions={[{ id: 'delete', label: '删除', destructive: true }]}
+              onAction={action => { if (action.id === 'delete') swipeDeletePost(p, index); }}
+            >
               <div className="card">
                 <div style={{ fontSize: 13.5, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{p.content}</div>
                 {p.image_url && (imageUrls[p.image_url]?.thumb ?? imageUrls[p.image_url]?.full) && <PostMedia url={imageUrls[p.image_url]?.thumb ?? imageUrls[p.image_url]?.full} fallbackUrl={imageUrls[p.image_url]?.thumb ? imageUrls[p.image_url]?.full : undefined} style={{ width: '100%', borderRadius: 10, marginTop: 8 }} />}
@@ -117,7 +124,7 @@ export default function MePosts() {
                   </div>
                 </div>
               </div>
-            </SwipeToDelete>
+            </GlassSwipeListRow>
           </motion.div>
         ))}
       </MotionConfig>

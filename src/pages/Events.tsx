@@ -18,6 +18,7 @@ import { useSpotlight } from '../components/fx/Spotlight';
 import AnimatedBeam, { nextUpcomingLabel } from '../components/fx/AnimatedBeam';
 import ProgressRingPro from '../components/fx5/ProgressRingPro';
 import { pickEventCapacity, isEventFull } from '../components/fx5/fx5ProHelpers';
+import GlassCard from '../components/glass/GlassCard';
 
 /** 班级活动：查看 + 报名（数据走 list_events_with_signups，只回人数与本人状态） */
 export default function Events() {
@@ -83,8 +84,9 @@ export default function Events() {
         // 为空/0 时回退原数字展示。满员且本人未报名时报名按钮置灰「已满员」。
         const capacity = pickEventCapacity(e);
         const full = !joined && isEventFull(e.signup_count ?? 0, capacity);
+        // LiquidGlass 第二批：活动卡换成 GlassCard（只换卡片呈现，报名/计数/票券逻辑不动）。
         return (
-          <div key={e.id} className="card" style={{ position: 'relative' }}
+          <GlassCard key={e.id} className="card" style={{ position: 'relative' }}
             onPointerMove={spotlight.onPointerMove}
             onPointerDown={spotlight.onPointerDown}
             onPointerUp={spotlight.onPointerUp}
@@ -138,7 +140,7 @@ export default function Events() {
                 statusLabel={ticketStatusLabel(checkedIn, ended)}
               />
             )}
-          </div>
+          </GlassCard>
         );
       })}
       {showSkeleton && (

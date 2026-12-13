@@ -143,6 +143,53 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
         </div>
         <p style={mut}>游客无需邮箱和密码，只能查看你允许公开的内容。昵称只保存在当前浏览器标签页，不创建正式账号，也不会计入成员人数或在线成员统计。</p>
         <p style={{ ...mut, fontSize: 11.5, margin: '6px 0 0' }}>未单独设置过的开关按「关闭」生效；上面显示的就是当前实际生效的值。</p>
+        {/* 访客统计（InsightFlare 的统计卡片与时序图版式，只借版式）：
+            本站没有访客量/独立访客/实时访客的数据源（无访客会话统计表），
+            这里只展示现有设置聚合出的真实值，不编造访问数字；
+            时序图待后端补访客会话聚合后再接。 */}
+        <div className="opsx-stat-grid" style={{ marginTop: 12 }}>
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">游客入口</div>
+            <div className="opsx-stat-value">{settings.guest_browse_enabled !== 'false' ? '开放中' : '已关闭'}</div>
+            <div className="opsx-stat-sub">{settings.guest_entry_visible !== 'false' ? '登录页显示游客按钮' : '游客按钮已隐藏'}</div>
+          </div>
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">会话有效期</div>
+            <div className="opsx-stat-value">{SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时'}</div>
+            <div className="opsx-stat-sub">到期自动退出 · 浏览期间不延长</div>
+          </div>
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">公开内容</div>
+            <div className="opsx-stat-value">{(settings.guest_show_love_wall !== 'false' ? 1 : 0) + (settings.guest_show_announcements !== 'false' ? 1 : 0)} / 2 项</div>
+            <div className="opsx-stat-sub">
+              {settings.guest_show_love_wall !== 'false' ? '表白墙可见' : '表白墙不可见'}
+              {' · '}
+              {settings.guest_show_announcements !== 'false' ? '公告可见' : '公告不可见'}
+            </div>
+          </div>
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">定时开放计划</div>
+            <div className="opsx-stat-value">{scheduleEnabled ? '已启用' : '未启用'}</div>
+            <div className="opsx-stat-sub">{scheduleEnabled && scheduleStart ? new Date(scheduleStart).toLocaleString() + ' 起' : '由总开关控制'}</div>
+          </div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>会话时长档位</div>
+          <div className="opsx-note">当前档位以琥珀色标出；会话时长取会话聚合口径——游客从进入开始计时，到期退出。</div>
+          <div className="opsx-bars" role="img" aria-label={'当前游客会话有效期为' + (SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时')}>
+            {SESSION_DURATIONS.map(option => {
+              const current = Number(settings.guest_session_minutes || 60) === option.value;
+              const heightPct = Math.round((Math.log(option.value) / Math.log(1440)) * 100);
+              return (
+                <div key={option.value} className={'opsx-bar-col' + (current ? ' is-current' : '')}>
+                  <i style={{ height: Math.max(12, heightPct) + '%' }} />
+                  <span>{option.label}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="opsx-note" style={{ margin: '8px 0 0' }}>访问量、独立访客与实时访客时序图暂无数据源：本站不做 Cookie 追踪、也无访客会话统计表，待后端补聚合后再接，此处不展示编造数字。</p>
+        </div>
         {loading ? <p style={mut}>正在读取游客设置…</p> : (
           <>
             <div style={{ display: 'grid', gap: 9 }}>

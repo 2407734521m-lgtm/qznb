@@ -4,8 +4,10 @@ import { supabase } from '../lib/supabase';
 import AdminBroadcast from './AdminBroadcast';
 import AdminNotificationCenter from './AdminNotificationCenter';
 import AdminMemberMessageComposer from './AdminMemberMessageComposer';
+import OptionSheet from './OptionSheet';
 
 type Member = { id: string; name: string; username: string };
+type MessageTemplate = { id: number; name: string; title: string | null; body: string | null };
 
 const panel: React.CSSProperties = {
   background: 'var(--admin-surface, #fff)',
@@ -53,6 +55,11 @@ export default function AdminCommunicationCenter({
   const [memberQuery, setMemberQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [composerOpen, setComposerOpen] = useState(false);
+  // 与弹窗广播共用同一模板库（broadcast_templates，Novu 式统一模板模型）：
+  // 只取标题与正文预填定向消息编写器，收件人与发送渠道仍各走各的现有逻辑。
+  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+  const [templatePick, setTemplatePick] = useState('');
 
   useEffect(() => {
     if (section !== 'member-messages' || !isSuper || membersLoaded) return;
@@ -77,6 +84,20 @@ export default function AdminCommunicationCenter({
     })();
     return () => { alive = false; };
   }, [section, isSuper, membersLoaded, setMsg]);
+
+  useEffect(() => {
+    if (section !== 'member-messages' || templatesLoaded) return;
+    let alive = true;
+    void (async () => {
+      const { data } = await supabase.from('broadcast_templates')
+        .select('id, name, title, body')
+        .order('created_at', { ascending: false });
+      if (!alive) return;
+      setTemplates((data ?? []) as MessageTemplate[]);
+      setTemplatesLoaded(true);
+    })();
+    return () => { alive = false; };
+  }, [section, templatesLoaded]);
 
   const shownMembers = useMemo(() => {
     const q = memberQuery.trim().toLocaleLowerCase();
@@ -134,6 +155,9 @@ export default function AdminCommunicationCenter({
             </button>
           ))}
         </div>
+        <p style={{ margin: '10px 0 0', fontSize: 11.5, lineHeight: 1.6, color: 'var(--admin-muted, #64748b)' }}>
+          三个渠道共用同一套模板与收件人口径：弹窗广播支持定时发布，到点自动生效；站内通知与定向消息即时发送，进入成员的通知中心。
+        </p>
       </div>
 
       {section === 'broadcast' && <AdminBroadcast me={me} setMsg={setMsg} />}
@@ -153,6 +177,19 @@ export default function AdminCommunicationCenter({
             <p style={{ fontSize: 13, color: 'var(--admin-muted, #64748b)' }}>批量定向成员消息仅限超级管理员使用。</p>
           ) : (
             <>
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+                <OptionSheet
+                  value={templatePick}
+                  options={[{ value: '', label: '不使用模板' }, ...templates.map(t => ({ value: String(t.id), label: t.name }))]}
+                  onChange={setTemplatePick}
+                  buttonText={templates.find(t => String(t.id) === templatePick)?.name ? `模板：${templates.find(t => String(t.id) === templatePick)?.name}` : '套用广播模板'}
+                  title="消息模板"
+                  buttonStyle={action}
+                />
+                <span style={{ fontSize: 11.5, color: 'var(--admin-muted, #64748b)' }}>
+                  与弹窗广播共用同一模板库，只取标题与正文；收件人与发送时间不入模板。
+                </span>
+              </div>
               <input style={{ ...field, marginTop: 12 }} value={memberQuery}
                 onChange={event => setMemberQuery(event.target.value)}
                 placeholder="搜索成员昵称或用户名" />
@@ -181,9 +218,12 @@ export default function AdminCommunicationCenter({
           )}
           {composerOpen && chosenRecipients.length > 0 && (
             <AdminMemberMessageComposer
+              key={templatePick || 'blank'}
               recipients={chosenRecipients}
               onClose={() => setComposerOpen(false)}
               setMsg={setMsg}
+              initialTitle={templates.find(t => String(t.id) === templatePick)?.title ?? ''}
+              initialBody={templates.find(t => String(t.id) === templatePick)?.body ?? ''}
             />
           )}
         </div>

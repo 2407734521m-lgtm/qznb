@@ -1,0 +1,311 @@
+/* 内容组改版共用层（2026-12-13）
+   只覆盖 9 个内容页签：moderate / reviewCenter / contentManager /
+   loveWall / songWall / authorizedRequests / game / events / board。
+   样式全部翻译成自研 CSS，统一 Grove 米白 #F7F3EC；390px 下列表一律
+   单列卡片，操作按钮保持可点尺寸（min-height 44px）。
+   作用域限定在 .admin-shell-v3 .admin-content .rv-*，不向主站泄漏，
+   不动其他 28 个页签与主壳。借用的 GitHub 项目只取版式思路，
+   不搬代码、不装依赖、不引 Tailwind。 */
+
+.admin-shell-v3 .admin-content .rv-card {
+  background: var(--grove-glass-strong, rgba(255, 255, 255, .72));
+  border: 1px solid rgba(255, 255, 255, .62);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 10px;
+  box-shadow: 0 8px 24px rgba(43, 33, 19, .08);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell-v3 .admin-content .rv-card h2,
+.admin-shell-v3 .admin-content .rv-card h3 {
+  color: var(--grove-ink, #2B2113);
+}
+
+.admin-shell-v3 .admin-content .rv-card .rv-muted {
+  color: var(--grove-ink-2, #6B5A33);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---- 状态流水线 / 筛选条（SashiDo 审核队列 + refine 集中列表思路） ---- */
+.admin-shell-v3 .admin-content .rv-pipeline {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.admin-shell-v3 .admin-content .rv-pipe {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .62);
+  background: var(--grove-glass, rgba(255, 255, 255, .46));
+  color: var(--grove-ink, #2B2113);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-shell-v3 .admin-content .rv-pipe strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--grove-amber-deep, #B25E1F);
+}
+
+.admin-shell-v3 .admin-content .rv-pipe.is-active {
+  border-color: var(--grove-amber, #D97831);
+  background: var(--grove-glass-strong, rgba(255, 255, 255, .72));
+  box-shadow: 0 0 0 1px var(--grove-amber, #D97831);
+}
+
+.admin-shell-v3 .admin-content .rv-filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---- 状态徽章 ---- */
+.admin-shell-v3 .admin-content .rv-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
+.admin-shell-v3 .admin-content .rv-badge.is-ok { color: #2E7D4F; background: rgba(46, 125, 79, .12); }
+.admin-shell-v3 .admin-content .rv-badge.is-warn { color: #9a6700; background: rgba(154, 103, 0, .12); }
+.admin-shell-v3 .admin-content .rv-badge.is-bad { color: #b42318; background: rgba(180, 35, 24, .10); }
+.admin-shell-v3 .admin-content .rv-badge.is-info { color: #1f66b3; background: rgba(31, 102, 179, .12); }
+.admin-shell-v3 .admin-content .rv-badge.is-muted { color: #6B5A33; background: rgba(107, 90, 51, .12); }
+
+/* ---- 批量操作条（refine 批量通过/驳回思路） ---- */
+.admin-shell-v3 .admin-content .rv-batchbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 120, 49, .45);
+  background: rgba(254, 182, 110, .18);
+  color: var(--grove-ink, #2B2113);
+  font-size: 12.5px;
+}
+
+.admin-shell-v3 .admin-content .rv-batchbar .rv-batch-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---- 歌声墙审阅布局（Reloops 审阅页思路：左播放区 / 右元数据与操作） ---- */
+.admin-shell-v3 .admin-content .rv-song-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.admin-shell-v3 .admin-content .rv-song-media {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-shell-v3 .admin-content .rv-song-wave {
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(254, 182, 110, .35), rgba(162, 200, 210, .35));
+  border: 1px solid rgba(255, 255, 255, .62);
+  padding: 12px;
+}
+
+.admin-shell-v3 .admin-content .rv-song-wave audio {
+  width: 100%;
+  height: 36px;
+  display: block;
+}
+
+.admin-shell-v3 .admin-content .rv-song-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-shell-v3 .admin-content .rv-song-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* ---- 段位领奖台（trophyso 排行榜思路：前三横向三卡 + 单列排名） ---- */
+.admin-shell-v3 .admin-content .rv-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-shell-v3 .admin-content .rv-podium-card {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .62);
+  background: var(--grove-glass, rgba(255, 255, 255, .46));
+  padding: 12px 10px;
+  text-align: center;
+  min-width: 0;
+}
+
+.admin-shell-v3 .admin-content .rv-podium-card.is-first {
+  background: rgba(254, 182, 110, .30);
+  border-color: rgba(217, 120, 49, .5);
+}
+
+.admin-shell-v3 .admin-content .rv-podium-rank {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--grove-amber-deep, #B25E1F);
+  line-height: 1.1;
+}
+
+.admin-shell-v3 .admin-content .rv-podium-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--grove-ink, #2B2113);
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell-v3 .admin-content .rv-podium-game {
+  font-size: 11.5px;
+  color: var(--grove-ink-2, #6B5A33);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell-v3 .admin-content .rv-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 2px;
+  border-bottom: 1px solid rgba(43, 33, 19, .08);
+  min-width: 0;
+}
+
+.admin-shell-v3 .admin-content .rv-rank-no {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--grove-amber-deep, #B25E1F);
+  background: rgba(254, 182, 110, .25);
+}
+
+.admin-shell-v3 .admin-content .rv-rank-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-shell-v3 .admin-content .rv-rank-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---- 等待时长 ---- */
+.admin-shell-v3 .admin-content .rv-wait {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--grove-amber-deep, #B25E1F);
+  background: rgba(254, 182, 110, .25);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
+/* ---- 活动状态行 ---- */
+.admin-shell-v3 .admin-content .rv-event-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-shell-v3 .admin-content .rv-event-stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--grove-ink-2, #6B5A33);
+}
+
+.admin-shell-v3 .admin-content .rv-event-stats strong {
+  color: var(--grove-amber-deep, #B25E1F);
+  font-size: 15px;
+}
+
+/* ---- 390px：单列卡片 + 按钮可点尺寸 ---- */
+@media (max-width: 600px) {
+  .admin-shell-v3 .admin-content .rv-song-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell-v3 .admin-content .rv-song-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--grove-glass-strong, rgba(255, 255, 255, .85));
+    backdrop-filter: blur(8px);
+    margin: 8px -14px -14px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(43, 33, 19, .10);
+    border-radius: 0 0 16px 16px;
+    z-index: 2;
+  }
+
+  .admin-shell-v3 .admin-content .rv-podium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .admin-shell-v3 .admin-content .rv-pipe {
+    flex: 1 1 calc(50% - 4px);
+  }
+
+  .admin-shell-v3 .admin-content .rv-card button,
+  .admin-shell-v3 .admin-content .rv-batchbar button {
+    min-height: 44px;
+  }
+
+  .admin-shell-v3 .admin-content .rv-rank-row {
+    flex-wrap: wrap;
+  }
+
+  .admin-shell-v3 .admin-content .rv-rank-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}

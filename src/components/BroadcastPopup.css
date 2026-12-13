@@ -574,3 +574,9 @@
   .bc-form-input,
   .bc-manual-row input { transition: none; }
 }
+/* 管理后台预览专用（featuredrop 式形态切换）：390px 下预览弹窗铺满全屏。
+   只有 AdminBroadcast 的预览用 .bc-overlay--admin，成员端 BroadcastPopup 不用这个类，不受影响。 */
+@media (max-width: 480px) {
+  .bc-overlay--admin { padding: 0; }
+  .bc-overlay--admin .bc-card { max-width: none; min-height: 100dvh; border-radius: 0; }
+}

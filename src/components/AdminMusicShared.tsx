@@ -76,6 +76,16 @@ function qrImageSrc(img: string): string {
   return `data:image/png;base64,${value}`;
 }
 
+// zero-locker 的“平台—账号卡片—掩码显示”版式（只借版式，不搬其 Prisma/Neon 后端与 BetterAuth）。
+// 凭证详情只显示掩码后的账号 ID，密码/Token 永不明文展示、不进前端日志。
+function maskAccountId(value: string | number | null | undefined): string {
+  if (value == null) return '未提供';
+  const text = String(value).trim();
+  if (!text) return '未提供';
+  if (text.length <= 4) return '••••';
+  return text.slice(0, 2) + '••••' + text.slice(-2);
+}
+
 async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token;
@@ -134,6 +144,8 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
   const [busy, setBusy] = useState<Record<string, string>>({});
   // 同一时刻只保留一个扫码会话：切到别的平台生成二维码时，旧的轮询先停掉。
   const [qr, setQr] = useState<QrSession | null>(null);
+  // 凭证详情抽屉：同一时刻只展开一个平台的卡片。
+  const [drawerProvider, setDrawerProvider] = useState<string | null>(null);
 
   const aliveRef = useRef(true);
   const pollTimerRef = useRef<number | null>(null);
@@ -339,6 +351,20 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
             {loading ? '正在刷新…' : '刷新状态'}
           </button>
         </div>
+        {!loading && providers.length > 0 && (
+          <div className="opsx-stat-grid" style={{ marginTop: 12 }}>
+            <div className="opsx-stat">
+              <div className="opsx-stat-label">已绑定平台</div>
+              <div className="opsx-stat-value">{providers.filter(p => p.bound).length} / {providers.length}</div>
+              <div className="opsx-stat-sub">五平台共享账号，按平台分组管理</div>
+            </div>
+            <div className="opsx-stat">
+              <div className="opsx-stat-label">启用中</div>
+              <div className="opsx-stat-value">{providers.filter(p => p.bound && p.enabled).length} 个</div>
+              <div className="opsx-stat-sub">停用的平台不参与搜歌试听</div>
+            </div>
+          </div>
+        )}
       </div>
 
       {loading && providers.length === 0 && (
@@ -458,7 +484,37 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
                     {action === 'unlink' ? '正在解绑…' : '解绑'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  style={ghostBtn}
+                  aria-expanded={drawerProvider === p.provider}
+                  onClick={() => setDrawerProvider(drawerProvider === p.provider ? null : p.provider)}
+                >
+                  {drawerProvider === p.provider ? '收起凭证详情' : '凭证详情'}
+                </button>
               </div>
+
+              {/* 凭证详情抽屉：掩码显示，密码/Token 永不展示。 */}
+              {drawerProvider === p.provider && (
+                <dl className="opsx-drawer">
+                  <dt>平台</dt>
+                  <dd>{labelOf(p)}</dd>
+                  <dt>账号 ID（掩码）</dt>
+                  <dd>{p.bound ? maskAccountId(p.accountId) : '未绑定'}</dd>
+                  <dt>账号昵称</dt>
+                  <dd>{p.nickname || '（平台未返回昵称）'}</dd>
+                  <dt>绑定时间</dt>
+                  <dd>{fmtTime(p.boundAt)}</dd>
+                  <dt>最近使用</dt>
+                  <dd>{fmtTime(p.lastUsedAt)}</dd>
+                  <dt>用量</dt>
+                  <dd>搜歌 {p.usageSearch ?? 0} 次 · 试听 {p.usagePreview ?? 0} 次</dd>
+                  <dt>双重验证（2FA）</dt>
+                  <dd>平台未返回 2FA 状态，这里不作推断；以各平台 App 内设置为准。</dd>
+                  <dt>安全说明</dt>
+                  <dd>共享账号凭证由服务端加密存储、经 Worker 代理使用；密码与 Token 永不明文展示，也不写入前端日志。</dd>
+                </dl>
+              )}
 
               {qrHere && (
                 <div style={{

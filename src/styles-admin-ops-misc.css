@@ -1,0 +1,331 @@
+/* 运维杂项组 10 功能共用样式（2026-12-13 管理员后台改版）。
+ * 自研 CSS，不引 Tailwind、不装新依赖；只覆盖本组 10 个页签的 opsx-* 类。
+ * 配色沿用后台 Grove 浅色与 --admin-* 变量；390px 下一律单列、页内不横向滚动
+ *（招聘看板列本身是横向滚动条带，页面主体不滚动）。无 emoji，无 !important。 */
+
+.opsx-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.opsx-stat {
+  padding: 12px;
+  border-radius: 13px;
+  background: #f8fafc;
+  border: 1px solid #e5eaf2;
+  min-width: 0;
+}
+.opsx-stat-label {
+  color: var(--admin-muted, #64748b);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.opsx-stat-value {
+  font-size: 20px;
+  font-weight: 800;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.opsx-stat-sub {
+  color: var(--admin-muted, #64748b);
+  font-size: 11px;
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+.opsx-chips {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.opsx-chip {
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  background: #fff;
+  color: #22314a;
+  cursor: pointer;
+  min-height: 32px;
+}
+.opsx-chip[aria-pressed="true"] {
+  background: #f6c453;
+  border-color: #f6c453;
+  color: #4a3716;
+  font-weight: 700;
+}
+.opsx-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.opsx-badge {
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 3px 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.opsx-badge-ok { color: #16835d; background: rgba(22, 131, 93, 0.1); }
+.opsx-badge-bad { color: #b42336; background: rgba(180, 35, 54, 0.1); }
+.opsx-badge-warn { color: #a16207; background: rgba(240, 184, 90, 0.14); }
+.opsx-badge-mut { color: #64748b; background: rgba(100, 116, 139, 0.12); }
+
+.opsx-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: #eef2f7;
+  overflow: hidden;
+}
+.opsx-progress > i {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 999px;
+  background: #d97831;
+  animation: opsx-progress-slide 1.4s ease-in-out infinite;
+}
+@keyframes opsx-progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}
+
+.opsx-task-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid #f8fafc;
+  min-width: 0;
+}
+.opsx-task-row:last-child { border-bottom: none; }
+
+.opsx-ver-card {
+  padding: 12px;
+  border-radius: 13px;
+  background: #f8fafc;
+  border: 1px solid #e5eaf2;
+  margin-bottom: 9px;
+  min-width: 0;
+}
+.opsx-ver-card:last-child { margin-bottom: 0; }
+.opsx-ver-title {
+  font-size: 14px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.opsx-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.opsx-note {
+  color: var(--admin-muted, #64748b);
+  font-size: 11.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.opsx-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.7;
+  background: #fff;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin: 8px 0 0;
+}
+
+/* 访客会话时长条形图：横轴为可选时长档位，竖条为该档位，当前档位高亮。 */
+.opsx-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 72px;
+  padding-top: 6px;
+}
+.opsx-bar-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  justify-content: flex-end;
+}
+.opsx-bar-col > i {
+  display: block;
+  width: 100%;
+  max-width: 26px;
+  border-radius: 5px 5px 0 0;
+  background: #dbe2ec;
+}
+.opsx-bar-col.is-current > i { background: #d97831; }
+.opsx-bar-col > span {
+  font-size: 10px;
+  color: var(--admin-muted, #64748b);
+  white-space: nowrap;
+}
+
+/* 设置页：左侧分组导航 + 右侧表单区；390px 下导航改顶部横向滚动。 */
+.opsx-settings-layout {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.opsx-settings-nav {
+  position: sticky;
+  top: 12px;
+  flex: 0 0 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--admin-surface, #fff);
+  border: 1px solid var(--admin-border, #e2e8f0);
+}
+.opsx-settings-nav button {
+  text-align: left;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--admin-text, #172033);
+  cursor: pointer;
+  line-height: 1.4;
+}
+.opsx-settings-nav button[aria-current="true"] {
+  background: #fdf6e7;
+  color: #4a3716;
+  font-weight: 700;
+}
+.opsx-settings-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.opsx-settings-main > [id^="opsx-set-"] {
+  scroll-margin-top: 12px;
+}
+
+/* 招聘看板：桌面四列；390px 下列带横向滚动、卡片单列。 */
+.opsx-kanban {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.opsx-kanban-col {
+  background: #f8fafc;
+  border: 1px solid #e5eaf2;
+  border-radius: 13px;
+  padding: 10px;
+  min-width: 0;
+}
+.opsx-kanban-col > h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.opsx-kanban-card {
+  background: #fff;
+  border: 1px solid #e5eaf2;
+  border-radius: 11px;
+  padding: 10px 11px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.opsx-kanban-card:last-child { margin-bottom: 0; }
+
+/* 音乐下载：筛选行与分页行。 */
+.opsx-filter-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+.opsx-filter-row .opsx-field {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.opsx-pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+/* 共享账号凭证抽屉：卡片内展开，掩码显示。 */
+.opsx-drawer {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-surface-muted, #f8fafc);
+  font-size: 12.5px;
+  line-height: 1.9;
+}
+.opsx-drawer dt {
+  color: var(--admin-muted, #64748b);
+  font-size: 11.5px;
+}
+.opsx-drawer dd {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.opsx-drawer dd:last-child { margin-bottom: 0; }
+
+/* 贺卡入口卡：与后台其他卡片一致的 Grove 浅色单卡。 */
+.opsx-entry-card {
+  background: var(--admin-surface, #fff);
+  border: 1px solid var(--admin-border, #e2e8f0);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--admin-shadow-card, 0 8px 24px rgba(15, 23, 42, 0.045));
+  max-width: 560px;
+}
+
+@media (max-width: 600px) {
+  .opsx-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opsx-settings-layout { flex-direction: column; }
+  .opsx-settings-nav {
+    position: static;
+    flex: none;
+    flex-direction: row;
+    overflow-x: auto;
+    width: 100%;
+    box-sizing: border-box;
+    scrollbar-width: none;
+  }
+  .opsx-settings-nav button { white-space: nowrap; flex-shrink: 0; }
+  .opsx-kanban {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+  }
+  .opsx-kanban-col {
+    flex: 0 0 78%;
+    max-width: 300px;
+  }
+  .opsx-entry-card { max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opsx-progress > i { animation: none; width: 100%; }
+}

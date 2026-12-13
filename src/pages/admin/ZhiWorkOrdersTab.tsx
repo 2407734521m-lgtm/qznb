@@ -156,6 +156,10 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
 
   const shown = list.filter(item => filter === 'all' ? true : item.status === filter);
   const awaiting = list.filter(item => item.status === 'awaiting_confirm').length;
+  // ticketfy 式状态流转：待确认 → 已确认 → 执行中 → 已完成（已取消走分支，不占步骤）。
+  const FLOW_STEPS = ['awaiting_confirm', 'confirmed', 'in_progress', 'done'] as const;
+  const statusCounts: Record<string, number> = {};
+  list.forEach(item => { statusCounts[item.status] = (statusCounts[item.status] ?? 0) + 1; });
   void me;
 
   return (
@@ -165,6 +169,9 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
         在这里写要改什么，提交后先是待确认，你再点「确认执行」，栀才会开始改。
         邮件来单也一样：只有带了约定暗号的邮件才建单，没有暗号的不建单、不执行；
         建单后同样要你在这里点确认才执行。删数据、改权限这类事即使确认了，栀动手前也会再跟你确认一次。
+      </p>
+      <p style={{ ...mut, margin: '0 0 10px' }}>
+        待确认 {statusCounts.awaiting_confirm ?? 0} · 已确认 {statusCounts.confirmed ?? 0} · 执行中 {statusCounts.in_progress ?? 0} · 已完成 {statusCounts.done ?? 0} · 已取消 {statusCounts.cancelled ?? 0} · 共 {list.length} 条
       </p>
 
       <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', marginBottom: 5 }}>标题（最多 100 字）</label>
@@ -209,6 +216,33 @@ export default function ZhiWorkOrdersTab({ me, isSuper, setMsg }: { me: string; 
             {order.confirmed_at && <span style={mut}>确认于 {order.confirmed_at.slice(0, 16).replace('T', ' ')}</span>}
           </div>
           <div style={{ fontSize: 14, fontWeight: 700, margin: '5px 0 2px' }}>{order.title}</div>
+          {order.status === 'cancelled' ? (
+            <div style={{ fontSize: 11.5, color: '#aeb7d4', marginBottom: 6 }}>已取消 · 可重新打开、再确认执行</div>
+          ) : (
+            <div style={{ display: 'flex', gap: 0, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }} aria-label={'处理进度：' + (statusLabel[order.status] || order.status)}>
+              {FLOW_STEPS.map((step, i) => {
+                const current = FLOW_STEPS.indexOf(order.status as (typeof FLOW_STEPS)[number]);
+                const done = i < current || order.status === 'done' && i <= current;
+                const isCurrent = i === current;
+                return (
+                  <span key={step} style={{ display: 'flex', alignItems: 'center' }}>
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11,
+                      color: done || isCurrent ? '#7ee2a8' : '#aeb7d4', fontWeight: isCurrent ? 700 : 400,
+                    }}>
+                      <span style={{
+                        display: 'inline-block', width: 8, height: 8, borderRadius: '50%',
+                        background: done || isCurrent ? '#7ee2a8' : 'transparent',
+                        border: '1px solid ' + (done || isCurrent ? '#7ee2a8' : '#aeb7d4'),
+                      }} />
+                      {statusLabel[step]}
+                    </span>
+                    {i < FLOW_STEPS.length - 1 && <span style={{ width: 14, height: 1, background: '#ffffff22', margin: '0 4px' }} />}
+                  </span>
+                );
+              })}
+            </div>
+          )}
           <div style={{ fontSize: 14, margin: '0 0 8px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{order.content}</div>
           <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', marginBottom: 5 }}>处理说明（最多 500 字）</label>
           <textarea

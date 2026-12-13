@@ -134,7 +134,19 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [recentOps, setRecentOps] = useState<RecentOp[]>([]);
   const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
   const [todoExtra, setTodoExtra] = useState<Record<string, number> | null>(null);
-
+  // 批量操作（refine 跨来源待审列表 + 批量通过/驳回的交互思路，MIT，
+  // 只借交互、不引框架）：只覆盖表白/歌声/段位/举报四类；反馈要填处理
+  // 说明、申诉要填回复，不进批量，仍逐条处理。
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const batchable = (item: Item) => item.kind === 'love' || item.kind === 'song' || item.kind === 'game' || item.kind === 'report';
+  function toggleSelect(key: string) {
+    setSelected(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
   async function loadOps() {
     const { data, error } = await supabase.rpc('admin_recent_moderation_ops', { p_limit: 20 });
     if (!error) setRecentOps(((data ?? []) as unknown) as RecentOp[]);
@@ -229,6 +241,36 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length,
     love: love.length, song: songs.length, game: games.length, report: reports.length, feedback: feedbacks.length, appeal: appeals.length,
   };
+
+  const selectedBatchable = items.filter(item => batchable(item) && selected.has(item.key));
+
+  async function batchDecide(approve: boolean) {
+    if (!selectedBatchable.length || batchBusy) return;
+    const verb = approve ? '通过' : '驳回';
+    if (!(await confirmDialog(`确认批量${verb}选中的 ${selectedBatchable.length} 条待办？反馈与申诉不在批量范围内。`, { danger: !approve, confirmText: `确认批量${verb}` }))) return;
+    setBatchBusy(true);
+    let success = 0;
+    let failed = 0;
+    for (const item of selectedBatchable) {
+      let error: unknown = null;
+      if (item.kind === 'love') {
+        ({ error } = await supabase.from('love_wall_posts').update({ status: approve ? 'published' : 'rejected', updated_at: new Date().toISOString() }).eq('id', item.row.id));
+      } else if (item.kind === 'song') {
+        ({ error } = await supabase.from('song_posts').update({ status: approve ? 'published' : 'rejected', updated_at: new Date().toISOString() }).eq('id', item.row.id));
+      } else if (item.kind === 'game') {
+        ({ error } = await supabase.rpc('review_game_profile', { pid: item.row.profile_id, approve }));
+        if (!error) await alog(approve ? 'game_approve' : 'game_reject', { pid: item.row.profile_id, batch: true });
+      } else if (item.kind === 'report') {
+        ({ error } = await supabase.from('reports').update({ status: approve ? 'done' : 'rejected', handled_at: new Date().toISOString() }).eq('id', item.row.id));
+        if (!error) await alog('report_handle', { id: item.row.id, result: approve ? 'done' : 'rejected', batch: true });
+      }
+      if (error) failed++; else success++;
+    }
+    setBatchBusy(false);
+    setSelected(new Set());
+    await load(true);
+    setMsg(`批量${verb}完成：成功 ${success} 条，失败 ${failed} 条。`);
+  }
 
   async function loveSetStatus(p: LoveRow, status: string) {
     if (busyKey) return;
@@ -378,6 +420,21 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         )}
       </div>
 
+      {selectedBatchable.length > 0 && (
+        <div className="rv-batchbar">
+          <span>已选 <strong>{selectedBatchable.length}</strong> 条可批量处理的待办（表白 / 歌声 / 段位 / 举报）</span>
+          <span className="rv-batch-actions">
+            <button className="mini" disabled={batchBusy} onClick={() => void batchDecide(true)}>
+              {batchBusy ? '处理中…' : '批量通过'}
+            </button>
+            <button className="mini ghost" disabled={batchBusy} onClick={() => void batchDecide(false)}>
+              {batchBusy ? '处理中…' : '批量驳回'}
+            </button>
+            <button className="mini ghost" disabled={batchBusy} onClick={() => setSelected(new Set())}>清空选择</button>
+          </span>
+        </div>
+      )}
+
       {todoExtra && (todoExtra.approvals + todoExtra.contact_requests + todoExtra.moderation_hits + todoExtra.hidden_posts) > 0 && (
         <div style={card}>
           <h3 style={{ ...h3, margin: 0 }}>其他队列</h3>
@@ -411,6 +468,12 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
               <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg, borderRadius: 999, padding: '2px 9px' }}>{meta.label}</span>
               <span style={mut}>排队第 {item.pos} 位 · {timeAgo(item.at)}</span>
             </div>
+            {batchable(item) && (
+              <label className="admin-moderation-item-select">
+                <input type="checkbox" checked={selected.has(item.key)} onChange={() => toggleSelect(item.key)} />
+                <span>加入批量处理</span>
+              </label>
+            )}
 
             {item.kind === 'love' && (() => {
               const p = item.row;

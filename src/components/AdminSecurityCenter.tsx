@@ -440,6 +440,16 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     void loadSessions();
   }, [load, loadSessions]);
 
+  // 会话过期自动跳转（借 sanketpadhyal/iClora 的会话过期自动跳转思路）：
+  // access token 过期且未被自动刷新时整页刷新回到登录态，不在过期会话里继续操作。
+  useEffect(() => {
+    if (!session.expires_at) return;
+    const timer = window.setInterval(() => {
+      if (session.expires_at && session.expires_at * 1000 < Date.now()) window.location.reload();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [session.expires_at]);
+
   const expiresAt = useMemo(() => session.expires_at ? new Date(session.expires_at * 1000) : null, [session.expires_at]);
   const expiryLabel = expiresAt
     ? (expiresAt.getTime() > Date.now() ? '预计 ' : '已于 ') + expiresAt.toLocaleString()
@@ -496,6 +506,25 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
       <p style={mut}>失败计数仅记录登录方式、固定失败类别和分钟时间桶，不保存邮箱、用户名、密码、验证码、IP 或设备标识。它统计网站登录表单捕获的失败，不等于 Supabase 全平台认证日志；客户端未能上报的失败不会计入。</p>
     </section>
 
+    <section style={card}>
+      <h3 style={h3}>风险事件摘要</h3>
+      <p style={{ ...mut, marginTop: 0 }}>只记事件摘要，不存密码明文；以下均为 24 小时聚合数据。</p>
+      <div style={{ display: 'grid', gap: 8 }}>
+        {[
+          ['登录失败', (login.auth_failures_24h ?? 0) > 0 ? `${login.auth_failures_24h} 次` : '无', (login.auth_failures_24h ?? 0) > 0],
+          ['管理员登录失败', (login.admin_failures_24h ?? 0) > 0 ? `${login.admin_failures_24h} 次` : '无', (login.admin_failures_24h ?? 0) > 0],
+          ['多次失败锁定（当前限流对象）', (login.currently_rate_limited ?? 0) > 0 ? `${login.currently_rate_limited} 个对象被限流` : '无', (login.currently_rate_limited ?? 0) > 0],
+          ['异地登录', '当前无 IP 归属地数据，无法判定', false],
+        ].map(([label, value, warn]) => (
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+            <span style={{ fontSize: 13.5 }}>{label}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#b42336' : '#475569', textAlign: 'right' }}>{value}</span>
+          </div>
+        ))}
+      </div>
+      <p style={{ ...mut, marginBottom: 0 }}>锁定与吊销走服务端：登录限流由数据库函数执行，被锁对象 15 分钟窗口后自动解除；单会话独立吊销暂无服务端接口，见下方会话说明。</p>
+    </section>
+
     <AutoModerationPanel session={session} setMsg={setMsg} setUndoableMsg={setUndoableMsg} />
 
     <section style={card}>
@@ -530,18 +559,25 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         : sessions.length === 0
           ? <p style={mut}>没有读取到其他有效会话。</p>
           : <div style={{ display: 'grid', gap: 9 }}>
-            {sessions.map((item) => <div key={item.session_id} style={{ borderTop: '1px solid #e5eaf2', paddingTop: 9 }}>
+            <p style={{ ...mut, margin: 0 }}>共 {sessions.length} 个会话（当前设备排在最前）。字段：设备、登录时间、最后活跃、会话截止、当前会话标记。</p>
+            {[...sessions].sort((a, b) => Number(b.is_current) - Number(a.is_current)).map((item) => {
+              const expired = item.not_after ? new Date(item.not_after).getTime() < Date.now() : false;
+              return <div key={item.session_id} style={{ borderTop: '1px solid #e5eaf2', paddingTop: 9 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <strong style={{ fontSize: 13 }}>{item.device_label || '未知设备'}</strong>
-                {item.is_current && <span style={{ fontSize: 11, color: '#067647', fontWeight: 700 }}>当前设备</span>}
+                <span style={{ display: 'flex', gap: 6 }}>
+                  {expired && <span style={{ fontSize: 11, color: '#b42336', fontWeight: 700 }}>已过期</span>}
+                  {item.is_current && <span style={{ fontSize: 11, color: '#067647', fontWeight: 700 }}>当前设备</span>}
+                </span>
               </div>
               <div style={mut}>登录时间：{new Date(item.created_at).toLocaleString()}</div>
-              <div style={mut}>最近活动：{item.updated_at ? new Date(item.updated_at).toLocaleString() : '暂无记录'}</div>
+              <div style={mut}>最后活跃：{item.updated_at ? new Date(item.updated_at).toLocaleString() + '（' + timeAgo(item.updated_at) + '）' : '暂无记录'}</div>
               {item.not_after && <div style={mut}>会话截止：{new Date(item.not_after).toLocaleString()}</div>}
-            </div>)}
+            </div>;
+            })}
           </div>}
       <p style={{ ...mut, marginBottom: 0 }}>
-        这里只列出当前管理员账号的会话，不显示其他管理员或普通用户的设备。单个历史会话的独立撤销不是 Supabase Auth 当前公开的 signOut 范围；可使用上方“退出其他设备”一次撤销本账号除当前设备外的会话。
+        这里只列出当前管理员账号的会话，不显示其他管理员或普通用户的设备；会话表不含 IP 归属字段，本页不显示 IP。单个历史会话的独立撤销不是 Supabase Auth 当前公开的 signOut 范围；可使用上方“退出其他设备”一次撤销本账号除当前设备外的会话。
       </p>
     </section>
 

@@ -65,6 +65,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
 }) {
   const [kind, setKind] = useState<Kind>('album_photo');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<ContentRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -191,11 +192,13 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
   function switchKind(next: Kind) {
     setKind(next);
     setPage(0);
+    setQuery('');
   }
 
   function switchStatus(next: StatusFilter) {
     setStatusFilter(next);
     setPage(0);
+    setQuery('');
   }
 
   async function moderate(row: ContentRow, action: Action) {
@@ -243,6 +246,14 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const kindLabel = KINDS.find(([k]) => k === kind)?.[1] ?? '';
+  // 集合列表统一用搜索加状态筛选（payloadcms/payload 的内容集合管理思路，
+  // MIT，只借版式、不装 Payload）：搜索在当前页的 20 条内按标题/摘要/
+  // 附加信息/作者名过滤，换集合或状态时清空搜索。
+  const needle = query.trim().toLocaleLowerCase();
+  const visibleRows = needle
+    ? rows.filter(row => [row.title, row.summary, row.extra, names[row.authorId ?? ''] ?? '']
+      .join(' ').toLocaleLowerCase().includes(needle))
+    : rows;
 
   return (
     <div>
@@ -268,12 +279,22 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
           隐藏后只有作者本人与管理员能看到（作者会看到「已被管理员隐藏」提示）；删除是软删除，可撤销。
           时光胶囊只显示标题等元数据，内容不在后台展示。所有操作都会写入审计日志。
         </p>
+        <div className="row" style={{ gap: 8, marginTop: 10 }}>
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder={`搜索当前页的${kindLabel}：标题、内容或作者…`}
+            aria-label={`搜索${kindLabel}`}
+            style={{ flex: 1, minWidth: 0 }}
+          />
+        </div>
+        {needle && <p style={{ ...mut, margin: '8px 0 0' }}>搜索「{query.trim()}」：当前页命中 {visibleRows.length} / {rows.length} 条。</p>}
       </div>
 
       {loading && <div style={card}><p style={mut}>正在加载{kindLabel}…</p></div>}
-      {!loading && rows.length === 0 && <div style={card}><p style={mut}>没有符合条件的{kindLabel}</p></div>}
+      {!loading && visibleRows.length === 0 && <div style={card}><p style={mut}>没有符合条件的{kindLabel}</p></div>}
 
-      {!loading && rows.map(row => {
+      {!loading && visibleRows.map(row => {
         const badge = statusBadge(row);
         const status = statusOf(row);
         const busy = busyId === row.id;

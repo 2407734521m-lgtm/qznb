@@ -6,9 +6,9 @@ import { ICON_PATHS } from './AdminWorkspace';
 import { ADMIN_NAV_GROUPS } from '../lib/adminNavigation';
 
 describe('AdminWorkspace 图标', () => {
-  it('36 个后台页签都有图标', () => {
+  it('37 个后台页签都有图标', () => {
     const ids = ADMIN_NAV_GROUPS.flatMap(group => [...group.ids]);
-    expect(ids).toHaveLength(36);
+    expect(ids).toHaveLength(37);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) {
       expect(ICON_PATHS[id], `缺少图标：${id}`).toBeTruthy();

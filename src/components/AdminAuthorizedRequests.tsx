@@ -1,7 +1,8 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { confirmDialog } from '../lib/dialog';
+import { confirmDialog, promptDialog } from '../lib/dialog';
+import { timeAgo } from '../lib/time';
 
 type Item = {
   id: string; profile_id: string; request_date: string; request_type: string;
@@ -10,11 +11,16 @@ type Item = {
 const LABEL: Record<string, string> = {
   selected: '今日处理中', pending: '候选中', not_found: '未找到', completed: '已完成', closed: '今日名额已用完',
 };
+// 审批流状态划分（yile2020/fastapi-react-admin 的待办/已办/抄送思路，
+// MIT，只借状态划分与待办列表版式，不搬 FastAPI 后端与样式）：
+// 待办 = selected + pending；已办 = completed + not_found + closed。
+const TODO = new Set(['selected', 'pending']);
 
 export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('todo');
 
   async function load() {
     const { data, error: e } = await (supabase as any).from('authorized_request_queue')
@@ -25,7 +31,20 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
   }
   useEffect(() => { void load(); }, []);
 
+  const counts = useMemo(() => ({
+    all: items.length,
+    todo: items.filter(i => TODO.has(i.status)).length,
+    done: items.filter(i => !TODO.has(i.status)).length,
+  }), [items]);
+  const shown = filter === 'all' ? items : items.filter(i => filter === 'todo' ? TODO.has(i.status) : !TODO.has(i.status));
+
   async function resolve(item: Item, found: boolean) {
+    // 通过/驳回需二次确认并留备注：先填备注（可留空），再二次确认。
+    const note = await promptDialog(found ? '标记为已完成，可留备注（申请人可见的处理说明）：' : '标记为未找到并通知申请人、递补下一位，可留备注：', {
+      placeholder: '备注（可留空）',
+      confirmText: found ? '下一步' : '下一步',
+    });
+    if (note === null) return;
     const prompt = found ? '确认将这项申请标记为已完成？' : '确认标记为未找到，并通知申请人、递补下一位？';
     if (!(await confirmDialog(prompt, { danger: !found, confirmText: found ? '确认完成' : '确认未找到' }))) return;
     setBusy(item.id); setError('');
@@ -38,25 +57,40 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
     await load();
   }
 
-  return <section style={{ display: 'grid', gap: 12, color: '#e8edff' }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-      <div><h2 style={{ margin: 0, fontSize: 18 }}>开盒申请队列</h2><p style={{ margin: '5px 0 0', color: '#8995b4', fontSize: 12 }}>按提交时间排序 · 每日最多完成一项</p></div>
-      <button className="mini" onClick={() => void load()}>刷新</button>
-    </header>
-    {error && <p role="alert" style={{ color: '#ff9b9b', fontSize: 12 }}>{error}</p>}
-    {items.length === 0 && !error && <div style={{ padding: 18, borderRadius: 14, background: '#ffffff0b', color: '#98a4c2', fontSize: 13 }}>暂无申请。</div>}
-    {items.map(item => <article key={item.id} style={{ padding: 14, borderRadius: 16, border: '1px solid #ffffff18', background: '#ffffff0a', display: 'grid', gap: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-        <strong style={{ fontSize: 13 }}>{item.request_type}</strong>
-        <span style={{ fontSize: 11, color: item.status === 'selected' ? '#9ec5ff' : '#aab4ce' }}>{LABEL[item.status] || item.status}</span>
+  return <section style={{ display: 'grid', gap: 12 }}>
+    <div className="rv-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>开盒申请队列</h2>
+          <p className="rv-muted" style={{ margin: '5px 0 0' }}>按申请时间排序 · 每日最多完成一项 · 通过/驳回需二次确认并留备注</p>
+        </div>
+        <button className="mini ghost" onClick={() => void load()}>刷新</button>
       </div>
-      <div style={{ color: '#c6cde0', fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{item.description}</div>
-      <div style={{ color: '#8995b4', fontSize: 11, lineHeight: 1.6 }}>
+      <div className="rv-filter-row" style={{ marginTop: 10 }}>
+        {([['todo', '待办'], ['done', '已办'], ['all', '全部']] as const).map(([v, l]) => (
+          <button key={v} className={'mini' + (filter === v ? '' : ' ghost')} aria-pressed={filter === v} onClick={() => setFilter(v)}>
+            {l}（{counts[v]}）
+          </button>
+        ))}
+      </div>
+    </div>
+    {error && <p role="alert" style={{ color: '#b42318', fontSize: 12 }}>{error}</p>}
+    {shown.length === 0 && !error && <div className="rv-card"><p className="rv-muted" style={{ margin: 0 }}>暂无申请。</p></div>}
+    {shown.map(item => <article key={item.id} className="rv-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: 13 }}>{item.request_type}</strong>
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className={'rv-badge ' + (TODO.has(item.status) ? 'is-warn' : 'is-ok')}>{LABEL[item.status] || item.status}</span>
+          {TODO.has(item.status) && <span className="rv-wait">已等待 {timeAgo(item.created_at)}</span>}
+        </span>
+      </div>
+      <div style={{ fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', marginTop: 8 }}>{item.description}</div>
+      <div className="rv-muted" style={{ marginTop: 8, lineHeight: 1.6 }}>
         提交：{new Date(item.created_at).toLocaleString()} · 日期：{item.request_date}<br />
         申请人：{item.profile_id.slice(0, 8)}…{item.contact ? ' · 联系方式：' + item.contact : ''}
       </div>
-      {item.status === 'selected' && <div style={{ display: 'flex', gap: 8 }}>
-        <button className="mini" disabled={busy === item.id} onClick={() => void resolve(item, false)}>未找到 / 递补</button>
+      {item.status === 'selected' && <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        <button className="mini ghost" disabled={busy === item.id} onClick={() => void resolve(item, false)}>未找到 / 递补</button>
         <button className="mini" disabled={busy === item.id} onClick={() => void resolve(item, true)}>标记完成</button>
       </div>}
     </article>)}

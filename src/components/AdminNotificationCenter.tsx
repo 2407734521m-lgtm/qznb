@@ -45,6 +45,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [noticeBody, setNoticeBody] = useState('');
   const [noticeLink, setNoticeLink] = useState('/me/notifications');
   const [sending, setSending] = useState(false);
+  // BoardUI 式收件箱：归档只隐藏本次查看、不删数据、不改已读状态，刷新后恢复。
+  const [archivedIds, setArchivedIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -148,6 +150,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     return rows.filter(n => {
+      if (archivedIds.includes(String(n.id))) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
       if (!q) return true;
@@ -155,7 +158,25 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return [n.title, n.body, n.type, n.profile_id, p?.username, p?.display_name, p?.real_name]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(q);
     });
-  }, [rows, profiles, filter, query]);
+  }, [rows, profiles, filter, query, archivedIds]);
+
+  // 按日期分组（今天 / 昨天 / 更早），组内仍按时间倒序；未读角标沿用现有 is_read 口径。
+  const grouped = useMemo(() => {
+    const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
+    const today = startOf(new Date());
+    const groups: { label: string; items: Notice[] }[] = [
+      { label: '今天', items: [] },
+      { label: '昨天', items: [] },
+      { label: '更早', items: [] },
+    ];
+    shown.forEach(n => {
+      const t = n.created_at ? startOf(new Date(n.created_at)) : 0;
+      if (t >= today) groups[0].items.push(n);
+      else if (t >= today - 864e5) groups[1].items.push(n);
+      else groups[2].items.push(n);
+    });
+    return groups.filter(g => g.items.length > 0);
+  }, [shown]);
 
   return <section className="admin-notifications-page">
     <div style={panel}>
@@ -227,8 +248,12 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
     {loading && <p style={{ color: '#aab5d1', textAlign: 'center', padding: 20 }}>正在读取通知记录…</p>}
     {!loading && loaded && shown.length === 0 && <p style={{ color: '#9da6c3', textAlign: 'center', padding: 24 }}>{rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
-    <div style={{ display: 'grid', gap: 10 }}>
-      {shown.map(n => {
+    {archivedIds.length > 0 && <p style={{ color: '#aab5d1', fontSize: 11, margin: '10px 0 0' }}>已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" style={{ ...button, padding: '4px 9px', marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
+    {grouped.map(g => (
+      <div key={g.label}>
+        <div style={{ color: '#8491b1', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>
+        <div style={{ display: 'grid', gap: 10 }}>
+          {g.items.map(n => {
         const p = profiles[n.profile_id];
         return <article key={String(n.id)} style={{ ...panel, marginBottom: 0, opacity: n.is_read ? .82 : 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
@@ -239,7 +264,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
                 <span style={{ fontSize: 10, color: n.is_read ? '#7ed9b0' : '#f5c26b', border: '1px solid #ffffff16', borderRadius: 99, padding: '3px 8px' }}>{n.is_read ? '已读' : '未读'}</span>
               </div>
             </div>
-            <time style={{ color: '#8491b1', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
+              <time style={{ color: '#8491b1', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
+              <button type="button" style={{ ...button, padding: '4px 9px', fontSize: 11 }} onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
+            </div>
           </div>
           {n.body && <details style={{ marginTop: 10, borderTop: '1px solid #ffffff12', paddingTop: 9 }}>
             <summary style={{ cursor: 'pointer', color: '#c5d3f5', fontSize: 12 }}>展开通知内容</summary>
@@ -256,7 +284,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             </div>
           </details>
         </article>;
-      })}
-    </div>
+          })}
+        </div>
+      </div>
+    ))}
   </section>;
 }

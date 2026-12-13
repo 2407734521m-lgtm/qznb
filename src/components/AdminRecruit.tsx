@@ -127,6 +127,45 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   const [requests, setRequests] = useState<RecruitPositionRequest[]>([]);
   const [requestFilter, setRequestFilter] = useState('all');
   const [requestBusyId, setRequestBusyId] = useState<number | null>(null);
+  // atomic-crm 的 Kanban 流水线思路（只借分列与卡片字段）：四阶段列 + 候选人卡片
+  //（当前岗位 / 停留时长 / 下次面试）；数据与审核仍走本站 recruit 表与邮件通道。
+  const [kanbanOpen, setKanbanOpen] = useState(true);
+
+  type KanbanStage = 'pending' | 'interview' | 'approved' | 'rejected';
+  function stageOf(app: RecruitApplication): KanbanStage {
+    if (app.status === 'approved') return 'approved';
+    if (app.status === 'rejected') return 'rejected';
+    return app.interview_at ? 'interview' : 'pending';
+  }
+  const KANBAN_STAGES: { id: KanbanStage; label: string }[] = [
+    { id: 'pending', label: '收到简历' },
+    { id: 'interview', label: '已约面试' },
+    { id: 'approved', label: '已录用' },
+    { id: 'rejected', label: '未通过' },
+  ];
+  function dwellDays(createdAt: string) {
+    const ms = Date.now() - new Date(createdAt).getTime();
+    if (Number.isNaN(ms) || ms < 0) return 0;
+    return Math.floor(ms / 86400000);
+  }
+  const kanbanByStage = useMemo(() => {
+    const out: Record<KanbanStage, RecruitApplication[]> = { pending: [], interview: [], approved: [], rejected: [] };
+    applications.forEach(app => { out[stageOf(app)].push(app); });
+    return out;
+  }, [applications]);
+  // 每职位一条流水线摘要：该职位在四个阶段各有几人。
+  const pipelineByPosition = useMemo(() => positions.map(p => {
+    const list = applications.filter(a => a.position_title === p.title);
+    return {
+      position: p,
+      counts: {
+        pending: list.filter(a => stageOf(a) === 'pending').length,
+        interview: list.filter(a => stageOf(a) === 'interview').length,
+        approved: list.filter(a => stageOf(a) === 'approved').length,
+        rejected: list.filter(a => stageOf(a) === 'rejected').length,
+      },
+    };
+  }), [positions, applications]);
 
   const load = useCallback(async (posFilter: string, stFilter: string, reqFilter: string) => {
     setLoading(true);
@@ -623,6 +662,58 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             )}
           </div>
         ))}
+      </div>
+
+      <div style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <h3 style={{ ...h3, margin: 0 }}>招聘看板</h3>
+          <button type="button" className="mini ghost" onClick={() => setKanbanOpen(v => !v)}>
+            {kanbanOpen ? '收起看板' : '展开看板'}
+          </button>
+        </div>
+        {kanbanOpen && <>
+          <p style={mut}>每职位一条流水线：从收到简历到录用。卡片显示当前岗位、停留时长与下次面试；待审核的卡片可直接通过或驳回（与下方列表同一审核流程，通过后照常发录用邮件）。</p>
+          {pipelineByPosition.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              {pipelineByPosition.map(({ position, counts }) => (
+                <div key={position.id} style={{ fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid #f8fafc', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>{position.title}</strong>
+                  <span style={mut}>收到简历 {counts.pending} · 已约面试 {counts.interview} · 已录用 {counts.approved} · 未通过 {counts.rejected}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="opsx-kanban">
+            {KANBAN_STAGES.map(stage => (
+              <div key={stage.id} className="opsx-kanban-col">
+                <h4><span>{stage.label}</span><span style={{ color: '#64748b' }}>{kanbanByStage[stage.id].length}</span></h4>
+                {kanbanByStage[stage.id].length === 0 && <p style={{ ...mut, margin: 0 }}>暂无</p>}
+                {kanbanByStage[stage.id].map(app => (
+                  <div key={app.id} className="opsx-kanban-card">
+                    <div style={{ fontSize: 13.5, fontWeight: 700 }}>{app.name}</div>
+                    <div style={{ ...mut, fontSize: 11.5, marginTop: 3 }}>
+                      {app.position_title} · 停留 {dwellDays(app.created_at)} 天
+                    </div>
+                    <div style={{ ...mut, fontSize: 11.5 }}>
+                      {app.interview_at ? `下次面试：${formatDateTime(app.interview_at)}` : '未安排面试'}
+                    </div>
+                    <div style={{ ...mut, fontSize: 11.5 }}>{app.qq_email}</div>
+                    {app.status === 'pending' && (
+                      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                        <button type="button" style={primaryBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'approved')}>
+                          {busyId === app.id ? '处理中…' : '通过'}
+                        </button>
+                        <button type="button" style={dangerBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'rejected')}>
+                          驳回
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>}
       </div>
 
       <div style={card}>

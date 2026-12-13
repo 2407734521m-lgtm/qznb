@@ -115,6 +115,14 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
     return profile?.display_name || profile?.real_name || profile?.username || '未找到对应资料';
   };
 
+  // 投稿校验信息（itskaien/anon-confession 的长度与链接校验思路，MIT，
+  // 只借校验维度、不搬 Telegram/指纹/PoW）：只在管理端展示，不改投稿流程。
+  const checkPost = (p: LoveWallPost) => {
+    const len = (p.content || '').length;
+    const hasLink = /https?:\/\/|www\./i.test(p.content || '');
+    return { len, hasLink, tooLong: len > 500 };
+  };
+
   return <section>
     <div style={panel}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
@@ -165,7 +173,9 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
     {!loading && shown.length === 0 && <p style={{ color: '#667085', textAlign: 'center', padding: 24 }}>没有符合条件的投稿。</p>}
 
     <div style={{ display: 'grid', gap: 10 }}>
-      {shown.map(p => <article key={p.id} style={postCard}>
+      {shown.map(p => {
+        const check = checkPost(p);
+        return <article key={p.id} className="rv-card" style={postCard}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={tag}>{p.category || '未分类'}</span>
@@ -177,7 +187,13 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
           <time style={{ color: '#98a2b3', fontSize: 11 }}>{new Date(p.created_at).toLocaleString()}</time>
         </div>
 
-        <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.75, overflowWrap: 'anywhere', margin: '13px 0' }}>{p.content}</p>
+        <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.75, overflowWrap: 'anywhere', margin: '13px 0 6px' }}>{p.content}</p>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+          <span style={{ ...tag, color: check.tooLong ? '#b42318' : '#475467' }}>正文 {check.len} 字{check.tooLong ? '（超长）' : ''}</span>
+          <span style={{ ...tag, color: check.hasLink ? '#9a6700' : '#475467' }}>{check.hasLink ? '含链接，请核对' : '无链接'}</span>
+          <span style={{ ...tag, color: '#475467' }}>状态：{statusLabel[p.status] || p.status || '未知状态'}</span>
+        </div>
 
         {(mediaByPost[p.id] || []).length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, margin: '0 0 12px' }}>
           {(mediaByPost[p.id] || []).map(m => m.kind === 'image'
@@ -205,7 +221,7 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
           {p.status !== 'pending' && <button disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'pending')} style={action}>退回待审核</button>}
         </div>
         {busy === p.id && <div style={{ color: '#667085', fontSize: 11, marginTop: 8 }}>正在保存更改…</div>}
-      </article>)}
+      </article>; })}
     </div>
   </section>;
 }

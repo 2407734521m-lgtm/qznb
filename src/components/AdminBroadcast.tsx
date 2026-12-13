@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
@@ -195,6 +195,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const [releases, setReleases] = useState<Release[]>([]);
   const [releaseId, setReleaseId] = useState('');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
+  // featuredrop 式展示形态切换：预览可在弹窗与横幅两种形态间切换，只改预览呈现，不改发布逻辑。
+  const [previewMode, setPreviewMode] = useState<'modal' | 'banner'>('modal');
 
   // 受众与分组只读取已加入成员；活动状态来自成员在线心跳时间。
   useEffect(() => {
@@ -656,6 +658,18 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const pvOptions = [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6);
   const selectedRelease = releases.find(r => String(r.id) === releaseId);
   const pickedTemplate = templates.find(t => String(t.id) === templatePick);
+  // 更新日志式汇总（featuredrop ChangelogWidget 思路）：只按现有字段统计，不改数据。
+  const stateCounts = useMemo(() => {
+    const now = Date.now();
+    const counts = { active: 0, scheduled: 0, expired: 0, revoked: 0 };
+    list.forEach(row => {
+      if (row.revoked) counts.revoked += 1;
+      else if (row.expires_at && new Date(row.expires_at).getTime() < now) counts.expired += 1;
+      else if (row.starts_at && new Date(row.starts_at).getTime() > now) counts.scheduled += 1;
+      else counts.active += 1;
+    });
+    return counts;
+  }, [list]);
   const nowDate = new Date();
   const pad2 = (n: number) => String(n).padStart(2, '0');
   const nowLocalMin = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}T${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`;
@@ -804,6 +818,20 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
       <div style={card}>
         <h3 style={h3}>发布记录与回执</h3>
+        {list.length > 0 && (
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', margin: '0 0 10px' }}>
+            {([
+              ['进行中', stateCounts.active],
+              ['待发布', stateCounts.scheduled],
+              ['已过期', stateCounts.expired],
+              ['已撤回', stateCounts.revoked],
+            ] as const).map(([label, n]) => (
+              <span key={label} style={{ fontSize: 11.5, color: '#22314a', border: '1px solid rgba(34,49,74,.18)', borderRadius: 99, padding: '3px 10px', background: '#fff' }}>
+                {label} {n}
+              </span>
+            ))}
+          </div>
+        )}
         {list.length === 0 && <p style={mut}>还没有发过广播弹窗。</p>}
         {list.map(row => (
           <div key={row.id} style={{ borderTop: '1px solid rgba(34,49,74,.08)', padding: '10px 0' }}>
@@ -933,7 +961,28 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       </div>
 
       {preview && (
-        <div className="bc-overlay" role="dialog" aria-modal="true" style={{ zIndex: 1400 }} onClick={() => setPreview(false)}>
+        <div className="bc-overlay bc-overlay--admin" role="dialog" aria-modal="true" style={{ zIndex: 1400 }} onClick={() => setPreview(false)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%', maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }} role="tablist" aria-label="预览形态">
+              {([['modal', '弹窗预览'], ['banner', '横幅预览']] as const).map(([mode, label]) => (
+                <button key={mode} type="button" role="tab" aria-selected={previewMode === mode}
+                  onClick={() => setPreviewMode(mode)}
+                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#22314a' : '#fff', color: previewMode === mode ? '#fff' : '#22314a', borderColor: previewMode === mode ? '#22314a' : 'rgba(34,49,74,.25)' }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {previewMode === 'banner' ? (
+              <div style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid rgba(34,49,74,.2)', borderRadius: 14, padding: '13px 15px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(15,23,42,.18)' }}>
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ fontSize: 11, color: '#817669' }}>{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 750, color: '#22314a', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
+                  {body.trim() && <div style={{ fontSize: 12.5, color: '#4a4438', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
+                </div>
+                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#22314a', color: '#fff', borderColor: '#22314a', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
+                <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览，仅预览效果，不会真的发送、不会记录任何回执。</p>
+              </div>
+            ) : (
           <div className={`bc-card bc-card--${visualStyle}`} onClick={e => e.stopPropagation()}>
             {(kind === 'popup' || kind === 'app_update') && imageUrl.trim() && <img className="bc-image" src={imageUrl} alt="" />}
             <div className="bc-kicker">{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
@@ -1031,6 +1080,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             )}
 
             <p style={{ ...mut, margin: '12px 0 0', textAlign: 'center' }}>仅预览效果，不会真的发送、不会记录任何回执。</p>
+          </div>
+            )}
           </div>
         </div>
       )}

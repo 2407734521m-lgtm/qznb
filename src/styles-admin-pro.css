@@ -1,0 +1,601 @@
+/* 管理后台 Pro 改版层（Ant Design Pro 版式移植，只取版式不搬代码）。
+   全部自研 CSS，复用 Grove token：米白 #F7F3EC、墨色 #2B2113、琥珀 #D97831。
+   不新造配色，不嵌套 backdrop-blur，不双开动画引擎。
+   所有规则都挂在 .admin-shell-v3 下，不漏到普通成员页。 */
+
+/* ---------- 指标卡 ---------- */
+.admin-shell-v3 .admin-pro-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-stat-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: #fffdf8;
+  border: 1px solid #e9e2d5;
+  border-radius: 16px;
+  padding: 14px 16px 12px;
+  color: #2b2113;
+  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.05);
+}
+.admin-shell-v3 button.admin-pro-stat-card {
+  cursor: pointer;
+}
+.admin-shell-v3 button.admin-pro-stat-card:hover {
+  border-color: #d97831;
+}
+.admin-shell-v3 .admin-pro-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-shell-v3 .admin-pro-stat-label {
+  font-size: 12.5px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-delta {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-delta.is-good { color: #2e7d4f; }
+.admin-shell-v3 .admin-pro-delta.is-bad { color: #b0404f; }
+.admin-shell-v3 .admin-pro-stat-value {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-stat-value small {
+  font-size: 13px;
+  font-weight: 600;
+  color: #7a6a55;
+  margin-left: 4px;
+}
+.admin-shell-v3 .admin-pro-stat-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #7a6a55;
+  line-height: 1.5;
+}
+.admin-shell-v3 .admin-pro-spark {
+  width: 100%;
+  height: 26px;
+  margin-top: 6px;
+  display: block;
+}
+
+/* ---------- 图表 ---------- */
+.admin-shell-v3 .admin-pro-chart-svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+.admin-shell-v3 .admin-pro-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 4px 0;
+  font-size: 12px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-chart-legend-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  display: inline-block;
+}
+.admin-shell-v3 .admin-pro-donut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.admin-shell-v3 .admin-pro-donut-svg {
+  width: 150px;
+  height: 150px;
+  flex: 0 0 auto;
+}
+.admin-shell-v3 .admin-pro-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-panel {
+  background: #fffdf8;
+  border: 1px solid #e9e2d5;
+  border-radius: 16px;
+  padding: 15px;
+  color: #2b2113;
+  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.05);
+  min-width: 0;
+}
+.admin-shell-v3 .admin-pro-panel-title {
+  font-size: 14px;
+  font-weight: 750;
+  margin: 0 0 4px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-panel-sub {
+  font-size: 12px;
+  color: #7a6a55;
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+/* ---------- 横向条形榜单 ---------- */
+.admin-shell-v3 .admin-pro-hbar-list {
+  display: grid;
+  gap: 2px;
+}
+.admin-shell-v3 .admin-pro-hbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  background: transparent;
+  color: #2b2113;
+  font-size: 13.5px;
+  text-align: left;
+}
+.admin-shell-v3 button.admin-pro-hbar-row.is-clickable {
+  cursor: pointer;
+}
+.admin-shell-v3 button.admin-pro-hbar-row.is-clickable:hover .admin-pro-hbar-label {
+  color: #d97831;
+}
+.admin-shell-v3 .admin-pro-hbar-label {
+  flex: 0 0 128px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-hbar-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: #f0eadd;
+  overflow: hidden;
+  min-width: 0;
+}
+.admin-shell-v3 .admin-pro-hbar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #d97831;
+}
+.admin-shell-v3 .admin-pro-hbar-value {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 通用表格 ---------- */
+.admin-shell-v3 .admin-pro-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.admin-shell-v3 .admin-pro-table-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+  border: 1px solid #e2dccd;
+  border-radius: 999px;
+  background: #fff;
+  padding: 6px 12px;
+  color: #7a6a55;
+  font-size: 13px;
+}
+.admin-shell-v3 .admin-pro-table-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-table-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.admin-shell-v3 .admin-pro-table-filter-label {
+  font-size: 12px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-chip {
+  border: 1px solid #e2dccd;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  background: #fff;
+  color: #2b2113;
+  cursor: pointer;
+}
+.admin-shell-v3 .admin-pro-chip.is-active {
+  background: #d97831;
+  border-color: #d97831;
+  color: #fff;
+  font-weight: 700;
+}
+.admin-shell-v3 .admin-pro-table-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #7a6a55;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-table-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fdf3e3;
+  border: 1px solid rgba(217, 120, 49, 0.4);
+  font-size: 13px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-shell-v3 .admin-pro-table-grid {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-table-grid th,
+.admin-shell-v3 .admin-pro-table-grid td {
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  text-align: left;
+  vertical-align: top;
+}
+.admin-shell-v3 .admin-pro-table-grid th {
+  font-size: 12px;
+  color: #7a6a55;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-table-grid th.is-numeric,
+.admin-shell-v3 .admin-pro-table-grid td.is-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-table-check {
+  width: 34px;
+}
+.admin-shell-v3 .admin-pro-table-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-empty {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: #7a6a55;
+  text-align: center;
+}
+
+/* ---------- 页头面包屑 ---------- */
+.admin-shell-v3 .admin-pro-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: #7a6a55;
+  margin-bottom: 6px;
+}
+.admin-shell-v3 .admin-pro-breadcrumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.admin-shell-v3 .admin-pro-breadcrumb-item strong {
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-breadcrumb-sep {
+  color: #b8ab93;
+}
+
+/* ---------- 顶栏当前页标题（ProLayout 顶栏） ---------- */
+.admin-shell-v3 .admin-pro-topbar-title {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 750;
+  color: #2b2113;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-topbar-title small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #7a6a55;
+}
+
+/* ---------- 403 拒绝页 ---------- */
+.admin-shell-v3 .admin-pro-denied {
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 28px 22px;
+  text-align: center;
+  background: #fffdf8;
+  border: 1px solid #e9e2d5;
+  border-radius: 18px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-denied-code {
+  display: block;
+  font-size: 40px;
+  font-weight: 800;
+  color: #d97831;
+  letter-spacing: 2px;
+}
+.admin-shell-v3 .admin-pro-denied h2 {
+  margin: 8px 0;
+  font-size: 17px;
+}
+.admin-shell-v3 .admin-pro-denied p {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-denied-back {
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #de8f3e, #bf671f);
+  cursor: pointer;
+}
+
+/* ---------- 总览：三栏转单列 + 时间线 ---------- */
+.admin-shell-v3 .admin-pro-overview .admin-overview-followup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.admin-shell-v3 .admin-pro-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.admin-shell-v3 .admin-pro-timeline li {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-timeline li:last-child {
+  border-bottom: 0;
+}
+.admin-shell-v3 .admin-pro-timeline-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 99px;
+  background: #d97831;
+}
+.admin-shell-v3 .admin-pro-timeline time {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 12px;
+  color: #7a6a55;
+  white-space: nowrap;
+}
+
+/* ---------- 指挥台：顶部搜索 + 分组网格 + 命令面板 ---------- */
+.admin-shell-v3 .admin-pro-ops-topsearch {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-ops-topsearch label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e2dccd;
+  border-radius: 14px;
+  background: #fffdf8;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-ops-topsearch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-ops-topsearch button {
+  flex: 0 0 auto;
+  border: 1px solid #e2dccd;
+  border-radius: 14px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  background: #fffdf8;
+  color: #2b2113;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-ops-group {
+  margin-bottom: 16px;
+}
+.admin-shell-v3 .admin-pro-ops-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 2px 8px;
+}
+.admin-shell-v3 .admin-pro-ops-group-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-ops-group-head span {
+  font-size: 12px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 14px 14px;
+  background: rgba(43, 33, 19, 0.4);
+}
+.admin-shell-v3 .admin-pro-palette {
+  width: min(560px, 100%);
+  max-height: 66vh;
+  display: flex;
+  flex-direction: column;
+  background: #fffdf8;
+  border: 1px solid #e9e2d5;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(43, 33, 19, 0.25);
+}
+.admin-shell-v3 .admin-pro-palette input {
+  border: 0;
+  border-bottom: 1px solid #e9e2d5;
+  outline: none;
+  padding: 13px 16px;
+  font-size: 14.5px;
+  background: transparent;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-palette-list {
+  overflow-y: auto;
+  padding: 6px;
+}
+.admin-shell-v3 .admin-pro-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: transparent;
+  color: #2b2113;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-shell-v3 .admin-pro-palette-item.is-active {
+  background: #fdf3e3;
+}
+.admin-shell-v3 .admin-pro-palette-item small {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-palette-item span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-palette-foot {
+  padding: 8px 14px;
+  border-top: 1px solid #e9e2d5;
+  font-size: 11.5px;
+  color: #7a6a55;
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 1100px) {
+  .admin-shell-v3 .admin-pro-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-shell-v3 .admin-pro-overview .admin-overview-followup-grid,
+  .admin-shell-v3 .admin-pro-panel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 1101px) {
+  .admin-shell-v3 .admin-pro-topbar-title {
+    display: inline-flex;
+  }
+}
+@media (max-width: 640px) {
+  .admin-shell-v3 .admin-pro-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .admin-shell-v3 .admin-pro-stat-value {
+    font-size: 22px;
+  }
+  /* 390px：榜单只留名称 + 数值，去掉条形等重型元素。 */
+  .admin-shell-v3 .admin-pro-hbar-track {
+    display: none;
+  }
+  .admin-shell-v3 .admin-pro-hbar-label {
+    flex: 1;
+  }
+  .admin-shell-v3 .admin-pro-palette-overlay {
+    padding-top: 8vh;
+  }
+  .admin-shell-v3 .admin-pro-denied {
+    margin: 24px 4px;
+  }
+}

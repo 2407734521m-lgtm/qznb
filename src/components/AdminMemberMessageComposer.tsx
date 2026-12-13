@@ -11,6 +11,10 @@ type Props = {
   recipients: Recipient[];
   onClose: () => void;
   setMsg: (message: string) => void;
+  // 与弹窗广播共用同一模板库（broadcast_templates）时传入：只预填标题与正文，
+  // 收件人与发送逻辑不变；不传则为空白编写器。
+  initialTitle?: string;
+  initialBody?: string;
 };
 
 const overlay: React.CSSProperties = {
@@ -98,10 +102,10 @@ const button: React.CSSProperties = {
   cursor: 'pointer',
 };
 
-export default function AdminMemberMessageComposer({ recipients, onClose, setMsg }: Props) {
+export default function AdminMemberMessageComposer({ recipients, onClose, setMsg, initialTitle, initialBody }: Props) {
   useScrollLock(true);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useState(initialTitle ?? '');
+  const [body, setBody] = useState(initialBody ?? '');
   const [link, setLink] = useState('/me/notifications');
   const [sending, setSending] = useState(false);
   const confirmingRef = useRef(false);

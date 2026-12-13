@@ -13,12 +13,31 @@ const INVITE_EXP_OPTIONS = [
 ];
 
 type Ic = { id: number; code: string; nickname: string | null; active: boolean; created_at: string; expires_at: string | null };
+
+// 邀请状态机（借 better-auth organization 邀请周期 + Wizarr 有效期分级思路，
+// 只用现有字段派生，不新增后端字段）：创建 → 可使用 → 已过期 / 已停用（作废）。
+// 注册时服务端校验邀请码有效性；使用次数与绑定角色当前表里没有字段，见页底说明。
+type InviteStatus = 'usable' | 'expired' | 'disabled';
+function inviteStatus(ic: Ic): InviteStatus {
+  if (!ic.active) return 'disabled';
+  if (ic.expires_at && new Date(ic.expires_at).getTime() < Date.now()) return 'expired';
+  return 'usable';
+}
+const INVITE_STATUS_LABEL: Record<InviteStatus, string> = { usable: '可使用', expired: '已过期', disabled: '已停用' };
+function remainingDays(ic: Ic): string {
+  if (!ic.expires_at) return '不过期';
+  const diff = Math.ceil((new Date(ic.expires_at).getTime() - Date.now()) / 864e5);
+  if (diff < 0) return '已过期 ' + Math.abs(diff) + ' 天';
+  if (diff === 0) return '今天过期';
+  return '剩余 ' + diff + ' 天';
+}
 export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMsg: (s: string) => void }) {
   const [ics, setIcs] = useState<Ic[]>([]);
   const [newCode, setNewCode] = useState('');
   const [newNick, setNewNick] = useState('');
   const [newExp, setNewExp] = useState('0');
   const [batchBusy, setBatchBusy] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | InviteStatus>('all');
   async function load() {
     const { data } = await supabase.from('invite_codes').select('id, code, nickname, active, created_at, expires_at').order('created_at');
     setIcs((data ?? []) as Ic[]);
@@ -56,6 +75,19 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
     const { error } = await supabase.rpc('delete_invite_code', { cid: id });
     if (!error) { await alog('invite_delete', { id }); load(); } else setMsg('删除失败：' + adminErrorMessage(error));
   }
+  async function copyIc(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setMsg('邀请码已复制。');
+    } catch {
+      setMsg('复制失败，请长按邀请码手动复制。');
+    }
+  }
+  const statusCounts = ics.reduce((acc, ic) => {
+    acc[inviteStatus(ic)]++;
+    return acc;
+  }, { usable: 0, expired: 0, disabled: 0 } as Record<InviteStatus, number>);
+  const shownIcs = statusFilter === 'all' ? ics : ics.filter(ic => inviteStatus(ic) === statusFilter);
   return (
     <div style={card}>
       <h3 style={h3}>邀请码管理</h3>
@@ -66,21 +98,38 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
         <button className="mini" disabled={batchBusy} onClick={() => batchCodes(50)}>50 个</button>
       </div>
       {isSuper ? (<>
-        {ics.map(ic => (
-          <div key={ic.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c', opacity: ic.active ? 1 : 0.5 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 700 }}>{ic.code}
-              {!ic.active && <span style={mut}>（已停用）</span>}</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {([['all', '全部 ' + ics.length], ['usable', '可使用 ' + statusCounts.usable], ['expired', '已过期 ' + statusCounts.expired], ['disabled', '已停用 ' + statusCounts.disabled]] as const).map(([value, label]) => (
+            <button key={value} className={'mini' + (statusFilter === value ? '' : ' ghost')} aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</button>
+          ))}
+        </div>
+        <p style={mut}>邀请周期：创建 → 可使用 → 已过期 / 已停用（作废）。停用即作废，重新启用可恢复；过期后需重新生成，注册时由服务端校验有效性。</p>
+        {shownIcs.map(ic => {
+          const status = inviteStatus(ic);
+          return (
+          <div key={ic.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c', opacity: status === 'usable' ? 1 : 0.55 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>{ic.code}</div>
+              <span style={{ flexShrink: 0, fontSize: 11, padding: '3px 8px', borderRadius: 999, fontWeight: 700,
+                color: status === 'usable' ? '#067647' : status === 'expired' ? '#a16207' : '#64748b',
+                background: status === 'usable' ? '#4ade8015' : status === 'expired' ? '#f59e0b18' : '#f8fafc',
+                border: '1px solid #ffffff18' }}>{INVITE_STATUS_LABEL[status]}</span>
+            </div>
             <div style={mut}>
               欢迎动画：「{ic.nickname || 'xxx'} — Welcome to Class 13!」
-              {ic.expires_at && <> · {new Date(ic.expires_at) < new Date() ? '已过期' : '过期：' + ic.expires_at.slice(0, 16).replace('T', ' ')}</>}
+              {' · '}{remainingDays(ic)}
+              {ic.expires_at && <> · 过期：{ic.expires_at.slice(0, 16).replace('T', ' ')}</>}
+              {' · '}创建：{ic.created_at.slice(0, 10)}
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+              <button className="mini ghost" onClick={() => void copyIc(ic.code)}>复制邀请码</button>
               <button className="mini ghost" onClick={() => toggleIc(ic.id, ic.active)}>{ic.active ? '停用' : '启用'}</button>
               <button className="mini danger" onClick={() => delIc(ic.id)}>删除</button>
             </div>
           </div>
-        ))}
-        {ics.length === 0 && <p style={mut}>还没有邀请码，添加一个吧</p>}
+          );
+        })}
+        {shownIcs.length === 0 && <p style={mut}>{ics.length === 0 ? '还没有邀请码，添加一个吧' : '这个状态下没有邀请码。'}</p>}
         <label style={{ marginTop: 10 }}>新邀请码</label>
         <input value={newCode} onChange={e => setNewCode(e.target.value)} placeholder="如：zhangsan" maxLength={40} />
         <label style={{ marginTop: 8 }}>欢迎昵称（这个码专属）</label>
@@ -94,6 +143,7 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
         <div style={{ marginTop: 8 }}>
           <button className="pri" style={{ width: 'auto', padding: '10px 24px' }} onClick={addIc}>添加邀请码</button>
         </div>
+        <p style={{ ...mut, marginTop: 12 }}>未接通项（需后端迁移，本页不伪装）：当前 invite_codes 表没有使用次数、剩余次数与绑定角色字段，邀请码以明文存 code 列；单次 / 限次使用、哈希存储与按角色发码需权限审计线出迁移后才能启用。生成与核销现走服务端函数 create_invite_code / 注册校验。</p>
       </>) : <p style={mut}>邀请码仅超级管理员可管理</p>}
     </div>
   );

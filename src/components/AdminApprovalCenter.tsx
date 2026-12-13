@@ -36,7 +36,10 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   const [rows, setRows] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'pending' | 'all'>('pending');
+  // 飞书式审批只借状态机与待办列表结构：待办（待审）与已办（通过 / 驳回 / 已过期）
+  // 分区。当前后端只有 pending / approved / rejected / expired 四态，没有单独的
+  //「退回」态：需退回重改的申请用驳回并写明原因，申请人按原因改后重新发起。
+  const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected' | 'expired' | 'all'>('pending');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -54,10 +57,22 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
 
   useEffect(() => { void load(); }, [load]);
 
-  const visible = useMemo(
-    () => filter === 'pending' ? rows.filter(item => item.status === 'pending') : rows,
-    [rows, filter],
-  );
+  const statusCounts = useMemo(() => {
+    const counts: Record<ApprovalRequest['status'], number> = { pending: 0, approved: 0, rejected: 0, expired: 0 };
+    rows.forEach(item => { counts[item.status]++; });
+    return counts;
+  }, [rows]);
+
+  const visible = useMemo(() => {
+    const list = filter === 'all' ? [...rows] : rows.filter(item => item.status === filter);
+    // 待办按到期时间升序：最快过期的排在最前，超时前先处理。
+    if (filter === 'pending') list.sort((a, b) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime());
+    else list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    return list;
+  }, [rows, filter]);
+
+  const expiringSoon = (item: ApprovalRequest) =>
+    item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
 
   async function decide(item: ApprovalRequest, approve: boolean) {
     if (item.status !== 'pending') return;
@@ -108,16 +123,19 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         </div>
         <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <button className={'mini' + (filter === 'pending' ? '' : ' ghost')} aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>待审批</button>
-        <button className={'mini' + (filter === 'all' ? '' : ' ghost')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>最近记录</button>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <button className={'mini' + (filter === 'pending' ? '' : ' ghost')} aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>我的待办 {statusCounts.pending}</button>
+        <button className={'mini' + (filter === 'approved' ? '' : ' ghost')} aria-pressed={filter === 'approved'} onClick={() => setFilter('approved')}>已通过 {statusCounts.approved}</button>
+        <button className={'mini' + (filter === 'rejected' ? '' : ' ghost')} aria-pressed={filter === 'rejected'} onClick={() => setFilter('rejected')}>已驳回 {statusCounts.rejected}</button>
+        <button className={'mini' + (filter === 'expired' ? '' : ' ghost')} aria-pressed={filter === 'expired'} onClick={() => setFilter('expired')}>已过期 {statusCounts.expired}</button>
+        <button className={'mini' + (filter === 'all' ? '' : ' ghost')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部 {rows.length}</button>
       </div>
-      <div style={{ ...mut, marginTop: 9 }}>申请有效期为 72 小时。批准时会重新检查目标账号状态，防止过期或目标已变化的申请被执行。</div>
+      <div style={{ ...mut, marginTop: 9 }}>申请有效期为 72 小时，超时未处理自动过期，不会再被执行。批准时会重新检查目标账号状态，防止过期或目标已变化的申请被执行。驳回请写明原因，申请人改后可重新发起。</div>
       {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
     </section>
 
     {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : visible.length === 0
-      ? <section style={card}><p style={{ ...mut, margin: 0 }}>{filter === 'pending' ? '目前没有待审批申请。' : '暂无审批记录。'}</p></section>
+      ? <section style={card}><p style={{ ...mut, margin: 0 }}>{filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}</p></section>
       : visible.map(item => <article key={item.id} style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <div style={{ minWidth: 0 }}>
@@ -132,6 +150,11 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             border: '1px solid #ffffff18',
           }}>{statusLabel[item.status]}</span>
         </div>
+        {expiringSoon(item) && <div role="status" style={{
+          marginTop: 10, padding: '8px 10px', borderRadius: 10, lineHeight: 1.6,
+          color: '#7c4a03', background: 'rgba(245,158,11,.09)',
+          border: '1px solid rgba(245,158,11,.22)', fontSize: 12,
+        }}>24 小时内过期，请尽快处理；超时后申请自动作废。</div>}
         <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
           <div style={{ fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.reason}</div>
         </div>

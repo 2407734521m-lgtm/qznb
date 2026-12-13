@@ -40,6 +40,17 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAt, setEditAt] = useState(defaultScheduleISO);
   const [list, setList] = useState<any[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'published' | 'expired'>('all');
+  // 发布状态（wepublish/wepublish 的定时发布与发布状态管理思路，MIT，
+  // 只借「草稿/定时/已发布/已下线」的状态划分，不搬 NestJS/GraphQL）：
+  // 本站 board_messages 没有草稿字段，草稿状态无法从后端区分，故筛选
+  // 只提供定时中/已发布/已过期三档；新建公告仍是立即发布或定时发布。
+  function boardStatus(n: any): { key: 'scheduled' | 'published' | 'expired'; label: string; cls: string } {
+    if (n.publish_at && new Date(n.publish_at).getTime() > Date.now()) return { key: 'scheduled', label: '定时中', cls: 'is-warn' };
+    if (n.expires_at && new Date(n.expires_at).getTime() <= Date.now()) return { key: 'expired', label: '已过期', cls: 'is-muted' };
+    return { key: 'published', label: '已发布', cls: 'is-ok' };
+  }
+  const shownList = list.filter(n => statusFilter === 'all' || boardStatus(n).key === statusFilter);
   const POP_CYCLE = ['0', '1', '2', '3', '999'];
   const popLabel = (v: any) => ({ '0': '关', '1': '1次', '2': '2次', '3': '3次', '999': '每次' } as any)[String(v ?? '0')] ?? '关';
   async function load() {
@@ -166,13 +177,22 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
         </div>
       )}
       <div style={{ marginTop: 12 }}>
-        {list.map(n => {
+        <div className="rv-filter-row" style={{ marginBottom: 10 }}>
+          {([['all', '全部'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']] as const).map(([v, l]) => (
+            <button key={v} className={'mini' + (statusFilter === v ? '' : ' ghost')} aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)}>
+              {l}{v === 'all' ? `（${list.length}）` : `（${list.filter(n => boardStatus(n).key === v).length}）`}
+            </button>
+          ))}
+        </div>
+        {shownList.map(n => {
           const scheduled = n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+          const st = boardStatus(n);
           return (
           <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
             <div style={{ fontSize: 13.5 }}>
               {n.title && <b>{n.title} </b>}
               {(n.content || '').slice(0, 80)}
+              <span className={'rv-badge ' + st.cls} style={{ marginLeft: 8 }}>{st.label}</span>
               {scheduled && <span className="admin-badge is-pending" style={{ marginLeft: 8 }}>定时中 · {formatShanghai(n.publish_at)}</span>}
             </div>
             <div style={mut}>{(n.created_at || '').slice(0, 16).replace('T', ' ')}
@@ -202,7 +222,7 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
           </div>
           );
         })}
-        {list.length === 0 && <p style={mut}>暂无公告</p>}
+        {shownList.length === 0 && <p style={mut}>{list.length === 0 ? '暂无公告' : '这个状态下没有公告'}</p>}
       </div>
     </div>
   );

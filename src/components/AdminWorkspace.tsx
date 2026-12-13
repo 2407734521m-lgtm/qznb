@@ -8,6 +8,7 @@ import {
   type AdminPreferences,
 } from '../lib/adminPreferences';
 import { ADMIN_NAV_GROUPS, ADMIN_TAB_SHORT_LABELS, adminGroupFor } from '../lib/adminNavigation';
+import AdminPageHeader from './admin-pro/AdminPageHeader';
 import { applyFontSize, readFontSize, FONT_SIZES, type FontSize } from '../lib/fontSize';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -121,6 +122,7 @@ function descriptionFor(id: string) {
     events: '管理社区活动与活动参与情况。',
     game: '维护游戏段位资料和相关审核。',
     communication: '发送弹窗广播、定向消息与预约发布；通知记录查询在「通知中心」。',
+    broadcast: '管理弹窗广播、预约发布与回执统计。',
     bulkEmail: '管理面向成员的邮件通知。',
 
     feedback: '查看成员反馈、建议与问题报告。',
@@ -167,6 +169,7 @@ const TAB_ALIASES: Record<string, string> = {
   board: 'gg gonggao 公告',
   events: 'hd huodong 活动',
   communication: 'gtzx goutong 广播 弹窗 消息',
+  broadcast: 'gb guangbo 广播 弹窗 预约 回执',
   bulkEmail: 'plyj youjian 邮件',
   feedback: 'fk fankui 反馈',
   zhiOrders: 'gd gongdan 工单',
@@ -776,7 +779,7 @@ export default function AdminWorkspace({
   }
 
   return (
-    <div className={['admin-workspace', 'is-reference-dashboard', mobileOpen ? 'is-mobile-open' : '', sidebarCollapsed ? 'is-collapsed' : ''].filter(Boolean).join(' ')}>
+    <div className={['admin-workspace', 'admin-pro-shell', 'is-reference-dashboard', mobileOpen ? 'is-mobile-open' : '', sidebarCollapsed ? 'is-collapsed' : ''].filter(Boolean).join(' ')}>
       <div className="admin-scroll-progress" aria-hidden="true" style={{ transform: `scaleX(${scrollProgress})` }} />
       {mobileOpen && <button type="button" className="admin-sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
       <aside className="admin-sidebar" aria-label="管理后台导航">
@@ -898,6 +901,11 @@ export default function AdminWorkspace({
               <small>ADMIN CONSOLE</small>
             </div>
           </div>
+          {/* ProLayout 顶栏：当前页标题 + 所属分组（桌面端显示，手机端隐藏，见 styles-admin-pro.css）。 */}
+          <span className="admin-pro-topbar-title">
+            {current?.[1] ?? '工作台'}
+            <small>{currentGroup}</small>
+          </span>
           <button type="button" className="admin-console-icon-button admin-reference-app-trigger"
             aria-label={mobileOpen ? '关闭应用菜单' : '打开应用菜单'} aria-expanded={mobileOpen}
             onClick={toggleNavigation}>
@@ -942,39 +950,41 @@ export default function AdminWorkspace({
         </header>
 
         <main className="admin-workspace-content">
-          <div key={activeTab} className={['admin-page-heading', activeTab === 'overview' ? 'is-dashboard-heading' : ''].filter(Boolean).join(' ')}>
-            <div className="admin-page-heading-copy">
-              <p className="admin-page-greeting">
+          <div key={activeTab}>
+            <AdminPageHeader
+              headingClassName={['admin-page-heading', activeTab === 'overview' ? 'is-dashboard-heading' : ''].filter(Boolean).join(' ')}
+              breadcrumb={['管理后台', currentGroup, current?.[1] ?? '工作台']}
+              eyebrow={<>
                 <span className="admin-page-group-chip">{currentGroup}</span>
                 <span>{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</span>
-              </p>
-              <h1>{current?.[1] ?? '工作台'}</h1>
-              <p>{descriptionFor(activeTab)}</p>
-            </div>
-            {isSuper && (
-              <form className="admin-member-search" onSubmit={event => { event.preventDefault(); onMemberSearchSubmit(); }}>
-                <label htmlFor="admin-member-search">快速定位成员</label>
-                <div className="admin-member-search-control">
-                  <AdminIcon name="search" size={16} />
-                  <input id="admin-member-search" value={memberSearch}
-                    onChange={event => onMemberSearchChange(event.target.value)}
-                    placeholder="姓名、用户名、邮箱或 ID" />
-                  <button type="submit">定位</button>
-                </div>
-              </form>
-            )}
-            <div className="admin-page-actions" aria-label="当前页快捷操作">
-              <button type="button" onClick={() => onRefresh?.()}>刷新本页</button>
-              <button type="button" aria-pressed={favoriteIds.includes(activeTab)} onClick={() => toggleFavorite(activeTab)}>
-                {favoriteIds.includes(activeTab) ? '已常用' : '设为常用'}
-              </button>
-              <button type="button" onClick={() => { void navigator.clipboard?.writeText(window.location.href).catch(() => undefined); }}>
-                复制链接
-              </button>
-              {activeTab !== 'opsStudio' && (
-                <button type="button" onClick={() => choose('opsStudio')}>运营工具</button>
-              )}
-            </div>
+              </>}
+              title={current?.[1] ?? '工作台'}
+              description={descriptionFor(activeTab)}
+              extra={isSuper ? (
+                <form className="admin-member-search" onSubmit={event => { event.preventDefault(); onMemberSearchSubmit(); }}>
+                  <label htmlFor="admin-member-search">快速定位成员</label>
+                  <div className="admin-member-search-control">
+                    <AdminIcon name="search" size={16} />
+                    <input id="admin-member-search" value={memberSearch}
+                      onChange={event => onMemberSearchChange(event.target.value)}
+                      placeholder="姓名、用户名、邮箱或 ID" />
+                    <button type="submit">定位</button>
+                  </div>
+                </form>
+              ) : undefined}
+              actions={<>
+                <button type="button" onClick={() => onRefresh?.()}>刷新本页</button>
+                <button type="button" aria-pressed={favoriteIds.includes(activeTab)} onClick={() => toggleFavorite(activeTab)}>
+                  {favoriteIds.includes(activeTab) ? '已常用' : '设为常用'}
+                </button>
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(window.location.href).catch(() => undefined); }}>
+                  复制链接
+                </button>
+                {activeTab !== 'opsStudio' && (
+                  <button type="button" onClick={() => choose('opsStudio')}>运营工具</button>
+                )}
+              </>}
+            />
           </div>
           <div className="admin-workspace-inner">
             {children}

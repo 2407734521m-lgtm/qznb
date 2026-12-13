@@ -32,6 +32,32 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [adminReleaseBusy, setAdminReleaseBusy] = useState(false);
   const [adminReleases, setAdminReleases] = useState<AdminAppRelease[]>([]);
+  // xavia-ota 的“应用—版本—发布历史—回滚”四段式版式（只借版式，不接其 Expo OTA 协议；
+  // 本站是 H5 离线包 + APK 分发，后端仍走现有 version.json/离线包与 site_settings）。
+  const [appReleases, setAppReleases] = useState<AdminAppRelease[]>([]);
+
+  function scrollToId(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // 回滚：本站没有“把序号改回旧值”的接口，回滚 = 用旧版内容（安装包地址、更新说明、
+  // 强制策略）填好发布表单，序号自动取当前序号 +1，再走正常发布流程。
+  function prefillRollback(release: AdminAppRelease, kind: 'main' | 'admin') {
+    const p = kind === 'main' ? 'app_' : 'admin_app_';
+    const currentCode = Number(saved[p + 'version_code'] || 0) || 0;
+    setVals(prev => ({
+      ...prev,
+      [p + 'version_name']: release.version_name,
+      [p + 'version_code']: String(currentCode + 1),
+      [p + 'apk_url']: release.apk_url,
+      [p + 'update_notes']: release.update_notes,
+      [p + 'force_update']: String(release.force_update),
+      [p + 'min_code']: String(release.min_code),
+    }));
+    setMsg('已用 ' + release.version_name + '（#' + release.version_code + '）的内容填好'
+      + (kind === 'main' ? '主站' : '管理版') + '发布表单，序号已自动填为 ' + (currentCode + 1)
+      + '。确认无误后点对应的「确认发布」即可回滚到该版本内容。');
+  }
 
   async function load() {
     const { data } = await supabase.from('site_settings').select('key, value').in('key', KEYS);
@@ -41,6 +67,8 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
     setSaved(o);
     const { data: history, error: historyError } = await (supabase as any).rpc('admin_list_admin_app_releases');
     if (!historyError) setAdminReleases(Array.isArray(history) ? history as AdminAppRelease[] : []);
+    const { data: mainHistory, error: mainHistoryError } = await (supabase as any).rpc('admin_list_app_releases');
+    if (!mainHistoryError) setAppReleases(Array.isArray(mainHistory) ? mainHistory as AdminAppRelease[] : []);
   }
   useEffect(() => { void load(); }, []);
 
@@ -144,6 +172,32 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
 
   return (
     <div>
+      {/* 应用列表：多应用一览 + 四段式导航。 */}
+      <div style={card}>
+        <h3 style={h3}>应用列表</h3>
+        <div className="opsx-stat-grid">
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">主站 App</div>
+            <div className="opsx-stat-value">{saved.app_version_name || '未设置'}</div>
+            <div className="opsx-stat-sub">序号 {saved.app_version_code || '0'} · {saved.app_force_update === 'true' ? '强制更新开' : '强制更新关'}</div>
+            <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => scrollToId('opsx-app-publish')}>去发布</button>
+          </div>
+          <div className="opsx-stat">
+            <div className="opsx-stat-label">管理版 App · 青春管理</div>
+            <div className="opsx-stat-value">{saved.admin_app_version_name || '未设置'}</div>
+            <div className="opsx-stat-sub">序号 {saved.admin_app_version_code || '0'} · {saved.admin_app_force_update === 'true' ? '强制更新开' : '强制更新关'}</div>
+            <button type="button" className="mini ghost" style={{ marginTop: 8 }} onClick={() => scrollToId('opsx-app-admin')}>去发布</button>
+          </div>
+        </div>
+        <div className="opsx-chips" style={{ marginTop: 12 }}>
+          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-publish')}>版本推送</button>
+          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-history')}>发布历史</button>
+          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-rollback')}>回滚</button>
+          <button type="button" className="opsx-chip" onClick={() => scrollToId('opsx-app-ops')}>软件公告与成员</button>
+        </div>
+        <p style={{ ...mut, margin: '10px 0 0' }}>专属公告与网页版/移动端成员列表沿用本站现有结构，统一在本页签下方（软件运营区）。</p>
+      </div>
+
       <div style={card}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h3 style={{ ...h3, margin: 0 }}>应用管理 · 线上状态</h3>
@@ -164,7 +218,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         </div>
       </div>
 
-      <div style={card}>
+      <div style={card} id="opsx-app-publish">
         <h3 style={h3}>版本推送</h3>
         <p style={{ ...mut, margin: '0 0 10px' }}>同学打开应用时，应用拿自己的序号和这里比：这里更大就弹更新框。填写完成后点击下方「确认发布移动端版本」，系统会保存并生成版本记录。</p>
         <label style={mut}>最新版本号（如 1.1）</label>
@@ -248,7 +302,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         <p style={{ ...mut, margin: '8px 0 0' }}>注意：低于最低可用序号的旧版收不到推送，得靠这个链接/二维码手动装一次 {saved.app_version_name || '最新版'}；装上新版后就能在上面收到推送了。</p>
       </div>
 
-      <div style={card}>
+      <div style={card} id="opsx-app-admin">
         <h3 style={h3}>管理版应用 · 青春管理</h3>
         <p style={{ ...mut, margin: '0 0 10px' }}>管理版使用独立版本号、安装包、更新说明和强制更新策略，不会影响学生版。填写完毕后统一发布，系统会保存版本历史。</p>
         <div style={{ fontSize: 13.5, lineHeight: 2, marginBottom: 10 }}>
@@ -283,6 +337,21 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         <p style={{ ...mut, margin: '9px 0 0' }}>发布会一次性保存版本号、序号、APK 地址、更新说明和强制更新策略，并写入独立版本历史。不会修改学生版配置。</p>
       </div>
 
+      <div style={card} id="opsx-app-history">
+        <h3 style={h3}>主站发布历史</h3>
+        {appReleases.length ? appReleases.slice(0, 10).map(item => (
+          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid #edf1f5' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <strong>{item.version_name} · #{item.version_code}</strong>
+              <span style={{ ...mut, flexShrink: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
+            </div>
+            <div style={mut}>{new Date(item.published_at).toLocaleString()} · 最低序号 {item.min_code}</div>
+            <div style={{ ...mut, overflowWrap: 'anywhere' }}>{item.apk_url}</div>
+            {item.update_notes && <div style={{ ...mut, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{item.update_notes}</div>}
+          </div>
+        )) : <p style={mut}>暂无主站发布记录。首次发布后会自动显示在这里。</p>}
+      </div>
+
       <div style={card}>
         <h3 style={h3}>管理版发布历史</h3>
         {adminReleases.length ? adminReleases.slice(0, 10).map(item => (
@@ -297,6 +366,32 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
         )) : <p style={mut}>暂无管理版发布记录。首次发布后会自动显示在这里。</p>}
       </div>
 
+      {/* 回滚：用旧版内容填表再发布；序号不能改回旧值，只能发更高序号的新版。 */}
+      <div style={card} id="opsx-app-rollback">
+        <h3 style={h3}>回滚</h3>
+        <p style={{ ...mut, margin: '0 0 10px' }}>点“用此版本填表”，会把该版本的内容（版本号、安装包地址、更新说明、强制策略）填进上方发布表单，序号自动填为当前序号 +1；确认后点对应的「确认发布」即完成回滚。不会删除任何历史记录。</p>
+        <h4 style={{ fontSize: 13, margin: '0 0 6px' }}>主站 App</h4>
+        {appReleases.length ? appReleases.slice(1, 6).map(item => (
+          <div key={item.id} className="opsx-task-row">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>{item.version_name} · #{item.version_code}</div>
+              <div style={mut}>{new Date(item.published_at).toLocaleString()}</div>
+            </div>
+            <button type="button" className="mini ghost" style={{ flexShrink: 0 }} onClick={() => prefillRollback(item, 'main')}>用此版本填表</button>
+          </div>
+        )) : <p style={mut}>暂无可回滚的主站旧版（至少发布两版后这里才有上一版）。</p>}
+        <h4 style={{ fontSize: 13, margin: '12px 0 6px' }}>管理版 App</h4>
+        {adminReleases.length ? adminReleases.slice(1, 6).map(item => (
+          <div key={item.id} className="opsx-task-row">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>{item.version_name} · #{item.version_code}</div>
+              <div style={mut}>{new Date(item.published_at).toLocaleString()}</div>
+            </div>
+            <button type="button" className="mini ghost" style={{ flexShrink: 0 }} onClick={() => prefillRollback(item, 'admin')}>用此版本填表</button>
+          </div>
+        )) : <p style={mut}>暂无可回滚的管理版旧版（至少发布两版后这里才有上一版）。</p>}
+      </div>
+
       <div style={card}>
         <h3 style={h3}>发新版的步骤</h3>
         <div style={{ fontSize: 13.5, lineHeight: 1.9 }}>
@@ -307,7 +402,9 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
           <div>5. 重要版本可以打开强制更新，或把最低可用序号设成新版序号，老版本就必须更了。</div>
         </div>
       </div>
-      <AdminSoftwareOperations setMsg={setMsg} />
+      <div id="opsx-app-ops">
+        <AdminSoftwareOperations setMsg={setMsg} />
+      </div>
     </div>
   );
 }

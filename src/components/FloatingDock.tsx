@@ -4,6 +4,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './fx/glass.css';
 import './dg/dg.css';
 import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor } from './dg/dockMagnify';
+import type { DockOffset } from './dg/dockDrag';
 import FluidGlassLayer from './fx4/FluidGlassLayer';
 import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
 
@@ -70,11 +71,15 @@ const TAB_CSS = `
 }
 `;
 
-export default function FloatingDock({ items, activeItem, onItemChange, reducedMotion = false }: {
+export default function FloatingDock({ items, activeItem, onItemChange, reducedMotion = false, offset, dragging = false }: {
   items: FloatingDockItem[];
   activeItem: string;
   onItemChange: (id: string) => void;
   reducedMotion?: boolean;
+  /** 拖动偏移（App 仲裁手势后传入）；不传即默认底部中央。 */
+  offset?: DockOffset;
+  /** 正在拖动时不做高光/放大，结束时几何缓存失效。 */
+  dragging?: boolean;
 }) {
   // fx4 批次5（241 流体玻璃）：高光团位置写入 nav 的 CSS 变量供 FluidGlassLayer 读取。
   // 只写变量、不触发重渲染；rAF 节流封顶帧率。底色与文字色完全不动，
@@ -170,6 +175,8 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     fadeTimerRef.current = 0;
   };
   const onDockPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    // 拖动中不做高光/放大：指针被外层捕获，几何缓存也会过期，松手后重读。
+    if (dragging) return;
     clearFade();
     scheduleHighlight(e.clientX, e.clientY, e.pointerType);
   };
@@ -188,6 +195,19 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     writeHighlight(false);
     resetDockMagnification();
   };
+
+  // 拖动：开始时关掉放大与透镜；结束时 Dock 位置变了，几何缓存失效，
+  // 下次指针移动时重读（ResizeObserver 只看尺寸，不看位置）。
+  useEffect(() => {
+    if (dragging) {
+      resetDockMagnification();
+    } else {
+      navGeomRef.current = null;
+      tabCentersRef.current = [];
+    }
+    // resetDockMagnification 只写样式，不依赖闭包状态。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragging]);
 
   useEffect(() => {
     writeHighlight(false);
@@ -246,6 +266,14 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
         borderRadius: 28,
         userSelect: 'none',
         WebkitUserSelect: 'none',
+        // 拖动：只加一个 translate 偏移，left/right + margin auto 的居中不动，
+        // translate 不参与布局、不改命中区（2026-11-08 的教训是别用
+        // transform 自居中，这里不是自居中，只是平移）。
+        transform: offset && (offset.dx !== 0 || offset.dy !== 0)
+          ? `translate(${offset.dx}px, ${offset.dy}px)`
+          : undefined,
+        // 触摸拖动需要 pointermove 不被浏览器当作滚动抢走。
+        touchAction: 'none',
       }}
     >
       <style>{TAB_CSS}</style>

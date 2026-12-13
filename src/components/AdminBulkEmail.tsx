@@ -12,6 +12,32 @@ const EMAIL_PRESETS = [
   { name: '新功能上线', subject: '网站新功能上线通知', body: '同学你好：\n\n网站上线了新功能，登录后即可体验。遇到问题请在站内反馈，我们会尽快处理。\n\nClass Memory' },
   { name: '节日问候', subject: '节日快乐', body: '同学你好：\n\n节日快乐，愿你开心顺利。\n\nClass Memory' },
 ] as const;
+
+// Pro 重做：批量邮件是群发任务（选收件人 → 写邮件 → 看发送记录），版式借
+// knadh/listmonk 的群发任务列表（约 24.7k stars，AGPL-3.0）与
+// resend/react-email 的模板预设（约 20.1k stars，MIT）：模板 chips +
+// 受众分组 + 收件人列表 + 邮件表单 + 发送记录（状态药丸）；深色液态玻璃
+// 外皮换成 Pro 浅色面板，发送按钮仍走 DgLiquidPill 完成态。查询、发送
+// Edge Function 调用与记录口径一字不动。
+const sendBtn: React.CSSProperties = {
+  width: '100%', marginTop: 12, border: 0, borderRadius: 999, padding: '9px 12px',
+  background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff',
+  fontSize: 12, fontWeight: 700, cursor: 'pointer',
+};
+
+const CAMPAIGN_STATUS_PILL: Record<string, string> = {
+  completed: 'is-healthy',
+  partial: 'is-warning',
+  failed: 'is-error',
+  processing: 'is-waiting',
+};
+const CAMPAIGN_STATUS_TEXT: Record<string, string> = {
+  completed: '全部已提交给服务商',
+  partial: '部分提交失败',
+  failed: '发送失败',
+  processing: '处理中',
+};
+
 export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
@@ -123,35 +149,48 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     } catch (e) { setMsg(adminErrorMessage(e, '发送失败。')); }
     finally { setBusy(false); }
   }
-  return <section className="admin-email-glass admin-email-page">
-    <div className="admin-email-panel" style={panel}>
-      <h2 style={{ fontSize: 14, margin: '0 0 4px' }}>批量发送邮件</h2>
-      <p style={{ color: '#9da6c3', fontSize: 11, lineHeight: 1.65, margin: '0 0 12px' }}>搜索并勾选收件账号，再填写邮件标题和正文。系统会逐个发送，不会把其他收件人的邮箱地址暴露给彼此。每次最多 100 个账号。</p>
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ color: '#b9c2dd', fontSize: 11 }}>常用模板：</span>
-        {EMAIL_PRESETS.map(preset => <button key={preset.name} type="button" onClick={() => applyPreset(preset)} style={small}>{preset.name}</button>)}
+  return <section className="admin-email-page">
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div>
+          <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>批量发送邮件</h2>
+          <p className="admin-pro-panel-sub">搜索并勾选收件账号，再填写邮件标题和正文。系统会逐个发送，不会把其他收件人的邮箱地址暴露给彼此。每次最多 100 个账号。</p>
+        </div>
+        <span className="admin-pro-panel-count">已选择 {selected.length} 个账号</span>
       </div>
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ color: '#b9c2dd', fontSize: 11 }}>受众分组：</span>
-        <button type="button" onClick={() => applyGroup('all')} style={small}>全部成员</button>
-        <button type="button" onClick={() => applyGroup('recent30')} style={small}>近 30 天加入</button>
+      <div className="admin-pro-actions-row">
+        <span style={{ color: '#7a6a55', fontSize: 12 }}>常用模板：</span>
+        {EMAIL_PRESETS.map(preset => <button key={preset.name} type="button" className="admin-pro-chip" onClick={() => applyPreset(preset)}>{preset.name}</button>)}
       </div>
-      <input value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索昵称、姓名或用户名…" style={field} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '9px 0', gap: 8 }}>
-        <span style={{ color: '#b9c2dd', fontSize: 11 }}>已选择 {selected.length} 个账号</span>
-        <button onClick={toggleVisible} style={small}>{filtered.length && filtered.every(p => selected.includes(p.id)) ? '取消选择当前列表' : '选择当前列表'}</button>
+      <div className="admin-pro-actions-row">
+        <span style={{ color: '#7a6a55', fontSize: 12 }}>受众分组：</span>
+        <button type="button" className="admin-pro-chip" onClick={() => applyGroup('all')}>全部成员</button>
+        <button type="button" className="admin-pro-chip" onClick={() => applyGroup('recent30')}>近 30 天加入</button>
       </div>
-      <div style={{ maxHeight: 190, overflowY: 'auto', border: '1px solid #ffffff12', borderRadius: 10, padding: '3px 9px' }}>
-        {loading ? <p style={muted}>加载成员中…</p> : filtered.map(p => <label key={p.id} style={person}>
+      <div className="admin-pro-field">
+        <label htmlFor="admin-email-query">搜索收件账号</label>
+        <input id="admin-email-query" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索昵称、姓名或用户名…" />
+      </div>
+      <div className="admin-pro-actions-row">
+        <span style={{ color: '#7a6a55', fontSize: 12 }}>已选择 {selected.length} 个账号</span>
+        <button type="button" className="mini ghost" onClick={toggleVisible}>{filtered.length && filtered.every(p => selected.includes(p.id)) ? '取消选择当前列表' : '选择当前列表'}</button>
+      </div>
+      <div className="admin-pro-list" style={{ maxHeight: 190, overflowY: 'auto' }}>
+        {loading ? <p className="admin-pro-empty">加载成员中…</p> : filtered.map(p => <label key={p.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
           <input type="checkbox" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
-          <span style={{ minWidth: 0, flex: 1 }}><b style={{ display: 'block', fontSize: 12 }}>{p.display_name || p.real_name || p.username || '未命名账号'}</b><small style={{ color: '#8994b2', fontSize: 10, display: 'block', overflowWrap: 'anywhere' }}>{emails[p.id] || p.username || p.id.slice(0,8)}</small></span>
+          <strong>{p.display_name || p.real_name || p.username || '未命名账号'}</strong>
+          <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0, overflowWrap: 'anywhere' }}>{emails[p.id] || p.username || p.id.slice(0, 8)}</span>
         </label>)}
-        {!loading && !filtered.length && <p style={muted}>没有匹配的账号。</p>}
+        {!loading && !filtered.length && <p className="admin-pro-empty">没有匹配的账号。</p>}
       </div>
-      <label style={label}>邮件标题</label>
-      <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={160} placeholder="例如：班级活动通知" style={field} />
-      <label style={label}>邮件内容</label>
-      <textarea value={body} onChange={e => setBody(e.target.value)} maxLength={10000} rows={6} placeholder="写下邮件正文…" style={{ ...field, resize: 'vertical' }} />
+      <div className="admin-pro-field" style={{ marginTop: 12 }}>
+        <label htmlFor="admin-email-subject">邮件标题</label>
+        <input id="admin-email-subject" value={subject} onChange={e => setSubject(e.target.value)} maxLength={160} placeholder="例如：班级活动通知" />
+      </div>
+      <div className="admin-pro-field">
+        <label htmlFor="admin-email-body">邮件内容</label>
+        <textarea id="admin-email-body" value={body} onChange={e => setBody(e.target.value)} maxLength={10000} rows={6} placeholder="写下邮件正文…" style={{ width: '100%', resize: 'vertical' }} />
+      </div>
       <DgLiquidPill
         phase={busy ? 'working' : sentDone ? 'done' : 'idle'}
         idleLabel={confirming ? `确认发送？将发送给 ${selected.length} 个账号` : `发送给已选择的 ${selected.length} 个账号`}
@@ -160,48 +199,40 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
         confirming={confirming}
         disabled={busy}
         onClick={() => void send()}
-        className="admin-email-send-button"
         style={{ ...sendBtn, opacity: busy ? .6 : 1 }}
       />
-      <p style={{ color: '#8994b2', fontSize: 10, lineHeight: 1.6, marginBottom: 0 }}>只向你明确勾选的账号发送；请勿发送骚扰、敏感或与社区无关的邮件。发送记录只保存邮件主题、数量和状态，不保存正文或邮箱地址。</p>
+      <p className="admin-pro-panel-note">只向你明确勾选的账号发送；请勿发送骚扰、敏感或与社区无关的邮件。发送记录只保存邮件主题、数量和状态，不保存正文或邮箱地址。</p>
     </div>
-    <div className="admin-email-panel" style={{ ...panel, marginTop: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+    <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+      <div className="admin-pro-panel-head">
         <div>
-          <h2 style={{ fontSize: 14, margin: '0 0 4px' }}>最近发送记录</h2>
-          <p style={{ color: '#9da6c3', fontSize: 10.5, margin: 0 }}>最近 30 次邮件任务；记录不代表收件箱最终送达。</p>
+          <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>最近发送记录</h2>
+          <p className="admin-pro-panel-sub">最近 30 次邮件任务；记录不代表收件箱最终送达。</p>
         </div>
-        <button style={small} disabled={historyLoading} onClick={() => void loadHistory()}>{historyLoading ? '刷新中…' : '刷新'}</button>
+        <button type="button" className="mini ghost" disabled={historyLoading} onClick={() => void loadHistory()}>{historyLoading ? '刷新中…' : '刷新'}</button>
       </div>
-      {historyLoading && !history.length && <p style={muted}>正在读取发送记录…</p>}
-      {!historyLoading && !history.length && <p style={muted}>暂无邮件发送记录。</p>}
-      {history.map(item => {
-        const statusText = item.status === 'completed' ? '全部已提交给服务商' : item.status === 'partial' ? '部分提交失败' : item.status === 'failed' ? '发送失败' : '处理中';
-        const statusColor = item.status === 'completed' ? '#7ed9b0' : item.status === 'processing' ? '#f5c26b' : '#ff9da7';
-        return <div key={item.id} style={{ padding: '10px 0', borderBottom: '1px solid #ffffff10' }}>
+      {historyLoading && !history.length && <p className="admin-pro-empty">正在读取发送记录…</p>}
+      {!historyLoading && !history.length && <p className="admin-pro-empty">暂无邮件发送记录。</p>}
+      {history.map(item => (
+        <div key={item.id} className="admin-pro-feedback-item">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-            <strong style={{ fontSize: 12.5, minWidth: 0, overflowWrap: 'anywhere' }}>{item.subject}</strong>
-            <span style={{ color: statusColor, fontSize: 10.5, flexShrink: 0 }}>{statusText}</span>
+            <strong style={{ fontSize: 13.5, minWidth: 0, overflowWrap: 'anywhere' }}>{item.subject}</strong>
+            <span className={['admin-pro-status-pill', CAMPAIGN_STATUS_PILL[item.status] ?? 'is-waiting'].join(' ')}>{CAMPAIGN_STATUS_TEXT[item.status] ?? '处理中'}</span>
           </div>
-          <div style={{ color: '#9da6c3', fontSize: 10.5, marginTop: 4 }}>
-            #{item.id} · {new Date(item.created_at).toLocaleString()} · {item.actor_name}
+          <div className="admin-pro-feedback-meta" style={{ marginTop: 4 }}>
+            <span>#{item.id}</span>
+            <span>{new Date(item.created_at).toLocaleString()}</span>
+            <span>{item.actor_name}</span>
           </div>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: '#c6d0e9', fontSize: 11, marginTop: 6 }}>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, marginTop: 6 }}>
             <span>选中 {item.selected_count}</span>
-            <span style={{ color: '#7ed9b0' }}>已提交 {item.sent_count}</span>
-            <span style={{ color: item.failed_count ? '#ff9da7' : '#9da6c3' }}>失败 {item.failed_count}</span>
+            <span style={{ color: '#2e7d4f' }}>已提交 {item.sent_count}</span>
+            <span style={{ color: item.failed_count ? '#b0404f' : '#7a6a55' }}>失败 {item.failed_count}</span>
             {item.no_email_count > 0 && <span>无邮箱 {item.no_email_count}</span>}
             {item.provider_failure_count > 0 && <span>服务商失败 {item.provider_failure_count}</span>}
           </div>
-        </div>;
-      })}
+        </div>
+      ))}
     </div>
   </section>;
 }
-const panel: React.CSSProperties = { background: 'var(--admin-surface, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 16, padding: 15, boxShadow: 'var(--admin-shadow-card, 0 8px 24px rgba(15,23,42,.045))' };
-const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--admin-field-bg, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 11, padding: '10px 12px', color: 'var(--admin-text, #172033)', font: 'inherit', fontSize: 13, outline: 'none' };
-const label: React.CSSProperties = { display: 'block', color: 'var(--admin-muted, #64748b)', fontSize: 11, fontWeight: 650, margin: '10px 0 5px' };
-const small: React.CSSProperties = { border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 999, padding: '7px 11px', background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', fontSize: 11, cursor: 'pointer' };
-const sendBtn: React.CSSProperties = { width: '100%', marginTop: 12, border: 0, borderRadius: 999, padding: '9px 12px', background: 'linear-gradient(135deg,#5b8cff,#8b5cf6)', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' };
-const person: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 2px', borderBottom: '1px solid #ffffff0c', cursor: 'pointer' };
-const muted: React.CSSProperties = { color: 'var(--admin-muted, #64748b)', fontSize: 11, textAlign: 'center', padding: 10 };

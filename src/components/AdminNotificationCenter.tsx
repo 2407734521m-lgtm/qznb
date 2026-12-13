@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ProfileAdminIdentity as Profile } from '../types/profile';
 import { confirmDialog } from '../lib/dialog';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 type Notice = {
   id: string | number;
@@ -15,20 +16,15 @@ type Notice = {
   created_at: string;
 };
 
-const panel: React.CSSProperties = {
-  background: 'var(--admin-surface, #ffffff)',
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 16, padding: 15, marginBottom: 12,
-  boxShadow: 'var(--admin-shadow-card, 0 8px 24px rgba(15,23,42,.045))',
-};
-const button: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 10, padding: '9px 12px',
-  background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', fontSize: 12, cursor: 'pointer',
-};
 const typeLabels: Record<string, string> = {
   comment: '评论', like: '点赞', greeting: '留言', notice: '公告', admin_message: '管理员消息', moderation: '纪律处理',
   love: '表白', love_wall: '表白墙', system: '系统', feedback: '反馈进度',
 };
 
+// Pro 重做：通知中心是站内通知的收件箱（发 + 查记录），版式借
+// chatwoot/chatwoot 的收件箱（约 41.4k stars）：顶部汇总卡可点切换
+// 全部 / 未读 / 已读 + 搜索 + 按日期分组的列表，未读药丸 + 归档只隐藏
+// 本次查看；发送表单改 Pro 面板与字段。查询、发送 RPC 与归档口径一字不动。
 export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string) => void }) {
   const [rows, setRows] = useState<Notice[]>([]);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
@@ -179,108 +175,119 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   }, [shown]);
 
   return <section className="admin-notifications-page">
-    <div style={panel}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
         <div>
-          <h2 style={{ margin: '0 0 5px', fontSize: 16 }}>发送站内通知</h2>
-          <p style={{ margin: 0, color: '#aab5d1', fontSize: 11, lineHeight: 1.6 }}>通知会出现在成员的通知中心，不代表系统推送或邮件送达。</p>
+          <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>发送站内通知</h2>
+          <p className="admin-pro-panel-sub">通知会出现在成员的通知中心，不代表系统推送或邮件送达。</p>
         </div>
-        <button style={button} onClick={() => setComposeOpen(value => !value)}>{composeOpen ? '收起' : '新建通知'}</button>
+        <button type="button" className="mini ghost" onClick={() => setComposeOpen(value => !value)}>{composeOpen ? '收起' : '新建通知'}</button>
       </div>
-      {composeOpen && <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: '#d7e0f8' }}>
+      {composeOpen && <div style={{ display: 'grid', gap: 10 }}>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, color: '#2b2113' }}>
           <input type="checkbox" checked={allRecipients} onChange={e => setAllRecipients(e.target.checked)} />
           发送给全部已加入成员（最多 1000 人）
         </label>
         {!allRecipients && <>
-          <input value={recipientQuery} onChange={e => setRecipientQuery(e.target.value)} placeholder="搜索昵称、用户名…" style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 10, border: '1px solid #ffffff20', background: '#080d1c', color: '#fff' }} />
-          <div style={{ color: '#aab5d1', fontSize: 11 }}>已选 {selectedRecipients.length}/100 人</div>
-          <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid #ffffff16', borderRadius: 10, padding: '4px 9px' }}>
-            {filteredPeople.map(person => <label key={person.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #ffffff0c', fontSize: 12 }}>
+          <div className="admin-pro-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="admin-notice-recipient-query">搜索收件成员</label>
+            <input id="admin-notice-recipient-query" value={recipientQuery} onChange={e => setRecipientQuery(e.target.value)} placeholder="搜索昵称、用户名…" />
+          </div>
+          <div style={{ color: '#7a6a55', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</div>
+          <div className="admin-pro-list" style={{ maxHeight: 150, overflowY: 'auto' }}>
+            {filteredPeople.map(person => <label key={person.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={selectedRecipients.includes(person.id)} onChange={() => toggleRecipient(person.id)} />
-              <span>{person.display_name || person.real_name || person.username || '未命名成员'} <small style={{ color: '#8994b2' }}>@{person.username || person.id.slice(0, 8)}</small></span>
+              <strong>{person.display_name || person.real_name || person.username || '未命名成员'}</strong>
+              <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0 }}>@{person.username || person.id.slice(0, 8)}</span>
             </label>)}
-            {!filteredPeople.length && <div style={{ color: '#8994b2', fontSize: 11, padding: 8 }}>没有匹配成员。</div>}
+            {!filteredPeople.length && <p className="admin-pro-empty">没有匹配成员。</p>}
           </div>
         </>}
-        <input value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} maxLength={120} placeholder="通知标题（最多 120 字）" style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 10, border: '1px solid #ffffff20', background: '#080d1c', color: '#fff' }} />
-        <textarea value={noticeBody} onChange={e => setNoticeBody(e.target.value)} maxLength={2000} rows={4} placeholder="通知正文（最多 2000 字）" style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 10, border: '1px solid #ffffff20', background: '#080d1c', color: '#fff', resize: 'vertical' }} />
-        <input value={noticeLink} onChange={e => setNoticeLink(e.target.value)} maxLength={300} placeholder="站内跳转路径，例如 /me/notifications" style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 10, border: '1px solid #ffffff20', background: '#080d1c', color: '#fff' }} />
-        <button className="pri" style={{ ...button, opacity: sending ? .6 : 1 }} disabled={sending} onClick={() => void sendNotification()}>{sending ? '发送中…' : '确认发送站内通知'}</button>
+        <div className="admin-pro-field" style={{ marginBottom: 0 }}>
+          <label htmlFor="admin-notice-title">通知标题 · 最多 120 字</label>
+          <input id="admin-notice-title" value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} maxLength={120} placeholder="通知标题（最多 120 字）" />
+        </div>
+        <div className="admin-pro-field" style={{ marginBottom: 0 }}>
+          <label htmlFor="admin-notice-body">通知正文 · 最多 2000 字</label>
+          <textarea id="admin-notice-body" value={noticeBody} onChange={e => setNoticeBody(e.target.value)} maxLength={2000} rows={4} placeholder="通知正文（最多 2000 字）" style={{ width: '100%', resize: 'vertical' }} />
+        </div>
+        <div className="admin-pro-field" style={{ marginBottom: 0 }}>
+          <label htmlFor="admin-notice-link">站内跳转路径</label>
+          <input id="admin-notice-link" value={noticeLink} onChange={e => setNoticeLink(e.target.value)} maxLength={300} placeholder="站内跳转路径，例如 /me/notifications" />
+        </div>
+        <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
+          <button className="pri" style={{ width: 'auto', padding: '10px 22px', opacity: sending ? .6 : 1 }} disabled={sending} onClick={() => void sendNotification()}>{sending ? '发送中…' : '确认发送站内通知'}</button>
+        </div>
       </div>}
     </div>
-    <div style={panel}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
-        <div>
-          <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>站内通知中心</h2>
-          <p style={{ margin: 0, color: '#aab5d1', fontSize: 12, lineHeight: 1.65 }}>
-            查看现有通知的创建与已读状态。此处的“已创建”不代表手机推送或邮件一定送达。
-          </p>
-        </div>
-        <button style={button} disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, marginTop: 14 }}>
-        {[
-          ['最近记录', counts.all, '#b9c9ff'],
-          ['未读', counts.unread, '#f5c26b'],
-          ['已读', counts.read, '#7ed9b0'],
-        ].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid #ffffff12', borderRadius: 12, padding: '10px 9px', background: '#ffffff06', minWidth: 0 }}>
-          <div style={{ color: '#aab5d1', fontSize: 11 }}>{label}</div>
-          <div style={{ color: String(color), fontSize: 21, fontWeight: 800, marginTop: 3 }}>{value}</div>
-        </div>)}
-      </div>
+
+    <div className="admin-pro-stat-grid">
+      <AdminStatCard label="最近记录" value={counts.all} unit="条" hint="最近最多 200 条" onClick={() => setFilter('all')} />
+      <AdminStatCard label="未读" value={counts.unread} unit="条" hint="点卡只看未读" onClick={() => setFilter('unread')} />
+      <AdminStatCard label="已读" value={counts.read} unit="条" hint="点卡只看已读" onClick={() => setFilter('read')} />
     </div>
 
-    <div style={{ ...panel, padding: 12 }}>
-      <input value={query} onChange={e => setQuery(e.target.value)}
-        placeholder="搜索通知标题、内容、成员或账号 ID"
-        aria-label="搜索通知记录"
-        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px 12px', borderRadius: 12, border: '1px solid #ffffff18', background: '#ffffff08', color: '#fff', fontSize: 13 }} />
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div>
+          <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>站内通知中心</h2>
+          <p className="admin-pro-panel-sub">查看现有通知的创建与已读状态。此处的“已创建”不代表手机推送或邮件一定送达。</p>
+        </div>
+        <button type="button" className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
+      </div>
+      <div className="admin-pro-table-toolbar" style={{ marginBottom: 0 }}>
+        <label className="admin-pro-table-search">
+          <span aria-hidden="true">搜</span>
+          <input value={query} onChange={e => setQuery(e.target.value)}
+            placeholder="搜索通知标题、内容、成员或账号 ID"
+            aria-label="搜索通知记录" />
+        </label>
         {([
           ['all', '全部', counts.all],
           ['unread', '未读', counts.unread],
           ['read', '已读', counts.read],
-        ] as const).map(([v, label, count]) => <button key={v} style={{ ...button, background: filter === v ? '#f6c453' : '#ffffff0d', color: filter === v ? '#4a3716' : undefined }} aria-pressed={filter === v} onClick={() => setFilter(v)}>{label} {count}</button>)}
+        ] as const).map(([v, label, count]) => <button key={v} type="button"
+          className={['admin-pro-chip', filter === v ? 'is-active' : ''].join(' ')}
+          aria-pressed={filter === v} onClick={() => setFilter(v)}>{label} {count}</button>)}
       </div>
-      <div style={{ color: '#8491b1', fontSize: 11, marginTop: 9 }}>最近最多 200 条记录；发送操作只新增站内通知，不修改或删除历史通知。</div>
+      <p className="admin-pro-panel-note">最近最多 200 条记录；发送操作只新增站内通知，不修改或删除历史通知。</p>
     </div>
 
-    {loading && <p style={{ color: '#aab5d1', textAlign: 'center', padding: 20 }}>正在读取通知记录…</p>}
-    {!loading && loaded && shown.length === 0 && <p style={{ color: '#9da6c3', textAlign: 'center', padding: 24 }}>{rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
-    {archivedIds.length > 0 && <p style={{ color: '#aab5d1', fontSize: 11, margin: '10px 0 0' }}>已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" style={{ ...button, padding: '4px 9px', marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
+    {loading && <p className="admin-pro-empty">正在读取通知记录…</p>}
+    {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
+    {archivedIds.length > 0 && <p className="admin-pro-panel-note">已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
     {grouped.map(g => (
       <div key={g.label}>
-        <div style={{ color: '#8491b1', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>
+        <div style={{ color: '#7a6a55', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>
         <div style={{ display: 'grid', gap: 10 }}>
           {g.items.map(n => {
         const p = profiles[n.profile_id];
-        return <article key={String(n.id)} style={{ ...panel, marginBottom: 0, opacity: n.is_read ? .82 : 1 }}>
+        return <article key={String(n.id)} className="admin-pro-panel" style={{ marginBottom: 0, opacity: n.is_read ? .82 : 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 750, fontSize: 14, overflowWrap: 'anywhere' }}>{n.title || '（无标题）'}</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 7 }}>
-                <span style={{ fontSize: 10, color: '#c5d3f5', border: '1px solid #ffffff16', borderRadius: 99, padding: '3px 8px' }}>{typeLabels[n.type || ''] || n.type || '未分类'}</span>
-                <span style={{ fontSize: 10, color: n.is_read ? '#7ed9b0' : '#f5c26b', border: '1px solid #ffffff16', borderRadius: 99, padding: '3px 8px' }}>{n.is_read ? '已读' : '未读'}</span>
+                <span className="admin-pro-status-pill is-waiting">{typeLabels[n.type || ''] || n.type || '未分类'}</span>
+                <span className={['admin-pro-status-pill', n.is_read ? 'is-healthy' : 'is-warning'].join(' ')}>{n.is_read ? '已读' : '未读'}</span>
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-              <time style={{ color: '#8491b1', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
-              <button type="button" style={{ ...button, padding: '4px 9px', fontSize: 11 }} onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
+              <time style={{ color: '#7a6a55', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
+              <button type="button" className="mini ghost" onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
             </div>
           </div>
-          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid #ffffff12', paddingTop: 9 }}>
-            <summary style={{ cursor: 'pointer', color: '#c5d3f5', fontSize: 12 }}>展开通知内容</summary>
-            <p style={{ color: '#b8bfd7', fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{n.body}</p>
+          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
+            <summary style={{ cursor: 'pointer', color: '#1677ff', fontSize: 12 }}>展开通知内容</summary>
+            <p className="admin-pro-cell-text" style={{ marginTop: 6 }}>{n.body}</p>
           </details>}
           <details style={{ marginTop: 8 }}>
-            <summary style={{ cursor: 'pointer', color: '#8491b1', fontSize: 11 }}>查看接收对象</summary>
-            <div style={{ color: '#aab5d1', fontSize: 11, lineHeight: 1.8, overflowWrap: 'anywhere', marginTop: 6 }}>
-              <div>成员：{p?.display_name || p?.real_name || p?.username || '未找到对应资料'}</div>
-              <div>用户名：{p?.username || '未设置'}</div>
-              <div>接收者 ID：{n.profile_id || '未知'}</div>
-              <div>通知 ID：{n.id}</div>
-              {n.link && <div>站内跳转：{n.link}</div>}
+            <summary style={{ cursor: 'pointer', color: '#7a6a55', fontSize: 11 }}>查看接收对象</summary>
+            <div className="admin-pro-detail-list" style={{ marginTop: 6 }}>
+              <div className="admin-pro-detail-row"><span>成员</span><span>{p?.display_name || p?.real_name || p?.username || '未找到对应资料'}</span></div>
+              <div className="admin-pro-detail-row"><span>用户名</span><span>{p?.username || '未设置'}</span></div>
+              <div className="admin-pro-detail-row"><span>接收者 ID</span><span>{n.profile_id || '未知'}</span></div>
+              <div className="admin-pro-detail-row"><span>通知 ID</span><span>{String(n.id)}</span></div>
+              {n.link && <div className="admin-pro-detail-row"><span>站内跳转</span><span>{n.link}</span></div>}
             </div>
           </details>
         </article>;

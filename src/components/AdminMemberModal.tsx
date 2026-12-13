@@ -27,7 +27,11 @@ type Full = {
   intro_video_path: string | null; intro_video_status: string;
 };
 
-/** 管理员点进成员的详情：看基础信息 + 高级修改 + 视频查看 */
+/** 管理员点进成员的详情：看基础信息 + 高级修改 + 视频查看
+ * Pro 重做（只换外皮，不改行为）：深色内区块换成 Grove 浅色（#fffdf8 面板 /
+ * #f8f4ec 统计格 / #b0404f 警示红），portal、滚动锁与编辑逻辑一字不动。
+ * 版式借 twentyhq/twenty 的 CRM 记录页（约 62.2k stars）：头像头 +
+ * 基础信息行 + 内容与纪律九宫格 + 活动时间线。 */
 export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper }: Props) {
   useScrollLock(true);
   const [f, setF] = useState<Full | null>(null);
@@ -166,7 +170,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
           </div>
 
           {memberStats && (
-            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #ffffff16', background: '#ffffff06' }}>
+            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8' }}>
               <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>内容与纪律</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
                 {([
@@ -180,9 +184,9 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
                   ['命中待复核', memberStats.hits_unresolved],
                   ['申诉', memberStats.appeals_count],
                 ] as [string, number][]).map(([label, value]) => (
-                  <div key={label} style={{ padding: 9, borderRadius: 9, background: '#ffffff08' }}>
+                  <div key={label} style={{ padding: 9, borderRadius: 9, background: '#f8f4ec' }}>
                     <div className="mut" style={{ fontSize: 11 }}>{label}</div>
-                    <strong style={{ fontSize: 19, color: (label === '被举报' || label === '命中待复核') && value > 0 ? '#ffaaaa' : undefined }}>{value ?? 0}</strong>
+                    <strong style={{ fontSize: 19, color: (label === '被举报' || label === '命中待复核') && value > 0 ? '#b0404f' : undefined }}>{value ?? 0}</strong>
                   </div>
                 ))}
               </div>
@@ -195,10 +199,10 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
           )}
 
           {isSuper && (
-            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #ffffff16', background: '#ffffff06' }}>
+            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8' }}>
               <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>账号活动与会话概览</h4>
               {activityLoading ? <p className="mut">正在读取活动记录…</p> : activityError
-                ? <p style={{ color: '#ffaaaa', fontSize: 12 }}>读取失败：{activityError}</p>
+                ? <p style={{ color: '#b0404f', fontSize: 12 }}>读取失败：{activityError}</p>
                 : <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
                     {[
@@ -208,7 +212,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
                       ['照片', activity?.counts?.photos ?? 0],
                       ['普通留言', activity?.counts?.board_messages ?? 0],
                       ['提交举报', activity?.counts?.reports_submitted ?? 0],
-                    ].map(([label, value]) => <div key={String(label)} style={{ padding: 9, borderRadius: 9, background: '#ffffff08' }}>
+                    ].map(([label, value]) => <div key={String(label)} style={{ padding: 9, borderRadius: 9, background: '#f8f4ec' }}>
                       <div className="mut" style={{ fontSize: 11 }}>{label}</div>
                       <strong style={{ fontSize: 19 }}>{value}</strong>
                     </div>)}
@@ -216,8 +220,8 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
                   <div className="mut" style={{ marginTop: 8 }}>最近会话活动：{activity?.sessions?.latest_activity_at ? new Date(activity.sessions.latest_activity_at).toLocaleString() : '暂无记录'}</div>
                   <h5 style={{ margin: '12px 0 6px', fontSize: 12 }}>最近活动时间线</h5>
                   {!activity?.timeline?.length ? <p className="mut">暂无活动记录。</p> : <div style={{ display: 'grid', gap: 7 }}>
-                    {activity.timeline.map((event, index) => <div key={event.event_type + event.happened_at + index} style={{ display: 'flex', gap: 9, borderTop: '1px solid #ffffff10', paddingTop: 7 }}>
-                      <div style={{ minWidth: 68, color: '#c8d5f5', fontSize: 11, fontWeight: 700 }}>{event.event_type}</div>
+                    {activity.timeline.map((event, index) => <div key={event.event_type + event.happened_at + index} style={{ display: 'flex', gap: 9, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 7 }}>
+                      <div style={{ minWidth: 68, color: '#7a6a55', fontSize: 11, fontWeight: 700 }}>{event.event_type}</div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontSize: 12 }}>{event.summary}</div>
                         <div className="mut" style={{ fontSize: 10.5 }}>{new Date(event.happened_at).toLocaleString()}</div>

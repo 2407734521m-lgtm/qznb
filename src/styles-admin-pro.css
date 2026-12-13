@@ -1255,3 +1255,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- 沟通型页签 B5（feat/admin-fill-all-b5） ----------
+   版式来源（只取版式不搬代码）：
+   - novuhq/novu（约 40.5k stars）：统一通知中心 + 广播模板 + 发送记录；
+     沟通中心三渠道切换与广播的模板/发布/回执照此排。
+   - chatwoot/chatwoot（约 41.4k stars）：收件箱——汇总卡点切筛选 +
+     搜索 + 按日期分组 + 未读药丸 + 归档；通知中心照此排。
+   - knadh/listmonk（约 24.7k stars，AGPL-3.0）+ resend/react-email
+     （约 20.1k stars，MIT）：群发任务列表 + 模板预设；批量邮件照此排。
+   - twentyhq/twenty（约 62.2k stars）：CRM 记录页——头像头 + 信息行 +
+     统计九宫格 + 活动时间线；成员详情弹窗照此排（只换外皮）。
+   - shadcn-ui/ui（约 130.5k stars，MIT）：Dialog 对话框壳——头尾固定 +
+     内容区滚动 + 自动居中；两只发送类弹窗照此排（只换外皮）。
+   本批未新增样式类，复用已有 admin-pro-panel / chip / field / list /
+   table-search / status-pill / detail-row / feedback-item；三只 portal
+   到 body 的弹窗不吃 .admin-shell-v3 作用域，改用 Grove 字面色。
+   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */

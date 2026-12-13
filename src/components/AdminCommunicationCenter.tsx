@@ -9,34 +9,13 @@ import OptionSheet from './OptionSheet';
 type Member = { id: string; name: string; username: string };
 type MessageTemplate = { id: number; name: string; title: string | null; body: string | null };
 
-const panel: React.CSSProperties = {
-  background: 'var(--admin-surface, #fff)',
-  border: '1px solid var(--admin-border, #e2e8f0)',
-  borderRadius: 15,
-  padding: 14,
-  marginBottom: 12,
-};
-
-const field: React.CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '10px 12px',
-  borderRadius: 10,
-  border: '1px solid var(--admin-border, #dbe2ea)',
-  background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)',
-  font: 'inherit',
-  fontSize: 13,
-};
-
-const action: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #dbe2ea)',
-  borderRadius: 10,
-  padding: '9px 12px',
-  background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)',
-  fontSize: 12.5,
-  cursor: 'pointer',
+// Pro 重做：沟通中心是三渠道统一入口（弹窗广播 / 站内通知 / 定向消息），
+// 版式借 novuhq/novu 的统一通知中心（约 40.5k stars）：顶部汇总面板 +
+// 渠道切换 chips + 各渠道面板；模板库与收件人口径共用逻辑一字不动。
+// 共享件：admin-pro-panel + admin-pro-chip + admin-pro-list。
+const sheetBtn: React.CSSProperties = {
+  padding: '8px 10px', borderRadius: 10, border: '1px solid #e2dccd',
+  background: '#fff', color: '#2b2113', fontSize: 13.5,
 };
 
 export default function AdminCommunicationCenter({
@@ -126,17 +105,15 @@ export default function AdminCommunicationCenter({
 
   return (
     <section className="admin-communication-center">
-      <div style={panel}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
           <div>
-            <h2 style={{ margin: '0 0 5px', fontSize: 18, color: 'var(--admin-text, #172033)' }}>沟通中心</h2>
-            <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.6, color: 'var(--admin-muted, #64748b)' }}>
-              统一管理成员弹窗、站内通知和定向消息。预约广播到达设定时间后，在成员下一轮页面同步时显示。
-            </p>
+            <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>沟通中心</h2>
+            <p className="admin-pro-panel-sub">统一管理成员弹窗、站内通知和定向消息。预约广播到达设定时间后，在成员下一轮页面同步时显示。</p>
           </div>
-          <span style={{ fontSize: 11.5, color: 'var(--admin-muted, #64748b)' }}>成员触达 · 查看统计 · 历史记录</span>
+          <span className="admin-pro-panel-count">成员触达 · 查看统计 · 历史记录</span>
         </div>
-        <div role="tablist" aria-label="沟通类型" style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 13 }}>
+        <div role="tablist" aria-label="沟通类型" style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
           {([
             ['broadcast', '弹窗广播与预约'],
             ['notifications', '站内通知'],
@@ -144,18 +121,12 @@ export default function AdminCommunicationCenter({
           ] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={section === id}
               onClick={() => setSection(id)}
-              style={{
-                ...action,
-                borderColor: section === id ? 'var(--admin-accent, #536bd5)' : 'var(--admin-border, #dbe2ea)',
-                background: section === id ? 'var(--admin-accent-soft, #eef1ff)' : 'var(--admin-surface-muted, #f8fafc)',
-                color: section === id ? 'var(--admin-accent, #3d50b4)' : 'var(--admin-text, #172033)',
-                fontWeight: section === id ? 700 : 500,
-              }}>
+              className={['admin-pro-chip', section === id ? 'is-active' : ''].join(' ')}>
               {label}
             </button>
           ))}
         </div>
-        <p style={{ margin: '10px 0 0', fontSize: 11.5, lineHeight: 1.6, color: 'var(--admin-muted, #64748b)' }}>
+        <p className="admin-pro-panel-note">
           三个渠道共用同一套模板与收件人口径：弹窗广播支持定时发布，到点自动生效；站内通知与定向消息即时发送，进入成员的通知中心。
         </p>
       </div>
@@ -163,56 +134,57 @@ export default function AdminCommunicationCenter({
       {section === 'broadcast' && <AdminBroadcast me={me} setMsg={setMsg} />}
       {section === 'notifications' && <AdminNotificationCenter setMsg={setMsg} />}
       {section === 'member-messages' && (
-        <div style={panel}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div className="admin-pro-panel">
+          <div className="admin-pro-panel-head">
             <div>
-              <h3 style={{ margin: '0 0 5px', fontSize: 16, color: 'var(--admin-text, #172033)' }}>定向成员消息</h3>
-              <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--admin-muted, #64748b)' }}>
-                通过成员的通知中心发送站内消息，不会冒充手机系统推送；每次最多 100 位收件人。
-              </p>
+              <h3 className="admin-pro-panel-title">定向成员消息</h3>
+              <p className="admin-pro-panel-sub">通过成员的通知中心发送站内消息，不会冒充手机系统推送；每次最多 100 位收件人。</p>
             </div>
-            <strong style={{ fontSize: 13, color: 'var(--admin-text, #172033)' }}>{selectedIds.length}/100 已选</strong>
+            <span className="admin-pro-panel-count">{selectedIds.length}/100 已选</span>
           </div>
           {!isSuper ? (
-            <p style={{ fontSize: 13, color: 'var(--admin-muted, #64748b)' }}>批量定向成员消息仅限超级管理员使用。</p>
+            <p className="admin-pro-panel-note">批量定向成员消息仅限超级管理员使用。</p>
           ) : (
             <>
-              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+              <div className="admin-pro-actions-row">
                 <OptionSheet
                   value={templatePick}
                   options={[{ value: '', label: '不使用模板' }, ...templates.map(t => ({ value: String(t.id), label: t.name }))]}
                   onChange={setTemplatePick}
                   buttonText={templates.find(t => String(t.id) === templatePick)?.name ? `模板：${templates.find(t => String(t.id) === templatePick)?.name}` : '套用广播模板'}
                   title="消息模板"
-                  buttonStyle={action}
+                  buttonStyle={sheetBtn}
                 />
-                <span style={{ fontSize: 11.5, color: 'var(--admin-muted, #64748b)' }}>
+                <span className="admin-pro-panel-note" style={{ margin: 0 }}>
                   与弹窗广播共用同一模板库，只取标题与正文；收件人与发送时间不入模板。
                 </span>
               </div>
-              <input style={{ ...field, marginTop: 12 }} value={memberQuery}
-                onChange={event => setMemberQuery(event.target.value)}
-                placeholder="搜索成员昵称或用户名" />
-              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', margin: '9px 0' }}>
-                <button type="button" style={action} onClick={() => setSelectedIds(previous => {
+              <div className="admin-pro-field">
+                <label htmlFor="admin-comm-member-query">搜索成员</label>
+                <input id="admin-comm-member-query" value={memberQuery}
+                  onChange={event => setMemberQuery(event.target.value)}
+                  placeholder="搜索成员昵称或用户名" />
+              </div>
+              <div className="admin-pro-actions-row">
+                <button type="button" className="mini ghost" onClick={() => setSelectedIds(previous => {
                   const next = new Set(previous);
                   shownMembers.forEach(person => { if (next.size < 100) next.add(person.id); });
                   return [...next];
                 })}>选择当前筛选</button>
-                <button type="button" style={action} onClick={() => setSelectedIds([])}>清空选择</button>
-                <button type="button" disabled={!selectedIds.length} style={{ ...action, opacity: selectedIds.length ? 1 : .5 }}
+                <button type="button" className="mini ghost" onClick={() => setSelectedIds([])}>清空选择</button>
+                <button type="button" className="mini" disabled={!selectedIds.length}
                   onClick={() => setComposerOpen(true)}>编写成员消息</button>
               </div>
-              <div style={{ maxHeight: 390, overflowY: 'auto', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 11, padding: '4px 10px' }}>
-                {loadingMembers && <p style={{ color: 'var(--admin-muted, #64748b)', fontSize: 12 }}>正在加载已加入成员…</p>}
+              <div className="admin-pro-list" style={{ maxHeight: 390, overflowY: 'auto' }}>
+                {loadingMembers && <p className="admin-pro-empty">正在加载已加入成员…</p>}
                 {!loadingMembers && shownMembers.map(person => (
-                  <label key={person.id} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '8px 1px', borderBottom: '1px solid var(--admin-border, #edf0f4)', fontSize: 13, color: 'var(--admin-text, #172033)', cursor: 'pointer' }}>
+                  <label key={person.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
                     <input type="checkbox" checked={selectedIds.includes(person.id)} onChange={() => toggleMember(person.id)} />
-                    <span style={{ flex: 1 }}>{person.name}</span>
-                    <span style={{ fontSize: 11, color: 'var(--admin-muted, #64748b)' }}>@{person.username || '—'}</span>
+                    <strong>{person.name}</strong>
+                    <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0 }}>@{person.username || '—'}</span>
                   </label>
                 ))}
-                {!loadingMembers && shownMembers.length === 0 && <p style={{ fontSize: 12, color: 'var(--admin-muted, #64748b)' }}>没有符合条件的成员。</p>}
+                {!loadingMembers && shownMembers.length === 0 && <p className="admin-pro-empty">没有符合条件的成员。</p>}
               </div>
             </>
           )}

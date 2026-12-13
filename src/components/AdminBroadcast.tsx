@@ -2,10 +2,11 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
+import { mut, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
 import DateTimeField from './DateTimeField';
+import AdminStatCard from './admin-pro/AdminStatCard';
 import './BroadcastPopup.css';
 
 const KIND_OPTIONS = [
@@ -50,7 +51,12 @@ const WHEN_OPTIONS = [
   { value: 'now', label: '立即发布' },
   { value: 'later', label: '定时发布' },
 ];
-const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5 } as const;
+// Pro 重做：广播是发布流（模板 → 发布表单 → 记录与回执），版式借
+// novuhq/novu 的广播模板与发送记录（约 40.5k stars）+ refinedev/refine
+// 的详情展开（约 36.1k stars）：模板面板 + 发布表单面板 + 顶部四卡汇总
+// + 每条记录一块面板内展开回执；预览（bc-* 成员端弹窗样式）不动。
+// 查询、发布/撤回/催办/分组/定时与回执口径一字不动。
+const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid #e2dccd', background: '#fff', color: '#2b2113', fontSize: 13.5 } as const;
 
 // 预览弹窗与成员端 BroadcastPopup 共用文案口径。
 const PREVIEW_KICKER: Record<string, string> = {
@@ -72,12 +78,12 @@ function fmtStart(iso: string): string {
 function StatBar({ label, n, total, unit }: { label: string; n: number; total: number; unit: string }) {
   const pct = total > 0 ? Math.round((n / total) * 100) : 0;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0', fontSize: 12.5, color: '#22314a' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0', fontSize: 12.5, color: '#2b2113' }}>
       <span style={{ flex: '0 0 88px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-      <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(34,49,74,.1)', overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#22314a', borderRadius: 4 }} />
+      <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(43,33,19,.1)', overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#d97831', borderRadius: 4 }} />
       </span>
-      <span style={{ flex: '0 0 auto', color: '#817669' }}>{n} {unit} · {pct}%</span>
+      <span style={{ flex: '0 0 auto', color: '#7a6a55' }}>{n} {unit} · {pct}%</span>
     </div>
   );
 }
@@ -630,6 +636,14 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setPreview(true);
   }
 
+  // 记录状态药丸：进行中 / 待发布 / 已过期 / 已撤回。
+  function statePill(row: BroadcastRow): string {
+    if (row.revoked) return 'is-error';
+    if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) return 'is-warning';
+    if (row.starts_at && new Date(row.starts_at).getTime() > Date.now()) return 'is-waiting';
+    return 'is-healthy';
+  }
+
   function stateOf(row: BroadcastRow): string {
     if (row.revoked) return '已撤回';
     if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) return '已过期';
@@ -653,7 +667,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return r ? `${r.version_name} · #${r.version_code}` : `版本记录 #${id}`;
   }
 
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '9px 11px', borderRadius: 10, border: '1px solid rgba(34,49,74,.2)', fontSize: 14, background: '#fff', color: '#22314a', boxSizing: 'border-box' };
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '9px 11px', borderRadius: 10, border: '1px solid rgba(43,33,19,.2)', fontSize: 14, background: '#fff', color: '#2b2113', boxSizing: 'border-box' };
 
   const pvOptions = [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6);
   const selectedRelease = releases.find(r => String(r.id) === releaseId);
@@ -676,12 +690,19 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
   return (
     <div>
-      <div style={card}>
-        <h3 style={h3}>常用模板</h3>
-        {templates.length === 0
-          ? <p style={mut}>暂无模板。在下面把广播填好，点「存为模板」，下次选一下就能直接套用，不用重打。</p>
-          : <p style={mut}>选一个模板会把类型、标题、正文、投票选项和可见范围填进下面的发布表单（指定成员名单和发布时间不入模板）。</p>}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">常用模板</h3>
+            <p className="admin-pro-panel-sub">
+              {templates.length === 0
+                ? '暂无模板。在下面把广播填好，点「存为模板」，下次选一下就能直接套用，不用重打。'
+                : '选一个模板会把类型、标题、正文、投票选项和可见范围填进下面的发布表单（指定成员名单和发布时间不入模板）。'}
+            </p>
+          </div>
+          <span className="admin-pro-panel-count">共 {templates.length} 个模板</span>
+        </div>
+        <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
           <OptionSheet
             value={templatePick}
             options={[{ value: '', label: '不使用模板' }, ...templates.map(t => ({ value: String(t.id), label: `${t.name}（${KIND_LABEL[t.kind] ?? t.kind}）` }))]}
@@ -697,12 +718,16 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         </div>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>发布弹窗</h3>
-        <p style={mut}>
-          普通弹窗：可配置图片、站内跳转、重点/紧凑样式、最多展示次数和重复间隔，后台记录查看与点击。位置征集：成员自愿共享城市 / 地区，本人点同意才定位，定位估算误差不超过 1000 米才采用，不存精确坐标。投票征集：成员选一项，后台看票数和名单。填写征集：成员填一段文字提交。报名：成员选参加 / 不参加，后台自动统计。软件版更新：选一个已发布版本，标题和更新说明自动带入，只发给软件版成员，成员端点「下载并更新」。远程刷新：不弹窗，成员在网站时会自动刷新到最新页面。可见范围可选全部 / 仅软件版 / 仅网页版 / 指定成员或保存的成员分组，支持有效期和撤回。定时发布按预约时间生效，成员在下一轮页面同步时收到；发布前可以预览，发布后可以催办。
-        </p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+      <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">发布弹窗</h3>
+            <p className="admin-pro-panel-sub">
+              普通弹窗：可配置图片、站内跳转、重点/紧凑样式、最多展示次数和重复间隔，后台记录查看与点击。位置征集：成员自愿共享城市 / 地区，本人点同意才定位，定位估算误差不超过 1000 米才采用，不存精确坐标。投票征集：成员选一项，后台看票数和名单。填写征集：成员填一段文字提交。报名：成员选参加 / 不参加，后台自动统计。软件版更新：选一个已发布版本，标题和更新说明自动带入，只发给软件版成员，成员端点「下载并更新」。远程刷新：不弹窗，成员在网站时会自动刷新到最新页面。可见范围可选全部 / 仅软件版 / 仅网页版 / 指定成员或保存的成员分组，支持有效期和撤回。定时发布按预约时间生效，成员在下一轮页面同步时收到；发布前可以预览，发布后可以催办。
+            </p>
+          </div>
+        </div>
+        <div className="admin-pro-actions-row">
           <OptionSheet value={kind} options={KIND_OPTIONS} onChange={handleKindChange} buttonText={KIND_LABEL[kind]} title="弹窗类型" buttonStyle={SHEET_BTN} />
           {kind === 'app_update' ? (
             <span style={{ ...SHEET_BTN, display: 'inline-flex', alignItems: 'center', opacity: .75, cursor: 'not-allowed' }}>仅软件版（软件版更新固定）</span>
@@ -714,7 +739,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         </div>
         {whenMode === 'later' && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 10px' }}>
-            <span style={{ fontSize: 13, color: '#817669' }}>发布时间：</span>
+            <span style={{ fontSize: 13, color: '#7a6a55' }}>发布时间：</span>
             <div style={{ width: 230, maxWidth: '100%' }}>
               <DateTimeField
                 value={startAt}
@@ -722,10 +747,10 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                 mode="datetime"
                 min={nowLocalMin}
                 placeholder="选择日期和时间"
-                style={{ margin: 0, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5 }}
+                style={{ margin: 0, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(43,33,19,.25)', background: '#fff', color: '#2b2113', fontSize: 13.5 }}
               />
             </div>
-            <span style={{ fontSize: 12.5, color: '#817669' }}>到点自动发出，不用守着。</span>
+            <span style={{ fontSize: 12.5, color: '#7a6a55' }}>到点自动发出，不用守着。</span>
           </div>
         )}
         {kind === 'app_update' && (
@@ -738,7 +763,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               title="选择软件版本"
               buttonStyle={SHEET_BTN}
             />
-            {selectedRelease && <span style={{ fontSize: 12.5, color: '#817669' }}>最低版本 {selectedRelease.min_code} · {new Date(selectedRelease.published_at).toLocaleDateString()}发布</span>}
+            {selectedRelease && <span style={{ fontSize: 12.5, color: '#7a6a55' }}>最低版本 {selectedRelease.min_code} · {new Date(selectedRelease.published_at).toLocaleDateString()}发布</span>}
           </div>
         )}
         {kind === 'app_update' && releasesLoaded && releases.length === 0 && (
@@ -748,7 +773,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <p style={{ ...mut, margin: '0 0 10px' }}>正在加载已发布版本…</p>
         )}
         {audience === 'selected' && (
-          <div style={{ border: '1px solid rgba(34,49,74,.15)', borderRadius: 10, padding: '10px', marginBottom: 10, background: '#fff' }}>
+          <div style={{ border: '1px solid rgba(43,33,19,.15)', borderRadius: 10, padding: '10px', marginBottom: 10, background: '#fff' }}>
             <p style={{ ...mut, margin: '0 0 8px' }}>成员定向触达 · 预计接收 {selectedIds.length} 人</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
               <OptionSheet value={roleFilter} options={[{value:'member',label:'普通成员'},{value:'admin',label:'管理员'},{value:'all',label:'所有角色'}]} onChange={setRoleFilter} buttonText={roleFilter==='all'?'所有角色':roleFilter==='admin'?'管理员':'普通成员'} title="成员角色" buttonStyle={SHEET_BTN} />
@@ -767,12 +792,12 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {groups.length === 0 && <button type="button" className="mini ghost" style={{ marginBottom: 8 }} onClick={() => void saveSelectedGroup()}>将当前名单保存为分组</button>}
             {members.length === 0
               ? <p style={mut}>正在加载成员名单…</p>
-              : <div style={{ maxHeight: 190, overflowY: 'auto', borderTop: '1px solid rgba(34,49,74,.08)' }}>
+              : <div style={{ maxHeight: 190, overflowY: 'auto', borderTop: '1px solid rgba(43,33,19,.08)' }}>
                 {members.map(m => (
-                  <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 2px', fontSize: 13.5, color: '#22314a', cursor: 'pointer' }}>
+                  <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 2px', fontSize: 13.5, color: '#2b2113', cursor: 'pointer' }}>
                     <input type="checkbox" checked={selectedIds.includes(m.id)} onChange={() => toggleTarget(m.id)} />
                     <span style={{ flex: 1 }}>{m.label}</span>
-                    <span style={{ color: '#817669', fontSize: 11.5 }}>{m.role==='super_admin'?'超级管理员':m.role==='admin'?'管理员':'成员'}</span>
+                    <span style={{ color: '#7a6a55', fontSize: 11.5 }}>{m.role==='super_admin'?'超级管理员':m.role==='admin'?'管理员':'成员'}</span>
                   </label>
                 ))}
               </div>}
@@ -782,13 +807,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         {kind === 'refresh' && (
           <p style={{ ...mut, margin: '0 0 8px' }}>远程刷新不用填标题和正文，发布后成员的页面会自动刷新一次；谁刷新了会记在下面的回执名单里。</p>
         )}
-        <input style={inputStyle} value={title} onChange={e => setTitle(e.target.value)} maxLength={60}
-          placeholder={kind === 'location' ? '标题（留空用「位置共享邀请」）' : kind === 'vote' ? '投票问题（标题，必填）' : kind === 'app_update' ? '标题（选版本后自动带入，可改）' : '弹窗标题'} />
-        <textarea style={{ ...inputStyle, marginTop: 8, minHeight: 76, resize: 'vertical' }} value={body} onChange={e => setBody(e.target.value)} maxLength={500}
-          placeholder={kind === 'location' ? '说明为什么想收集大家的城市 / 地区（会显示在弹窗里）' : kind === 'vote' ? '补充说明（可留空）' : kind === 'form' ? '说明要收集什么（会显示在弹窗里）' : kind === 'signup' ? '活动说明：时间、地点、要带什么' : kind === 'app_update' ? '更新说明（选版本后自动带入，可改）' : '弹窗正文'} />
+        <div className="admin-pro-field">
+          <label htmlFor="admin-broadcast-title">弹窗标题</label>
+          <input id="admin-broadcast-title" style={inputStyle} value={title} onChange={e => setTitle(e.target.value)} maxLength={60}
+            placeholder={kind === 'location' ? '标题（留空用「位置共享邀请」）' : kind === 'vote' ? '投票问题（标题，必填）' : kind === 'app_update' ? '标题（选版本后自动带入，可改）' : '弹窗标题'} />
+        </div>
+        <div className="admin-pro-field">
+          <label htmlFor="admin-broadcast-body">弹窗正文</label>
+          <textarea id="admin-broadcast-body" style={{ ...inputStyle, minHeight: 76, resize: 'vertical' }} value={body} onChange={e => setBody(e.target.value)} maxLength={500}
+            placeholder={kind === 'location' ? '说明为什么想收集大家的城市 / 地区（会显示在弹窗里）' : kind === 'vote' ? '补充说明（可留空）' : kind === 'form' ? '说明要收集什么（会显示在弹窗里）' : kind === 'signup' ? '活动说明：时间、地点、要带什么' : kind === 'app_update' ? '更新说明（选版本后自动带入，可改）' : '弹窗正文'} />
+        </div>
         {kind === 'vote' && (
-          <textarea style={{ ...inputStyle, marginTop: 8, minHeight: 88, resize: 'vertical' }} value={optionsText} onChange={e => setOptionsText(e.target.value)} maxLength={300}
-            placeholder={'投票选项，一行一个，至少 2 个、最多 6 个\n例如：\n周六\n周日'} />
+          <div className="admin-pro-field">
+            <label htmlFor="admin-broadcast-options">投票选项 · 一行一个，至少 2 个、最多 6 个</label>
+            <textarea id="admin-broadcast-options" style={{ ...inputStyle, minHeight: 88, resize: 'vertical' }} value={optionsText} onChange={e => setOptionsText(e.target.value)} maxLength={300}
+              placeholder={'投票选项，一行一个，至少 2 个、最多 6 个\n例如：\n周六\n周日'} />
+          </div>
         )}
         {(kind === 'popup' || kind === 'app_update') && (
           <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
@@ -808,7 +842,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <p style={{ ...mut, margin: 0 }}>展示次数从成员实际看到弹窗时计数；跳转仅支持站内路径。默认只展示一次。</p>
           </div>
         )}
-        <div style={rowBtn}>
+        <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
           <button type="button" className="pri" style={{ width: 'auto', padding: '10px 22px' }} disabled={busy} onClick={() => void publish()}>
             {busy ? '发布中…' : whenMode === 'later' ? '预约发布' : '发布'}
           </button>
@@ -816,29 +850,28 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         </div>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>发布记录与回执</h3>
-        {list.length > 0 && (
-          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', margin: '0 0 10px' }}>
-            {([
-              ['进行中', stateCounts.active],
-              ['待发布', stateCounts.scheduled],
-              ['已过期', stateCounts.expired],
-              ['已撤回', stateCounts.revoked],
-            ] as const).map(([label, n]) => (
-              <span key={label} style={{ fontSize: 11.5, color: '#22314a', border: '1px solid rgba(34,49,74,.18)', borderRadius: 99, padding: '3px 10px', background: '#fff' }}>
-                {label} {n}
-              </span>
-            ))}
+      <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">发布记录与回执</h3>
+            <p className="admin-pro-panel-sub">点「看回执名单」展开投票票数、触达记录与逐人回执；撤回后还没看到的成员就不会再收到。</p>
           </div>
-        )}
-        {list.length === 0 && <p style={mut}>还没有发过广播弹窗。</p>}
+          <span className="admin-pro-panel-count">共 {list.length} 条</span>
+        </div>
+        <div className="admin-pro-stat-grid">
+          <AdminStatCard label="进行中" value={stateCounts.active} unit="条" hint="成员下一轮同步时看到" />
+          <AdminStatCard label="待发布" value={stateCounts.scheduled} unit="条" hint="到预约时间自动生效" />
+          <AdminStatCard label="已过期" value={stateCounts.expired} unit="条" hint="过期后不再展示" />
+          <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
+        </div>
+        {list.length === 0 && <p className="admin-pro-empty">还没有发过广播弹窗。</p>}
         {list.map(row => (
-          <div key={row.id} style={{ borderTop: '1px solid rgba(34,49,74,.08)', padding: '10px 0' }}>
+          <div key={row.id} className="admin-pro-feedback-item">
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14, color: '#22314a' }}>{row.title || '（无标题）'}</strong>
-              <span style={{ fontSize: 12, color: '#817669' }}>
-                {KIND_LABEL[row.kind]} · {AUDIENCE_LABEL[row.audience]} · {stateOf(row)} · {timeAgo(row.created_at)}
+              <strong style={{ fontSize: 14, color: '#2b2113' }}>{row.title || '（无标题）'}</strong>
+              <span className={['admin-pro-status-pill', statePill(row)].join(' ')}>{stateOf(row)}</span>
+              <span style={{ fontSize: 12, color: '#7a6a55' }}>
+                {KIND_LABEL[row.kind]} · {AUDIENCE_LABEL[row.audience]} · {timeAgo(row.created_at)}
               </span>
               <span style={{ flex: 1 }} />
               <button type="button" className="mini ghost" onClick={() => void toggleDetail(row)}>
@@ -922,30 +955,30 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                   </div>
                 )}
                 {!loadingDetail && deliveryRows.length > 0 && (
-                  <div style={{ margin: '0 0 10px', padding: '8px 10px', border: '1px solid rgba(34,49,74,.12)', borderRadius: 10, background: '#fff' }}>
+                  <div style={{ margin: '0 0 10px', padding: '8px 10px', border: '1px solid rgba(43,33,19,.12)', borderRadius: 10, background: '#fff' }}>
                     <strong style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>触达记录 · {deliveryRows.length} 位收件人</strong>
                     {deliveryRows.map(item => (
-                      <div key={item.user_id} style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', padding: '5px 0', borderTop: '1px dashed rgba(34,49,74,.08)', fontSize: 12.5 }}>
+                      <div key={item.user_id} style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', padding: '5px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 12.5 }}>
                         <strong>{names[item.user_id] ?? '成员'}</strong>
                         <span>{item.first_viewed_at ? '已查看' : '尚未查看'}</span>
                         <span>{item.view_count} 次展示</span>
                         <span>{item.click_count} 次点击</span>
-                        <span style={{ color: '#817669' }}>送达 {timeAgo(item.created_at)}</span>
-                        {item.first_viewed_at && <span style={{ color: '#817669' }}>查看 {timeAgo(item.first_viewed_at)}</span>}
-                        {item.clicked_at && <span style={{ color: '#817669' }}>点击 {timeAgo(item.clicked_at)}</span>}
+                        <span style={{ color: '#7a6a55' }}>送达 {timeAgo(item.created_at)}</span>
+                        {item.first_viewed_at && <span style={{ color: '#7a6a55' }}>查看 {timeAgo(item.first_viewed_at)}</span>}
+                        {item.clicked_at && <span style={{ color: '#7a6a55' }}>点击 {timeAgo(item.clicked_at)}</span>}
                       </div>
                     ))}
                   </div>
                 )}
                 {!loadingDetail && respondents.map(r => (
-                  <div key={r.user_id} style={{ display: 'flex', gap: 8, padding: '6px 0', borderTop: '1px dashed rgba(34,49,74,.08)', fontSize: 13, color: '#22314a', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div key={r.user_id} style={{ display: 'flex', gap: 8, padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap', alignItems: 'center' }}>
                     <strong>{names[r.user_id] ?? '成员'}</strong>
                     <span>{statusLabel(row.kind, r.status)}</span>
-                    {r.region && <span style={{ color: '#817669' }}>{r.region}</span>}
+                    {r.region && <span style={{ color: '#7a6a55' }}>{r.region}</span>}
                     {r.answer && (r.status === 'voted' || r.status === 'submitted') && (
-                      <span style={{ color: '#4a4438', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{r.status === 'voted' ? `投了「${r.answer}」` : r.answer}</span>
+                      <span style={{ color: '#2b2113', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{r.status === 'voted' ? `投了「${r.answer}」` : r.answer}</span>
                     )}
-                    <span style={{ color: '#817669' }}>{timeAgo(r.updated_at)}</span>
+                    <span style={{ color: '#7a6a55' }}>{timeAgo(r.updated_at)}</span>
                     {(r.status === 'declined' || (row.kind === 'location' && r.status === 'denied')) && (
                       <button type="button" className="mini ghost" onClick={() => void poke(row, [r.user_id])}>单独催办</button>
                     )}
@@ -955,7 +988,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             )}
           </div>
         ))}
-        <div style={rowBtn}>
+        <div className="admin-pro-actions-row" style={{ marginTop: 10, marginBottom: 0 }}>
           <button type="button" className="mini ghost" onClick={() => void load()}>刷新</button>
         </div>
       </div>
@@ -967,19 +1000,19 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               {([['modal', '弹窗预览'], ['banner', '横幅预览']] as const).map(([mode, label]) => (
                 <button key={mode} type="button" role="tab" aria-selected={previewMode === mode}
                   onClick={() => setPreviewMode(mode)}
-                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#22314a' : '#fff', color: previewMode === mode ? '#fff' : '#22314a', borderColor: previewMode === mode ? '#22314a' : 'rgba(34,49,74,.25)' }}>
+                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#2b2113' : '#fff', color: previewMode === mode ? '#fff' : '#2b2113', borderColor: previewMode === mode ? '#2b2113' : 'rgba(43,33,19,.25)' }}>
                   {label}
                 </button>
               ))}
             </div>
             {previewMode === 'banner' ? (
-              <div style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid rgba(34,49,74,.2)', borderRadius: 14, padding: '13px 15px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(15,23,42,.18)' }}>
+              <div style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid rgba(43,33,19,.2)', borderRadius: 14, padding: '13px 15px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(15,23,42,.18)' }}>
                 <div style={{ flex: 1, minWidth: 180 }}>
-                  <div style={{ fontSize: 11, color: '#817669' }}>{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
-                  <div style={{ fontSize: 14.5, fontWeight: 750, color: '#22314a', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
-                  {body.trim() && <div style={{ fontSize: 12.5, color: '#4a4438', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
+                  <div style={{ fontSize: 11, color: '#7a6a55' }}>{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 750, color: '#2b2113', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
+                  {body.trim() && <div style={{ fontSize: 12.5, color: '#2b2113', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
                 </div>
-                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#22314a', color: '#fff', borderColor: '#22314a', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
+                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#2b2113', color: '#fff', borderColor: '#2b2113', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
                 <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览，仅预览效果，不会真的发送、不会记录任何回执。</p>
               </div>
             ) : (

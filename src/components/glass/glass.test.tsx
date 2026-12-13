@@ -231,3 +231,26 @@ describe('GlassDialog', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
+
+describe('glass-force-light（2026-12-14 私信深色糊字修复）', () => {
+  it('GlassTabs：className 透传到根节点，Friends 可挂 glass-force-light 强制浅色', () => {
+    render(
+      <GlassTabs
+        options={[{ value: 'private', label: '私信' }, { value: 'notifications', label: '消息' }]}
+        value="private"
+        onChange={() => {}}
+        className="glass-force-light"
+      />,
+    );
+    const group = screen.getByRole('radiogroup');
+    expect(group.parentElement?.className).toContain('glass-force-light');
+    expect(screen.getByRole('radio', { name: '消息' })).not.toBeNull();
+  });
+  it('GlassSearch：className 透传到根节点，Friends/Chat 可挂 glass-force-light', () => {
+    const { container } = render(
+      <GlassSearch query="" onQueryChange={() => {}} label="搜索聊天" placeholder="搜索聊天" className="glass-force-light" />,
+    );
+    expect((container.firstChild as HTMLElement).className).toContain('glass-force-light');
+    expect(screen.getByLabelText('搜索聊天')).not.toBeNull();
+  });
+});

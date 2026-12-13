@@ -293,3 +293,22 @@ SOFTWARE.
     function and search logic are unchanged.
 - License: MIT (Dinggao free pieces; no copyright notice is embedded in the
   upstream single-file demos, so attribution is recorded here).
+
+## Dinggao — 陀螺仪谐振器 / 谐振微点波场（D5 批次）
+
+- Site: https://dinggao.design/
+- Adapted sources (free MIT pieces, single-file demos, zero external links):
+  `motion-gyro-resonator.html` (3D gyroscopic optical resonator),
+  `motion-harmonic-wave.html` (3D harmonic micro-dot wave field).
+- Local adaptations:
+  - `src/components/dg/GyroOrb.tsx` + `src/components/dg/dg.css` — the resonator
+    rewritten in pure 2D Canvas as three-axis gyro rings (light-theme adapted);
+    wired to the thinking state (`src/components/fx/ThinkingOrb.tsx`), state
+    semantics and reduced-motion single-frame fallback unchanged; 2D canvas
+    unavailable falls back to the original three dots.
+  - `src/components/dg/HarmonicWaveField.tsx` + `src/components/dg/dg.css` — the
+    wave field rewritten in pure 2D Canvas as a dot-matrix wave band on the
+    Discover page (`src/pages/Discover.tsx`); pointer ripples, off-screen pause.
+  - 双液滴光学透镜（motion-dual-droplet）本批跳过未落地：首页首屏已有 WebGL 的
+    Iridescence，再加一个 WebGL2 上下文违反“一次只跑一个 WebGL 效果”红线。
+- License: MIT

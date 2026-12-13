@@ -1,4 +1,6 @@
-/* Dinggao 免费 MIT 动效 · dg.css（D2 控件 + D3 玻璃互动共用，2026-12-13）。
+@import '../fx/glass.css';
+
+/* Dinggao 免费 MIT 动效 · dg.css（D2 控件 + D3 玻璃互动 + D5 氛围互动共用，2026-12-13）。
    原版：dinggao.design 单文件演示，零外链、自包含，MIT；署名见
    THIRD_PARTY_NOTICES.md 的 Dinggao 一节（D3 批次所加）。
    落站改写：原版是全屏 WebGL2/2D Canvas 演示循环；这里只取效果本身，
@@ -9,8 +11,11 @@
    但不复用 .fx-glass 类（该类按 glass.css 头注只许 Dock 与灵动岛表面使用）。
    颜色不新造色板：天青取 Dinggao 原版，暖橙取站内主按钮渐变。
    三方合并说明：D2（流体开关 DgFluidToggle + 分段胶囊 DgSegmentedCapsule）
-   与 D3（形变胶囊 / 轨道放大镜 / 高光指令栏）共用此文件；两批类名与
-   keyframes 无重叠，底部的暂停与减动效一节为两批共用，改动时两批同查。 */
+   与 D3（形变胶囊 / 轨道放大镜 / 高光指令栏）共用此文件；D5（双液滴透镜 /
+   陀螺仪谐振器 / 谐振波场）追加在文件末尾，三批类名与 keyframes 无重叠，
+   底部的暂停与减动效一节为多批共用，改动时各批同查。
+   D5 的透镜/波场卡片复用 fx/glass.css 的玻璃 token（边框/阴影变量），
+   故文件首行 @import 玻璃 token（只取变量，不用 .fx-glass 类）。 */
 
 /* ============ 1. 液态玻璃形变操作胶囊 DgLiquidPill ============ */
 .dg-liquid-pill-wrap { position: relative; display: block; }
@@ -443,4 +448,53 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
   .dg-seg-pill { transition-duration: 0.15s; transition-timing-function: ease; }
   .dg-seg-pill-glass.is-stretching { animation: none; }
   .dg-seg > button { transition: none; }
+}
+
+/* ============ D5 氛围互动：陀螺仪谐振器 / 谐振微点波场 ============
+   两件都不用 backdrop-filter（陀螺是透明 canvas，波场是 canvas 自绘），
+   不与站内已有的毛玻璃层嵌套。
+   注：双液滴透镜（motion-dual-droplet）原定落首页标题彩蛋，因首页首屏
+   已有 WebGL 的 Iridescence、再加一个 WebGL2 上下文违反“一次只跑一个
+   WebGL 效果”红线，本批跳过不落地（见计划底稿）。 */
+
+/* ---- 1. 陀螺仪谐振器（ThinkingOrb 思考态） ---- */
+.dg-gyro-canvas {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: block;
+}
+
+/* ---- 2. 谐振微点波场（发现页视觉中心） ---- */
+.dg-wave-band {
+  position: relative;
+  margin: 14px 14px 0;
+  height: 240px;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--fx-glass-border);
+  box-shadow: var(--fx-glass-shadow);
+  background: linear-gradient(180deg, #edf3fa 0%, #e2ebf5 100%);
+  cursor: crosshair;
+}
+
+.dg-wave-band canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .dg-wave-band {
+    height: 280px;
+    margin: 16px 20px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-wave-band {
+    cursor: default;
+  }
 }

@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_DOCK_ORDER,
+  DOCK_DRAG_MOUSE_START_PX,
+  DOCK_DRAG_TOUCH_CANCEL_PX,
+  DOCK_DRAG_TOUCH_HOLD_MS,
   DOCK_JIGGLE_STORAGE_KEY,
+  clampDragCenterX,
+  dropIndexForX,
   jigglePhaseFor,
   loadDockOrder,
   moveDockTab,
@@ -116,5 +121,43 @@ describe('jigglePhaseFor（抖动相位）', () => {
       expect(p.delayMs).toBeLessThanOrEqual(0);
       expect(p.delayMs).toBeGreaterThanOrEqual(-450);
     }
+  });
+});
+
+describe('domvybe 按压判定常量', () => {
+  it('鼠标 6px 起拖、手指静按 320ms 起拖、320ms 前横移超 8px 取消', () => {
+    expect(DOCK_DRAG_MOUSE_START_PX).toBe(6);
+    expect(DOCK_DRAG_TOUCH_HOLD_MS).toBe(320);
+    expect(DOCK_DRAG_TOUCH_CANCEL_PX).toBe(8);
+  });
+});
+
+describe('dropIndexForX（按静止位置算落点，不靠速度）', () => {
+  // 四个槽位静止中心 60/150/240/330。
+  const slots = [60, 150, 240, 330];
+  it('离哪个槽中心最近就落哪个槽（过中点才算进下一槽）', () => {
+    expect(dropIndexForX(60, slots)).toBe(0);
+    expect(dropIndexForX(100, slots)).toBe(0);
+    expect(dropIndexForX(200, slots)).toBe(2);
+    expect(dropIndexForX(230, slots)).toBe(2);
+    expect(dropIndexForX(300, slots)).toBe(3);
+    expect(dropIndexForX(330, slots)).toBe(3);
+  });
+  it('正好压在两槽中点上落左槽（确定性，不抖）', () => {
+    expect(dropIndexForX(105, slots)).toBe(0);
+    expect(dropIndexForX(195, slots)).toBe(1);
+  });
+  it('停住不动也算得出落点（速度为零不是问题）', () => {
+    expect(dropIndexForX(260, slots)).toBe(2);
+  });
+});
+
+describe('clampDragCenterX（拖不出 Dock 边缘）', () => {
+  it('夹在两端栏中心之间', () => {
+    expect(clampDragCenterX(60, 60, 330)).toBe(60);
+    expect(clampDragCenterX(330, 60, 330)).toBe(330);
+    expect(clampDragCenterX(10, 60, 330)).toBe(60);
+    expect(clampDragCenterX(500, 60, 330)).toBe(330);
+    expect(clampDragCenterX(200, 60, 330)).toBe(200);
   });
 });

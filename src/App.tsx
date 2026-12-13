@@ -700,7 +700,7 @@ function Shell() {
     dockLongPressTriggered.current = false;
   };
   useEffect(() => () => clearDockLongPress(), []);
-  // 抖动模式：Esc 退出（Reorder 自己的 Esc 是恢复键盘抓取的顺序，两边不冲突）。
+  // 抖动模式：Esc 退出编辑（拖动中按 Esc 先由 FloatingDock 取消拖拽、弹回原位）。
   useEffect(() => {
     if (!dockEditing) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDockEditing(false); };
@@ -2000,7 +2000,7 @@ function Shell() {
               editing={dockEditing}
               onOrderChange={handleDockOrderChange}
               onItemChange={(id) => {
-                // 抖动编辑模式里点按不切页（只拖动换位；Reorder 的拖后点按已由它自己吞掉）。
+                // 抖动编辑模式里点按不切页（只拖动换位；拖完紧跟的 click 由 FloatingDock 吞掉）。
                 if (dockEditing) return;
                 if (dockLongPressTriggered.current) return;
                 const target = TABS.find((tab) => tab.to === id);

@@ -2,11 +2,13 @@ import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { downscaleImage } from '../../lib/media';
-import { card, h3, mut, rowBtn, alog } from './shared';
+import { mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import OptionSheet from '../../components/OptionSheet';
 import { tableHasColumn } from '../../lib/dbColumns';
 import AdminDateTimePicker, { defaultScheduleISO, formatShanghai } from '../../components/AdminDateTimePicker';
+import AdminProTable from '../../components/admin-pro/AdminProTable';
+import AdminStatCard from '../../components/admin-pro/AdminStatCard';
 
 const EXP_OPTIONS = [
   { value: '0', label: '不过期' },
@@ -23,6 +25,18 @@ const POPUP_OPTIONS = [
   { value: '999', label: '每次都弹' },
 ];
 const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5 } as const;
+
+// Pro 重做：公告是内容发布流（编辑 + 定时 + 状态队列），不用旧 card 布局；
+// 版式借 TryGhost/Ghost 的发布流程（约 56.0k stars，MIT）：草稿 / 定时 /
+// 已发布 / 已过期四态 + 顶部汇总卡，列表照 react-admin List（约 27.0k★）
+// 排成搜索 + 状态筛选 + 行内操作；改定时走 B3 同款底部 sheet。数据查询、
+// 发布/置顶/弹窗/受众/定时与软删口径一字不动。
+const BOARD_STATUS_PILL: Record<string, string> = {
+  draft: 'is-waiting',
+  scheduled: 'is-info',
+  published: 'is-healthy',
+  expired: 'is-warning',
+};
 
 /* ---------------- 内容审核 ---------------- */
 export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: (s: string) => void; isSuper: boolean }) {
@@ -41,7 +55,6 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAt, setEditAt] = useState(defaultScheduleISO);
   const [list, setList] = useState<any[]>([]);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'scheduled' | 'published' | 'expired'>('all');
   // 草稿字段随迁移上线：迁移前列不存在，草稿入口先隐藏（探测到列才显示），
   // 避免按不存在的列写库；后端 bm_sel 与触发器是真正的强制点。
   const [draftReady, setDraftReady] = useState(false);
@@ -53,7 +66,6 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     if (n.expires_at && new Date(n.expires_at).getTime() <= Date.now()) return { key: 'expired', label: '已过期', cls: 'is-muted' };
     return { key: 'published', label: '已发布', cls: 'is-ok' };
   }
-  const shownList = list.filter(n => statusFilter === 'all' || boardStatus(n).key === statusFilter);
   const POP_CYCLE = ['0', '1', '2', '3', '999'];
   const popLabel = (v: any) => ({ '0': '关', '1': '1次', '2': '2次', '3': '3次', '999': '每次' } as any)[String(v ?? '0')] ?? '关';
   async function load() {
@@ -157,95 +169,144 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     if (!error) { await alog('notice_hide', { id }); load(); }
     else setMsg('失败：' + adminErrorMessage(error));
   }
+  const counts = {
+    draft: list.filter(n => boardStatus(n).key === 'draft').length,
+    scheduled: list.filter(n => boardStatus(n).key === 'scheduled').length,
+    published: list.filter(n => boardStatus(n).key === 'published').length,
+    expired: list.filter(n => boardStatus(n).key === 'expired').length,
+  };
+  type BoardRow = any & { status: 'draft' | 'scheduled' | 'published' | 'expired' };
+  const rows: BoardRow[] = list.map(n => ({ ...n, status: boardStatus(n).key }));
+  const editingRow = editingId === null ? null : list.find(n => n.id === editingId) ?? null;
+  const editingScheduled = !!editingRow && !editingRow.is_draft && editingRow.publish_at && new Date(editingRow.publish_at).getTime() > Date.now();
+  const statusFilterOptions = draftReady
+    ? [{ value: 'draft', label: '草稿' }, { value: 'scheduled', label: '定时中' }, { value: 'published', label: '已发布' }, { value: 'expired', label: '已过期' }]
+    : [{ value: 'scheduled', label: '定时中' }, { value: 'published', label: '已发布' }, { value: 'expired', label: '已过期' }];
   return (
-    <div className="admin-announcements-page" style={card}>
-      <h3 style={h3}>首页 16:9 横幅</h3>
-      {!isSuper && <p style={mut}>首页横幅只有超级管理员能修改，你可以查看当前设置。</p>}
-      {isSuper && <>
-      <p style={mut}>在这里设置首页横幅文字和图片；可以直接上传一张图片（建议横向 16:9、不超过 5MB），也可以粘贴图片的 HTTPS 地址。</p>
-      <input value={bannerText} onChange={e=>setBannerText(e.target.value)} maxLength={100} placeholder="横幅标题文字" />
-      <input value={bannerUrl} onChange={e=>setBannerUrl(e.target.value)} placeholder="图片 HTTPS 地址（可留空）" />
-      <input ref={bannerFileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{ void uploadBanner(e.target.files?.[0]); e.target.value=''; }} />
-      <div style={rowBtn}><button className="pri" style={{width:'auto',padding:'10px 20px'}} disabled={bannerBusy} onClick={()=>void saveBanner()}>{bannerBusy?'保存中…':'保存横幅'}</button><button className="mini ghost" disabled={bannerBusy || bannerUploading} onClick={()=>bannerFileRef.current?.click()}>{bannerUploading?'上传中…':'上传图片'}</button><button className="mini ghost" disabled={bannerBusy} onClick={()=>{ setBannerUrl(''); void saveBanner(''); }}>移除图片</button></div>
-      </>}
-      <hr style={{border:0,borderTop:'1px solid #e5e7eb',margin:'18px 0'}} />
-      <h3 style={h3}>公告管理</h3>
-      <input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="公告标题（可选）" style={{ marginBottom: 8 }} />
-      <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500} placeholder="写公告…" style={{ width: '100%' }} />
-      <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={() => void post(false)}>发布公告</button>
-        {draftReady && <button className="mini ghost" style={{ minHeight: 44, padding: '10px 18px' }} onClick={() => void post(true)}>存草稿</button>}
-        {draftReady && <span style={mut}>草稿只有管理员能看到，发布后成员才看得到。</span>}
-        <span style={mut}>过期：</span>
-        <OptionSheet title="公告过期" value={exp} options={EXP_OPTIONS} onChange={setExp}
-          buttonText={EXP_OPTIONS.find(o => o.value === exp)?.label ?? '不过期'} buttonStyle={SHEET_BTN} />
-        <span style={mut}>登录弹窗：</span>
-        <OptionSheet title="登录弹窗次数" value={popupTimes} options={POPUP_OPTIONS} onChange={setPopupTimes}
-          buttonText={POPUP_OPTIONS.find(o => o.value === popupTimes)?.label ?? '不弹窗'} buttonStyle={SHEET_BTN} />
-        <span style={mut}>可见：</span>
-        <button className="mini" aria-pressed={audience === 'all'} style={audience === 'all' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('all')}>全部</button>
-        <button className="mini" aria-pressed={audience === 'app'} style={audience === 'app' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('app')}>仅软件版</button>
-        <span style={mut}>发布时间：</span>
-        <button className="mini" aria-pressed={scheduleMode === 'now'} style={scheduleMode === 'now' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('now')}>立即发布</button>
-        <button className="mini" aria-pressed={scheduleMode === 'later'} style={scheduleMode === 'later' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('later')}>定时发布</button>
+    <div className="admin-announcements-page">
+      <div className="admin-pro-stat-grid">
+        <AdminStatCard label="草稿" value={counts.draft} unit="条" hint="只有管理员能看到" />
+        <AdminStatCard label="定时中" value={counts.scheduled} unit="条" hint="到时自动发布" />
+        <AdminStatCard label="已发布" value={counts.published} unit="条" hint="成员正在看到" />
+        <AdminStatCard label="已过期" value={counts.expired} unit="条" hint="过期后不再展示" />
       </div>
-      {scheduleMode === 'later' && (
-        <div style={{ marginTop: 8 }}>
-          <AdminDateTimePicker value={scheduleAt} onChange={setScheduleAt} />
+
+      <section className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div><h3 className="admin-pro-panel-title">首页 16:9 横幅</h3><p className="admin-pro-panel-sub">设置首页横幅文字和图片；可以直接上传一张图片（建议横向 16:9、不超过 5MB），也可以粘贴图片的 HTTPS 地址。</p></div>
+          <span className="admin-pro-panel-count">{isSuper ? '仅超级管理员可修改' : '仅超级管理员可修改，你可以查看当前设置'}</span>
+        </div>
+        {isSuper && <>
+        <div className="admin-pro-field"><label>横幅标题文字</label><input value={bannerText} onChange={e=>setBannerText(e.target.value)} maxLength={100} placeholder="横幅标题文字" /></div>
+        <div className="admin-pro-field"><label>图片 HTTPS 地址（可留空）</label><input value={bannerUrl} onChange={e=>setBannerUrl(e.target.value)} placeholder="图片 HTTPS 地址（可留空）" /></div>
+        <input ref={bannerFileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{ void uploadBanner(e.target.files?.[0]); e.target.value=''; }} />
+        <div className="admin-pro-actions-row"><button className="pri" style={{width:'auto',padding:'10px 20px'}} disabled={bannerBusy} onClick={()=>void saveBanner()}>{bannerBusy?'保存中…':'保存横幅'}</button><button className="mini ghost" disabled={bannerBusy || bannerUploading} onClick={()=>bannerFileRef.current?.click()}>{bannerUploading?'上传中…':'上传图片'}</button><button className="mini ghost" disabled={bannerBusy} onClick={()=>{ setBannerUrl(''); void saveBanner(''); }}>移除图片</button></div>
+        </>}
+      </section>
+
+      <section className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div><h3 className="admin-pro-panel-title">公告管理</h3><p className="admin-pro-panel-sub">发布后成员可见；草稿只有管理员能看到，定时到点自动发布。</p></div>
+          <span className="admin-pro-panel-count">共 {list.length} 条</span>
+        </div>
+        <div className="admin-pro-field"><label>公告标题（可选）</label><input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="公告标题（可选）" /></div>
+        <div className="admin-pro-field"><label>公告内容</label><textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500} placeholder="写公告…" style={{ width: '100%' }} /></div>
+        <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={() => void post(false)}>发布公告</button>
+          {draftReady && <button className="mini ghost" style={{ minHeight: 44, padding: '10px 18px' }} onClick={() => void post(true)}>存草稿</button>}
+          {draftReady && <span style={mut}>草稿只有管理员能看到，发布后成员才看得到。</span>}
+          <span style={mut}>过期：</span>
+          <OptionSheet title="公告过期" value={exp} options={EXP_OPTIONS} onChange={setExp}
+            buttonText={EXP_OPTIONS.find(o => o.value === exp)?.label ?? '不过期'} buttonStyle={SHEET_BTN} />
+          <span style={mut}>登录弹窗：</span>
+          <OptionSheet title="登录弹窗次数" value={popupTimes} options={POPUP_OPTIONS} onChange={setPopupTimes}
+            buttonText={POPUP_OPTIONS.find(o => o.value === popupTimes)?.label ?? '不弹窗'} buttonStyle={SHEET_BTN} />
+          <span style={mut}>可见：</span>
+          <button className="mini" aria-pressed={audience === 'all'} style={audience === 'all' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('all')}>全部</button>
+          <button className="mini" aria-pressed={audience === 'app'} style={audience === 'app' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('app')}>仅软件版</button>
+          <span style={mut}>发布时间：</span>
+          <button className="mini" aria-pressed={scheduleMode === 'now'} style={scheduleMode === 'now' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('now')}>立即发布</button>
+          <button className="mini" aria-pressed={scheduleMode === 'later'} style={scheduleMode === 'later' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('later')}>定时发布</button>
+        </div>
+        {scheduleMode === 'later' && (
+          <div style={{ marginTop: 8 }}>
+            <AdminDateTimePicker value={scheduleAt} onChange={setScheduleAt} />
+          </div>
+        )}
+      </section>
+
+      <section className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div><h3 className="admin-pro-panel-title">公告列表</h3><p className="admin-pro-panel-sub">最近 20 条管理员公告；撤下是软删除，进回收站。</p></div>
+        </div>
+        <AdminProTable<BoardRow>
+          columns={[
+            { key: 'content', label: '公告', render: n => {
+              const scheduled = !n.is_draft && n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+              return <>
+                <div className="admin-pro-cell-text">{n.title && <b>{n.title} </b>}{(n.content || '').slice(0, 80)}</div>
+                <div className="admin-pro-cell-sub">{(n.created_at || '').slice(0, 16).replace('T', ' ')}
+                  {n.expires_at ? ` · 过期 ${n.expires_at.slice(0, 16).replace('T', ' ')}` : ' · 不过期'}
+                  {(n.popup_on_login || (n.popup_times ?? 0) > 0) ? ` · 弹窗${popLabel(n.popup_times)}` : ''}{n.audience === 'app' ? ' · 仅软件版' : ''}
+                  {scheduled ? ' · 到时前成员看不到' : ''}</div>
+              </>;
+            } },
+            { key: 'status', label: '状态', render: n => {
+              const st = boardStatus(n);
+              const scheduled = !n.is_draft && n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+              return <>
+                <span className={['admin-pro-status-pill', BOARD_STATUS_PILL[st.key] ?? 'is-waiting'].join(' ')}>{st.label}</span>
+                {scheduled && <div className="admin-pro-cell-sub">定时 · {formatShanghai(n.publish_at)}</div>}
+              </>;
+            } },
+            { key: 'actions', label: '操作', render: n => {
+              const scheduled = !n.is_draft && n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+              const st = boardStatus(n);
+              return <div style={rowBtn}>
+                {st.key === 'draft' && <button className="mini" onClick={() => void publishDraft(n)}>发布</button>}
+                <button className="mini ghost" onClick={() => togglePin(n)}>{n.is_pinned ? '取消置顶' : '置顶'}</button>
+                <button className="mini ghost" onClick={() => cyclePopup(n)}>弹窗：{popLabel(n.popup_times ?? (n.popup_on_login ? 1 : 0))}</button>
+                <button className="mini ghost" onClick={() => cycleAudience(n)}>受众：{n.audience === 'app' ? '仅软件版' : '全部'}</button>
+                {scheduled
+                  ? <button className="mini ghost" onClick={() => setSchedule(n, null)}>取消定时，立即发布</button>
+                  : <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(defaultScheduleISO()); }}>改定时（下线待发）</button>}
+                {scheduled && <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(n.publish_at); }}>改时间</button>}
+                <button className="mini danger" onClick={() => del(n.id)}>撤下</button>
+              </div>;
+            } },
+          ]}
+          rows={rows}
+          rowKey={n => n.id}
+          searchKeys={n => `${n.title ?? ''} ${n.content ?? ''}`}
+          searchPlaceholder="搜索公告标题或内容"
+          filters={[{ key: 'status', label: '状态', options: statusFilterOptions }]}
+          pageSize={10}
+          emptyText="暂无公告"
+          ariaLabel="公告列表"
+        />
+      </section>
+
+      {editingRow && (
+        <div role="dialog" aria-modal="true" aria-label="修改发布时间" className="admin-pro-sheet-backdrop" onClick={() => setEditingId(null)}>
+          <div className="admin-pro-sheet" onClick={event => event.stopPropagation()}>
+            <div className="admin-pro-sheet-head">
+              <div className="admin-pro-sheet-title">修改发布时间</div>
+              <button type="button" className="mini ghost" onClick={() => setEditingId(null)}>关闭</button>
+            </div>
+            <div className="admin-pro-sheet-meta">
+              {editingRow.title && <><b>{editingRow.title}</b><br /></>}{(editingRow.content || '').slice(0, 80)}
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <AdminDateTimePicker value={editAt} onChange={setEditAt} />
+            </div>
+            <div className="admin-pro-inline-editor">
+              <button className="mini" onClick={() => setSchedule(editingRow, editAt)}>确认定时</button>
+              <button className="mini ghost" onClick={() => setEditingId(null)}>取消</button>
+            </div>
+            {!editingScheduled && <p className="admin-pro-warn">确认后这条公告会先下线，到所选时间再自动发布。</p>}
+          </div>
         </div>
       )}
-      <div style={{ marginTop: 12 }}>
-        <div className="rv-filter-row" style={{ marginBottom: 10 }}>
-          {((draftReady
-            ? [['all', '全部'], ['draft', '草稿'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']]
-            : [['all', '全部'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']]) as Array<[typeof statusFilter, string]>).map(([v, l]) => (
-            <button key={v} className={'mini' + (statusFilter === v ? '' : ' ghost')} aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)}>
-              {l}{v === 'all' ? `（${list.length}）` : `（${list.filter(n => boardStatus(n).key === v).length}）`}
-            </button>
-          ))}
-        </div>
-        {shownList.map(n => {
-          const scheduled = !n.is_draft && n.publish_at && new Date(n.publish_at).getTime() > Date.now();
-          const st = boardStatus(n);
-          return (
-          <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
-            <div style={{ fontSize: 13.5 }}>
-              {n.title && <b>{n.title} </b>}
-              {(n.content || '').slice(0, 80)}
-              <span className={'rv-badge ' + st.cls} style={{ marginLeft: 8 }}>{st.label}</span>
-              {scheduled && <span className="admin-badge is-pending" style={{ marginLeft: 8 }}>定时中 · {formatShanghai(n.publish_at)}</span>}
-            </div>
-            <div style={mut}>{(n.created_at || '').slice(0, 16).replace('T', ' ')}
-              {n.expires_at ? ` · 过期 ${n.expires_at.slice(0, 16).replace('T', ' ')}` : ' · 不过期'}
-              {(n.popup_on_login || (n.popup_times ?? 0) > 0) ? ` · 弹窗${popLabel(n.popup_times)}` : ''}{n.audience === 'app' ? ' · 仅软件版' : ''}
-              {scheduled ? ' · 到时前成员看不到' : ''}</div>
-            <div style={rowBtn}>
-              {st.key === 'draft' && <button className="mini" onClick={() => void publishDraft(n)}>发布</button>}
-              <button className="mini ghost" onClick={() => togglePin(n)}>{n.is_pinned ? '取消置顶' : '置顶'}</button>
-              <button className="mini ghost" onClick={() => cyclePopup(n)}>弹窗：{popLabel(n.popup_times ?? (n.popup_on_login ? 1 : 0))}</button>
-              <button className="mini ghost" onClick={() => cycleAudience(n)}>受众：{n.audience === 'app' ? '仅软件版' : '全部'}</button>
-              {scheduled
-                ? <button className="mini ghost" onClick={() => setSchedule(n, null)}>取消定时，立即发布</button>
-                : <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(defaultScheduleISO()); }}>改定时（下线待发）</button>}
-              {scheduled && <button className="mini ghost" onClick={() => { setEditingId(n.id); setEditAt(n.publish_at); }}>改时间</button>}
-              <button className="mini danger" onClick={() => del(n.id)}>撤下</button>
-            </div>
-            {editingId === n.id && (
-              <div style={{ marginTop: 8 }}>
-                <AdminDateTimePicker value={editAt} onChange={setEditAt} />
-                <div style={rowBtn}>
-                  <button className="mini" onClick={() => setSchedule(n, editAt)}>确认定时</button>
-                  <button className="mini ghost" onClick={() => setEditingId(null)}>取消</button>
-                </div>
-                {!scheduled && <p style={mut}>确认后这条公告会先下线，到所选时间再自动发布。</p>}
-              </div>
-            )}
-          </div>
-          );
-        })}
-        {shownList.length === 0 && <p style={mut}>{list.length === 0 ? '暂无公告' : '这个状态下没有公告'}</p>}
-      </div>
     </div>
   );
 }
-

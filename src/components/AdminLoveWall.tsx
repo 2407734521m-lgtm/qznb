@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { getSignedUrls } from '../lib/media';
 import type { ProfileAdminIdentity as Profile } from '../types/profile';
 import type { Database } from '../lib/database.types';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 type LoveWallPost = Database['public']['Tables']['love_wall_posts']['Row'];
 const FILTERS = [
@@ -20,6 +21,18 @@ const statusLabel: Record<string, string> = {
   rejected: '未通过',
 };
 
+const statusPill: Record<string, string> = {
+  pending: 'is-warning',
+  published: 'is-healthy',
+  hidden: 'is-waiting',
+  rejected: 'is-error',
+};
+
+// Pro 重做：表白墙是富文本审核队列，不用表格；版式借 Refine 的工单详情
+// （约 36.1k stars，MIT）：顶部汇总卡 + 面板 + 状态药丸 + 筛选 chips +
+// 逐条处理区；队列结构另借 discourse/discourse 的审核队列思路
+// （约 48.2k stars，GPL-2.0）：待审核优先 + 逐条处置。匿名提示、身份
+// 折叠区、媒体展示、校验标签与处置口径一字不动。
 export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void }) {
   const [rows, setRows] = useState<LoveWallPost[]>([]);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
@@ -124,140 +137,92 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
   };
 
   return <section>
-    <div style={panel}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-        <div>
-          <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>表白墙管理</h2>
-          <p style={{ color: '#667085', fontSize: 12, lineHeight: 1.65, margin: 0 }}>
-            匿名只对普通用户隐藏身份。管理员可按授权查看投稿账号，用于审核和处理举报；请勿向无关人员泄露身份信息。
-          </p>
-        </div>
-        <button onClick={() => void load()} disabled={loading || !!busy} style={action}>
+    <div className="admin-pro-stat-grid">
+      <AdminStatCard label="待审核" value={counts.pending} unit="条" hint="点卡切换到待审核" deltaInvert onClick={() => setFilter('pending')} />
+      <AdminStatCard label="已发布" value={counts.published} unit="条" hint="点卡切换到已发布" onClick={() => setFilter('published')} />
+      <AdminStatCard label="已隐藏" value={counts.hidden} unit="条" hint="点卡切换到已隐藏" onClick={() => setFilter('hidden')} />
+      <AdminStatCard label="未通过" value={counts.rejected} unit="条" hint="点卡切换到未通过" onClick={() => setFilter('rejected')} />
+    </div>
+
+    <section className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div><h3 className="admin-pro-panel-title">表白墙管理</h3><p className="admin-pro-panel-sub">匿名只对普通用户隐藏身份。管理员可按授权查看投稿账号，用于审核和处理举报；请勿向无关人员泄露身份信息。</p></div>
+        <button className="mini ghost" onClick={() => void load()} disabled={loading || !!busy}>
           {loading ? '加载中…' : '刷新'}
         </button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginTop: 14 }}>
-        {[
-          ['待审核', counts.pending, '#9a6700'],
-          ['已发布', counts.published, '#167a52'],
-          ['已隐藏', counts.hidden, '#667085'],
-          ['未通过', counts.rejected, '#b42318'],
-        ].map(([label, value, color]) => <div key={String(label)} style={statCard}>
-          <div style={{ color: '#667085', fontSize: 11 }}>{label}</div>
-          <div style={{ color: String(color), fontSize: 22, fontWeight: 800, marginTop: 3 }}>{value}</div>
-        </div>)}
-      </div>
-    </div>
-
-    <div style={{ ...panel, padding: 12 }}>
-      <input
-        value={query}
-        onChange={e => setQuery(e.target.value)}
-        placeholder="搜索内容、收件人、用户名或账号 ID"
-        aria-label="搜索表白投稿"
-        style={searchInput}
-      />
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-        {FILTERS.map(([value, label]) => <button key={value} onClick={() => setFilter(value)}
+      <label className="admin-pro-table-search" style={{ width: '100%', marginBottom: 10 }}>
+        <span aria-hidden="true">搜</span>
+        <input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="搜索内容、收件人、用户名或账号 ID"
+          aria-label="搜索表白投稿"
+        />
+      </label>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {FILTERS.map(([value, label]) => <button key={value} type="button" onClick={() => setFilter(value)}
           aria-pressed={filter === value}
-          style={{ ...filterButton, background: filter === value ? '#f2f4f7' : '#f8fafc', borderColor: filter === value ? '#cbd5e1' : '#e4e7ec' }}>
-          {label} <span style={{ opacity: .8 }}>{counts[value]}</span>
+          className={['admin-pro-chip', filter === value ? 'is-active' : ''].join(' ')}>
+          {label} {counts[value]}
         </button>)}
       </div>
-      <div style={{ color: '#98a2b3', fontSize: 11, marginTop: 10 }}>
+      <p className="admin-pro-panel-note">
         当前显示 {shown.length} 条 · 最多读取最近 500 条
-      </div>
-    </div>
+      </p>
+    </section>
 
-    {loading && rows.length === 0 && <p style={{ color: '#667085', textAlign: 'center', padding: 24 }}>正在加载表白投稿…</p>}
-    {!loading && shown.length === 0 && <p style={{ color: '#667085', textAlign: 'center', padding: 24 }}>没有符合条件的投稿。</p>}
+    {loading && rows.length === 0 && <section className="admin-pro-panel"><p className="admin-pro-empty">正在加载表白投稿…</p></section>}
+    {!loading && shown.length === 0 && <section className="admin-pro-panel"><p className="admin-pro-empty">没有符合条件的投稿。</p></section>}
 
-    <div style={{ display: 'grid', gap: 10 }}>
+    {!loading && shown.length > 0 && <section className="admin-pro-panel">
       {shown.map(p => {
         const check = checkPost(p);
-        return <article key={p.id} className="rv-card" style={postCard}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={tag}>{p.category || '未分类'}</span>
-            <span style={{ ...tag, color: p.status === 'published' ? '#167a52' : p.status === 'pending' ? '#9a6700' : '#667085' }}>
-              {statusLabel[p.status] || p.status || '未知状态'}
-            </span>
-            <span style={{ ...tag, color: p.is_anonymous ? '#667085' : '#667085' }}>{p.is_anonymous ? '匿名投稿' : '署名投稿'}</span>
-          </div>
-          <time style={{ color: '#98a2b3', fontSize: 11 }}>{new Date(p.created_at).toLocaleString()}</time>
+        return <article key={p.id} className="admin-pro-feedback-item">
+        <div className="admin-pro-feedback-meta">
+          <span className="admin-pro-status-pill is-waiting">{p.category || '未分类'}</span>
+          <span className={['admin-pro-status-pill', statusPill[p.status] ?? 'is-waiting'].join(' ')}>
+            {statusLabel[p.status] || p.status || '未知状态'}
+          </span>
+          <span className="admin-pro-status-pill is-waiting">{p.is_anonymous ? '匿名投稿' : '署名投稿'}</span>
+          <time style={{ marginLeft: 'auto', color: '#7a6a55', fontSize: 11 }}>{new Date(p.created_at).toLocaleString()}</time>
         </div>
 
-        <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.75, overflowWrap: 'anywhere', margin: '13px 0 6px' }}>{p.content}</p>
+        <div className="admin-pro-feedback-body">{p.content}</div>
 
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-          <span style={{ ...tag, color: check.tooLong ? '#b42318' : '#475467' }}>正文 {check.len} 字{check.tooLong ? '（超长）' : ''}</span>
-          <span style={{ ...tag, color: check.hasLink ? '#9a6700' : '#475467' }}>{check.hasLink ? '含链接，请核对' : '无链接'}</span>
-          <span style={{ ...tag, color: '#475467' }}>状态：{statusLabel[p.status] || p.status || '未知状态'}</span>
+        <div className="admin-pro-feedback-meta" style={{ marginBottom: 4 }}>
+          <span className={['admin-pro-status-pill', check.tooLong ? 'is-error' : 'is-waiting'].join(' ')}>正文 {check.len} 字{check.tooLong ? '（超长）' : ''}</span>
+          <span className={['admin-pro-status-pill', check.hasLink ? 'is-warning' : 'is-waiting'].join(' ')}>{check.hasLink ? '含链接，请核对' : '无链接'}</span>
+          <span className="admin-pro-status-pill is-waiting">状态：{statusLabel[p.status] || p.status || '未知状态'}</span>
         </div>
 
-        {(mediaByPost[p.id] || []).length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, margin: '0 0 12px' }}>
+        {(mediaByPost[p.id] || []).length > 0 && <div className="admin-pro-media-grid">
           {(mediaByPost[p.id] || []).map(m => m.kind === 'image'
-            ? (m.url ? <a key={m.id} href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="" loading="lazy" style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10, display: 'block' }} /></a> : null)
-            : (m.url ? <video key={m.id} src={m.url} controls playsInline preload="metadata" style={{ width: '100%', gridColumn: '1 / -1', borderRadius: 10, background: '#f2f4f7', maxHeight: 320, display: 'block' }} /> : null))}
+            ? (m.url ? <a key={m.id} href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="" loading="lazy" /></a> : null)
+            : (m.url ? <video key={m.id} src={m.url} controls playsInline preload="metadata" /> : null))}
         </div>}
 
-        <details style={identityBox}>
+        <details className="admin-pro-note-block">
           <summary style={{ cursor: 'pointer', color: '#475467', fontSize: 12, fontWeight: 700, padding: '2px 0' }}>
             查看投稿者身份与记录
           </summary>
-          <div style={{ marginTop: 10, fontSize: 12, color: '#475467', lineHeight: 1.9, overflowWrap: 'anywhere' }}>
-            <div><strong style={{ color: '#1f2937' }}>投稿者：</strong>{authorLabel(p)}</div>
-            <div><strong style={{ color: '#1f2937' }}>用户名：</strong>{profiles[p.author_id]?.username || '未设置'}</div>
-            <div><strong style={{ color: '#1f2937' }}>账号 ID：</strong>{p.author_id || '未知'}</div>
-            <div><strong style={{ color: '#1f2937' }}>接收对象：</strong>{p.recipient_name || '未填写'}</div>
-            <div><strong style={{ color: '#1f2937' }}>投稿编号：</strong>{p.id}</div>
+          <div className="admin-pro-detail-list" style={{ marginTop: 10 }}>
+            <div className="admin-pro-detail-row"><span>投稿者</span><span>{authorLabel(p)}</span></div>
+            <div className="admin-pro-detail-row"><span>用户名</span><span>{profiles[p.author_id]?.username || '未设置'}</span></div>
+            <div className="admin-pro-detail-row"><span>账号 ID</span><span>{p.author_id || '未知'}</span></div>
+            <div className="admin-pro-detail-row"><span>接收对象</span><span>{p.recipient_name || '未填写'}</span></div>
+            <div className="admin-pro-detail-row"><span>投稿编号</span><span>{p.id}</span></div>
           </div>
         </details>
 
-        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 12 }}>
-          {p.status !== 'published' && <button disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'published')} style={action}>审核通过并发布</button>}
-          {p.status !== 'hidden' && <button disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'hidden')} style={action}>隐藏内容</button>}
-          {p.status !== 'rejected' && <button disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'rejected')} style={dangerAction}>拒绝投稿</button>}
-          {p.status !== 'pending' && <button disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'pending')} style={action}>退回待审核</button>}
+        <div className="admin-pro-actions-row" style={{ marginTop: 12, marginBottom: 0 }}>
+          {p.status !== 'published' && <button className="mini" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'published')}>审核通过并发布</button>}
+          {p.status !== 'hidden' && <button className="mini ghost" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'hidden')}>隐藏内容</button>}
+          {p.status !== 'rejected' && <button className="mini danger" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'rejected')}>拒绝投稿</button>}
+          {p.status !== 'pending' && <button className="mini ghost" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'pending')}>退回待审核</button>}
         </div>
-        {busy === p.id && <div style={{ color: '#667085', fontSize: 11, marginTop: 8 }}>正在保存更改…</div>}
+        {busy === p.id && <div style={{ color: '#7a6a55', fontSize: 11, marginTop: 8 }}>正在保存更改…</div>}
       </article>; })}
-    </div>
+    </section>}
   </section>;
 }
-
-const panel: React.CSSProperties = {
-  background: '#ffffff', color: '#1f2937',
-  border: '1px solid #e4e7ec', borderRadius: 16, padding: 15, marginBottom: 12,
-};
-const statCard: React.CSSProperties = {
-  border: '1px solid #e7ebf0', borderRadius: 12, padding: '10px 12px',
-  background: '#f8fafc', minWidth: 0,
-};
-const searchInput: React.CSSProperties = {
-  width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '11px 12px',
-  borderRadius: 12, border: '1px solid #e4e7ec', background: '#ffffff',
-  color: '#1f2937', fontSize: 13, outline: 'none',
-};
-const filterButton: React.CSSProperties = {
-  border: '1px solid #e4e7ec', borderRadius: 999, padding: '8px 11px',
-  background: '#ffffff', color: '#344054', fontSize: 12, cursor: 'pointer',
-};
-const postCard: React.CSSProperties = {
-  border: '1px solid #e4e7ec', borderRadius: 15, background: '#ffffff', color: '#1f2937', padding: 14,
-  boxShadow: '0 4px 16px rgba(15,23,42,.04)',
-};
-const identityBox: React.CSSProperties = {
-  border: '1px solid #e4e7ec', borderRadius: 12, padding: '10px 11px', background: '#f8fafc',
-};
-const tag: React.CSSProperties = {
-  border: '1px solid #e4e7ec', background: '#ffffff', borderRadius: 999,
-  padding: '4px 8px', color: '#475467', fontSize: 10,
-};
-const action: React.CSSProperties = {
-  border: '1px solid #d0d5dd', borderRadius: 10, padding: '9px 11px',
-  background: '#f8fafc', color: '#344054', fontSize: 12, cursor: 'pointer',
-};
-const dangerAction: React.CSSProperties = {
-  ...action, borderColor: '#f2c7cd', background: '#fff5f5', color: '#b42318',
-};

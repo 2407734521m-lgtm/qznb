@@ -1,13 +1,16 @@
-/* Dinggao 免费 MIT 动效 · D3 批次（玻璃互动），2026-12-13。
-   原版：dinggao.design 单文件演示（motion-liquid-pill / motion-liquid-magnifier /
-   motion-specular-command），零外链、自包含，MIT。
+/* Dinggao 免费 MIT 动效 · dg.css（D2 控件 + D3 玻璃互动共用，2026-12-13）。
+   原版：dinggao.design 单文件演示，零外链、自包含，MIT；署名见
+   THIRD_PARTY_NOTICES.md 的 Dinggao 一节（D3 批次所加）。
    落站改写：原版是全屏 WebGL2/2D Canvas 演示循环；这里只取效果本身，
    用纯 CSS + DOM 重写为轻量实现——只动 transform/opacity、
    禁嵌套 backdrop-blur、离屏/滚动时暂停、prefers-reduced-motion 直显。
    玻璃色值对齐 src/components/fx/glass.css 的浅玻璃 token
    （rgba(255,255,255,.86) 面 + 天青 #38bdf8/#2563eb 液体），
    但不复用 .fx-glass 类（该类按 glass.css 头注只许 Dock 与灵动岛表面使用）。
-   颜色不新造色板：天青取 Dinggao 原版，暖橙取站内主按钮渐变。 */
+   颜色不新造色板：天青取 Dinggao 原版，暖橙取站内主按钮渐变。
+   三方合并说明：D2（流体开关 DgFluidToggle + 分段胶囊 DgSegmentedCapsule）
+   与 D3（形变胶囊 / 轨道放大镜 / 高光指令栏）共用此文件；两批类名与
+   keyframes 无重叠，底部的暂停与减动效一节为两批共用，改动时两批同查。 */
 
 /* ============ 1. 液态玻璃形变操作胶囊 DgLiquidPill ============ */
 .dg-liquid-pill-wrap { position: relative; display: block; }
@@ -195,9 +198,230 @@
   to { transform: rotate(360deg); }
 }
 
-/* ============ 暂停与减动效 ============ */
+/* ---------------- 流体开关 DgFluidToggle ---------------- */
+
+.dg-fluid {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 51px;
+  height: 31px;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 隐藏的原生 checkbox 盖满整个开关承接点按/键盘（沿用 fx4 BellToggle
+   的做法：!important 盖掉 Konsta 的开关尺寸规则，opacity:0 藏形，
+   其 ::after 白钮也随之不可见）。 */
+.dg-fluid > input.dg-fluid-input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 3;
+  -webkit-tap-highlight-color: transparent;
+}
+.dg-fluid-input:focus-visible ~ .dg-fluid-track {
+  outline: 2px solid var(--k-accent, #80513c);
+  outline-offset: 2px;
+}
+.dg-fluid.is-disabled { opacity: 0.45; }
+.dg-fluid.is-disabled .dg-fluid-input { cursor: default; }
+
+/* 开启时的环境光晕（径向渐变，无滤镜） */
+.dg-fluid-glow {
+  position: absolute;
+  inset: -9px -12px;
+  border-radius: 999px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(56, 189, 248, 0.3), rgba(37, 99, 235, 0.1) 55%, rgba(56, 189, 248, 0) 78%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+.dg-fluid.is-on .dg-fluid-glow { opacity: 1; }
+
+/* 凹陷陶瓷槽 */
+.dg-fluid-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e6eaf2, #eef1f7 45%, #f4f6fa);
+  box-shadow:
+    inset 0 1px 3px rgba(15, 23, 42, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  z-index: 1;
+}
+
+/* 槽内细刻度线（原版 13 根，51px 宽取约 7 根） */
+.dg-fluid-ticks {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.16) 0 1px, transparent 1px 7px);
+  clip-path: inset(10px 8px);
+  pointer-events: none;
+}
+
+/* 钴蓝→天蓝激活填充，从左端展开；自带白刻度线 */
+.dg-fluid-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2563eb, #3b82f6 58%, #38bdf8);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.38s cubic-bezier(0.3, 1.2, 0.4, 1);
+  pointer-events: none;
+}
+.dg-fluid-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 7px);
+  clip-path: inset(10px 8px);
+}
+.dg-fluid.is-on .dg-fluid-fill { transform: scaleX(1); }
+
+/* 滑块：外层负责滑动 + 落点果冻回弹，内层玻璃负责中段拉伸 */
+.dg-fluid-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  transform: translateX(0);
+  transition: transform 0.42s cubic-bezier(0.3, 1.35, 0.4, 1);
+  z-index: 2;
+  pointer-events: none;
+}
+.dg-fluid.is-on .dg-fluid-knob { transform: translateX(20px); }
+
+.dg-fluid-knob-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 1px rgba(120, 145, 180, 0.1),
+    -1px 0 1px rgba(56, 189, 248, 0.45),
+    1px 0 1px rgba(236, 72, 153, 0.35);
+}
+.dg-fluid-knob-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(60% 45% at 32% 22%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+}
+.dg-fluid-knob-glass.is-stretching {
+  animation: dg-fluid-stretch 0.45s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+@keyframes dg-fluid-stretch {
+  0% { transform: scaleX(1) scaleY(1); }
+  35% { transform: scaleX(1.24) scaleY(0.94); }
+  70% { transform: scaleX(0.96) scaleY(1.03); }
+  100% { transform: scaleX(1) scaleY(1); }
+}
+
+/* ---------------- 分段胶囊 DgSegmentedCapsule ---------------- */
+.dg-seg {
+  position: relative;
+  display: flex;
+  margin-top: 10px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--k-fill, rgba(15, 23, 42, 0.06));
+  -webkit-tap-highlight-color: transparent;
+}
+/* 在行内使用时（如灵动岛动画性能行）不要顶上的 10px 间距 */
+.dg-seg--in-row { margin-top: 0; }
+
+/* 玻璃滑块：宽 = (容器宽 - 4px) / 段数，translateX 百分比相对自身宽，
+   故 translateX(i * 100%) 正好走 i 段；只动 transform。 */
+.dg-seg-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--dg-seg-count, 2));
+  border-radius: 8px;
+  transform: translateX(calc(var(--dg-seg-index, 0) * 100%));
+  transition: transform 0.45s cubic-bezier(0.32, 1.25, 0.4, 1);
+  pointer-events: none;
+}
+.dg-seg-pill-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(244, 248, 254, 0.78));
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 4px 14px rgba(25, 43, 66, 0.14),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(120, 145, 180, 0.08),
+    -1px 0 1.5px rgba(56, 189, 248, 0.5),
+    1px 0 1.5px rgba(244, 114, 182, 0.4);
+}
+.dg-seg-pill-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 55%);
+  pointer-events: none;
+}
+.dg-seg-pill-glass.is-stretching {
+  animation: dg-seg-stretch 0.45s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+@keyframes dg-seg-stretch {
+  0% { transform: scaleX(1) scaleY(1); }
+  35% { transform: scaleX(1.14) scaleY(0.96); }
+  70% { transform: scaleX(0.97) scaleY(1.02); }
+  100% { transform: scaleX(1) scaleY(1); }
+}
+
+.dg-seg > button {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(43, 40, 35, 0.6);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.dg-seg > button.is-active { color: #23201b; font-weight: 600; }
+.dg-seg > button:focus-visible {
+  outline: 2px solid var(--k-accent, #80513c);
+  outline-offset: 1px;
+}
+
+/* ============ 暂停与减动效（D2 + D3 共用） ============ */
 html.fx-scrolling .dg-specular-beam::before,
-html.fx-scrolling .dg-liquid-pill-wave {
+html.fx-scrolling .dg-liquid-pill-wave,
+html.fx-scrolling .dg-fluid-knob-glass.is-stretching,
+html.fx-scrolling .dg-seg-pill-glass.is-stretching {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -212,4 +436,11 @@ html.fx-scrolling .dg-liquid-pill-wave {
   .dg-liquid-pill-check path { stroke-dashoffset: 0; animation: none; }
   .dg-magnifier-lens { transition: none; }
   .dg-magnifier-hint { transition: none; }
+  .dg-fluid-knob,
+  .dg-fluid-fill,
+  .dg-fluid-glow { transition-duration: 0.12s; transition-timing-function: ease; }
+  .dg-fluid-knob-glass.is-stretching { animation: none; }
+  .dg-seg-pill { transition-duration: 0.15s; transition-timing-function: ease; }
+  .dg-seg-pill-glass.is-stretching { animation: none; }
+  .dg-seg > button { transition: none; }
 }

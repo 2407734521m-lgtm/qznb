@@ -14,6 +14,8 @@ import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '.
 import { islandPreviewSensorWidth } from '../lib/island/qianzhi-metrics';
 import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
+import DgFluidToggle from '../components/dg/DgFluidToggle';
+import DgSegmentedCapsule from '../components/dg/DgSegmentedCapsule';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
 import { supabase } from '../lib/supabase';
 import { fetchMyFeed } from '../lib/myFeed';
@@ -578,26 +580,21 @@ export default function MeSettings() {
                           onPreview={value => { islandValsRef.current.height = value; applyIslandPreview(); }}
                           onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, height: value } }))} />
                       </label>
-                      <label><span>触感反馈</span><input type="checkbox" checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} /></label>
+                      <label><span>触感反馈</span><DgFluidToggle checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} ariaLabel="触感反馈" /></label>
                       <div className="qz-island-perf-row">
                         <span>动画性能</span>
-                        <div className="qz-island-perf-options" role="radiogroup" aria-label="灵动岛动画性能">
-                          {([
-                            ['auto', '自动'],
-                            ['p1', '流畅'],
-                            ['p2', '均衡'],
-                            ['p3', '省电'],
-                          ] as const).map(([value, label]) => (
-                            <button
-                              key={value}
-                              type="button"
-                              role="radio"
-                              aria-checked={prefs.island.perfTier === value}
-                              className={prefs.island.perfTier === value ? 'is-selected' : undefined}
-                              onClick={() => setPrefs(old => ({ ...old, island: { ...old.island, perfTier: value } }))}
-                            >{label}</button>
-                          ))}
-                        </div>
+                        <DgSegmentedCapsule
+                          className="dg-seg--in-row"
+                          ariaLabel="灵动岛动画性能"
+                          value={prefs.island.perfTier}
+                          onChange={value => setPrefs(old => ({ ...old, island: { ...old.island, perfTier: value } }))}
+                          options={[
+                            { value: 'auto', label: '自动' },
+                            { value: 'p1', label: '流畅' },
+                            { value: 'p2', label: '均衡' },
+                            { value: 'p3', label: '省电' },
+                          ] as const}
+                        />
                       </div>
                       <p className="qz-settings-row-note">自动会按实际帧率在三档间切换：卡顿时自动降低模糊与弹性，流畅时恢复。手动选择后固定该档。</p>
                       <div className="qz-island-settings-actions">
@@ -616,15 +613,23 @@ export default function MeSettings() {
                     </>}
                     {row.panel === 'chat' && <>
                       <p>你可以决定是否向好友发送自己的已读状态，以及是否在聊天气泡下显示对方的已读状态。</p>
-                      <label><span>发送已读回执</span><input type="checkbox" checked={prefs.chat.sendReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, sendReadReceipts: e.target.checked } }))} /></label>
-                      <label><span>显示对方已读状态</span><input type="checkbox" checked={prefs.chat.showReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, showReadReceipts: e.target.checked } }))} /></label>
+                      <label><span>发送已读回执</span><DgFluidToggle checked={prefs.chat.sendReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, sendReadReceipts: e.target.checked } }))} ariaLabel="发送已读回执" /></label>
+                      <label><span>显示对方已读状态</span><DgFluidToggle checked={prefs.chat.showReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, showReadReceipts: e.target.checked } }))} ariaLabel="显示对方已读状态" /></label>
                       <p className="qz-settings-row-note">关闭发送回执不会影响收件箱未读计数；重新开启后，下一次打开聊天时恢复更新回执。</p>
                     </>}
                     {row.panel === 'font' && <>
                       <p>调整全站字号，切换后立刻生效。首页、发现、私聊和底部 Dock 标签都跟着变；灵动岛保持原样。</p>
-                      <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="字体大小">
-                        {([13, 14, 16, 18] as FontSize[]).map(size => <button type="button" role="radio" aria-checked={fontSize === size} key={size} className={fontSize === size ? 'active' : ''} onClick={() => setFontSize(size)}>{size === 13 ? '小' : size === 14 ? '标准' : size === 16 ? '大' : '特大'}</button>)}
-                      </div>
+                      <DgSegmentedCapsule
+                        ariaLabel="字体大小"
+                        value={String(fontSize)}
+                        onChange={value => setFontSize(Number(value) as FontSize)}
+                        options={[
+                          { value: '13', label: '小' },
+                          { value: '14', label: '标准' },
+                          { value: '16', label: '大' },
+                          { value: '18', label: '特大' },
+                        ]}
+                      />
                       <p className="qz-settings-row-note">保存在这台设备上，刷新后保留；换设备需重新选。</p>
                     </>}
                     {row.panel === 'search' && <>
@@ -634,13 +639,16 @@ export default function MeSettings() {
                     </>}
                     {row.panel === 'appearance' && <>
                       <p>选择个人中心与设置页的外观。跟随系统会按手机的深浅模式自动切换；其他页面继续跟随你选的壁纸配色。</p>
-                      <div className="qz-settings-choice qz-segmented" role="radiogroup" aria-label="外观">
-                        {([['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']] as const).map(([value, label]) => (
-                          <button type="button" role="radio" aria-checked={prefs.colorScheme === value} key={value}
-                            className={prefs.colorScheme === value ? 'active' : ''}
-                            onClick={() => setPrefs(old => ({ ...old, colorScheme: value }))}>{label}</button>
-                        ))}
-                      </div>
+                      <DgSegmentedCapsule
+                        ariaLabel="外观"
+                        value={prefs.colorScheme}
+                        onChange={value => setPrefs(old => ({ ...old, colorScheme: value }))}
+                        options={[
+                          { value: 'system', label: '跟随系统' },
+                          { value: 'light', label: '浅色' },
+                          { value: 'dark', label: '深色' },
+                        ] as const}
+                      />
                       <p className="qz-settings-row-note">选择会同步到你的账号，换设备登录后自动套用。</p>
                     </>}
                     {row.panel === 'storage' && <>

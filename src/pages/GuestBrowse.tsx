@@ -53,7 +53,12 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
           </div>
         </div>
         {bannerUrl ? (
-          <figure className="guest-cruip-hero-visual">
+          <figure
+            className="guest-cruip-hero-visual"
+            /* 圆角不只依赖懒加载的 Guest.cruip.css：分块晚到 / 失败时横幅图也会是直角边，
+               行内写死全站卡片口径，样式表里的 20px / 移动端 16px 仍为准（同值，不冲突）。 */
+            style={{ borderRadius: 'var(--kb-radius, 20px)' }}
+          >
             <img src={bannerUrl} alt="" />
           </figure>
         ) : null}

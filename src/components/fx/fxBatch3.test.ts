@@ -64,6 +64,21 @@ describe('FloatingDock 玻璃材质（几何与交互不动）', () => {
   });
 });
 
+describe('私信不取壁纸色（用户 2026-12-13 指令：私信列表与会话页保持冷调清透默认白底蓝按钮）', () => {
+
+  it('列表页与会话页都在复位作用域内，--wp-* 钉回冷色默认', () => {
+    expect(wallpaperCss).toContain('.inbox-shell');
+    expect(wallpaperCss).toContain('--wp-accent: #007aff');
+    expect(wallpaperCss).toContain('--wp-surface: #ffffff');
+    expect(wallpaperCss).toContain('--wp-surface-strong: #f0f2f5');
+  });
+
+  it('私信两页的壳在壁纸激活时保持白底（骨架与透明间隙不透壁纸色）', () => {
+    expect(wallpaperCss).toContain('.wrap.chat-shell');
+    expect(wallpaperCss).toContain('.wrap.inbox-shell');
+  });
+});
+
 describe('灵动岛玻璃材质（度量红线不动）', () => {
 
   it('展开卡上限仍为 248（音乐 bridge 检查 ≥240）', () => {

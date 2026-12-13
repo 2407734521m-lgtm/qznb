@@ -138,9 +138,45 @@ SOFTWARE.
 - Site: https://dinggao.design/
 - Sources: `motion-liquid-dock.html`, `motion-dynamic-island.html`（免费 MIT 成品，本地原版见 `~/workspace/dinggao-free/`）
 - Local adaptations:
-  - `src/components/dg/dockMagnify.ts` + `src/components/dg/dg.css` + `src/components/FloatingDock.tsx` — Dock 取划过图标液态放大（高斯衰减、只动图标区 transform: scale）与跟随指针的液态透镜高光（CSS 近似，无 backdrop-filter、不新增 WebGL 上下文）；Dock 固定浅色不变。
+  - Dock 的划过放大 + CSS 透镜（PR #1081，`dockMagnify.ts`）已于 2026-12-13 随 glisse TabBar 可拖透镜上线而整套删掉（见下条 glisse），不再复用；Dock 固定浅色不变。
   - `src/components/dg/islandFusion.ts` + `src/components/dg/DgIslandFusion.tsx` + `src/components/dg/dg.css` — 灵动岛取 smin 融球机制，以 SVG gooey（feGaussianBlur + alpha 对比）在展开/收起转场期间叠一层药丸剪影 + 拉出液滴，转场结束卸载；展开卡 248 上限与 5 根 EQ 原样不动。
 - License: MIT
+
+## glisse — TabBar 可拖透镜（Dock 透镜选页）
+
+- Repository: https://github.com/0kzh/glisse
+- Package: `glisse@1.0.2`（npm 安装，零运行时依赖；样式随包走 `glisse/styles.css`）
+- Component: `TabBar`（`Segments` 的薄壳）
+- License verified 2026-12-13 via the GitHub page: MIT License (MIT).
+- Local adaptations:
+  - 只取 `TabBar` 这一个组件做 Dock 透镜选页（按住透镜升起、拖动跟随、松手落最近栏切页），不引整库其他组件；接进 `src/components/FloatingDock.tsx`，非编辑态 + 非 reduced-motion 时渲染，编辑态与 reduced-motion 仍走原有普通按钮（抖动换位 / 静态点按）。
+  - 强制浅色：`data-theme="light"` + 覆盖 `--lg-tab-selection`（选中底片对回本站 `rgba(38,59,79,.10)`）、`--lg-fill`（选中字色对回 `#263b4f`）；尺寸贴合现有 360×56 Dock 壳（`--lg-tab-width: 80px`、`--lg-tab-height: 48px`、`--lg-tab-inset: 4px`）。
+  - 透镜层自己的 backdrop blur 关掉（`--lg-blur: 0`，玻璃底改透明）：Dock 本身已是 `.fx-glass`（带 blur），再套一层即嵌套 backdrop-blur（禁）；磨砂由本站玻璃层提供，透镜折射仍走 glisse 自己的折射层。
+  - `src/App.tsx` 的长按/右键/预热三处选择器同时认 `.qz-floating-dock-tab` 与 glisse 的 `.lg-tab`；预热按 `aria-label` 找不到时按栏位文字兜底（glisse 栏位不写 aria-label）。
+  - 注意：glisse 的折射层在 Chrome 里走 WebGL2 小 canvas（只盖 Dock 区域），Safari / Firefox 下无 WebGL 折射、只有磨砂；这是上游的已知限制，不是本站的 bug。
+- License: MIT
+
+MIT License
+
+Copyright (c) 2026 Kelvin Zhang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## uibrik — Jiggle Grid（Dock 抖动换位）
 

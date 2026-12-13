@@ -559,88 +559,16 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
 
 /* Dinggao 免费 MIT 动效落地（D1 难件）：液态玻璃悬浮 Dock + 灵动岛液态融合。
    来源：dinggao.design，MIT（署名见 THIRD_PARTY_NOTICES.md）。
-   只取效果本身，不改数据与权限逻辑；动画只动 transform / opacity；
-   不新增 WebGL 上下文（见各段注释的取舍）。
+   只取效果本身，不改数据与权限逻辑；动画只动 transform / opacity。
+
+   2026-12-13：Dock 的划过放大 + CSS 透镜（PR #1081）已随 glisse
+   TabBar 可拖透镜上线而整套删掉（dockMagnify.ts、.dg-dock-icon、
+   .dg-dock-lens 及本节旧样式一并移除），不要从旧提交里抄回来；
+   本文件只剩抖动换位与灵动岛融合两节。
 
    浅色铁律：本文件所有 Dock 样式固定浅色——白底渐变 + 深色文字配色，
    不写 prefers-color-scheme: dark 覆盖、不随壁纸变色；岛融合层用岛体
    深色 #0b0e14（岛本身就是深玻璃，与 Dock 的浅色规矩无关）。 */
-
-/* ---------------- Dock：液态放大 + 透镜 ---------------- */
-
-/* 图标放大：只动图标 span 的 transform: scale，按钮盒/文字/布局不动。
-   transform 不参与布局，四栏位置恒定；scale 原点取下沿，图标向上长，
-   不压下面的文字。平滑靠 160ms transform 过渡（JS 每帧写 --dg-mag）。 */
-.dg-dock-icon {
-  display: inline-flex;
-  transform: scale(calc(1 + 0.22 * var(--dg-mag, 0)));
-  transform-origin: 50% 100%;
-  will-change: transform;
-  transition: transform 160ms ease-out;
-}
-
-/* 液态透镜：跟随指针的圆形高光，Dinggao SDF 透镜的 CSS 近似——
-   径向高光 + 边缘色散 rim。刻意不用 backdrop-filter：Dock 本身已是
-   .fx-glass（带 blur），透镜再套 blur 即嵌套 backdrop-blur（禁）。
-   横向位置走 transform: translateX（合成器层，不触发布局；注意：这是
-   透镜自身装饰元素的位移，Dock 本体的居中仍是 left/right + margin
-   auto，不写居中 transform——2026-11-08 教训只针对 Dock 本体与栏目），
-   纵向用 top: calc 固定。 */
-.dg-dock-lens {
-  position: absolute;
-  top: calc(50% - 36px);
-  left: 0;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 0;
-  opacity: var(--dg-lens-opacity, 0);
-  transform: translateX(var(--dg-lens-x, -100px));
-  transition: opacity 180ms ease-out;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  background:
-    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 42%, rgba(214, 231, 246, 0.3) 72%, rgba(255, 255, 255, 0) 100%),
-    radial-gradient(90% 55% at 50% 115%, rgba(140, 200, 255, 0.28) 0%, rgba(140, 200, 255, 0) 60%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -8px 16px rgba(120, 150, 190, 0.12),
-    inset 0 0 0 1px rgba(56, 120, 190, 0.05),
-    0 6px 18px rgba(25, 43, 66, 0.1);
-}
-
-/* 折射加强（纯 CSS，不新开 WebGL、不套 backdrop-filter）：
-   ::before 是透镜内折射——左上高光月牙 + 底部聚光；::after 是边缘
-   色散环——锥形渐变的彩虹光只留在边缘一圈（mask 掏空中间），模拟
-   Dinggao 原版 SDF 透镜的 rim 折射。两层都跟透镜本体一起淡入淡出。 */
-.dg-dock-lens::before,
-.dg-dock-lens::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.dg-dock-lens::before {
-  background:
-    radial-gradient(55% 40% at 32% 18%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%),
-    radial-gradient(70% 38% at 50% 112%, rgba(150, 205, 255, 0.5) 0%, rgba(150, 205, 255, 0) 70%);
-}
-.dg-dock-lens::after {
-  background: conic-gradient(from 200deg,
-    rgba(255, 60, 120, 0.55), rgba(255, 190, 60, 0.45), rgba(80, 230, 170, 0.45),
-    rgba(60, 150, 255, 0.55), rgba(170, 90, 255, 0.5), rgba(255, 60, 120, 0.55));
-  -webkit-mask: radial-gradient(circle, transparent 63%, #000 69%, #000 77%, transparent 83%);
-  mask: radial-gradient(circle, transparent 63%, #000 69%, #000 77%, transparent 83%);
-  opacity: 0.6;
-}
-
-/* 触屏不再整段隐藏透镜：显隐只由 --dg-lens-opacity 控制（默认 0），
-   手指划过时才出现、松手收回；reduced-motion 下放大与透镜全关。 */
-@media (prefers-reduced-motion: reduce) {
-  .dg-dock-icon { transform: none; transition: none; }
-  .dg-dock-lens { display: none; }
-}
 
 /* ---------------- Dock：抖动换位 ---------------- */
 

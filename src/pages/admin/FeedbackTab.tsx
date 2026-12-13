@@ -1,8 +1,12 @@
 import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { card, h3, mut, alog } from './shared';
+import { mut, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
+
+// Pro 重做：反馈是富文本工单（内容 + 处理说明 + 私信回复），不用表格；
+// 版式借 Refine 的工单详情（约 36.1k stars，MIT）：面板 + 状态药丸 +
+// 筛选 chips + 逐条处理区。数据、筛选与操作不变。
 
 type Fb = {
   id: number;
@@ -21,6 +25,11 @@ const statusLabel: Record<string, string> = {
   open: '待处理',
   in_progress: '处理中',
   done: '已处理',
+};
+const statusPill: Record<string, string> = {
+  open: 'is-warning',
+  in_progress: 'is-info',
+  done: 'is-healthy',
 };
 
 export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSuper: boolean; setMsg: (s: string) => void }) {
@@ -106,9 +115,11 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
     done: list.filter(f => f.status === 'done').length,
   };
   return (
-    <div style={card}>
-      <h3 style={h3}>反馈与申诉（{todo} 条待跟进）</h3>
-      <p style={{ ...mut, margin: '0 0 10px' }}>待处理 {statusCounts.open} · 处理中 {statusCounts.in_progress} · 已处理 {statusCounts.done} · 共 {list.length} 条</p>
+    <section className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div><h3 className="admin-pro-panel-title">反馈与申诉</h3><p className="admin-pro-panel-sub">待处理 {statusCounts.open} · 处理中 {statusCounts.in_progress} · 已处理 {statusCounts.done} · 共 {list.length} 条</p></div>
+        <span className="admin-pro-panel-count">{todo} 条待跟进</span>
+      </div>
       <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         {([['all', '全部'], ['open', '待处理'], ['in_progress', '处理中'], ['done', '已处理']] as const).map(([k, l]) => (
           <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => setFilter(k)}>{l}</button>
@@ -122,26 +133,26 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
         ))}
       </div>
       {loadError && <p className="err">读取失败：{loadError}</p>}
-      {shown.length === 0 && !loadError && <p style={mut}>暂无反馈</p>}
+      {shown.length === 0 && !loadError && <p className="admin-pro-empty">暂无反馈</p>}
       {shown.map(f => (
-        <div key={f.id} style={{ padding: '12px 0', borderBottom: '1px solid #ffffff0c' }}>
-          <div style={{ fontSize: 12, display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div key={f.id} className="admin-pro-feedback-item">
+          <div className="admin-pro-feedback-meta">
             <span style={mut}>{f.kind === 'login' ? '登录反馈' : '意见反馈'} · {(f.created_at || '').slice(0, 16).replace('T', ' ')}</span>
-            <span style={{ fontSize: 10.5, color: f.status === 'done' ? '#7ee2a8' : f.status === 'in_progress' ? '#8bb5ff' : '#f5c26b' }}>{statusLabel[f.status] || f.status}</span>
+            <span className={['admin-pro-status-pill', statusPill[f.status] ?? 'is-waiting'].join(' ')}>{statusLabel[f.status] || f.status}</span>
             {(f.name || f.contact) && <span style={mut}>— {f.name ?? ''}{f.name && f.contact ? ' / ' : ''}{f.contact ?? ''}</span>}
           </div>
-          <div style={{ fontSize: 14, margin: '5px 0 8px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          <div className="admin-pro-feedback-body">
             {f.content.length > 200 ? (
               <>
                 {f.content.slice(0, 200)}……
-                <details style={{ marginTop: 4 }}>
-                  <summary style={{ cursor: 'pointer', color: '#8bb5ff', fontSize: 12 }}>展开全文</summary>
+                <details className="admin-pro-feedback-more">
+                  <summary>展开全文</summary>
                   <div style={{ marginTop: 4 }}>{f.content}</div>
                 </details>
               </>
             ) : f.content}
           </div>
-          <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', marginBottom: 5 }}>给提交人的处理说明（最多 500 字）</label>
+          <label className="admin-pro-feedback-label">给提交人的处理说明（最多 500 字）</label>
           <textarea
             value={noteDrafts[f.id] ?? ''}
             onChange={e => setNoteDrafts(current => ({ ...current, [f.id]: e.target.value.slice(0, 500) }))}
@@ -150,7 +161,7 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
             placeholder="填写用户可见的处理结果或下一步安排…"
             style={{ width: '100%', marginBottom: 7 }}
           />
-          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+          <div className="admin-pro-actions-row">
             <button className="mini" disabled={busyId === f.id} onClick={() => void saveFeedback(f, f.status || 'open')}>
               {busyId === f.id ? '保存中…' : '保存说明并通知'}
             </button>
@@ -172,6 +183,6 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
           )}
         </div>
       ))}
-    </div>
+    </section>
   );
 }

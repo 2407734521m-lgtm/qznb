@@ -2,6 +2,7 @@ import { haptic } from '../lib/haptics';
 import { isInApp } from '../lib/installedApp';
 import { BatteryIslandActivity } from './QianzhiIslandBatteryActivity';
 import DgIslandFusion from './dg/DgIslandFusion';
+import DgDampedDial from './dg/DgDampedDial';
 import { smallMusicCoverUrl } from '../lib/musicCover';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -308,6 +309,8 @@ const MusicExpandedControls = () => {
   // Volume rests collapsed (batch 3, GPT版）: only the icon and the level
   // show until the icon is tapped; the slider then unfolds in place.
   const [volumeExpanded, setVolumeExpanded] = useState(false);
+  // 2D canvas 不可用时回退到原来的 range 滑杆（DgDampedDial 调 onUnsupported）。
+  const [dialUnsupported, setDialUnsupported] = useState(false);
   const anchorRef = useRef({ time: track ? track.currentTime : 0, at: Date.now() });
   // 桥每 700ms 才推一次整秒进度；本地适度补帧，让进度条保持连贯，
   // 同时避免过密的 React 更新给移动端灵动岛增加额外负担。拖动时以手指为准，不补。
@@ -464,22 +467,35 @@ const MusicExpandedControls = () => {
           <MusicIcon name={track.isMuted || track.volume === 0 ? 'mute' : 'volume'} size={17} />
         </button>
         <span className="qz-island-volume-slider">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={volumePercent}
-            style={{ '--qz-music-volume': volumePercent + '%' } as CSSProperties}
-            onChange={event => onVolumeChange(Number(event.target.value))}
-            onPointerUp={commitVolumeDraft}
-            onPointerCancel={cancelVolumeDraft}
-            onKeyUp={commitVolumeDraft}
-            onBlur={commitVolumeDraft}
-            aria-label="音量"
-            disabled={!connected || track.volume === null}
-            tabIndex={volumeExpanded ? 0 : -1}
-          />
+          {dialUnsupported ? (
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={volumePercent}
+              style={{ '--qz-music-volume': volumePercent + '%' } as CSSProperties}
+              onChange={event => onVolumeChange(Number(event.target.value))}
+              onPointerUp={commitVolumeDraft}
+              onPointerCancel={cancelVolumeDraft}
+              onKeyUp={commitVolumeDraft}
+              onBlur={commitVolumeDraft}
+              aria-label="音量"
+              disabled={!connected || track.volume === null}
+              tabIndex={volumeExpanded ? 0 : -1}
+            />
+          ) : (
+            <DgDampedDial
+              value={shownVolume}
+              disabled={!connected || track.volume === null}
+              onChange={value => onVolumeChange(value * 100)}
+              onCommit={commitVolumeDraft}
+              reduceMotion={reduceMotion}
+              ariaLabel="音量"
+              tabIndex={volumeExpanded ? 0 : -1}
+              onUnsupported={() => setDialUnsupported(true)}
+            />
+          )}
         </span>
         <span className="qz-island-volume-level">{track.volume === null ? '音量 --' : volumePercent + '%'}</span>
         {volumeExpanded ? (

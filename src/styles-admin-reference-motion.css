@@ -32,14 +32,17 @@
 }
 
 /* ---- Page heading re-enters on every tab switch: AdminWorkspace keys
-   it by activeTab, so this short rise replays whenever the page changes. ---- */
+   it by activeTab, so this short rise replays whenever the page changes.
+   fill 用 backwards：动画结束后回到自然状态，不留 transform——fill both
+   会把 translateY(0) 一直挂在元素上，让它变成 fixed 后代的定位祖先，
+   弹窗会被拽离视口（2026-12-13 账号管理弹窗跑出可视区的根因）。 ---- */
 .admin-shell-v3 .admin-page-heading {
-  animation: admin-motion-rise .3s cubic-bezier(.22, 1, .36, 1) both;
+  animation: admin-motion-rise .3s cubic-bezier(.22, 1, .36, 1) backwards;
 }
 
 /* ---- (b) Staggered entrance, level 1: the page's top-level blocks. ---- */
 .admin-shell-v3 .admin-content[data-tab]:not([data-tab="overview"]) > * {
-  animation: admin-motion-rise .35s cubic-bezier(.22, 1, .36, 1) both;
+  animation: admin-motion-rise .35s cubic-bezier(.22, 1, .36, 1) backwards;
 }
 
 .admin-shell-v3 .admin-content[data-tab]:not([data-tab="overview"]) > *:nth-child(1) { animation-delay: 0ms; }
@@ -55,7 +58,7 @@
 /* ---- (b) Staggered entrance, level 2: cards and rows inside each block.
    Softer rise so it reads as one cascade with the panel, not two. ---- */
 .admin-shell-v3 .admin-content[data-tab]:not([data-tab="overview"]) > * > * {
-  animation: admin-motion-rise-soft .3s cubic-bezier(.22, 1, .36, 1) both;
+  animation: admin-motion-rise-soft .3s cubic-bezier(.22, 1, .36, 1) backwards;
 }
 
 .admin-shell-v3 .admin-content[data-tab]:not([data-tab="overview"]) > * > *:nth-child(1) { animation-delay: 40ms; }

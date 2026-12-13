@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { lastSeenAt } from '../lib/lastSeen';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -126,7 +127,9 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
 
   const vStatus = f?.intro_video_status || 'none';
 
-  return (
+  // portal 到 body：与 AdminMemberPopupComposer 同理，页签内容块的入场
+  // 动画 fill both 留下了 transform，fixed 弹窗会被它拽离视口。
+  return createPortal((
     <div className="admin-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, background: '#000a', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overscrollBehavior: 'contain' }}>
       <div className="card admin-modal-card" onClick={e => e.stopPropagation()}
         style={{ width: '100%', maxWidth: 560, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', borderRadius: '18px 18px 0 0', margin: 0 }}>
@@ -272,5 +275,5 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
         </>)}
       </div>
     </div>
-  );
+  ), document.body);
 }

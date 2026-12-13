@@ -1,5 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -122,7 +123,9 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
     onClose();
   }
 
-  return (
+  // portal 到 body：与 AdminMemberPopupComposer 同理，页签内容块的入场
+  // 动画 fill both 留下了 transform，fixed 抽屉会被它拽离视口。
+  return createPortal((
     <div style={overlay} onClick={() => { if (!title.trim() && !body.trim()) onClose(); }}>
       <section
         role="dialog"
@@ -186,5 +189,5 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         </div>
       </section>
     </div>
-  );
+  ), document.body);
 }

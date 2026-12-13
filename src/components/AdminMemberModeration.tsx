@@ -1,5 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
@@ -180,7 +181,9 @@ export default function AdminMemberModeration({
     await load();
   }
 
-  return (
+  // portal 到 body：与 AdminMemberPopupComposer 同理，页签内容块的入场
+  // 动画 fill both 留下了 transform，fixed 弹窗会被它拽离视口。
+  return createPortal((
     <div
       className="admin-modal-overlay"
       style={{
@@ -307,5 +310,5 @@ export default function AdminMemberModeration({
         </p>
       </section>
     </div>
-  );
+  ), document.body);
 }

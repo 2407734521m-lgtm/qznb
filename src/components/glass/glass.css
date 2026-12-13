@@ -227,8 +227,7 @@
   .glass-action__letter { animation-duration: .15s; animation-delay: 0s; filter: none; }
 }
 
-/* ---- GlassDialog ---- */
-.glass-dialog-overlay {
+/* ---- GlassDialog ---- */.glass-dialog-overlay {
   position: fixed; inset: 0; z-index: 1000;
   background: rgba(4, 6, 12, .3);
   display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -259,3 +258,52 @@
   -webkit-backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat)) !important;
   backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat)) !important;
 }
+
+/* ---- 私信强制浅色冷调 .glass-force-light（2026-12-14 修） ----
+ * 用途：Friends 私信/消息切换条（GlassTabs）与收件箱搜索（GlassSearch）、
+ * Chat 会话内搜索（GlassSearch）强制走浅色冷调白底，不跟随系统深色、
+ * 不跟壁纸取色（私信页定规：冷调清透、默认白底蓝按钮）。
+ * 根因（390px 浅色/深色复现 + computed style 实测）：
+ * ① .glass-piece 在 prefers-color-scheme: dark 下切深玻璃
+ *    （--fx-glass-dark-bg），而 dg-seg 按钮字色仍是浅色模式的深字
+ *    rgba(43,40,35,.6)，深底配深字 → 未选中段“消息”对比度约 1.2:1，
+ *    几乎看不清；选中段因白药丸滑块本身是白的才幸免。
+ * ② 全局 input 规则（styles-ios26-liquid-glass.css，用 !important 写死
+ *    背景 rgba(255,255,255,.58) / 边框 / 圆角 14px）盖掉了
+ *    .glass-search__box input 的透明底，输入框自带白底药丸，与外层
+ *    玻璃盒形成双层药丸；浅色下两层都是浅色只剩 faint 内框，深色下
+ *    外深内白，双层感最明显。输入框的 !important 只能用 !important 夺回。
+ * 只修呈现：不碰搜索过滤、切换逻辑、数据、权限、Dock。 */
+.glass-force-light.glass-piece,
+.glass-force-light .glass-piece {
+  background: linear-gradient(145deg, rgba(255, 255, 255, .94), rgba(244, 248, 254, .88));
+  border-color: rgba(255, 255, 255, .96);
+  box-shadow: var(--fx-glass-shadow);
+}
+.glass-force-light .glass-piece--soft {
+  background: linear-gradient(145deg, rgba(255, 255, 255, .92), rgba(244, 248, 254, .86));
+}
+@media (prefers-color-scheme: dark) {
+  .glass-force-light.glass-piece,
+  .glass-force-light .glass-piece,
+  .glass-force-light .glass-piece--soft {
+    background: linear-gradient(145deg, rgba(255, 255, 255, .94), rgba(244, 248, 254, .88));
+    border-color: rgba(255, 255, 255, .96);
+    box-shadow: var(--fx-glass-shadow);
+  }
+}
+/* 未选中段字色加深：白底上对比度 ≥ 4.5:1，选中段保持深字 + 白药丸。 */
+.glass-force-light .dg-seg > button { color: rgba(35, 41, 51, .72); }
+.glass-force-light .dg-seg > button.is-active { color: #172744; }
+/* 搜索输入框只留外层一层药丸：夺回透明底/无边框/无圆角，放大镜、占位字、
+   输入字在一层里居中对齐。 */
+.glass-force-light .glass-search__box input {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  color: #22314a !important;
+}
+.glass-force-light .glass-search__box input::placeholder { color: rgba(32, 39, 51, .45) !important; }

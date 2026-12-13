@@ -1317,6 +1317,7 @@ export default function Friends() {
           else { setSection('notifications'); setQuery(''); void loadNotifications(); }
         }}
         label="消息分类"
+        className="glass-force-light"
       />
 
       {/* LiquidGlass 第一批：收件箱搜索换成 GlassSearch（过滤模式，无下拉；
@@ -1326,7 +1327,7 @@ export default function Friends() {
         onQueryChange={setQuery}
         label={section === 'private' ? '搜索聊天' : '搜索系统消息'}
         placeholder={section === 'private' ? '搜索聊天' : '搜索消息标题或内容'}
-        className="glass-search--full"
+        className="glass-search--full glass-force-light"
       />
 
       {section === 'private' ? (

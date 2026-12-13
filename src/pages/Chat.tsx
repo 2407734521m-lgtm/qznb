@@ -3744,6 +3744,7 @@ function ChatInner() {
               label="搜索关键词"
               placeholder="搜索当前会话中的消息"
               inputRef={messageSearchInputRef}
+              className="glass-force-light"
               style={{ flex: 1, minWidth: 0 }}
             />
             <button type="button" className="im-message-search-cancel" onClick={closeMessageSearch}>取消</button>

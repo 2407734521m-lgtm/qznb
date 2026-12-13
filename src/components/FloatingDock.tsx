@@ -2,6 +2,8 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './fx/glass.css';
+import './dg/dg.css';
+import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor } from './dg/dockMagnify';
 import FluidGlassLayer from './fx4/FluidGlassLayer';
 import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
 
@@ -80,7 +82,17 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
   const navRef = useRef<HTMLElement | null>(null);
   const rafRef = useRef(0);
   const fadeTimerRef = useRef(0);
-  const pendingRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingRef = useRef<{ x: number; y: number; pointerType: string } | null>(null);
+  // D1 Dinggao Dock：液态放大 + 透镜。放大只写各按钮的 --dg-mag（图标
+  // span 做 transform: scale），透镜只写 --dg-lens-x（自身 transform 位移）
+  // 与透明度；布局、居中、滑动底片一律不动。触屏与 reduced-motion 不放大、
+  // 不显示透镜。
+  const lensRef = useRef<HTMLSpanElement | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabCentersRef = useRef<Array<number | undefined>>([]);
+  const navGeomRef = useRef<{ left: number; width: number } | null>(null);
+  const lensXRef = useRef<number | null>(null);
+  const lastLensMsRef = useRef(0);
 
   const writeHighlight = (active: boolean, clientX = 0, clientY = 0) => {
     const nav = navRef.current;
@@ -93,14 +105,64 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     nav.style.setProperty('--fx4-fopacity', String(state.opacity));
     nav.style.setProperty('--fx4-fscale', String(state.scale));
   };
-  const scheduleHighlight = (clientX: number, clientY: number) => {
-    pendingRef.current = { x: clientX, y: clientY };
+  const updateDockMagnification = (clientX: number, pointerType: string, nowMs: number) => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const isHover = (pointerType === 'mouse' || pointerType === 'pen') && !reducedMotion;
+    // Dock 几何取缓存（ResizeObserver 刷新）：Dock 是 fixed 定位，滚动
+    // 不改 left/width；每帧不再读 getBoundingClientRect。
+    let geom = navGeomRef.current;
+    if (!geom) {
+      const rect = nav.getBoundingClientRect();
+      geom = { left: rect.left, width: rect.width };
+      navGeomRef.current = geom;
+    }
+    const centers = tabCentersRef.current;
+    for (let i = 0; i < tabRefs.current.length; i++) {
+      const btn = tabRefs.current[i];
+      if (!btn) continue;
+      let centerX = centers[i];
+      if (centerX === undefined) {
+        const r = btn.getBoundingClientRect();
+        centerX = r.left + r.width / 2;
+        centers[i] = centerX;
+      }
+      const target = isHover ? dockMagFactor(Math.abs(clientX - centerX)) : 0;
+      btn.style.setProperty('--dg-mag', target.toFixed(3));
+    }
+    const lens = lensRef.current;
+    if (!lens) return;
+    const dt = lastLensMsRef.current ? nowMs - lastLensMsRef.current : 16.7;
+    lastLensMsRef.current = nowMs;
+    if (isHover) {
+      const targetX = dockLensCenterX(clientX - geom.left, geom.width);
+      const nextX = dockDamp(lensXRef.current ?? targetX, targetX, dt);
+      lensXRef.current = nextX;
+      // 透镜横向走 transform（合成器层，不触发布局）；见 dg.css 注释。
+      lens.style.setProperty('--dg-lens-x', `${nextX - DG_DOCK_LENS_PX / 2}px`);
+      lens.style.setProperty('--dg-lens-opacity', '1');
+    } else {
+      lens.style.setProperty('--dg-lens-opacity', '0');
+    }
+  };
+  const resetDockMagnification = () => {
+    for (const btn of tabRefs.current) {
+      if (btn) btn.style.setProperty('--dg-mag', '0');
+    }
+    lensXRef.current = null;
+    lastLensMsRef.current = 0;
+    lensRef.current?.style.setProperty('--dg-lens-opacity', '0');
+  };
+  const scheduleHighlight = (clientX: number, clientY: number, pointerType = 'mouse') => {
+    pendingRef.current = { x: clientX, y: clientY, pointerType };
     if (rafRef.current) return;
-    rafRef.current = window.requestAnimationFrame(() => {
+    rafRef.current = window.requestAnimationFrame((nowMs) => {
       rafRef.current = 0;
       const pending = pendingRef.current;
       pendingRef.current = null;
-      if (pending) writeHighlight(true, pending.x, pending.y);
+      if (!pending) return;
+      writeHighlight(true, pending.x, pending.y);
+      updateDockMagnification(pending.x, pending.pointerType, nowMs);
     });
   };
   const clearFade = () => {
@@ -109,7 +171,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
   };
   const onDockPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
-    scheduleHighlight(e.clientX, e.clientY);
+    scheduleHighlight(e.clientX, e.clientY, e.pointerType);
   };
   const onDockPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
@@ -124,6 +186,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
   const onDockPointerLeave = () => {
     clearFade();
     writeHighlight(false);
+    resetDockMagnification();
   };
 
   useEffect(() => {
@@ -135,6 +198,29 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     // 挂载时把高光放到正中心；reducedMotion 变化时重写一遍强度口径。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducedMotion]);
+
+  // 图标中心缓存：挂载、栏位变化、选中切换（字重 400→600 会改文字宽）、
+  // Dock 尺寸变化时刷新；指针移动期间不再读布局。
+  useEffect(() => {
+    const refresh = () => {
+      tabCentersRef.current = tabRefs.current.map((btn) => {
+        if (!btn) return undefined;
+        const r = btn.getBoundingClientRect();
+        return r.left + r.width / 2;
+      });
+      const nav = navRef.current;
+      if (nav) {
+        const r = nav.getBoundingClientRect();
+        navGeomRef.current = { left: r.left, width: r.width };
+      }
+    };
+    refresh();
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(refresh);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [items, activeItem]);
 
   return (
     <nav
@@ -164,11 +250,15 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     >
       <style>{TAB_CSS}</style>
       <FluidGlassLayer reducedMotion={reducedMotion} />
-      {items.map((item) => {
+      {/* D1 Dinggao 液态透镜：跟随指针的圆形高光（CSS 近似 SDF 透镜，
+          无 backdrop-filter、不写 transform、不参与布局与命中）。 */}
+      <span ref={lensRef} className="dg-dock-lens" aria-hidden="true" />
+      {items.map((item, index) => {
         const active = item.id === activeItem;
         return (
           <motion.button
             key={item.id}
+            ref={(el) => { tabRefs.current[index] = el; }}
             type="button"
             className={TAB_CLASS}
             aria-current={active ? 'page' : undefined}
@@ -212,7 +302,8 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
               />
             )}
             <span style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              {item.icon}
+              {/* D1：放大只动图标 span（transform: scale），文字不动。 */}
+              <span className="dg-dock-icon" aria-hidden="true">{item.icon}</span>
               <span>{item.label}</span>
             </span>
           </motion.button>

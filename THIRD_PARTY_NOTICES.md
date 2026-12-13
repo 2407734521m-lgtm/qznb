@@ -133,6 +133,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+## Dinggao — 液态玻璃悬浮 Dock / 灵动岛液态融合（D1）
+
+- Site: https://dinggao.design/
+- Sources: `motion-liquid-dock.html`, `motion-dynamic-island.html`（免费 MIT 成品，本地原版见 `~/workspace/dinggao-free/`）
+- Local adaptations:
+  - `src/components/dg/dockMagnify.ts` + `src/components/dg/dg.css` + `src/components/FloatingDock.tsx` — Dock 取划过图标液态放大（高斯衰减、只动图标区 transform: scale）与跟随指针的液态透镜高光（CSS 近似，无 backdrop-filter、不新增 WebGL 上下文）；Dock 固定浅色不变。
+  - `src/components/dg/islandFusion.ts` + `src/components/dg/DgIslandFusion.tsx` + `src/components/dg/dg.css` — 灵动岛取 smin 融球机制，以 SVG gooey（feGaussianBlur + alpha 对比）在展开/收起转场期间叠一层药丸剪影 + 拉出液滴，转场结束卸载；展开卡 248 上限与 5 根 EQ 原样不动。
+- License: MIT
+
 ## Chat liquid-glass optical filter
 
 - Repository: https://github.com/dpawlikowski/liquid-glass

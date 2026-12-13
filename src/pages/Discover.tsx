@@ -14,6 +14,7 @@ import FocusCards from '../components/fx3/FocusCards';
 import type { FocusCardMember } from '../components/fx3/FocusCards';
 import BlurFade from '../components/fx3/BlurFade';
 import TransitionPanel from '../components/fx4/TransitionPanel';
+import HarmonicWaveField from '../components/dg/HarmonicWaveField';
 import BackgroundBeamsWithCollision from '../components/fx4/BackgroundBeamsWithCollision';
 import VanishSearchInput from '../components/fx4/VanishSearchInput';
 import ClassMap from '../components/fx3/ClassMap';
@@ -206,6 +207,9 @@ export default function Discover() {
           </BlurFade>
         </div>
       </div>
+      {/* Dinggao D5（12）：3D 谐振微点波场——发现页视觉中心一处（指针涟漪，离屏暂停）；
+          首页首屏 Iridescence 不动，本页碰撞光束与涟漪网格不动，不叠加在同一层。 */}
+      <HarmonicWaveField />
       {/* fx3 批次4：158 班级地图（点阵地图 + 平昌主标记 + 成员点簇，成员墙下方） */}
       {membersLoaded && mapMembers.length > 0 && (
         <ClassMap members={mapMembers} capped={members.length >= MEMBER_DIRECTORY_LIMIT} />

@@ -67,9 +67,33 @@ html[data-wallpaper-active="1"][data-wallpaper-tone="dark"] {
   color-scheme: dark;
 }
 
-/* 私信与后台不吃全站壁纸适配：作用域内 token 复位到默认浅色系。 */
+/* 私信与后台不吃全站壁纸适配：作用域内 token 复位到默认浅色系。
+   （2026-12-13 用户明确指令：私信列表与会话页不跟壁纸取色，保持冷调清透
+   默认白底蓝按钮；该指令覆盖 DESIGN.md §4.3“壁纸选择必须在会话面上可见”
+   这一句。注意：这里只复位全站 Material You 壁纸 token（--wp-* / --qz-*），
+   会话页自己的壁纸（--im-wallpaper，用户自选的会话背景图）不受影响。）
+   之前只复位了 --qz-* 一族、且漏了 .inbox-shell（私信列表页）：本文件里
+   大量通用规则直接吃 var(--wp-*)（.page 下的输入 / 链接 / 卡片 / 标题），
+   --qz-* 复位拦不住它们；列表页加载骨架（RouteTransitionSkeleton 的 .card
+   行）也在 .inbox-shell 内，一并复位。Dock 玻璃 token 故意不写：Dock 在
+   私信页不渲染，且 fxBatch3.test.ts 禁止本文件出现该 token 字面量。 */
 html[data-wallpaper-active="1"] .chat-shell,
+html[data-wallpaper-active="1"] .inbox-shell,
 html[data-wallpaper-active="1"] .admin-shell-v3 {
+  --wp-ink: #202733;
+  --wp-muted: #737d8b;
+  --wp-faint: #9aa2ad;
+  --wp-surface: #ffffff;
+  --wp-surface-strong: #f0f2f5;
+  --wp-surface-soft: #f6f7f9;
+  --wp-border: #e7eaee;
+  --wp-border-strong: #d9dee5;
+  --wp-accent: #007aff;
+  --wp-on-accent: #ffffff;
+  --wp-accent-soft: #e5f1ff;
+  --wp-on-accent-soft: #245fa6;
+  --wp-glass: rgba(255, 255, 255, .86);
+  --wp-scrim-gradient: none;
   --qz-ink: #202733;
   --qz-muted: #737d8b;
   --qz-faint: #9aa2ad;
@@ -87,6 +111,14 @@ html[data-wallpaper-active="1"] .admin-shell-v3 {
   --a: #526b8c;
   --b: #526b8c;
   color-scheme: light;
+}
+
+/* 私信两页在壁纸激活时也保持白底：列表页加载骨架与透明间隙之下是全站
+   scrim（壁纸色渐变），不盖白底会透出壁纸色。会话页 .im-page 自带背景
+   （--im-wallpaper），白底只垫在它下面，不影响会话壁纸本身。 */
+html[data-wallpaper-active="1"] .wrap.chat-shell,
+html[data-wallpaper-active="1"] .wrap.inbox-shell {
+  background: #ffffff;
 }
 
 /* ---- 页面文字 ---- */

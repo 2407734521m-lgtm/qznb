@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatVoiceDuration } from '../lib/chatVoiceRecording';
+import { PlayPauseIcon } from './fx6/micro/FreeFxMicro';
 
 type Props = {
   blob: Blob;
@@ -73,7 +74,7 @@ export default function ChatVoiceDraftPreview({
         disabled={!url || sending}
         aria-label={playing ? '暂停试听' : '试听录音'}
       >
-        {playing ? 'Ⅱ' : '▶'}
+        <PlayPauseIcon playing={playing} />
       </button>
       <div className="im-voice-draft-main">
         <div className="im-voice-draft-title">语音预览</div>

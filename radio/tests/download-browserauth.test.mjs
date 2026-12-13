@@ -174,3 +174,87 @@ test('browser auth handlers: pending guard, bad input and error texts actually b
     assert.equal(calls.status, text);
   }
 });
+
+function loadLinkErrorText() {
+  const mapMatch = html.match(/var LINK_ERROR_ZH = \{[\s\S]*?\n  \};/);
+  const fnMatch = html.match(/function linkErrorText\(d, fallback\) \{[\s\S]*?\n  \}/);
+  assert.ok(mapMatch && fnMatch, 'expected LINK_ERROR_ZH map and linkErrorText in download.html');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(mapMatch[0] + '\n' + fnMatch[0], sandbox);
+  return sandbox;
+}
+
+test('netease sync: link errors show Chinese text instead of raw English codes', () => {
+  const sandbox = loadLinkErrorText();
+  assert.equal(sandbox.linkErrorText({ error: 'NOT_LINKED_NO_LOCAL_SESSION' }, '绑定失败，请重试。'), '这台设备还没登录网易云，请先扫码登录网易云再点绑定。');
+  assert.equal(sandbox.linkErrorText({ error: 'NETEASE_SESSION_INVALID' }, '绑定失败，请重试。'), '网易云登录已过期，请重新扫码登录后再点绑定。');
+  assert.equal(sandbox.linkErrorText({ error: 'LINK_STORE_UNAVAILABLE' }, '绑定失败，请重试。'), '绑定服务暂时不可用，请稍后再试。');
+  assert.equal(sandbox.linkErrorText({ error: 'SYNC_NOT_CONFIGURED' }, '绑定失败，请重试。'), '同步还没配置好，请稍后再试。');
+  // 未知错误码仍走原 fallback：有 msg 用 msg，没 msg 用原码，都没有用 fallback
+  assert.equal(sandbox.linkErrorText({ error: 'SOME_NEW_CODE', msg: '服务端提示' }, '绑定失败，请重试。'), '服务端提示');
+  assert.equal(sandbox.linkErrorText({ error: 'SOME_NEW_CODE' }, '绑定失败，请重试。'), 'SOME_NEW_CODE');
+  assert.equal(sandbox.linkErrorText(null, '绑定失败，请重试。'), '绑定失败，请重试。');
+});
+
+function loadServerLinkCheck(stubStatus) {
+  const fnMatch = html.match(/function checkServerLinkThenPrompt\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch, 'expected checkServerLinkThenPrompt in download.html');
+  const store = new Map();
+  const calls = { prompted: 0, rendered: 0, fetched: [] };
+  const sandbox = {
+    SYNCED_KEY: 'qz_netease_synced_v1',
+    SYNC_CONSENT_KEY: 'qz_netease_sync_consent_v1',
+    NO_RESTORE_KEY: 'qz_netease_no_restore_v1',
+    siteSession: { user_id: 'u1' },
+    neteaseNickname: '',
+    setLocal(k, v) { store.set(k, v); },
+    removeLocal(k) { store.delete(k); },
+    renderSyncStatus() { calls.rendered += 1; },
+    maybePromptBind() { calls.prompted += 1; },
+    apiFetch(path) {
+      calls.fetched.push(path);
+      return stubStatus(path);
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fnMatch[0], sandbox);
+  return { sandbox, store, calls };
+}
+
+test('netease sync: server already linked means no bind popup and consent is recorded', async () => {
+  const { sandbox, store, calls } = loadServerLinkCheck(() =>
+    Promise.resolve({ ok: true, json: () => Promise.resolve({ linked: true, neteaseUserId: '8499354703', nickname: '千栀呢' }) }));
+  await sandbox.checkServerLinkThenPrompt();
+  assert.deepEqual(calls.fetched, ['/netease/status']);
+  assert.equal(store.get('qz_netease_sync_consent_v1'), '1');
+  assert.equal(store.get('qz_netease_synced_v1'), 'u1');
+  assert.equal(sandbox.neteaseNickname, '千栀呢');
+  assert.equal(calls.prompted, 0);
+  assert.equal(calls.rendered, 1);
+});
+
+test('netease sync: server not linked still shows the bind popup', async () => {
+  const { sandbox, store, calls } = loadServerLinkCheck(() =>
+    Promise.resolve({ ok: true, json: () => Promise.resolve({ linked: false }) }));
+  await sandbox.checkServerLinkThenPrompt();
+  assert.equal(store.has('qz_netease_sync_consent_v1'), false);
+  assert.equal(calls.prompted, 1);
+  assert.equal(calls.rendered, 0);
+});
+
+test('netease sync: status request failure falls back to the bind popup', async () => {
+  const { sandbox, store, calls } = loadServerLinkCheck(() => Promise.reject(new Error('net down')));
+  await sandbox.checkServerLinkThenPrompt();
+  assert.equal(store.has('qz_netease_sync_consent_v1'), false);
+  assert.equal(calls.prompted, 1);
+});
+
+test('netease sync: ensureNetEaseLink checks the server before prompting, declined stays untouched', () => {
+  const fnMatch = html.match(/function ensureNetEaseLink\(\) \{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch, 'expected ensureNetEaseLink in download.html');
+  assert.match(fnMatch[0], /if \(!consent\) \{ checkServerLinkThenPrompt\(\); return; \}/);
+  assert.doesNotMatch(fnMatch[0], /if \(!consent\) \{ maybePromptBind\(\); return; \}/);
+  // 之前点过“仅这台设备”的分支一字不动：直接渲染状态，不查服务端也不弹框
+  assert.match(fnMatch[0], /if \(consent === 'declined'\) \{ renderSyncStatus\(\); return; \}/);
+});

@@ -1290,8 +1290,19 @@
     var el = $('bindConfirmBox');
     if (el) el.remove();
   }
+  // 绑定失败时服务端回的错误码是英文原码，直接显示用户看不懂：先翻成中文。
+  var LINK_ERROR_ZH = {
+    'NOT_LINKED_NO_LOCAL_SESSION': '这台设备还没登录网易云，请先扫码登录网易云再点绑定。',
+    'NETEASE_SESSION_INVALID': '网易云登录已过期，请重新扫码登录后再点绑定。',
+    'LINK_STORE_UNAVAILABLE': '绑定服务暂时不可用，请稍后再试。',
+    'SYNC_NOT_CONFIGURED': '同步还没配置好，请稍后再试。'
+  };
   function linkErrorText(d, fallback) {
-    if (d) return d.msg || d.message || d.error_description || (typeof d.error === 'string' ? d.error : '') || fallback;
+    if (d) {
+      var code = (typeof d.error === 'string' && d.error) || d.code || d.error_code || d.reason || '';
+      if (code && LINK_ERROR_ZH[code]) return LINK_ERROR_ZH[code];
+      return d.msg || d.message || d.error_description || (typeof d.error === 'string' ? d.error : '') || fallback;
+    }
     return fallback;
   }
   function requestLink(confirm) {
@@ -1354,6 +1365,25 @@
       renderSyncStatus();
     });
   }
+  // 本机没有 consent 时先问服务端：库里已绑定就直接记下同意、不再弹框；
+  // 未绑定或查不到时再走原来的弹框兜底。consent 之前存在哪台设备/哪个
+  // WebView 上并不互通，只看本机 localStorage 会让已绑过的用户反复被问。
+  function checkServerLinkThenPrompt() {
+    return apiFetch('/netease/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d || {} }; }).catch(function () { return { ok: r.ok, d: {} }; }); })
+      .then(function (res) {
+        if (res.ok && res.d && res.d.linked) {
+          if (res.d.nickname) neteaseNickname = res.d.nickname;
+          if (siteSession) setLocal(SYNCED_KEY, siteSession.user_id || '');
+          setLocal(SYNC_CONSENT_KEY, '1');
+          removeLocal(NO_RESTORE_KEY);
+          renderSyncStatus();
+          return;
+        }
+        maybePromptBind();
+      })
+      .catch(function () { maybePromptBind(); });
+  }
   function maybePromptBind() {
     if (!siteSession || !loggedIn) return;
     if (getLocal(SYNC_CONSENT_KEY)) return;
@@ -1365,7 +1395,7 @@
   function ensureNetEaseLink() {
     if (!siteSession || !loggedIn) return;
     var consent = getLocal(SYNC_CONSENT_KEY);
-    if (!consent) { maybePromptBind(); return; }
+    if (!consent) { checkServerLinkThenPrompt(); return; }
     if (consent === 'declined') { renderSyncStatus(); return; }
     if (consent !== '1') return;
     var synced = getLocal(SYNCED_KEY);

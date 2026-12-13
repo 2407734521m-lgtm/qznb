@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { alog, card, h3, mut, rowBtn, timeAgo } from '../pages/admin/shared';
+import { alog, rowBtn, timeAgo } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -62,11 +62,11 @@ function deviceName() {
 }
 
 function Metric({ label, value, hint, warn = false }: { label: string; value: string | number; hint: string; warn?: boolean }) {
-  return <div style={{ ...card, margin: 0, minWidth: 0 }}>
-    <div style={mut}>{label}</div>
-    <div style={{ fontSize: 25, fontWeight: 800, color: warn ? '#b42336' : '#172033', margin: '7px 0 4px' }}>{value}</div>
-    <div style={mut}>{hint}</div>
-  </div>;
+  return <article className="admin-pro-stat-card">
+    <div className="admin-pro-stat-top"><span className="admin-pro-stat-label">{label}</span></div>
+    <div className="admin-pro-stat-value" style={warn ? { color: '#b0404f' } : undefined}>{value}</div>
+    <div className="admin-pro-stat-hint">{hint}</div>
+  </article>;
 }
 
 function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
@@ -244,9 +244,9 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
   }
 
   return <>
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <h3 style={h3}>自动防护设置</h3>
+        <h3 className="admin-pro-panel-title">自动防护设置</h3>
         <button className="mini" style={toggleBtnStyle} disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
       {loadError && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{loadError}</p>}
@@ -254,44 +254,44 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
             <strong style={{ fontSize: 13.5 }}>敏感词自动防护</strong>
-            <div style={mut}>帖子、评论、表白、歌声发布时在数据库层检查；管理员本人发布不受影响。</div>
+            <div className="admin-pro-panel-sub" style={{ margin: 0 }}>帖子、评论、表白、歌声发布时在数据库层检查；管理员本人发布不受影响。</div>
           </div>
           <button className={'mini' + (enabled ? '' : ' ghost')} style={toggleBtnStyle} aria-pressed={enabled} onClick={() => setEnabled(value => !value)}>{enabled ? '已开启' : '已关闭'}</button>
         </div>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
             <strong style={{ fontSize: 13.5 }}>连发限流</strong>
-            <div style={mut}>同一成员短时间内发布过多时，超出的内容先隐藏，等管理员放行。</div>
+            <div className="admin-pro-panel-sub" style={{ margin: 0 }}>同一成员短时间内发布过多时，超出的内容先隐藏，等管理员放行。</div>
           </div>
           <button className={'mini' + (rateEnabled ? '' : ' ghost')} style={toggleBtnStyle} aria-pressed={rateEnabled} onClick={() => setRateEnabled(value => !value)}>{rateEnabled ? '已开启' : '已关闭'}</button>
         </div>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
-            <span style={mut}>限流窗口（分钟）</span>
+            <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>限流窗口（分钟）</span>
             <input value={windowMin} onChange={event => setWindowMin(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
           </label>
           <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
-            <span style={mut}>窗口内上限（条）</span>
+            <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>窗口内上限（条）</span>
             <input value={rateMax} onChange={event => setRateMax(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
           </label>
         </div>
-        <p style={{ ...mut, margin: 0 }}>窗口内帖子、评论、表白、歌声合计达到上限后，下一条起会被隐藏并记入下方命中记录。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>窗口内帖子、评论、表白、歌声合计达到上限后，下一条起会被隐藏并记入下方命中记录。</p>
         <div>
           <button className="mini" style={toggleBtnStyle} disabled={savingSettings} onClick={() => void saveSettings()}>{savingSettings ? '保存中…' : '保存设置'}</button>
         </div>
       </div>
     </section>
 
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <h3 style={h3}>敏感词管理</h3>
+        <h3 className="admin-pro-panel-title">敏感词管理</h3>
         <button className="mini" style={toggleBtnStyle} onClick={() => setAddOpen(true)}>添加敏感词</button>
       </div>
-      <p style={{ ...mut, marginTop: 0 }}>「隐藏」级命中后内容先藏起来，作者本人能看到并收到原因；「直接拒绝」级命中时发布会被拦下并提示修改。匹配会忽略空格与常见分隔符（如「加 微 信」）。</p>
+      <p className="admin-pro-panel-sub" style={{ marginTop: 0 }}>「隐藏」级命中后内容先藏起来，作者本人能看到并收到原因；「直接拒绝」级命中时发布会被拦下并提示修改。匹配会忽略空格与常见分隔符（如「加 微 信」）。</p>
       {words.length === 0
-        ? <p style={mut}>暂无敏感词。</p>
+        ? <p className="admin-pro-panel-sub">暂无敏感词。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
-          {words.map(word => <div key={word.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
+          {words.map(word => <div key={word.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{word.word}</strong>
               <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#b42336' : '#a16207', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
@@ -306,16 +306,16 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         </div>}
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>敏感词测试</h3>
-      <p style={{ ...mut, marginTop: 0 }}>输入一段话，立即按当前词库检测会不会被拦。改词库前先在这里试，确认不会误伤正常聊天再保存。</p>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">敏感词测试</h3>
+      <p className="admin-pro-panel-sub" style={{ marginTop: 0 }}>输入一段话，立即按当前词库检测会不会被拦。改词库前先在这里试，确认不会误伤正常聊天再保存。</p>
       <div style={{ display: 'grid', gap: 8 }}>
         <textarea value={testText} onChange={event => { setTestText(event.target.value); setTestResult(null); }} rows={3} maxLength={500} placeholder="例如：把一句话粘贴进来试试" style={{ minHeight: 72 }} />
         <div>
           <button className="mini" style={toggleBtnStyle} disabled={testBusy} onClick={() => void runWordTest()}>{testBusy ? '检测中…' : '开始检测'}</button>
         </div>
         {testResult !== null && (testResult.length === 0
-          ? <p style={{ ...mut, margin: 0 }}>未命中任何敏感词，这段话可以正常发布。</p>
+          ? <p className="admin-pro-panel-sub" style={{ margin: 0 }}>未命中任何敏感词，这段话可以正常发布。</p>
           : <div style={{ display: 'grid', gap: 6 }}>
               {testResult.map((hit, index) => (
                 <div key={index} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -327,20 +327,20 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
       </div>
     </section>
 
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <h3 style={h3}>自动防护命中记录</h3>
-        <span style={mut}>最近 {hits.length} 条</span>
+        <h3 className="admin-pro-panel-title">自动防护命中记录</h3>
+        <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>最近 {hits.length} 条</span>
       </div>
       {hits.length === 0
-        ? <p style={mut}>暂无命中记录。</p>
+        ? <p className="admin-pro-panel-sub">暂无命中记录。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
-          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
+          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13 }}>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</strong>
               <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#a16207', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>
             </div>
-            <div style={mut}>
+            <div className="admin-pro-panel-sub" style={{ margin: 0 }}>
               {hit.author_id ? (names[hit.author_id] || '班级成员') : '未知作者'}
               {hit.matched_word ? ` · 命中词「${hit.matched_word}」` : ''}
               {hit.action === 'rate_limited' ? ' · 连发限流' : ''}
@@ -355,15 +355,15 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         </div>}
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>异常成员提醒</h3>
-      <p style={{ ...mut, marginTop: 0 }}>出现以下任一情况的成员会列在这里：有未复核的防护命中、被举报 2 次以上、或 24 小时内发动态 10 条以上。只是提醒，不自动处罚，处理请到账号管理里点开成员详情。</p>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">异常成员提醒</h3>
+      <p className="admin-pro-panel-sub" style={{ marginTop: 0 }}>出现以下任一情况的成员会列在这里：有未复核的防护命中、被举报 2 次以上、或 24 小时内发动态 10 条以上。只是提醒，不自动处罚，处理请到账号管理里点开成员详情。</p>
       {riskList.length === 0
-        ? <p style={mut}>暂无异常成员。</p>
+        ? <p className="admin-pro-panel-sub">暂无异常成员。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
             {riskList.map((row: any) => (
               <div key={row.user_id} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={mut}> @{row.username}</span></span>
+                <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}> @{row.username}</span></span>
                 <span style={{ fontSize: 12.5, color: '#a16207' }}>
                   {[
                     row.hits_unresolved > 0 ? `命中待复核 ${row.hits_unresolved}` : '',
@@ -379,15 +379,15 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, overscrollBehavior: 'contain' }}
       onClick={() => setAddOpen(false)}>
-      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: 'var(--admin-surface, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', boxShadow: '0 12px 34px rgba(28,39,55,.12)' }}
+      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: '#fffdf8', border: '1px solid #e9e2d5', boxShadow: '0 12px 34px rgba(43,33,19,.12)' }}
         onClick={event => event.stopPropagation()}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>添加敏感词</div>
         <label style={{ display: 'grid', gap: 5 }}>
-          <span style={mut}>敏感词</span>
+          <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>敏感词</span>
           <input value={newWord} onChange={event => setNewWord(event.target.value)} placeholder="例如：加微信" maxLength={50} style={{ minHeight: 44 }} autoFocus />
         </label>
         <div style={{ marginTop: 12 }}>
-          <div style={{ ...mut, marginBottom: 6 }}>处理等级</div>
+          <div style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6, marginBottom: 6 }}>处理等级</div>
           <OptionSheet title="选择处理等级" value={newLevel} options={LEVEL_OPTIONS} onChange={setNewLevel}
             buttonText={newLevel === 'block' ? '直接拒绝' : '隐藏'} />
         </div>
@@ -480,21 +480,18 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
   const actions = data?.recent_admin_actions ?? [];
 
   return <div className="admin-security-page" style={{ display: 'grid', gap: 12 }}>
-    <div style={{ ...card, background: 'var(--admin-surface, #ffffff)' }}>
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <div>
-          <div style={{ fontSize: 17, fontWeight: 800 }}>安全防护中心</div>
-          <div style={mut}>仅超级管理员可读取；登录异常只展示聚合数据，不暴露账号标识。</div>
-        </div>
-        <button className="mini" onClick={() => void load()} disabled={loading}>{loading ? '刷新中…' : '刷新数据'}</button>
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>仅超级管理员可读取；登录异常只展示聚合数据，不暴露账号标识。</p>
+        <button className="mini ghost" onClick={() => void load()} disabled={loading}>{loading ? '刷新中…' : '刷新数据'}</button>
       </div>
-      {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
-      {data?.generated_at && <div style={{ ...mut, marginTop: 9 }}>数据更新时间：{new Date(data.generated_at).toLocaleString()}</div>}
+      {error && <p style={{ color: '#b0404f', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+      {data?.generated_at && <p className="admin-pro-panel-note">数据更新时间：{new Date(data.generated_at).toLocaleString()}</p>}
     </div>
 
-    <section>
-      <h3 style={h3}>登录异常监控</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(135px,1fr))', gap: 9 }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">登录异常监控</h3>
+      <div className="admin-pro-stat-grid">
         <Metric label="24 小时识别对象" value={login.active_identifiers_24h ?? '—'} hint="按匿名哈希聚合，不显示身份" />
         <Metric label="24 小时累计尝试" value={login.attempts_24h ?? '—'} hint="用户名登录限流记录" />
         <Metric label="24 小时登录失败" value={login.auth_failures_24h ?? '—'} hint="网站端匿名聚合计数" warn={(login.auth_failures_24h ?? 0) > 0} />
@@ -503,12 +500,12 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         <Metric label="管理员登录失败" value={login.admin_failures_24h ?? '—'} hint="管理员密码登录页统计" warn={(login.admin_failures_24h ?? 0) > 0} />
         <Metric label="当前限流对象" value={login.currently_rate_limited ?? '—'} hint="15 分钟窗口内超过 8 次" warn={(login.currently_rate_limited ?? 0) > 0} />
       </div>
-      <p style={mut}>失败计数仅记录登录方式、固定失败类别和分钟时间桶，不保存邮箱、用户名、密码、验证码、IP 或设备标识。它统计网站登录表单捕获的失败，不等于 Supabase 全平台认证日志；客户端未能上报的失败不会计入。</p>
+      <p className="admin-pro-panel-note">失败计数仅记录登录方式、固定失败类别和分钟时间桶，不保存邮箱、用户名、密码、验证码、IP 或设备标识。它统计网站登录表单捕获的失败，不等于 Supabase 全平台认证日志；客户端未能上报的失败不会计入。</p>
     </section>
 
-    <section style={card}>
-      <h3 style={h3}>风险事件摘要</h3>
-      <p style={{ ...mut, marginTop: 0 }}>只记事件摘要，不存密码明文；以下均为 24 小时聚合数据。</p>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">风险事件摘要</h3>
+      <p className="admin-pro-panel-sub" style={{ marginTop: 0 }}>只记事件摘要，不存密码明文；以下均为 24 小时聚合数据。</p>
       <div style={{ display: 'grid', gap: 8 }}>
         {[
           ['登录失败', (login.auth_failures_24h ?? 0) > 0 ? `${login.auth_failures_24h} 次` : '无', (login.auth_failures_24h ?? 0) > 0],
@@ -516,24 +513,24 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
           ['多次失败锁定（当前限流对象）', (login.currently_rate_limited ?? 0) > 0 ? `${login.currently_rate_limited} 个对象被限流` : '无', (login.currently_rate_limited ?? 0) > 0],
           ['异地登录', '当前无 IP 归属地数据，无法判定', false],
         ].map(([label, value, warn]) => (
-          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
             <span style={{ fontSize: 13.5 }}>{label}</span>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#b42336' : '#475569', textAlign: 'right' }}>{value}</span>
           </div>
         ))}
       </div>
-      <p style={{ ...mut, marginBottom: 0 }}>锁定与吊销走服务端：登录限流由数据库函数执行，被锁对象 15 分钟窗口后自动解除；单会话独立吊销暂无服务端接口，见下方会话说明。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>锁定与吊销走服务端：登录限流由数据库函数执行，被锁对象 15 分钟窗口后自动解除；单会话独立吊销暂无服务端接口，见下方会话说明。</p>
     </section>
 
     <AutoModerationPanel session={session} setMsg={setMsg} setUndoableMsg={setUndoableMsg} />
 
-    <section style={card}>
-      <h3 style={h3}>当前管理员会话</h3>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">当前管理员会话</h3>
       <div style={{ display: 'grid', gap: 8 }}>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={mut}>设备</span><strong>{deviceName()}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={mut}>登录时间</span><strong>{session.user.last_sign_in_at ? new Date(session.user.last_sign_in_at).toLocaleString() : '当前会话'}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={mut}>会话有效期</span><strong style={{ textAlign: 'right', fontSize: 12 }}>{expiryLabel}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={mut}>用户 ID</span><code style={{ fontSize: 11 }}>{session.user.id.slice(0, 8)}…</code></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>设备</span><strong>{deviceName()}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>登录时间</span><strong>{session.user.last_sign_in_at ? new Date(session.user.last_sign_in_at).toLocaleString() : '当前会话'}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>会话有效期</span><strong style={{ textAlign: 'right', fontSize: 12 }}>{expiryLabel}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>用户 ID</span><code style={{ fontSize: 11 }}>{session.user.id.slice(0, 8)}…</code></div>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
         <button className="mini danger" disabled={signingOut} onClick={() => void signOutCurrentDevice()}>
@@ -543,26 +540,26 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
           {signingOutOthers ? '正在处理…' : '退出其他设备'}
         </button>
       </div>
-      <p style={{ ...mut, marginBottom: 0 }}>「退出其他设备」仅作用于当前登录的管理员账号，并保留本设备。它不是撤销其他管理员账号的会话；被撤销会话的 Access Token 仍可能在过期前短暂有效。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>「退出其他设备」仅作用于当前登录的管理员账号，并保留本设备。它不是撤销其他管理员账号的会话；被撤销会话的 Access Token 仍可能在过期前短暂有效。</p>
     </section>
 
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <h3 style={h3}>管理员登录设备</h3>
+        <h3 className="admin-pro-panel-title">管理员登录设备</h3>
         <button className="mini" disabled={sessionsLoading} onClick={() => void loadSessions()}>
           {sessionsLoading ? '刷新中…' : '刷新设备'}
         </button>
       </div>
       {sessionsError && <p style={{ color: '#b42336', fontSize: 12.5 }}>{sessionsError}</p>}
       {sessionsLoading && sessions.length === 0
-        ? <p style={mut}>正在读取当前管理员账号的会话…</p>
+        ? <p className="admin-pro-panel-sub">正在读取当前管理员账号的会话…</p>
         : sessions.length === 0
-          ? <p style={mut}>没有读取到其他有效会话。</p>
+          ? <p className="admin-pro-panel-sub">没有读取到其他有效会话。</p>
           : <div style={{ display: 'grid', gap: 9 }}>
-            <p style={{ ...mut, margin: 0 }}>共 {sessions.length} 个会话（当前设备排在最前）。字段：设备、登录时间、最后活跃、会话截止、当前会话标记。</p>
+            <p className="admin-pro-panel-sub" style={{ margin: 0 }}>共 {sessions.length} 个会话（当前设备排在最前）。字段：设备、登录时间、最后活跃、会话截止、当前会话标记。</p>
             {[...sessions].sort((a, b) => Number(b.is_current) - Number(a.is_current)).map((item) => {
               const expired = item.not_after ? new Date(item.not_after).getTime() < Date.now() : false;
-              return <div key={item.session_id} style={{ borderTop: '1px solid #e5eaf2', paddingTop: 9 }}>
+              return <div key={item.session_id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <strong style={{ fontSize: 13 }}>{item.device_label || '未知设备'}</strong>
                 <span style={{ display: 'flex', gap: 6 }}>
@@ -570,32 +567,32 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
                   {item.is_current && <span style={{ fontSize: 11, color: '#067647', fontWeight: 700 }}>当前设备</span>}
                 </span>
               </div>
-              <div style={mut}>登录时间：{new Date(item.created_at).toLocaleString()}</div>
-              <div style={mut}>最后活跃：{item.updated_at ? new Date(item.updated_at).toLocaleString() + '（' + timeAgo(item.updated_at) + '）' : '暂无记录'}</div>
-              {item.not_after && <div style={mut}>会话截止：{new Date(item.not_after).toLocaleString()}</div>}
+              <div className="admin-pro-panel-sub" style={{ margin: 0 }}>登录时间：{new Date(item.created_at).toLocaleString()}</div>
+              <div className="admin-pro-panel-sub" style={{ margin: 0 }}>最后活跃：{item.updated_at ? new Date(item.updated_at).toLocaleString() + '（' + timeAgo(item.updated_at) + '）' : '暂无记录'}</div>
+              {item.not_after && <div className="admin-pro-panel-sub" style={{ margin: 0 }}>会话截止：{new Date(item.not_after).toLocaleString()}</div>}
             </div>;
             })}
           </div>}
-      <p style={{ ...mut, marginBottom: 0 }}>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
         这里只列出当前管理员账号的会话，不显示其他管理员或普通用户的设备；会话表不含 IP 归属字段，本页不显示 IP。单个历史会话的独立撤销不是 Supabase Auth 当前公开的 signOut 范围；可使用上方“退出其他设备”一次撤销本账号除当前设备外的会话。
       </p>
     </section>
 
-    <section style={card}>
+    <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={h3}>管理员操作审计</h3>
-        <span style={mut}>最近 {actions.length} 条</span>
+        <h3 className="admin-pro-panel-title">管理员操作审计</h3>
+        <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>最近 {actions.length} 条</span>
       </div>
-      {actions.length === 0 ? <p style={mut}>暂无审计记录。</p> : <div style={{ display: 'grid', gap: 8 }}>
-        {actions.map(item => <div key={item.id} style={{ borderTop: '1px solid #e5eaf2', paddingTop: 9 }}>
+      {actions.length === 0 ? <p className="admin-pro-panel-sub">暂无审计记录。</p> : <div style={{ display: 'grid', gap: 8 }}>
+        {actions.map(item => <div key={item.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
             <strong style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{item.action}</strong>
             {item.high_risk && <span style={{ color: '#a16207', fontSize: 11, flexShrink: 0 }}>高风险操作</span>}
           </div>
-          <div style={mut}>{item.actor_name} · {timeAgo(item.created_at)} · {new Date(item.created_at).toLocaleString()}</div>
+          <div className="admin-pro-panel-sub" style={{ margin: 0 }}>{item.actor_name} · {timeAgo(item.created_at)} · {new Date(item.created_at).toLocaleString()}</div>
         </div>)}
       </div>}
-      <p style={{ ...mut, marginBottom: 0 }}>审计列表仅展示操作类型、操作者和时间，不返回原始 detail，避免泄露操作对象或个人信息。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>审计列表仅展示操作类型、操作者和时间，不返回原始 detail，避免泄露操作对象或个人信息。</p>
     </section>
   </div>;
 }

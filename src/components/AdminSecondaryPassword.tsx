@@ -4,7 +4,7 @@ import PinBoxes from './PinBoxes';
 import PasswordField from './PasswordField';
 import { confirmDialog } from '../lib/dialog';
 import { adminErrorMessage } from '../lib/errorMessage';
-import { alog, card, h3, mut } from '../pages/admin/shared';
+import { alog } from '../pages/admin/shared';
 
 // 账户安全（2026-12-06）：登录账号名、主站登录密码、后台独立密码
 // 与二级密码都在这里改。主站密码修改走双重验证：当前密码 +
@@ -44,7 +44,7 @@ function TotpCountdown() {
   }, []);
   return (
     <div style={{ display: 'grid', gap: 5 }}>
-      <span style={mut}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
+      <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
       <div style={{ height: 6, borderRadius: 999, background: 'rgba(43,33,19,.08)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#b42336' : '#D97831', borderRadius: 999 }} />
       </div>
@@ -596,8 +596,8 @@ export default function AdminSecondaryPassword() {
     : '';
 
   return <div style={{ display: 'grid', gap: 12 }}>
-    <section style={{ ...card, margin: 0 }}>
-      <h3 style={h3}>安全总览</h3>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">安全总览</h3>
       <div style={{ display: 'grid', gap: 8 }}>
         {[
           ['二级密码', configured === true ? '已设置' : configured === false ? '未设置' : '读取中…', configured === true],
@@ -605,25 +605,25 @@ export default function AdminSecondaryPassword() {
           ['后台独立密码', separateSet === true ? '已设置' : separateSet === false ? '未设置' : '读取中…', separateSet === true],
           ['改主站密码双重验证', totpFactor ? '已启用（当前密码 + 动态码）' : '未启用（先绑定身份验证器）', Boolean(totpFactor)],
         ].map(([label, value, ok]) => (
-          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid #ffffff0c' }}>
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
             <span style={{ fontSize: 13.5 }}>{label}</span>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: ok ? '#166534' : '#b45309', textAlign: 'right' }}>{value}</span>
           </div>
         ))}
       </div>
-      <p style={{ ...mut, marginBottom: 0 }}>TOTP 密钥由服务端加密存储；绑定与解绑须先验当前二级密码或动态码，改密码须当前密码加动态码双重验证，改后吊销其他设备会话。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>TOTP 密钥由服务端加密存储；绑定与解绑须先验当前二级密码或动态码，改密码须当前密码加动态码双重验证，改后吊销其他设备会话。</p>
     </section>
 
-    <section style={{ ...card, margin: 0 }}>
-      <h3 style={h3}>登录账号</h3>
-      {accountLoading && <p style={mut}>正在读取账号信息…</p>}
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">登录账号</h3>
+      {accountLoading && <p className="admin-pro-panel-sub">正在读取账号信息…</p>}
       {account && <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
-        <p style={{ ...mut, margin: 0 }}>当前登录账号名</p>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>当前登录账号名</p>
         <p style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{account.username}</p>
-        <p style={{ ...mut, margin: 0 }}>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
           {account.display_name ? `${account.display_name} · ` : ''}{roleLabel(account.role)} · 登录邮箱 {account.email}
         </p>
-        <p style={{ ...mut, margin: 0 }}>邮箱用于找回密码和接收通知，不在这里修改。用账号名或邮箱都能登录。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>邮箱用于找回密码和接收通知，不在这里修改。用账号名或邮箱都能登录。</p>
       </div>}
       <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
         <label htmlFor="admin-new-username" style={labelStyle}>新账号名</label>
@@ -640,15 +640,15 @@ export default function AdminSecondaryPassword() {
       {accountNotice && <p role="status" style={okStyle}>{accountNotice}</p>}
     </section>
 
-    <section style={{ ...card, margin: 0 }}>
-      <h3 style={h3}>主站登录密码</h3>
-      <p style={mut}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">主站登录密码</h3>
+      <p className="admin-pro-panel-sub">
         这里改的是主站登录密码，需要双重验证：当前密码加身份验证器动态码，两样都在服务器校验通过才会修改。
         未设置独立后台密码时，后台也用这个密码登录；设置后后台只认后台密码。身份验证器只用于改密码。
       </p>
-      {factorsLoading && <p style={mut}>正在读取身份验证器状态…</p>}
+      {factorsLoading && <p className="admin-pro-panel-sub">正在读取身份验证器状态…</p>}
       {!factorsLoading && !totpFactor && enrollStep === 'idle' && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
-        <p style={{ ...mut, margin: 0 }}>尚未绑定身份验证器。绑定后才能修改主站密码；绑定时请用验证器 App（如 2FAS）扫码。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>尚未绑定身份验证器。绑定后才能修改主站密码；绑定时请用验证器 App（如 2FAS）扫码。</p>
         <button type="button" className="mini" disabled={enrollBusy} onClick={() => { setPwError(''); setEnrollStep('pin'); }}>
           绑定身份验证器
         </button>
@@ -665,12 +665,12 @@ export default function AdminSecondaryPassword() {
         </div>
       </div>}
       {!factorsLoading && !totpFactor && enrollStep === 'scan' && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
-        <p style={{ ...mut, margin: 0 }}>用验证器 App 扫下面的二维码，然后输入 App 里的 6 位动态码完成绑定。二维码和密钥只显示这一次，不要发给任何人。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>用验证器 App 扫下面的二维码，然后输入 App 里的 6 位动态码完成绑定。二维码和密钥只显示这一次，不要发给任何人。</p>
         {qrSrc && <div style={{ background: '#ffffff', border: '1px solid #e5e8ec', borderRadius: 12, padding: 12, width: 'fit-content' }}>
           <img src={qrSrc} alt="身份验证器绑定二维码" width={200} height={200} style={{ display: 'block' }} />
         </div>}
-        <p style={{ ...mut, margin: 0 }}>扫不了时可手动输入密钥：</p>
-        <code style={{ fontSize: 12.5, wordBreak: 'break-all', background: 'rgba(255,255,255,.55)', border: '1px solid rgba(255,255,255,.62)', borderRadius: 8, padding: '8px 10px' }}>{enrollSecret}</code>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>扫不了时可手动输入密钥：</p>
+        <code style={{ fontSize: 12.5, wordBreak: 'break-all', background: '#f8fafc', border: '1px solid #e5eaf2', borderRadius: 8, padding: '8px 10px' }}>{enrollSecret}</code>
         <TotpCountdown />
         <label htmlFor="admin-enroll-code" style={labelStyle}>身份验证器动态码</label>
         <PinBoxes id="admin-enroll-code" value={enrollCode} onChange={setEnrollCode}
@@ -683,7 +683,7 @@ export default function AdminSecondaryPassword() {
         </div>
       </div>}
       {!factorsLoading && totpFactor && <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
-        <p style={{ ...mut, margin: 0 }}>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
           身份验证器已绑定（{totpFactor.friendlyName}）。验证器丢了改不了主站密码时找栀处理；登录后台不受影响。
         </p>
         <TotpCountdown />
@@ -702,8 +702,8 @@ export default function AdminSecondaryPassword() {
         <button type="button" className="mini" disabled={pwBusy} onClick={() => void changeLoginPassword()}>
           {pwBusy ? '正在验证并修改…' : '修改主站密码'}
         </button>
-        <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', paddingTop: 12, display: 'grid', gap: 8 }}>
-          <p style={{ ...mut, margin: 0 }}>解除绑定需要二级密码加动态码。解绑后改主站密码停用，直到重新绑定。</p>
+        <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 12, display: 'grid', gap: 8 }}>
+          <p className="admin-pro-panel-sub" style={{ margin: 0 }}>解除绑定需要二级密码加动态码。解绑后改主站密码停用，直到重新绑定。</p>
           <label htmlFor="admin-unenroll-pin" style={labelStyle}>二级密码（确认解绑）</label>
           <PinBoxes id="admin-unenroll-pin" value={unenrollPin} onChange={setUnenrollPin}
             autoComplete="current-password" disabled={unenrollBusy} />
@@ -719,33 +719,27 @@ export default function AdminSecondaryPassword() {
       {pwNotice && <p role="status" style={okStyle}>{pwNotice}</p>}
     </section>
 
-    <section style={{ ...card, margin: 0 }}>
-      <h3 style={h3}>备用码</h3>
-      <p style={{ ...mut, margin: 0 }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">备用码</h3>
+      <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
         备用码用于验证器丢失时恢复改密码能力，目前未启用：服务端还没有备用码的生成与核销能力，本页不生成假备用码。
         验证器丢失时请联系另一位超级管理员或找栀处理，按后台密码恢复流程核验身份后重绑验证器。
       </p>
-      <p style={{ ...mut, marginBottom: 0 }}>状态：未启用（需后端支持，权限审计线出方案后接）。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>状态：未启用（需后端支持，权限审计线出方案后接）。</p>
     </section>
 
-    <section style={{
-      ...card,
-      margin: 0,
-      ...(separateSet === false
-        ? { border: '1px solid rgba(217,120,49,.45)', background: 'rgba(255,251,235,.65)' }
-        : {}),
-    }}>
-      <h3 style={h3}>后台独立密码</h3>
-      <p style={mut}>
+    <section className="admin-pro-panel" style={separateSet === false ? { border: '1px solid #f0d9a8', background: '#fff7e8' } : undefined}>
+      <h3 className="admin-pro-panel-title">后台独立密码</h3>
+      <p className="admin-pro-panel-sub">
         后台独立密码与主站密码分开：设置后登录后台只认后台密码，主站密码不能登录后台；主站登录仍用主站密码。
         忘记后台密码时，可在后台登录页用主站密码加二级密码恢复。
       </p>
-      {separateLoading && <p style={mut}>正在读取后台独立密码状态…</p>}
-      {!separateLoading && separateSet === null && <p style={mut}>暂时无法读取后台独立密码状态，请刷新后重试。</p>}
-      {!separateLoading && separateSet === true && <p style={{ ...mut, margin: 0 }}>
+      {separateLoading && <p className="admin-pro-panel-sub">正在读取后台独立密码状态…</p>}
+      {!separateLoading && separateSet === null && <p className="admin-pro-panel-sub">暂时无法读取后台独立密码状态，请刷新后重试。</p>}
+      {!separateLoading && separateSet === true && <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
         <strong style={{ color: '#166534' }}>已设置。</strong>登录后台请用后台密码；主站密码只能登录主站。
       </p>}
-      {!separateLoading && separateSet === false && <p style={{ ...mut, margin: 0 }}>
+      {!separateLoading && separateSet === false && <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
         <strong style={{ color: '#b45309' }}>未设置。</strong>现在后台和主站共用一个密码，建议设置独立后台密码把两个密码分开。
       </p>}
       {!separateLoading && separateSet !== null && <div style={{ display: 'grid', gap: 8, maxWidth: 520, marginTop: 10 }}>
@@ -775,12 +769,12 @@ export default function AdminSecondaryPassword() {
       {sepNotice && <p role="status" style={okStyle}>{sepNotice}</p>}
     </section>
 
-    <section style={{ ...card, margin: 0 }}>
-      <h3 style={h3}>管理员二级密码</h3>
-      <p style={mut}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">管理员二级密码</h3>
+      <p className="admin-pro-panel-sub">
         每个管理员账号分别设置 6 位数字二级密码。密码仅以慢速哈希保存；连续验证失败会暂时锁定验证。
       </p>
-      {loading && <p style={mut}>正在读取状态…</p>}
+      {loading && <p className="admin-pro-panel-sub">正在读取状态…</p>}
       {configured === false && <p role="alert" style={{ color: '#b42336', fontSize: 13 }}>
         当前账号尚未完成二级密码设置。请退出后台后重新登录，按照登录页提示完成首次设置。
       </p>}
@@ -804,7 +798,7 @@ export default function AdminSecondaryPassword() {
         {loading ? '读取中…' : '刷新状态'}
       </button>
     </section>
-    <p style={{ ...mut, margin: 0 }}>
+    <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
       6 位二级密码的强度低于身份验证器。请使用不重复、不连续的数字组合，并避免与主站密码或后台密码相同。
     </p>
   </div>;

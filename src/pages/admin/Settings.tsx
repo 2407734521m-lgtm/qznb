@@ -2,7 +2,7 @@ import { adminErrorMessage } from '../../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase, supabaseAnonKey, supabaseBaseUrl } from '../../lib/supabase';
 import { classifyNotifyProbe } from '../../lib/healthProbe';
-import { card, h3, mut, alog } from './shared';
+import { alog } from './shared';
 import MaintenanceAccessManager from './MaintenanceAccessManager';
 import AdminWallpaperSettings from '../../components/AdminWallpaperSettings';
 import { confirmDialog } from '../../lib/dialog';
@@ -374,14 +374,14 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     <div id="opsx-set-wallpaper">
       <AdminWallpaperSettings setMsg={setMsg} />
     </div>
-    <div style={card} id="opsx-set-site">
-      <h3 style={h3}>全站设置</h3>
-      <label style={mut}>网站标题</label>
+    <div className="admin-pro-panel" id="opsx-set-site">
+      <h3 className="admin-pro-panel-title">全站设置</h3>
+      <label className="admin-pro-panel-sub">网站标题</label>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
         <input value={vals.site_title ?? ''} onChange={e => setVals({ ...vals, site_title: e.target.value })} style={{ flex: 1 }} />
         <button className="mini" onClick={() => save('site_title', vals.site_title ?? '')}>保存</button>
       </div>
-      <label style={mut}>副标题</label>
+      <label className="admin-pro-panel-sub">副标题</label>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
         <input value={vals.site_subtitle ?? ''} onChange={e => setVals({ ...vals, site_subtitle: e.target.value })} style={{ flex: 1 }} />
         <button className="mini" onClick={() => save('site_subtitle', vals.site_subtitle ?? '')}>保存</button>
@@ -404,7 +404,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           {vals.close_login_entry === 'true' ? '已关闭' : '开放中'}
         </button>
       </div>
-      <p style={{ ...mut, margin: '0 0 12px' }}>关闭后，未登录访客不能从网站登录或注册；已有账号不会被强制退出。</p>
+      <p className="admin-pro-panel-sub" style={{ margin: '0 0 12px' }}>关闭后，未登录访客不能从网站登录或注册；已有账号不会被强制退出。</p>
       <div className="row" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 4 }}>
         <span style={{ fontSize: 13.5, fontWeight: 650 }}>跳过登录界面（访客浏览）</span>
         <button className={'mini' + (vals.skip_login_screen === 'true' ? '' : ' ghost')}
@@ -416,7 +416,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           {vals.skip_login_screen === 'true' ? '开启' : '关闭'}
         </button>
       </div>
-      <p style={{ ...mut, margin: '0 0 12px' }}>访客仅能查看公开首页与管理员公告，不会获得成员身份，也不能写入内容。</p>
+      <p className="admin-pro-panel-sub" style={{ margin: '0 0 12px' }}>访客仅能查看公开首页与管理员公告，不会获得成员身份，也不能写入内容。</p>
       <div className="admin-setting-row">
         <div className="admin-setting-copy">
           <strong>维护模式</strong>
@@ -451,55 +451,55 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           <span>{savingKeys.maintenance_access_codes_enabled ? '保存中…' : vals.maintenance_access_codes_enabled === 'true' ? '已开启' : '已关闭'}</span>
         </button>
       </div>
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
+      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 5 }}>定时开启与关闭</div>
-        <p style={{ ...mut, margin: '0 0 10px' }}>按当前设备时区设置。计划启用后优先于手动开关：到开启时间自动进入维护模式，到关闭时间自动恢复网站；取消计划后恢复手动控制。</p>
-        <label style={mut}>自动开启时间</label>
+        <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>按当前设备时区设置。计划启用后优先于手动开关：到开启时间自动进入维护模式，到关闭时间自动恢复网站；取消计划后恢复手动控制。</p>
+        <label className="admin-pro-panel-sub">自动开启时间</label>
         <DateTimeField value={scheduleStart} onChange={setScheduleStart} style={{ margin: '5px 0 10px' }} />
-        <label style={mut}>自动关闭时间</label>
+        <label className="admin-pro-panel-sub">自动关闭时间</label>
         <DateTimeField value={scheduleEnd} onChange={setScheduleEnd} style={{ margin: '5px 0 10px' }} />
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="pri" style={{ width: 'auto' }} disabled={scheduleBusy} onClick={() => void saveMaintenanceSchedule()}>{scheduleBusy ? '处理中…' : '保存并启用计划'}</button>
           <button className="mini ghost" disabled={scheduleBusy || !scheduleEnabled} onClick={() => void clearMaintenanceSchedule()}>取消定时计划</button>
         </div>
-        {scheduleEnabled && <p style={{ ...mut, margin: '9px 0 0', color: '#16835d' }}>定时计划已启用 · {scheduleStart ? new Date(scheduleStart).toLocaleString() : '未设置'} 至 {scheduleEnd ? new Date(scheduleEnd).toLocaleString() : '未设置'}</p>}
+        {scheduleEnabled && <p className="admin-pro-panel-sub" style={{ margin: '9px 0 0', color: '#16835d' }}>定时计划已启用 · {scheduleStart ? new Date(scheduleStart).toLocaleString() : '未设置'} 至 {scheduleEnd ? new Date(scheduleEnd).toLocaleString() : '未设置'}</p>}
       </div>
-      <label style={{ ...mut, marginTop: 8 }}>维护标题</label>
+      <label className="admin-pro-panel-sub" style={{ marginTop: 8 }}>维护标题</label>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
         <input value={vals.maintenance_title ?? ''} onChange={e => setVals({ ...vals, maintenance_title: e.target.value })} style={{ flex: 1 }} placeholder="默认：系统维护中" />
         <button className="mini" onClick={() => save('maintenance_title', vals.maintenance_title ?? '')}>保存</button>
       </div>
-      <label style={mut}>维护提示语</label>
+      <label className="admin-pro-panel-sub">维护提示语</label>
       <div className="row" style={{ gap: 8 }}>
         <input value={vals.maintenance_msg ?? ''} onChange={e => setVals({ ...vals, maintenance_msg: e.target.value })} style={{ flex: 1 }} placeholder="默认：系统维护中，稍后再来" />
         <button className="mini" onClick={() => save('maintenance_msg', vals.maintenance_msg ?? '')}>保存</button>
       </div>
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
+      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 5 }}>恢复邮件通知</div>
-        <p style={{ ...mut, margin: '0 0 10px' }}>维护期间在维护页登记邮箱的访客（当前 {notifyCount} 人）。关闭维护后点发送，系统会给他们每人发一封「网站已恢复」邮件；发送成功的人会自动从名单移除，失败的保留待重试。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>维护期间在维护页登记邮箱的访客（当前 {notifyCount} 人）。关闭维护后点发送，系统会给他们每人发一封「网站已恢复」邮件；发送成功的人会自动从名单移除，失败的保留待重试。</p>
         <button className="pri" style={{ width: 'auto' }} disabled={notifyBusy || notifyCount === 0} onClick={() => void sendNotify()}>
           {notifyBusy ? '发送中…' : notifyConfirm ? `确认发送给 ${notifyCount} 人？` : `发送恢复通知（${notifyCount} 人）`}
         </button>
       </div>
     </div>
 
-    <div style={card} id="opsx-set-features">
+    <div className="admin-pro-panel" id="opsx-set-features">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <h3 style={h3}>全站功能开关中心</h3>
-        <span style={{ ...mut, fontSize: 11 }}>数据库权限强制执行</span>
+        <h3 className="admin-pro-panel-title">全站功能开关中心</h3>
+        <span className="admin-pro-panel-sub" style={{ fontSize: 11 }}>数据库权限强制执行</span>
       </div>
-      <p style={mut}>暂停后，数据库会拦截对应的新提交或上传；历史内容不会删除。每次修改都会记录管理员操作，管理员公告保留独立权限。</p>
+      <p className="admin-pro-panel-sub">暂停后，数据库会拦截对应的新提交或上传；历史内容不会删除。每次修改都会记录管理员操作，管理员公告保留独立权限。</p>
       <div style={{ display: 'grid', gap: 8 }}>
         {FEATURE_FLAGS.map(feature => {
           const enabled = featureFlags[feature.key] !== false;
           return <div key={feature.key} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-            padding: '11px 12px', borderRadius: 12, border: '1px solid #e5eaf2', background: '#f8fafc',
+            padding: '11px 12px', borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8',
           }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>{feature.label}</div>
-              <div style={{ ...mut, fontSize: 11.5 }}>{feature.detail}</div>
-              <div style={{ fontSize: 10.5, marginTop: 3, color: enabled ? '#16835d' : '#ffb4b4' }}>
+              <div className="admin-pro-panel-sub" style={{ fontSize: 11.5 }}>{feature.detail}</div>
+              <div style={{ fontSize: 10.5, marginTop: 3, color: enabled ? '#16835d' : '#b0404f' }}>
                 {enabled ? '当前开放' : '当前暂停'}
               </div>
             </div>
@@ -515,7 +515,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           </div>;
         })}
       </div>
-      <p style={{ ...mut, marginBottom: 0, marginTop: 10 }}>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0, marginTop: 10 }}>
         说明：暂停只拦截对应的新提交或上传，不删除历史数据。点赞暂停后仍可取消自己的点赞；媒体和视频暂停后，已有文件仍可读取。
       </p>
     </div>
@@ -525,14 +525,14 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         <MaintenanceAccessManager setMsg={setMsg} />
       </div>
     ) : (
-      <div style={card} id="opsx-set-access">
-        <h3 style={h3}>临时通行码管理</h3>
-        <p style={mut}>当前已关闭访客临时通行码。开启上方开关后，才会显示生成、复制和撤销通行码的管理工具。</p>
+      <div className="admin-pro-panel" id="opsx-set-access">
+        <h3 className="admin-pro-panel-title">临时通行码管理</h3>
+        <p className="admin-pro-panel-sub">当前已关闭访客临时通行码。开启上方开关后，才会显示生成、复制和撤销通行码的管理工具。</p>
       </div>
     )}
 
-    <div style={card} id="opsx-set-health">
-      <h3 style={h3}>健康检查</h3>
+    <div className="admin-pro-panel" id="opsx-set-health">
+      <h3 className="admin-pro-panel-title">健康检查</h3>
       <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={checkHealth}>开始检查</button>
       {health && (
         <div style={{ fontSize: 13.5, lineHeight: 2, marginTop: 8 }}>
@@ -543,18 +543,18 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       )}
     </div>
 
-    <div style={card} id="opsx-set-export">
-      <h3 style={h3}>数据库数据导出</h3>
-      <p style={mut}>逐表分页导出全部业务数据并校验行数，同时记录 Storage 文件清单。当前导出不包含照片、音频、视频等文件本体，也不是事务级快照，不能代替完整灾备。</p>
+    <div className="admin-pro-panel" id="opsx-set-export">
+      <h3 className="admin-pro-panel-title">数据库数据导出</h3>
+      <p className="admin-pro-panel-sub">逐表分页导出全部业务数据并校验行数，同时记录 Storage 文件清单。当前导出不包含照片、音频、视频等文件本体，也不是事务级快照，不能代替完整灾备。</p>
       <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={backup}>导出数据库数据与文件清单</button>
       <div style={{ marginTop: 10 }}>
         {backups.map(b => (
-          <div key={b.id} style={{ fontSize: 12.5, padding: '6px 0', borderBottom: '1px solid #ffffff0c' }}>
+          <div key={b.id} style={{ fontSize: 12.5, padding: '6px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
             {(b.created_at || '').slice(0, 16).replace('T', ' ')} · {b.scope} · {b.status === 'ok' ? '成功' : '失败'}
             {b.note ? ` · ${b.note}` : ''}
           </div>
         ))}
-        {backups.length === 0 && <p style={mut}>暂无备份记录</p>}
+        {backups.length === 0 && <p className="admin-pro-panel-sub">暂无备份记录</p>}
       </div>
     </div>
       </div>

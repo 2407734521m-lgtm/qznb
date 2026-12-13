@@ -2616,6 +2616,29 @@ function ChatInner() {
     return { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 };
   }
 
+  // 点格式按钮前先快照选区：Android 上点栏里按钮那一下，输入框的选区会先
+  // 塌掉再触发 click，等 click 时重读就只剩光标、读不到之前选中的词。
+  // 快照只记真实选区（start!==end），塌掉的光标不覆盖它。
+  function snapshotComposerSel() {
+    const sel = readComposerSelection();
+    if (sel) composerSelRef.current = sel;
+    return composerSelRef.current;
+  }
+
+  // 取光标处的整个词：从光标向两边扩到空白为止（连续非空白字符，中文也算，
+  // 中文词之间没空格时会扩到整段连续汉字）。光标在空白处或输入框为空时返回 null。
+  function wordAtCursor() {
+    const cursor = readComposerRange();
+    if (!cursor) return null;
+    const pos = cursor.start;
+    if (pos !== cursor.end) return { start: cursor.start, end: cursor.end };
+    let start = pos;
+    while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+    let end = pos;
+    while (end < text.length && !/\s/.test(text[end])) end += 1;
+    return start !== end ? { start, end } : null;
+  }
+
   // 把选区 [start, end) 换成 replacement，并把选区拨到 selectAfter（默认选中整段换好的文字，
   // 这样可以连着再套一层格式；传收起来的选区就是把光标挪过去）。
   function replaceComposerRange(start: number, end: number, replacement: string, selectAfter?: { start: number; end: number }) {
@@ -2632,10 +2655,27 @@ function ChatInner() {
 
   // 包一层标记（加粗/斜体/等宽/删除线/下划线/剧透都走这里）：再点一次拆掉，
   // 选区正好在一对标记里面时也把外面的标记拆掉。
-  // 没选中文字时把一对标记插在光标处、光标夹在中间，直接打字就是带格式的。
+  // 没选中文字时先看光标处有没有词：点一下之前的字只是挪光标，格式要套到
+  // 那个词上——取光标处的整个词选中再包。光标在空白处/输入框为空时，
+  // 只有 Aa 钉住的打字模式才插一对标记（接着打字就是带格式的）；没钉住
+  // 就什么都不做，不插看不见的标记（剧透的标记本身就是不可见字符）。
   function applyWrap(open: string, close: string) {
-    const sel = readComposerSelection() ?? composerSelRef.current;
+    let sel = readComposerSelection();
+    if (sel) {
+      composerSelRef.current = sel;
+    } else {
+      // 点格式按钮那一下选区可能已被 Android 弄丢：光标若还在上次选区里，
+      // 用快照（不要重读已塌掉的选区）；光标已挪到别处就按光标处的词来。
+      const cursor = readComposerRange();
+      const snapshot = composerSelRef.current;
+      if (snapshot && cursor && cursor.start >= snapshot.start && cursor.end <= snapshot.end) {
+        sel = snapshot;
+      } else {
+        sel = wordAtCursor();
+      }
+    }
     if (!sel) {
+      if (!formatPanelPinned) return;
       const cursor = readComposerRange();
       if (!cursor) return;
       const pair = open + close;
@@ -3579,7 +3619,10 @@ function ChatInner() {
               onSelect={() => {
                 const sel = readComposerSelection();
                 setComposerSel(sel);
-                composerSelRef.current = sel;
+                // 只记真实选区：点一下之前的字只是挪光标，栏要收起来（composerSel
+                // 置 null），但快照不能清——点格式按钮时 Android 会先把选区弄丢，
+                // 快照是那一下的唯一依据。
+                if (sel) composerSelRef.current = sel;
               }}
               onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
               placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : '消息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
@@ -4376,40 +4419,40 @@ function ChatInner() {
       {showFormatPanel && !recording && (
         <div className="im-format-bar" role="toolbar" aria-label="文字格式">
           <button type="button" className="im-format-chip im-format-chip--bold" aria-label="加粗"
-            onPointerDown={e => e.preventDefault()} onClick={() => applyWrap('**', '**')}>加粗</button>
+            onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }} onClick={() => applyWrap('**', '**')}>加粗</button>
           <button type="button" className="im-format-chip im-format-chip--italic" aria-label="斜体"
-            onPointerDown={e => e.preventDefault()} onClick={() => applyWrap('__', '__')}>斜体</button>
+            onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }} onClick={() => applyWrap('__', '__')}>斜体</button>
           <button type="button" className="im-format-chip im-format-chip--spoiler" aria-label="剧透"
-            onPointerDown={e => { e.preventDefault(); e.stopPropagation(); }} onClick={event => { event.stopPropagation(); applyWrap(INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE); }}>剧透</button>
+            onPointerDown={e => { e.preventDefault(); e.stopPropagation(); snapshotComposerSel(); }} onClick={event => { event.stopPropagation(); applyWrap(INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE); }}>剧透</button>
           <button type="button" className="im-format-chip im-format-chip--more" aria-label="更多文字格式"
             aria-haspopup="menu" aria-expanded={formatMoreOpen}
-            onPointerDown={e => e.preventDefault()}
+            onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
             onClick={() => setFormatMoreOpen(value => !value)}>
             更多 <span aria-hidden="true">⌄</span>
           </button>
           {formatMoreOpen && (
             <div className="im-format-menu" role="menu" aria-label="更多文字格式">
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="等宽"
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyWrap('\x60', '\x60'); }}>等宽</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="删除线"
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyWrap('~~', '~~'); }}>删除线</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="下划线"
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyWrap('++', '++'); }}>下划线</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="引用"
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyQuote(); }}>引用</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="创建链接"
-                onPointerDown={e => e.preventDefault()} onClick={() => {
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }} onClick={() => {
                   setFormatMoreOpen(false);
                   const sel = readComposerSelection() ?? composerSelRef.current;
                   setLinkText(sel ? text.slice(sel.start, sel.end) : '');
                   setLinkDialogOpen(true);
                 }}>链接</button>
               {mentionOptions.length > 0 && (
-                <div onPointerDown={e => e.preventDefault()}>
+                <div onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}>
                   <OptionSheet
                     value=""
                     title="提到谁"
@@ -4422,11 +4465,11 @@ function ChatInner() {
                 </div>
               )}
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="插入今天的日期"
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyDate(); }}>日期</button>
               <button type="button" className="im-format-menu-item" role="menuitem" aria-label="清除格式，只留纯文本"
                 disabled={!plainClearable}
-                onPointerDown={e => e.preventDefault()}
+                onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
                 onClick={() => { setFormatMoreOpen(false); applyPlain(); }}>纯文本</button>
             </div>
           )}

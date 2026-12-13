@@ -173,6 +173,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## domvybe — liquid dock（Dock 抖动拖拽按压判定）
+
+- Repository: https://github.com/UlviShabanbayli/domvybe-liquid-dock
+- Tutorial: https://domvybe.com/library/liquid-dock/
+- Component: `js/dock.js`（drag to reorder 一节）+ `index.html`
+- License verified 2026-12-13 via the GitHub page: MIT License (MIT); README 亦称 MIT。
+- Local adaptations:
+  - 只取“拖拽按压判定与落点”思路（鼠标移 6px 起拖；手指按住不动 320ms 起拖，320ms 前横移超 8px 取消拖；图标抬出玻璃层、按静止位置算落点、松手回弹），按本站重写进 `src/components/dg/dockJiggle.ts`（常量与 `dropIndexForX` / `clampDragCenterX` 纯函数）+ `src/components/FloatingDock.tsx`（手动指针拖拽，motion value 跟随、弹簧让位、落位才提交一次顺序）；不拷整文件，不搬它的玻璃、不搬 shader、不引新依赖、不搬 Tailwind；不要它的网格布局（Dock 是 4 栏横排）、不要删除功能。
+  - 顺序只存本机 localStorage（`qz-dock-order-v1`），不走账号；framer-motion Reorder 已撤掉（触屏上换位要速度非零才触发、拖到一半停住松手会弹回原位）。
+- License: MIT
+
+MIT License
+
+Copyright (c) UlviShabanbayli
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## Chat liquid-glass optical filter
 
 - Repository: https://github.com/dpawlikowski/liquid-glass

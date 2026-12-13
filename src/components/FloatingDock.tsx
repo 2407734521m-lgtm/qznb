@@ -1,8 +1,9 @@
-import { motion } from 'framer-motion';
+import { Reorder, motion } from 'framer-motion';
 import { useEffect, useRef } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './fx/glass.css';
 import './dg/dg.css';
+import { jigglePhaseFor } from './dg/dockJiggle';
 import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor } from './dg/dockMagnify';
 import FluidGlassLayer from './fx4/FluidGlassLayer';
 import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
@@ -70,10 +71,14 @@ const TAB_CSS = `
 }
 `;
 
-export default function FloatingDock({ items, activeItem, onItemChange, reducedMotion = false }: {
+export default function FloatingDock({ items, activeItem, onItemChange, editing, onOrderChange, reducedMotion = false }: {
   items: FloatingDockItem[];
   activeItem: string;
   onItemChange: (id: string) => void;
+  /** 抖动编辑模式：只在长按面板“调整顺序”点进来后为真；长按本身不开编辑。 */
+  editing: boolean;
+  /** 编辑模式里拖过位后调一次（Reorder 只在跨位时触发，不在每次 pointermove 时调）。 */
+  onOrderChange: (ids: string[]) => void;
   reducedMotion?: boolean;
 }) {
   // fx4 批次5（241 流体玻璃）：高光团位置写入 nav 的 CSS 变量供 FluidGlassLayer 读取。
@@ -108,7 +113,8 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
   const updateDockMagnification = (clientX: number, pointerType: string, nowMs: number) => {
     const nav = navRef.current;
     if (!nav) return;
-    const isHover = (pointerType === 'mouse' || pointerType === 'pen') && !reducedMotion;
+    // 编辑模式下不放大、不显示透镜：拖动时图标大小要稳定，透镜会跟拖动抢视觉。
+    const isHover = (pointerType === 'mouse' || pointerType === 'pen') && !reducedMotion && !editing;
     // Dock 几何取缓存（ResizeObserver 刷新）：Dock 是 fixed 定位，滚动
     // 不改 left/width；每帧不再读 getBoundingClientRect。
     let geom = navGeomRef.current;
@@ -222,6 +228,112 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
     return () => observer.disconnect();
   }, [items, activeItem]);
 
+  // 单栏按钮：平时是普通 motion.button；编辑模式是 Reorder.Item（as="button"），
+  // 拖一个、其余的 layout 弹簧让位；换位只在跨位时调一次 onOrderChange
+  // （Reorder 的 onReorder 只在跨位时触发，拖动中的跟随只走 motion 值，
+  // 不经过 React state——PR #1065 的教训：每 pointermove 一次 setState
+  // 会让整个 Shell 重渲染、切栏变卡）。
+  // 抖动动画挂在内层内容 span 上（只动它的 rotate），按钮本体的 transform
+  // 留给拖拽与布局动画，两边不打架。
+  const renderTabButton = (item: FloatingDockItem, index: number) => {
+    const active = item.id === activeItem;
+    const phase = editing ? jigglePhaseFor(item.id) : null;
+    const buttonStyle: CSSProperties = {
+      position: 'relative',
+      // 241：按钮层压在流体高光层之上，高光永不盖住文字与选中底片。
+      zIndex: 1,
+      flex: '1 1 0',
+      minWidth: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+      padding: '6px 8px',
+      border: 'none',
+      background: 'none',
+      fontSize: 11,
+      lineHeight: 1.1,
+      fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
+      fontWeight: active ? 600 : 400,
+      cursor: 'pointer',
+      WebkitTapHighlightColor: 'transparent',
+    };
+    const content = (
+      <>
+        {active && (
+          <motion.span
+            layoutId="qz-floating-dock-pill"
+            className="qz-floating-dock-pill-bg"
+            aria-hidden="true"
+            transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 38 }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: 22,
+            }}
+          />
+        )}
+        <span
+          className={editing ? 'dg-dock-jiggling' : undefined}
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 2,
+            ...(phase ? {
+              '--dg-jiggle-angle': `${phase.angleDeg}deg`,
+              '--dg-jiggle-duration': `${phase.durationMs}ms`,
+              '--dg-jiggle-delay': `${phase.delayMs}ms`,
+            } as CSSProperties : {}),
+          }}
+        >
+          {/* D1：放大只动图标 span（transform: scale），文字不动。 */}
+          <span className="dg-dock-icon" aria-hidden="true">{item.icon}</span>
+          <span>{item.label}</span>
+        </span>
+      </>
+    );
+    if (editing) {
+      return (
+        <Reorder.Item
+          key={item.id}
+          as="button"
+          value={item.id}
+          ref={(el: HTMLButtonElement | null) => { tabRefs.current[index] = el; }}
+          type="button"
+          className={TAB_CLASS}
+          aria-current={active ? 'page' : undefined}
+          aria-label={item.label}
+          onClick={() => onItemChange(item.id)}
+          whileDrag={{ scale: 1.12 }}
+          transition={{ type: 'spring', duration: 0.45, bounce: 0.2 }}
+          style={buttonStyle}
+        >
+          {content}
+        </Reorder.Item>
+      );
+    }
+    return (
+      <motion.button
+        key={item.id}
+        ref={(el) => { tabRefs.current[index] = el; }}
+        type="button"
+        className={TAB_CLASS}
+        aria-current={active ? 'page' : undefined}
+        aria-label={item.label}
+        onClick={() => onItemChange(item.id)}
+        whileTap={reducedMotion ? undefined : { scale: 0.92 }}
+        transition={{ duration: 0.15 }}
+        style={buttonStyle}
+      >
+        {content}
+      </motion.button>
+    );
+  };
+
   return (
     <nav
       ref={navRef}
@@ -253,62 +365,19 @@ export default function FloatingDock({ items, activeItem, onItemChange, reducedM
       {/* D1 Dinggao 液态透镜：跟随指针的圆形高光（CSS 近似 SDF 透镜，
           无 backdrop-filter、不写 transform、不参与布局与命中）。 */}
       <span ref={lensRef} className="dg-dock-lens" aria-hidden="true" />
-      {items.map((item, index) => {
-        const active = item.id === activeItem;
-        return (
-          <motion.button
-            key={item.id}
-            ref={(el) => { tabRefs.current[index] = el; }}
-            type="button"
-            className={TAB_CLASS}
-            aria-current={active ? 'page' : undefined}
-            aria-label={item.label}
-            onClick={() => onItemChange(item.id)}
-            whileTap={reducedMotion ? undefined : { scale: 0.92 }}
-            transition={{ duration: 0.15 }}
-            style={{
-              position: 'relative',
-              // 241：按钮层压在流体高光层之上，高光永不盖住文字与选中底片。
-              zIndex: 1,
-              flex: '1 1 0',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 2,
-              padding: '6px 8px',
-              border: 'none',
-              background: 'none',
-              fontSize: 11,
-              lineHeight: 1.1,
-              fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
-              fontWeight: active ? 600 : 400,
-              cursor: 'pointer',
-              WebkitTapHighlightColor: 'transparent',
-            }}
-          >
-            {active && (
-              <motion.span
-                layoutId="qz-floating-dock-pill"
-                className="qz-floating-dock-pill-bg"
-                aria-hidden="true"
-                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 38 }}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: 22,
-                }}
-              />
-            )}
-            <span style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              {/* D1：放大只动图标 span（transform: scale），文字不动。 */}
-              <span className="dg-dock-icon" aria-hidden="true">{item.icon}</span>
-              <span>{item.label}</span>
-            </span>
-          </motion.button>
-        );
-      })}
+      {editing ? (
+        <Reorder.Group
+          as="div"
+          axis="x"
+          values={items.map((item) => item.id)}
+          onReorder={(ids) => onOrderChange(ids)}
+          style={{ display: 'flex', flex: '1 1 0', minWidth: 0, alignItems: 'center' }}
+        >
+          {items.map((item, index) => renderTabButton(item, index))}
+        </Reorder.Group>
+      ) : (
+        items.map((item, index) => renderTabButton(item, index))
+      )}
     </nav>
   );
 }

@@ -617,6 +617,59 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
   .dg-dock-lens { display: none; }
 }
 
+/* ---------------- Dock：抖动换位 ---------------- */
+
+/* 抖动换位（uibrik Jiggle Grid 移植，只取交互思路，署名见
+   THIRD_PARTY_NOTICES.md）：编辑模式下图标左右摇晃，每栏相位不同
+   （--dg-jiggle-duration / --dg-jiggle-delay 由 dockJiggle.ts 按栏 id
+   散开）。动画只动内层内容 span 的 transform rotate，按钮本体
+   transform 留给拖拽与布局动画，两边不打架。
+   reduced-motion 下不抖动，但拖动换位照常（拖动走指针，不靠动画）。 */
+@keyframes dg-dock-jiggle {
+  0% { transform: rotate(calc(var(--dg-jiggle-angle, 2deg) * -1)) translateY(0); }
+  50% { transform: rotate(0deg) translateY(-0.5px); }
+  100% { transform: rotate(var(--dg-jiggle-angle, 2deg)) translateY(0); }
+}
+.dg-dock-jiggling {
+  animation: dg-dock-jiggle var(--dg-jiggle-duration, 280ms) ease-in-out var(--dg-jiggle-delay, 0s) infinite alternate;
+}
+
+/* 编辑模式的“完成”小 pill：Dock 上方居中，浅色，点后退出编辑模式。 */
+.dg-dock-done-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 62;
+  min-height: 34px;
+  padding: 7px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  color: #263b4f;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 8px 24px rgba(25, 43, 66, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  font-size: 13px;
+  font-weight: 650;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dg-dock-done-pill:active { transform: translateX(-50%) scale(0.96); }
+
+/* 编辑模式的点外退出层：透明，只接住 Dock 外的点按，不遮页面、不改观感。 */
+.dg-dock-edit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  border: none;
+  background: transparent;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-dock-jiggling { animation: none; }
+}
+
 /* ---------------- 灵动岛：液态融合 ---------------- */
 
 /* 融合层：挂在 .qz-island-host 内，真实岛面之下（岛面 z 4001）。

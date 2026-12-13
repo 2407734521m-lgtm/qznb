@@ -5,7 +5,6 @@ import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigati
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { LiquidGlass } from 'simple-liquid-glass';
 import FloatingDock from './components/FloatingDock';
-import { loadDockOrder, resolveDockOrder, saveDockOrder } from './components/dg/dockJiggle';
 import CodeInput from './components/CodeInput';
 import { LiquidGlassScene } from 'simple-liquid-glass/backdrop';
 import { EASE } from './lib/motion';
@@ -625,11 +624,6 @@ function Shell() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInitialQuery, setSearchInitialQuery] = useState('');
-  // Dock 栏位顺序（本机）：长按 Dock 图标进抖动模式后拖动换位，
-  // 顺序只存本机 localStorage（dockJiggle.ts），不走账号。
-  const [dockOrder, setDockOrder] = useState<string[]>(() => loadDockOrder(TABS.map((tab) => tab.to)));
-  // 抖动编辑模式：长按 Dock 上的某个图标进来（苹果做法）；点按仍切页。
-  const [dockEditing, setDockEditing] = useState(false);
   // 软键盘弹起时隐藏 dock：dock 按 100dvh 定位会骑到键盘上方，
   // 盖住表单底部的确认勾选与提交按钮（命运笔记真机录屏实锤）。
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -641,66 +635,6 @@ function Shell() {
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, []);
-  const dockLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dockLongPressTriggered = useRef(false);
-  const dockLongPressOrigin = useRef<{ x: number; y: number } | null>(null);
-  const clearDockLongPress = () => {
-    if (dockLongPressTimer.current) {
-      clearTimeout(dockLongPressTimer.current);
-      dockLongPressTimer.current = null;
-    }
-    dockLongPressOrigin.current = null;
-  };
-  const startDockLongPress = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
-    // 抖动编辑模式里长按不再进编辑（拖动换位时按住不动不能重复触发）。
-    if (dockEditing) return;
-    // 只认图标本身：长按 Dock 上的某个图标进抖动模式（苹果做法），
-    // 长按 Dock 空白处不做任何事；快捷面板已随 2026-12-13 用户决定删掉。
-    // glisse 透镜态的栏位是 .lg-tab（普通按钮态才是 .qz-floating-dock-tab），
-    // 两者都认；透镜拖动时手指移动超 10px 即由 moveDockLongPress 取消，
-    // 划动选页与长按进编辑不打架。
-    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab, .lg-tab')) return;
-    clearDockLongPress();
-    dockLongPressTriggered.current = false;
-    dockLongPressOrigin.current = { x: event.clientX, y: event.clientY };
-    dockLongPressTimer.current = window.setTimeout(() => {
-      dockLongPressTriggered.current = true;
-      dockLongPressOrigin.current = null;
-      setDockEditing(true);
-    }, 520);
-  };
-  const moveDockLongPress = (event: ReactPointerEvent<HTMLElement>) => {
-    const origin = dockLongPressOrigin.current;
-    if (!origin) return;
-    if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) {
-      clearDockLongPress();
-    }
-  };
-  const handleDockContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
-    if (dockEditing) return;
-    // 右键也只认图标本身：进抖动模式；Dock 空白处不弹原生菜单也不进编辑。
-    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab, .lg-tab')) return;
-    event.preventDefault();
-    clearDockLongPress();
-    dockLongPressTriggered.current = true;
-    setDockEditing(true);
-    window.setTimeout(() => { dockLongPressTriggered.current = false; }, 800);
-  };
-  const handleDockClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
-    if (!dockLongPressTriggered.current) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dockLongPressTriggered.current = false;
-  };
-  useEffect(() => () => clearDockLongPress(), []);
-  // 抖动模式：Esc 退出编辑（拖动中按 Esc 先由 FloatingDock 取消拖拽、弹回原位）。
-  useEffect(() => {
-    if (!dockEditing) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDockEditing(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [dockEditing]);
   // Dock 点按预热：手指按下（或桌面悬停）时就开始取目标页的分块，
   // 切页的退出动画 300ms 内分块多半已在路上，Suspense 不用从零等。
   // Dock 按钮没有路由属性，用 aria-label 对回 TABS 找目标页。
@@ -1757,14 +1691,9 @@ function Shell() {
   // Build the Dock items without a Hook here. This code is below
   // several intentional early returns (loading, login, maintenance), so using
   // useMemo here would change the Hook order between renders and crash App.
-  // 栏位顺序走本机存的 dockOrder（抖动模式拖动换位后即存）；缺的栏按 TABS 补到后面。
-  const orderedDockTabs = dockOrder
-    .map((to) => TABS.find((tab) => tab.to === to))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab));
-  for (const tab of TABS) {
-    if (!orderedDockTabs.some((t) => t.to === tab.to)) orderedDockTabs.push(tab);
-  }
-  const dockItems = orderedDockTabs.map((tab) => ({
+  // Dock 栏位固定按 TABS 顺序（首页/发现/私聊/我的）：抖动拖拽换位已删，
+  // 不再读本机存的自定义顺序。
+  const dockItems = TABS.map((tab) => ({
     id: tab.to,
     label: tab.label,
     icon: (
@@ -1781,12 +1710,6 @@ function Shell() {
   }));
   // 没有任何一栏匹配时（比如 /feed 动态页）不默认高亮首页：没有高亮比错误高亮诚实。
   const activeDockItem = TABS.find((tab) => isTabActive(tab.to, loc.pathname))?.to ?? '';
-  // 抖动模式拖过位后调一次：顺序即存本机（只在跨位时触发，不在每次 pointermove 时调）。
-  const handleDockOrderChange = (ids: string[]) => {
-    const next = resolveDockOrder(ids, TABS.map((tab) => tab.to));
-    setDockOrder(next);
-    saveDockOrder(next);
-  };
   const installedApp = detectInstalledAdminApp() ?? detectInstalledApp();
   const latestAppCode = appUpdate ? Number(appUpdate.app_version_code || 0) : 0;
   const appForce = appUpdate?.app_force_update === 'true';
@@ -1965,14 +1888,8 @@ function Shell() {
       {!isAdminPage && !isChatPage && !isImmersivePage && !keyboardOpen && (
         <div
           className={`qz-ios26-dock-host dock-side-${dockSide}`}
-          onPointerDown={(event) => { preloadDockTabFromEvent(event); startDockLongPress(event); }}
+          onPointerDown={preloadDockTabFromEvent}
           onMouseOver={preloadDockTabFromEvent}
-          onPointerMove={moveDockLongPress}
-          onPointerUp={clearDockLongPress}
-          onPointerLeave={clearDockLongPress}
-          onPointerCancel={clearDockLongPress}
-          onContextMenu={handleDockContextMenu}
-          onClickCapture={handleDockClickCapture}
         >
           {dockCollapsed ? (
             <button
@@ -1986,12 +1903,7 @@ function Shell() {
             <FloatingDock
               items={dockItems}
               activeItem={activeDockItem}
-              editing={dockEditing}
-              onOrderChange={handleDockOrderChange}
               onItemChange={(id) => {
-                // 抖动编辑模式里点按不切页（只拖动换位；拖完紧跟的 click 由 FloatingDock 吞掉）。
-                if (dockEditing) return;
-                if (dockLongPressTriggered.current) return;
                 const target = TABS.find((tab) => tab.to === id);
                 if (target && !isTabActive(target.to, loc.pathname)) nav(target.to);
               }}
@@ -1999,23 +1911,6 @@ function Shell() {
             />
           )}
         </div>
-      )}
-      {dockEditing && !isAdminPage && !isChatPage && !isImmersivePage && !keyboardOpen && (
-        <>
-          <button
-            type="button"
-            className="dg-dock-edit-backdrop"
-            aria-label="退出调整顺序"
-            onClick={() => setDockEditing(false)}
-          />
-          <button
-            type="button"
-            className="dg-dock-done-pill"
-            onClick={() => setDockEditing(false)}
-          >
-            完成
-          </button>
-        </>
       )}
       {searchOpen && (
         <Suspense fallback={null}>

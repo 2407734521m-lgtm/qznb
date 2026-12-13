@@ -214,7 +214,13 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
 
   // portal 到 body：页签内容块的入场动画用 fill both，结束后仍留着
   // transform: translateY(0)，fixed 弹窗会被它拽离视口；挂 body 下只认视口。
-  return createPortal((
+  return createPortal(<>
+    {/* 正文 textarea 的占位色：弹窗 portal 到 body，不在 .admin-shell-v3 内，
+        管理后台那些 textarea::placeholder 规则都够不着；兜底是全局液态玻璃规则
+        #8290a5 !important，13px 下只有约 3.3:1，空着的 5 行大框里几乎看不清。
+        只钉这一个 textarea 的占位色，用本弹窗标签同款 #5b6b84（5.41:1）；
+        标题/图片/跳转三个 input 的占位不动。 */}
+    <style>{'.admin-member-popup-composer textarea::placeholder{color:#5b6b84!important;opacity:1}'}</style>
     <div
       style={overlay}
       role="presentation"
@@ -226,7 +232,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-member-popup-title"
-        className="admin-modal-card"
+        className="admin-modal-card admin-member-popup-composer"
         onClick={event => event.stopPropagation()}
         style={panel}
       >
@@ -355,5 +361,5 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
         </div>
       </section>
     </div>
-  ), document.body);
+  </>, document.body);
 }

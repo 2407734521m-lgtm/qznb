@@ -5,7 +5,7 @@ import { fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
 import { confirmDialog, promptDialog, alertDialog } from '../lib/dialog';
 import { toast } from 'sonner';
-import { getSignedUrls, downscaleImage, uploadWithProgress } from '../lib/media';
+import { getSignedUrls, downscaleImage, makeThumbFile, thumbPathFor, uploadThumbBestEffort, uploadWithProgress } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import BlurImg from '../components/fx/BlurImg';
 import FallingText from '../components/fx3/FallingText';
@@ -30,7 +30,7 @@ import { stripRichText } from '../lib/richText';
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
 type MyPost = { id: string; author_id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; status: string; created_at: string };
 type MediaRow = { id: string; post_id: string; path: string; kind: string; sort: number };
-type MediaItem = MediaRow & { url?: string };
+type MediaItem = MediaRow & { url?: string; fullUrl?: string };
 type CommentRow = { id: string; post_id: string; author_id: string; content: string; created_at: string; deleted_at: string | null };
 type CommentItem = CommentRow & { name: string };
 type RecipientOption = { id: string; username: string; display_name: string | null };
@@ -149,9 +149,14 @@ export default function LoveWall() {
       const { data: mrows } = await supabase.rpc('love_wall_media_for_posts' as any, { p_post_ids: ids });
       const rows = ((mrows || []) as MediaRow[]).filter(row => typeof row.path === 'string' && row.path.length > 0);
       if (rows.length) {
-        const signed = await getSignedUrls('media', rows.map(r => r.path)).catch(() => ({} as Record<string, string>));
+        // 列表签小图 + 原图两份：墙上网格用小图，点开画廊用原图；旧图无小图时回落原图。
+        const thumbPaths = rows.map(r => thumbPathFor(r.path, '480')).filter((p): p is string => !!p);
+        const signed = await getSignedUrls('media', [...rows.map(r => r.path), ...thumbPaths]).catch(() => ({} as Record<string, string>));
         const grouped: Record<string, MediaItem[]> = {};
-        rows.forEach(r => { (grouped[r.post_id] = grouped[r.post_id] || []).push({ ...r, url: signed[r.path] }); });
+        rows.forEach(r => {
+          const tp = thumbPathFor(r.path, '480');
+          (grouped[r.post_id] = grouped[r.post_id] || []).push({ ...r, url: (tp ? signed[tp] : undefined) ?? signed[r.path], fullUrl: signed[r.path] });
+        });
         setMediaByPost(grouped);
       } else setMediaByPost({});
       const { data: crows } = await supabase.from('love_wall_comments')
@@ -413,6 +418,8 @@ export default function LoveWall() {
         try {
           await uploadWithProgress('media', path, f, pct => setUpPct(prev => ({ ...prev, [i]: pct })));
         } catch { throw new Error('附件上传失败，请检查网络后重试。'); }
+        // 列表小图尽力上传：失败不阻塞发布，列表回落原图。
+        if (it.kind === 'image') await uploadThumbBestEffort('media', path, await makeThumbFile(f, 480), '480');
         uploaded.push({ path, kind: it.kind });
       }
       // 匿名与否由发布表单里的开关决定（打开表单时按个人隐私设置初始化默认值）；历史帖子不受影响。
@@ -800,7 +807,7 @@ function LoveMediaGrid({ items }: { items: MediaItem[] }) {
   return <div style={{ margin: '2px 0 10px' }}>
     {imgs.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: imgs.length === 1 ? '1fr' : 'repeat(3, 1fr)', gap: 6 }}>
       {imgs.map((m, i) => m.url
-        ? <button key={m.id} type="button" aria-label="查看大图" onClick={() => void openPhotoGallery(imgs.filter(x => x.url).map(x => ({ src: x.url as string })), imgs.filter(x => x.url).findIndex(x => x.id === m.id))} style={{ border: 0, padding: 0, background: 'transparent', cursor: 'zoom-in', display: 'block', width: '100%' }}><BlurImg src={m.url} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? 'auto' : '1 / 1', maxHeight: imgs.length === 1 ? 340 : undefined, objectFit: 'cover', borderRadius: 12, display: 'block' }} /></button>
+        ? <button key={m.id} type="button" aria-label="查看大图" onClick={() => void openPhotoGallery(imgs.filter(x => x.url).map(x => ({ src: (x.fullUrl ?? x.url) as string })), imgs.filter(x => x.url).findIndex(x => x.id === m.id))} style={{ border: 0, padding: 0, background: 'transparent', cursor: 'zoom-in', display: 'block', width: '100%' }}><BlurImg src={m.url} fallbackSrc={m.fullUrl} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? 'auto' : '1 / 1', maxHeight: imgs.length === 1 ? 340 : undefined, objectFit: 'cover', borderRadius: 12, display: 'block' }} /></button>
         : <div key={m.id} style={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 12, background: '#f2f4f7' }} />)}
     </div>}
     {vids.map(m => m.url

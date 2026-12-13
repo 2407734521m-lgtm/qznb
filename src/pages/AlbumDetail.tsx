@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrl, useSignedUrls, uploadMediaWithProgress, downscaleImage } from '../lib/media';
+import { useSignedUrl, useThumbSignedUrls, uploadMediaWithProgress, downscaleImage, makeThumbFile, uploadThumbBestEffort } from '../lib/media';
 import { withRetry } from '../lib/retry';
 import { confirmDialog, slideConfirmDialog, alertDialog } from '../lib/dialog';
 import FileUpload from '../components/fx3/FileUpload';
@@ -97,11 +97,11 @@ function AlbumHero({ title, meta, coverUrl, onBack, reduce }: {
   );
 }
 
-function Thumb({ p, url, onView }: { p: P; url?: string; onView: () => void }) {
+function Thumb({ p, url, fallbackUrl, onView }: { p: P; url?: string; fallbackUrl?: string; onView: () => void }) {
   if (!url) return null;
   return (
     <figure className="af-figure" onClick={onView}>
-      <BlurImg src={url} alt={p.caption ?? ''} />
+      <BlurImg src={url} fallbackSrc={fallbackUrl} alt={p.caption ?? ''} />
       {p.caption && <figcaption>{p.caption}</figcaption>}
     </figure>
   );
@@ -112,11 +112,11 @@ export default function AlbumDetail() {
   const me = useAuth().session!.user.id;
   const [album, setAlbum] = useState<any>(null);
   const [photos, setPhotos] = useState<P[]>([]);
-  const photoUrls = useSignedUrls('media', photos.map(p => p.photo_url));
+  const photoUrls = useThumbSignedUrls('media', photos.map(p => p.photo_url), '480');
   // 看图（第 3 批）：PhotoSwipe 画廊，滑动/缩放/计数/说明/键盘由它承担。
   function openViewer(photo: P) {
     const items = photos
-      .map(item => ({ src: photoUrls[item.photo_url] ?? '', caption: item.caption, id: item.id }))
+      .map(item => ({ src: photoUrls[item.photo_url]?.full ?? photoUrls[item.photo_url]?.thumb ?? '', caption: item.caption, id: item.id }))
       .filter(item => item.src);
     const index = Math.max(0, items.findIndex(item => item.id === photo.id));
     void openPhotoGallery(items, index);
@@ -175,6 +175,8 @@ export default function AlbumDetail() {
         const small = await downscaleImage(list[i]);
         setUpPhase('upload');
         const path = await uploadMediaWithProgress('media', small, undefined, pct => setUpPct(pct));
+        // 列表小图尽力上传：失败不阻塞，列表回落原图。
+        await uploadThumbBestEffort('media', path, await makeThumbFile(small, 480), '480');
         if (!firstPath) firstPath = path;
         setUpPhase('save');
         const { error } = await withRetry(() => supabase.from('album_photos')
@@ -324,14 +326,14 @@ export default function AlbumDetail() {
       {/* fx4 批次3 · 254 纵深轮播：照片区上方 3D 预览，复用 photos+photoUrls，点中心走既有查看器 */}
       {photos.length > 1 && (
         <DepthCarousel
-          items={photos.map(p => ({ id: p.id, url: photoUrls[p.photo_url] ?? null, caption: p.caption }))}
+          items={photos.map(p => ({ id: p.id, url: photoUrls[p.photo_url]?.thumb ?? photoUrls[p.photo_url]?.full ?? null, caption: p.caption }))}
           onOpen={photoId => { const target = photos.find(p => p.id === photoId); if (target) openViewer(target); }}
         />
       )}
       <div className="af-masonry">
         {photos.map(p => (
           <div key={p.id} style={{ position: 'relative' }}>
-            <Thumb p={p} url={photoUrls[p.photo_url]} onView={() => openViewer(p)} />
+            <Thumb p={p} url={photoUrls[p.photo_url]?.thumb ?? photoUrls[p.photo_url]?.full} fallbackUrl={photoUrls[p.photo_url]?.thumb ? photoUrls[p.photo_url]?.full : undefined} onView={() => openViewer(p)} />
             {p.hidden_at && (
               <span style={{ position: 'absolute', top: 6, left: 6, fontSize: 11, fontWeight: 700, color: '#92400e', background: 'rgba(254,243,199,.92)', borderRadius: 999, padding: '2px 8px' }}>
                 已被管理员隐藏{p.hidden_reason ? `：${p.hidden_reason}` : ''}

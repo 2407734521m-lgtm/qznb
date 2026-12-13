@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
-import { useSignedUrl } from '../lib/media';
+import { useSignedUrl, uploadThumbBestEffort, thumbPathFor } from '../lib/media';
 import { useAuth } from '../auth';
 import AvatarCropper from '../components/AvatarCropper';
 import Photo from '../components/Photo';
@@ -294,14 +294,19 @@ export default function Member() {
   }
   function closeCrop() { if (cropSrc) URL.revokeObjectURL(cropSrc); setCropSrc(null); }
 
-  async function uploadCropped(blob: Blob) {
+  async function uploadCropped({ full, thumb }: { full: Blob; thumb: Blob | null }) {
     closeCrop(); setUpMsg('上传中…');
     const path = `${id}/${crypto.randomUUID()}.jpg`;
-    const up = await supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg' });
+    const up = await supabase.storage.from('avatars').upload(path, full, { contentType: 'image/jpeg' });
     if (up.error) return setUpMsg('上传失败：' + up.error.message);
+    // 小图尽力上传：失败不阻塞，原图仍可用、列表回落原图。
+    await uploadThumbBestEffort('avatars', path, thumb, '128');
     const { error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', id);
     if (error) return setUpMsg('保存失败：' + error.message);
-    if (m?.avatar_path) await supabase.storage.from('avatars').remove([m.avatar_path]);
+    if (m?.avatar_path) {
+      const oldThumb = thumbPathFor(m.avatar_path, '128');
+      await supabase.storage.from('avatars').remove(oldThumb ? [m.avatar_path, oldThumb] : [m.avatar_path]);
+    }
     setM({ ...m, avatar_path: path }); setUpMsg('已更新 ✓');
   }
 
@@ -360,7 +365,7 @@ export default function Member() {
       <section className="mp-hero">
         {/* P5 轨道环绕层：独立于倾斜层（内层容器的兄弟节点，不写倾斜 transform），pointer-events:none 不挡点按 */}
         <OrbitingCircles className="mp-orbit-layer" people={orbitPeople}
-          renderAvatar={person => <Photo id={person.id} path={person.avatarPath ?? null} name={person.name || '同学'} />} />
+          renderAvatar={person => <Photo id={person.id} path={person.avatarPath ?? null} name={person.name || '同学'} thumbSuffix="128" />} />
         {/* P7 分层约定：倾斜只作用此内层容器（.mp-hero-inner）；批次 3 的 72 ContainerScroll 作用外层 wrapper，互不写同一 transform；轨道层在 wrapper 外 */}
         <ContainerScroll enabled={entered}>
         <motion.div className="mp-hero-inner fx-tilt-host"
@@ -510,7 +515,7 @@ export default function Member() {
                 {sameGame.slice(0, 12).map(b => (
                   <button key={b.profile_id} type="button" className="mp-same-game-row"
                     onClick={() => nav(`/members/${b.profile_id}`)}>
-                    <span className="mp-same-game-avatar"><Photo id={b.profile_id} path={dirMap[b.profile_id]?.avatar ?? null} name={dirMap[b.profile_id]?.name ?? '同学'} /></span>
+                    <span className="mp-same-game-avatar"><Photo id={b.profile_id} path={dirMap[b.profile_id]?.avatar ?? null} name={dirMap[b.profile_id]?.name ?? '同学'} thumbSuffix="128" /></span>
                     <span className="mp-same-game-name">{dirMap[b.profile_id]?.name ?? '同学'}</span>
                     <GameBadge gameName={b.game_name} rank={b.rank} size="sm" effect="static" />
                   </button>

@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { timeAgo } from '../lib/time';
 import { useAuth } from '../auth';
-import { useSignedUrl } from '../lib/media';
+import { useThumbSignedUrl } from '../lib/media';
 import type { ProfileSummary as Profile } from '../types/profile';
 import { confirmDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
@@ -16,10 +16,17 @@ import './Board.starterblog.css';
 type Msg = { id: number; author_id: string; title: string | null; content: string; is_admin_msg: boolean; is_pinned: boolean; created_at: string };
 
 function Avatar({ p, size = 38 }: { p?: Profile; size?: number }) {
-  const url = useSignedUrl('avatars', p?.avatar_path);
+  const { thumbUrl, fullUrl } = useThumbSignedUrl('avatars', p?.avatar_path, '128');
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setSrc(thumbUrl ?? fullUrl); setFailed(false); }, [thumbUrl, fullUrl]);
   return (
     <div className="av" style={{ width: size, height: size }}>
-      {url ? <img src={url} alt="" /> : <span>{(p?.display_name ?? p?.username ?? '?').slice(0, 1)}</span>}
+      {src && !failed ? <img src={src} alt="" onError={() => {
+        // 小图缺图时回落原图；原图也失败才露字母兜底。
+        if (fullUrl && src !== fullUrl) setSrc(fullUrl);
+        else setFailed(true);
+      }} /> : <span>{(p?.display_name ?? p?.username ?? '?').slice(0, 1)}</span>}
     </div>
   );
 }

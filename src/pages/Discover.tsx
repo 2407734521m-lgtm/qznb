@@ -22,7 +22,7 @@ import { MEMBER_DIRECTORY_LIMIT, memberCountLabel } from '../components/fx3/fx3D
 import { splitCountLabel } from '../components/fx4/fx4NumberHelpers';
 import type { BentoAction } from '../components/fx3/fx3DiscoverHelpers';
 import { supabase } from '../lib/supabase';
-import { useSignedUrls } from '../lib/media';
+import { useThumbSignedUrls } from '../lib/media';
 import './Discover.css';
 
 // member_directory 同一次响应还带 personality / signature（服务端已按隐私开关裁剪，
@@ -98,7 +98,7 @@ export default function Discover() {
   // 成员数据只拉一次：成员墙与入口便当格的成员计数共用同一次 member_directory 响应。
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [membersLoaded, setMembersLoaded] = useState(false);
-  const avatarUrls = useSignedUrls('avatars', members.map(member => member.avatar_path));
+  const avatarUrls = useThumbSignedUrls('avatars', members.map(member => member.avatar_path), '128');
   const handleRefresh = async () => {
     // 下拉刷新要拉最新：先清掉第一页缓存，再重挂载重拉。
     invalidateFeedFirstPageCache('feed');
@@ -133,7 +133,7 @@ export default function Discover() {
     name: member.display_name || member.username,
     username: member.username,
     avatarPath: member.avatar_path,
-    avatarUrl: member.avatar_path ? avatarUrls[member.avatar_path] : undefined,
+    avatarUrl: member.avatar_path ? (avatarUrls[member.avatar_path]?.thumb ?? avatarUrls[member.avatar_path]?.full) : undefined,
     personality: member.personality,
     signature: member.signature,
   }));
@@ -143,7 +143,7 @@ export default function Discover() {
   const mapMembers: MapMemberInput[] = members.map(member => ({
     id: member.id,
     name: member.display_name || member.username,
-    avatarUrl: member.avatar_path ? avatarUrls[member.avatar_path] : undefined,
+    avatarUrl: member.avatar_path ? (avatarUrls[member.avatar_path]?.thumb ?? avatarUrls[member.avatar_path]?.full) : undefined,
   }));
 
   // fx3 批次3：170 BentoGridPro 入口便当格（动态/相册切换口径与原 seg 一致，成员计数取真实响应）

@@ -12,8 +12,10 @@ export function isVideoUrl(url?: string | null): boolean {
   return false;
 }
 
-export default function PostMedia({ url, className = '', style }: {
+export default function PostMedia({ url, fallbackUrl, className = '', style }: {
   url?: string;
+  /** 列表小图 404 时回落的原图地址；视频直接传原图、不用小图。 */
+  fallbackUrl?: string;
   className?: string;
   style?: React.CSSProperties;
 }) {
@@ -56,6 +58,7 @@ export default function PostMedia({ url, className = '', style }: {
       src={variants?.src ?? url}
       srcSet={variants?.srcSet}
       sizes={variants?.sizes}
+      fallbackSrc={variants ? undefined : fallbackUrl}
       alt=""
       style={style}
     />

@@ -3,9 +3,10 @@ import { formatFeedTime, type FeedItem } from '../lib/myFeed';
 import './MyFeedCard.css';
 
 /** “我的发布”卡片：个人中心预览与内容管理完整列表共用同一张卡。 */
-export default function MyFeedCard({ item, imageUrl, onOpen }: {
+export default function MyFeedCard({ item, imageUrl, imageFallbackUrl, onOpen }: {
   item: FeedItem;
   imageUrl?: string;
+  imageFallbackUrl?: string;
   onOpen: (item: FeedItem) => void;
 }) {
   return (
@@ -20,7 +21,7 @@ export default function MyFeedCard({ item, imageUrl, onOpen }: {
           </div>
           <p className="me-hub-feed-text">{item.content}</p>
           {item.image_url && imageUrl && (
-            <PostMedia url={imageUrl} style={{ width: '100%', borderRadius: 10, marginTop: 8 }} />
+            <PostMedia url={imageUrl} fallbackUrl={imageFallbackUrl} style={{ width: '100%', borderRadius: 10, marginTop: 8 }} />
           )}
           <div className="me-hub-feed-foot"><span>♥ {item.likes}</span><span>💬 {item.comments}</span><span className="me-hub-feed-more">查看 ›</span></div>
         </>

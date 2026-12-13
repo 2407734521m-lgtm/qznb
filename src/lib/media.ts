@@ -73,6 +73,70 @@ export function useSignedUrl(bucket: string, path?: string | null) {
   return url;
 }
 
+/** 小图路径约定：原图 `uid/xxx.jpg` → 同桶同目录 `uid/xxx_128.jpg`（头像）/
+ *  `uid/xxx_480.jpg`（照片列表）。不改数据库、不加列，小图由上传时前端生成。
+ *  绝对 URL、GIF（动图不能走 canvas）、视频不派生小图，返回 null。 */
+export function thumbPathFor(path: string | null | undefined, suffix: string): string | null {
+  if (!path || /^https?:\/\//.test(path)) return null;
+  const clean = path.split(/[?#]/)[0];
+  if (/\.gif$/i.test(clean) || /\.(mp4|webm|mov|m4v|ogv|3gp)$/i.test(clean)) return null;
+  const slash = clean.lastIndexOf('/');
+  const dot = clean.lastIndexOf('.');
+  const base = dot > slash ? clean.slice(0, dot) : clean;
+  return `${base}_${suffix}.jpg`;
+}
+
+/** 单张小图签名：同时签小图与原图。列表用 thumbUrl，缺图/404 时回落 fullUrl；大图直接用 fullUrl。 */
+export function useThumbSignedUrl(bucket: string, path?: string | null, suffix = '128') {
+  const [urls, setUrls] = useState<{ thumbUrl: string | null; fullUrl: string | null }>({ thumbUrl: null, fullUrl: null });
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setUrls({ thumbUrl: null, fullUrl: null });
+    if (!path) return;
+    if (/^https?:\/\//.test(path)) { setUrls({ thumbUrl: path, fullUrl: path }); return; }
+    const thumbPath = thumbPathFor(path, suffix);
+    let retried = false;
+    const load = () => {
+      getSignedUrls(bucket, thumbPath ? [path, thumbPath] : [path]).then(value => {
+        if (!alive) return;
+        setUrls({ thumbUrl: thumbPath ? (value[thumbPath] ?? null) : null, fullUrl: value[path] ?? null });
+        timer = setTimeout(load, 57 * 60_000);
+      }).catch(() => {
+        if (!alive || retried) return;
+        retried = true;
+        timer = setTimeout(load, 2000);
+      });
+    };
+    load();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [bucket, path, suffix]);
+  return urls;
+}
+
+/** 批量小图签名：每条 path 返回 { thumb?, full? }；无小图（GIF/视频/外链/旧图）时 thumb 为空，调用方回落 full。 */
+export function useThumbSignedUrls(bucket: string, paths: Array<string | null | undefined>, suffix = '480') {
+  const [urls, setUrls] = useState<Record<string, { thumb?: string; full?: string }>>({});
+  const key = [...new Set(paths.filter(Boolean) as string[])].sort().join('|');
+  useEffect(() => {
+    let alive = true;
+    const current = key ? key.split('|') : [];
+    if (!current.length) { setUrls({}); return; }
+    const thumbPaths = current.map(p => thumbPathFor(p, suffix)).filter((p): p is string => !!p);
+    getSignedUrls(bucket, [...current, ...thumbPaths]).then(value => {
+      if (!alive) return;
+      const next: Record<string, { thumb?: string; full?: string }> = {};
+      current.forEach(p => {
+        const tp = thumbPathFor(p, suffix);
+        next[p] = { thumb: tp ? value[tp] : undefined, full: value[p] };
+      });
+      setUrls(next);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [bucket, key, suffix]);
+  return urls;
+}
+
 const uploadMimeTypes: Record<string, readonly string[]> = {
   media: [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/avif',
@@ -323,28 +387,50 @@ export async function downloadMediaWithProgress(
   }
 }
 
-/** 把图片在前端压到合适尺寸再上传（省流量、省空间）。 */
-export function downscaleImage(file: File, maxDim = 1280, quality = 0.82): Promise<File> {
-  // 动图（GIF）和视频不要走 canvas 压图：canvas 转 JPEG 会把动图压成静帧、视频压坏，原样返回。
-  if (file.type === 'image/gif' || file.type.startsWith('video/')) return Promise.resolve(file);
+/** canvas 压图共用逻辑：按目标边长等比缩小并转 JPEG；原图已够小或读图失败返回 null。 */
+function canvasToJpeg(source: Blob, maxDim: number, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(source);
     const img = new Image();
     img.onload = () => {
       const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      if (scale >= 1) { URL.revokeObjectURL(url); resolve(file); return; }
+      if (scale >= 1 || !img.width || !img.height) { URL.revokeObjectURL(url); resolve(null); return; }
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      c.toBlob((b) => {
-        URL.revokeObjectURL(url);
-        resolve(b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : file);
-      }, 'image/jpeg', quality);
+      c.toBlob((b) => { URL.revokeObjectURL(url); resolve(b); }, 'image/jpeg', quality);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
     img.src = url;
   });
+}
+
+/** 把图片在前端压到合适尺寸再上传（省流量、省空间）。 */
+export function downscaleImage(file: File, maxDim = 1280, quality = 0.82): Promise<File> {
+  // 动图（GIF）和视频不要走 canvas 压图：canvas 转 JPEG 会把动图压成静帧、视频压坏，原样返回。
+  if (file.type === 'image/gif' || file.type.startsWith('video/')) return Promise.resolve(file);
+  return canvasToJpeg(file, maxDim, quality).then(b => (b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : file));
+}
+
+/** 给已压好的图片再生成一份列表小图（头像 128 / 照片 480）。
+ *  GIF 与视频不走 canvas（返回 null，不上传小图）；原图已够小也返回 null。 */
+export async function makeThumbFile(source: Blob, maxDim: number, quality = 0.82): Promise<File | null> {
+  if (source.type === 'image/gif' || source.type.startsWith('video/')) return null;
+  const blob = await canvasToJpeg(source, maxDim, quality);
+  return blob ? new File([blob], 'thumb.jpg', { type: 'image/jpeg' }) : null;
+}
+
+/** 小图上传（尽力而为）：失败不抛错、不阻塞原图保存与落库，调用方无需 try/catch。
+ *  成功返回小图 path，失败返回 null（列表回落原图）。 */
+export async function uploadThumbBestEffort(bucket: string, mainPath: string, thumb: Blob | null, suffix: string): Promise<string | null> {
+  const thumbPath = thumb ? thumbPathFor(mainPath, suffix) : null;
+  if (!thumb || !thumbPath) return null;
+  try {
+    const { error } = await supabase.storage.from(bucket).upload(thumbPath, thumb, { contentType: 'image/jpeg', upsert: false });
+    if (error) return null;
+    return thumbPath;
+  } catch { return null; }
 }
 
 /**

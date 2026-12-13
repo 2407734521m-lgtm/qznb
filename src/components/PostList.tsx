@@ -10,7 +10,7 @@ import { supabase } from '../lib/supabase';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import { invalidateHomeCache } from '../pages/Home';
 import { useAuth } from '../auth';
-import { useSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImage, removeOwnedMedia } from '../lib/media';
+import { useThumbSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImage, makeThumbFile, uploadThumbBestEffort, thumbPathFor, removeOwnedMedia } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import { withRetry } from '../lib/retry';
 import { fetchMembersByIds } from '../lib/memberDirectory';
@@ -93,17 +93,17 @@ export function invalidateFeedFirstPageCache(section?: PostSection): void {
 }
 
 
-function Avatar({ p, url, size = 42, loading = 'lazy' }: { p?: Profile; url?: string; size?: number; loading?: 'lazy' | 'eager' }) {
+function Avatar({ p, url, fallbackUrl, size = 42, loading = 'lazy' }: { p?: Profile; url?: string; fallbackUrl?: string; size?: number; loading?: 'lazy' | 'eager' }) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="av" style={{ width: size, height: size }}>
       <span aria-hidden="true">{(p?.display_name ?? p?.username ?? '?').slice(0, 1)}</span>
-      {url && !failed ? <BlurImg src={url} alt="" loading={loading} onError={() => setFailed(true)} /> : null}
+      {url && !failed ? <BlurImg src={url} fallbackSrc={fallbackUrl} alt="" loading={loading} onError={() => setFailed(true)} /> : null}
     </div>
   );
 }
-function PostImg({ url }: { url?: string }) {
-  return url ? <PostMedia url={url} /> : null;
+function PostImg({ url, fallbackUrl }: { url?: string; fallbackUrl?: string }) {
+  return url ? <PostMedia url={url} fallbackUrl={fallbackUrl} /> : null;
 }
 
 
@@ -212,8 +212,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
-  const avatarUrls = useSignedUrls('avatars', Object.values(profiles).map(p => p.avatar_path));
-  const postImageUrls = useSignedUrls('media', posts.map(p => p.image_url));
+  const avatarUrls = useThumbSignedUrls('avatars', Object.values(profiles).map(p => p.avatar_path), '128');
+  const postImageUrls = useThumbSignedUrls('media', posts.map(p => p.image_url), '480');
   const [likes, setLikes] = useState<Record<number, number>>({});
   const [liked, setLiked] = useState<Record<number, boolean>>({});
   // 点赞爆裂：仅记录最近一次「未赞→已赞」成功的帖子，播完即清（纯视觉，不动点赞数据逻辑）。
@@ -436,6 +436,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         }
         image_url = await uploadMediaWithProgress('media', mediaFile, undefined, pct => setUpPct(pct));
         uploadedPath = image_url;
+        // 列表小图尽力上传：失败不阻塞发布，列表回落原图。
+        await uploadThumbBestEffort('media', image_url, await makeThumbFile(mediaFile, 480), '480');
       }
       const content = text.trim() || (impressionEnabled ? '来收集一下大家对我的印象吧。' : '');
       const { data: createdPost, error } = await withRetry(() =>
@@ -476,7 +478,10 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       publishBtn.reject();
       const failure = errorMessage(e, '网络错误');
       if (isFeed) {
-        if (uploadedPath) await removeOwnedMedia(uploadedPath, me);
+        if (uploadedPath) {
+          await removeOwnedMedia(uploadedPath, me);
+          await removeOwnedMedia(thumbPathFor(uploadedPath, '480'), me);
+        }
         toast.error('发布失败：' + failure);
       } else if (!uploadedPath) {
         setErr('发布失败：' + failure);
@@ -491,6 +496,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           void load();
         } else {
           const cleanupError = await removeOwnedMedia(uploadedPath, me);
+          await removeOwnedMedia(thumbPathFor(uploadedPath, '480'), me);
           setErr('发布失败：' + failure + (cleanupError ? '；图片清理失败：' + cleanupError : ''));
         }
       }
@@ -595,6 +601,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         const image = editPostImage.type === 'image/gif' || editPostImage.type.startsWith('video/') ? editPostImage : await downscaleImage(editPostImage);
         if (image.size > 10 * 1024 * 1024) throw new Error('图片处理后仍超过 10 MB。');
         uploadedPath = await uploadMedia('media', image);
+        // 列表小图尽力上传：失败不阻塞保存，列表回落原图。
+        await uploadThumbBestEffort('media', uploadedPath, await makeThumbFile(image, 480), '480');
         nextImageUrl = uploadedPath;
       }
       const { data, error } = await supabase.from('posts')
@@ -609,10 +617,15 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       await load();
       if (p.image_url && p.image_url !== nextImageUrl) {
         const cleanupError = await removeOwnedMedia(p.image_url, me);
+        // 旧小图一起清掉（失败不提醒，孤儿小图不影响显示）。
+        await removeOwnedMedia(thumbPathFor(p.image_url, '480'), me);
         if (cleanupError) alertDialog('内容已保存，但旧图片清理失败：' + cleanupError);
       }
     } catch (error) {
-      if (uploadedPath) await removeOwnedMedia(uploadedPath, me);
+      if (uploadedPath) {
+        await removeOwnedMedia(uploadedPath, me);
+        await removeOwnedMedia(thumbPathFor(uploadedPath, '480'), me);
+      }
       alertDialog('保存失败：' + (error instanceof Error ? error.message : '请稍后重试。'));
     } finally {
       setEditPostBusy(false);
@@ -640,6 +653,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       await new Promise<void>(resolve => { window.setTimeout(resolve, shredWaitMs(!!reduce)); });
     }
     const cleanupError = await removeOwnedMedia(p.image_url, p.author_id);
+    await removeOwnedMedia(thumbPathFor(p.image_url, '480'), p.author_id);
     invalidateFeedFirstPageCache(section);
     await load();
     if (shredding) setShreddingPostId(null);
@@ -792,12 +806,13 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     if (embedded || searchQuery.trim()) return [];
     return pickFeaturedPosts(visiblePosts, likes).map(p => {
       const a = profiles[p.author_id];
-      const signedImage = p.image_url ? postImageUrls[p.image_url] : undefined;
+      const signed = p.image_url ? postImageUrls[p.image_url] : undefined;
+      const signedImage = signed?.thumb ?? signed?.full;
       const showImage = !!signedImage && (isStackImageUrl(signedImage) || isStackImageUrl(p.image_url));
       return {
         id: p.id,
         authorName: a ? (a.display_name ?? a.username) : '…',
-        avatarUrl: a?.avatar_path ? avatarUrls[a.avatar_path] : undefined,
+        avatarUrl: a?.avatar_path ? (avatarUrls[a.avatar_path]?.thumb ?? avatarUrls[a.avatar_path]?.full) : undefined,
         timeLabel: timeAgo(p.created_at),
         excerpt: stackExcerpt(p.content),
         imageUrl: showImage ? signedImage : undefined,
@@ -879,7 +894,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   spotlight={spotlight}
                 >
             <TweetHeader
-              avatar={<Avatar p={a} url={a?.avatar_path ? avatarUrls[a.avatar_path] : undefined} loading={i < 3 ? 'eager' : 'lazy'} />}
+              avatar={<Avatar p={a} url={a?.avatar_path ? (avatarUrls[a.avatar_path]?.thumb ?? avatarUrls[a.avatar_path]?.full) : undefined} fallbackUrl={a?.avatar_path ? avatarUrls[a.avatar_path]?.full : undefined} loading={i < 3 ? 'eager' : 'lazy'} />}
               name={a ? (a.display_name ?? a.username) : '…'}
               username={a?.username}
               profileTo={p.author_id ? `/members/${p.author_id}` : null}
@@ -911,7 +926,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                   <button className="ghost" disabled={editPostBusy} onClick={() => { setEditPostId(null); setEditPostText(''); setEditPostImage(null); setRemovePostImage(false); }}>取消</button>
                 </div>
               </div>
-            ) : <><p className="bd fx4-tweet__body">{renderRichText(p.content, { onMentionClick: id => nav(`/members/${id}`) })}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]} />}{/* fx4 356 LinkPreview：正文含站内路由时在正文下方出静态预览卡（只认白名单，不抓外链） */}<LinkPreview content={p.content} memberNames={memberNames} /></>}
+            ) : <><p className="bd fx4-tweet__body">{renderRichText(p.content, { onMentionClick: id => nav(`/members/${id}`) })}</p>{p.image_url && <PostImg url={postImageUrls[p.image_url]?.thumb ?? postImageUrls[p.image_url]?.full} fallbackUrl={postImageUrls[p.image_url]?.thumb ? postImageUrls[p.image_url]?.full : undefined} />}{/* fx4 356 LinkPreview：正文含站内路由时在正文下方出静态预览卡（只认白名单，不抓外链） */}<LinkPreview content={p.content} memberNames={memberNames} /></>}
             {isFeed && poll && <section className="impression-poll" aria-label="印象匿名投票" aria-busy={votingPostId === p.id}>
               <div className="impression-poll__top">
                 <strong>✦ 印象投票</strong>

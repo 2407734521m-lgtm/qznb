@@ -5,7 +5,7 @@ import { useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { withRetry } from '../lib/retry';
 import { useAuth } from '../auth';
-import { useSignedUrls } from '../lib/media';
+import { useThumbSignedUrls } from '../lib/media';
 import { GridSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import { AlbumFolderCard } from '../components/fx/Folder';
@@ -42,7 +42,7 @@ export default function Album() {
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedLoading(loading);
   const [loadError, setLoadError] = useState('');
-  const signedCovers = useSignedUrls('media', rows.map(a => a.cover_url ?? a.first_photo ?? null));
+  const signedCovers = useThumbSignedUrls('media', rows.map(a => a.cover_url ?? a.first_photo ?? null), '480');
   const [show, setShow] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('全部');
   const [title, setTitle] = useState(''); const [cat, setCat] = useState(CATS[0]); const [custom, setCustom] = useState('');
@@ -80,7 +80,7 @@ export default function Album() {
       id: a.id,
       title: a.title,
       meta: `${a.category} · ${a.n ?? 0} 张`,
-      coverUrl: signedCovers[(a.cover_url ?? a.first_photo) as string],
+      coverUrl: (() => { const entry = signedCovers[(a.cover_url ?? a.first_photo) as string]; return entry?.thumb ?? entry?.full; })(),
     }));
   // fx4 批次3 · 313 分支菜单计数：由已有 rows 统计，不新增请求、不编造分类。
   const categoryCounts = categoryOptions.slice(1).map(category => ({
@@ -90,7 +90,9 @@ export default function Album() {
   // fx3 批次3：轮播（145）与照片墙（184）复用已有 rows 与签名封面，不新增请求。
   const coverOf = (a: A) => {
     const key = a.cover_url ?? a.first_photo;
-    return key ? signedCovers[key] ?? null : null;
+    if (!key) return null;
+    const entry = signedCovers[key];
+    return entry?.thumb ?? entry?.full ?? null;
   };
   const carouselItems = rows.map(a => ({ id: a.id, title: a.title, category: a.category, coverUrl: coverOf(a), count: a.n ?? 0 }));
   const wallItems = rows.map(a => ({ id: a.id, title: a.title, coverUrl: coverOf(a), count: a.n ?? 0 }));
@@ -143,7 +145,7 @@ export default function Album() {
         {visibleRows.map((a, i) => (
           /* fx4 批次1：314 浮动文件夹造型（导航与封面逻辑原样，入场节奏沿用原 0.05s 步进） */
           <FolderFloat key={a.id} index={i} onClick={() => nav(`/albums/${a.id}`)}>
-            <div className="af-cov"><Cover url={(a.cover_url ?? a.first_photo) ? signedCovers[(a.cover_url ?? a.first_photo) as string] : undefined} title={a.title} /></div>
+            <div className="af-cov"><Cover url={coverOf(a) ?? undefined} title={a.title} /></div>
             <div className="af-t"><h4>{a.title}</h4><p>{a.category} · {a.n ?? 0} 张</p></div>
           </FolderFloat>
         ))}

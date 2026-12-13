@@ -1,5 +1,6 @@
 /* Login fallback surface.
- * The default login canvas is plain white; a user-uploaded background is rendered
+ * The default login canvas is a static soft gradient (2026-12-13, user call:
+ * no animated/dynamic background); a user-uploaded background is rendered
  * by Login.tsx as .login-bg and remains untouched. Legacy stock imagery is removed.
  */
 .login-flow {
@@ -7,7 +8,7 @@
   inset: 0;
   z-index: -1;
   overflow: hidden;
-  background: var(--visual-bg, #ffffff);
+  background: linear-gradient(160deg, #e9eff9 0%, #f6f8fc 48%, #e6edf7 100%);
 }
 
 /* Public landing hero glass panel geometry; its material is defined by shared glass tokens. */

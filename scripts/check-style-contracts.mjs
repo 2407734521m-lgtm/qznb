@@ -69,8 +69,15 @@ assert(!login.includes("from '../assets/cow.jpg'"), 'the retired bundled cow wal
 assert(login.includes('LEGACY_DEFAULT_BACKGROUND') && login.includes('return LEGACY_DEFAULT_BACKGROUND.test(saved) ? DEFAULT_BG : saved;'), 'legacy stock wallpaper values must migrate to white while user selections remain');
 assert(login.includes('bg && <div className="login-bg"') && login.includes('setBg(c.toDataURL'), 'user-uploaded login wallpapers must remain supported');
 assert(!loginBackdrop.includes('flow-bg.webp') && !loginBackdrop.includes('qz-flow-drift'), 'the retired stock flow image and animation must be removed');
-assert(/\.login-flow\s*\{[^}]*background:\s*var\(--visual-bg,\s*#ffffff\)/s.test(loginBackdrop), 'the default login backdrop must use the white canvas');
-assert(!/\.login-card\s*\{[^}]*background\s*:/s.test(loginStyles), 'login layout refinements must not paint over the canonical login material');
+function loginFlowAnimationValues(source) {
+  const block = source.match(/\.login-flow\s*\{[^}]*\}/s)?.[0] || '';
+  return [...block.matchAll(/animation\s*:\s*([^;]+);/g)].map(m => m[1].replace(/!important/g, '').trim());
+}
+assert(loginFlowAnimationValues(loginBackdrop).every(v => v === 'none') && loginFlowAnimationValues(styles).every(v => v === 'none'), 'the login backdrop must stay static with no animation');
+assert(/\.login-flow\s*\{[^}]*background:\s*linear-gradient\(160deg,\s*#e9eff9/s.test(loginBackdrop), 'the default login backdrop must use the static soft gradient (2026-12-13)');
+assert(/\.login-flow\s*\{[^}]*background:\s*linear-gradient\(160deg,\s*#e9eff9/s.test(styles), 'the canonical login backdrop must use the static soft gradient (2026-12-13)');
+assert(/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*linear-gradient\(145deg,\s*rgba\(255,\s*255,\s*255,\s*\.72\)/s.test(loginStyles) && /\.login-wrap\s+\.login-card\s*\{[^}]*backdrop-filter:\s*blur\(22px\)/s.test(loginStyles), 'the login card must use the approved frosted-glass material (2026-12-13: shadcn login-01 + rdev glass)');
+assert(!/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*#ffffff/s.test(loginStyles.split('prefers-reduced-transparency')[0]), 'login layout refinements must not paint the login card opaque white (the reduced-transparency fallback excepted)');
 assert((baseStyles.match(/\.gpick-head\s*\{/g) || []).length === 1, 'duplicate game-picker heading rules must be removed');
 assert((baseStyles.match(/\.priv-note\s*\{/g) || []).length === 1, 'duplicate privacy-note rules must be removed');
 assert(!/body:has\(\.me-hub\)[^{]*\{[^}]*background\s*:/s.test(meHubStyles), 'the personal hub must not restore a retired page background');

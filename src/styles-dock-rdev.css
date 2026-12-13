@@ -2,6 +2,10 @@
    The active navigation is FloatingDock; legacy rdev glass selectors were removed. */
 
 /* ===== Login: full-screen sheet (2026-11-07, user call) =====
+   SUPERSEDED 2026-12-13 (user call): the sheet is replaced by the shadcn
+   login-01 centered frosted-glass card in src/pages/Login.polish.css, which
+   loads later and overrides the rules below. These rules stay as the base
+   only; do not re-enable them by raising their weight.
    The rdev liquid-glass login card is retired. The login surface is now the
    screen itself: solid paper background, no floating panel, no radius, no
    shadow, no backdrop blur. The .login-bg/.login-flow backdrop layers stay

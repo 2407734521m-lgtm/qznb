@@ -408,7 +408,9 @@ button:focus-visible, a:focus-visible {
 }
 
 .login-flow {
-  background: var(--visual-bg, #ffffff) !important;
+  /* 2026-12-13 用户定：静态浅色渐变，无动画、无动态背景；磨砂玻璃卡片就透它。 */
+  background: linear-gradient(160deg, #e9eff9 0%, #f6f8fc 48%, #e6edf7 100%) !important;
+  animation: none !important;
 }
 .login-flow::before,
 .login-flow::after {

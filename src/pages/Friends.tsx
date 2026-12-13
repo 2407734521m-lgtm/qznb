@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrl, useSignedUrls } from '../lib/media';
+import { useThumbSignedUrl, useThumbSignedUrls } from '../lib/media';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { preloadRoute } from '../lib/routePreload';
@@ -144,11 +144,18 @@ function GroupConversationAvatar({ size = 58 }: { size?: number }) {
 }
 
 function FriendAvatar({ person, size = 48 }: { person: Friend; size?: number }) {
-  const url = useSignedUrl('avatars', person.avatar_path);
+  const { thumbUrl, fullUrl } = useThumbSignedUrl('avatars', person.avatar_path, '128');
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setSrc(thumbUrl ?? fullUrl); setFailed(false); }, [thumbUrl, fullUrl]);
   return (
     <div className="im-list-avatar" style={{ width: size, height: size }}>
       <span aria-hidden="true">{(person.display_name ?? person.username ?? '?').slice(0, 1)}</span>
-      {url && <img src={url} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
+      {src && !failed && <img src={src} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={() => {
+        // 小图缺图时回落原图；原图也失败才隐藏、露字母兜底。
+        if (fullUrl && src !== fullUrl) setSrc(fullUrl);
+        else setFailed(true);
+      }} />}
     </div>
   );
 }
@@ -258,7 +265,8 @@ export default function Friends() {
   const me = useAuth().session!.user.id;
   const [myAvatarPath, setMyAvatarPath] = useState<string | null>(null);
   const [myUsername, setMyUsername] = useState('');
-  const myAvatarUrl = useSignedUrl('avatars', myAvatarPath);
+  const { thumbUrl: myAvatarThumbUrl, fullUrl: myAvatarFullUrl } = useThumbSignedUrl('avatars', myAvatarPath, '128');
+  const myAvatarUrl = myAvatarThumbUrl ?? myAvatarFullUrl;
   const [conversationFilter, setConversationFilter] = useState<ConversationFilter>('all');
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
@@ -329,7 +337,7 @@ export default function Friends() {
   const [hiddenLoading, setHiddenLoading] = useState(false);
   const [hiddenError, setHiddenError] = useState(false);
   const hiddenRequestIdRef = useRef(0);
-  const hiddenAvatarUrls = useSignedUrls('avatars', hiddenConversations.map(item => item.avatar_path));
+  const hiddenAvatarUrls = useThumbSignedUrls('avatars', hiddenConversations.map(item => item.avatar_path), '128');
   const loadHiddenConversations = async () => {
     const requestId = ++hiddenRequestIdRef.current;
     setHiddenLoading(true);
@@ -1179,7 +1187,7 @@ export default function Friends() {
       <header className="im-inbox-head chatcn-inbox-head">
         <button type="button" className="chatcn-profile-button" aria-label="打开个人主页" onClick={() => nav('/me')}>
           <span className="chatcn-profile-fallback" aria-hidden="true">{myUsername.slice(0, 1) || '我'}</span>
-          {myAvatarUrl && <img src={myAvatarUrl} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { event.currentTarget.style.display = 'none'; }} />}
+          {myAvatarUrl && <img src={myAvatarUrl} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={event => { const el = event.currentTarget; if (myAvatarFullUrl && el.src !== myAvatarFullUrl) el.src = myAvatarFullUrl; else el.style.display = 'none'; }} />}
         </button>
         <div className="chatcn-inbox-title">{section === 'private' ? '聊天' : '通知'}</div>
         {section === 'private' && (
@@ -1692,9 +1700,12 @@ export default function Friends() {
                         onKeyDown={event => { if (event.key === 'Enter') void restoreAndOpenConversation(item); }}
                       >
                         <span className="friends-hidden-avatar" aria-hidden="true">
-                          {item.avatar_path && hiddenAvatarUrls[item.avatar_path]
-                            ? <img src={hiddenAvatarUrls[item.avatar_path]} alt="" />
-                            : (item.is_group ? '群' : (item.title ?? '同').trim().charAt(0) || '同')}
+                          {(() => {
+                            const entry = item.avatar_path ? hiddenAvatarUrls[item.avatar_path] : undefined;
+                            const src = entry?.thumb ?? entry?.full;
+                            if (!item.avatar_path || !src) return (item.is_group ? '群' : (item.title ?? '同').trim().charAt(0) || '同');
+                            return <img src={src} alt="" data-full={entry?.full ?? ''} onError={event => { const el = event.currentTarget; const full = el.dataset.full; if (full && el.src !== full) el.src = full; else el.style.display = 'none'; }} />;
+                          })()}
                         </span>
                         <span className="friends-hidden-copy">
                           <span className="friends-hidden-name">{item.title ?? (item.is_group ? '群聊' : '同学')}</span>

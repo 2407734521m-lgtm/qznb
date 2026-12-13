@@ -6,9 +6,11 @@ import ElasticSlider from './fx/ElasticSlider';
 import { useScrollLock } from '../lib/useScrollLock';
 
 // 头像裁剪（第 3 批功能件）：react-easy-crop（MIT，GitHub 项目，已用于壁纸裁剪）
-// 替代手搓的拖动/双指缩放；接口与输出不变——正方形裁剪、512x512 JPEG。
+// 替代手搓的拖动/双指缩放；接口与输出不变——正方形裁剪、512x512 JPEG 原图，
+// 另附同一裁剪区出的 128x128 JPEG 小图，供列表小头像用（省流量、加载快）。
+export type CroppedAvatar = { full: Blob; thumb: Blob | null };
 export default function AvatarCropper({ src, onDone, onCancel }:
-  { src: string; onDone: (blob: Blob) => void; onCancel: () => void }) {
+  { src: string; onDone: (blobs: CroppedAvatar) => void; onCancel: () => void }) {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -28,13 +30,19 @@ export default function AvatarCropper({ src, onDone, onCancel }:
         im.onerror = reject;
         im.src = src;
       });
-      const cv = document.createElement('canvas');
-      cv.width = 512; cv.height = 512;
-      cv.getContext('2d')!.drawImage(
-        img, area.x, area.y, area.width, area.height, 0, 0, 512, 512,
-      );
-      const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/jpeg', 0.92));
-      if (blob) onDone(blob);
+      const toJpeg = (size: number) => new Promise<Blob | null>(res => {
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        cv.getContext('2d')!.drawImage(
+          img, area.x, area.y, area.width, area.height, 0, 0, size, size,
+        );
+        cv.toBlob(res, 'image/jpeg', 0.92);
+      });
+      const full = await toJpeg(512);
+      if (!full) return;
+      // 小图失败不阻塞原图：thumb 为 null 时上传点跳过小图，列表回落原图显示。
+      const thumb = await toJpeg(128);
+      onDone({ full, thumb });
     } finally { setBusy(false); }
   }
 

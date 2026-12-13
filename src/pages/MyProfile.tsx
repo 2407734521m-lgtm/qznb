@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { useSignedUrl, uploadMedia } from '../lib/media';
+import { useSignedUrl, uploadMedia, uploadThumbBestEffort, thumbPathFor } from '../lib/media';
 import { withRetry } from '../lib/retry';
 import { useAuth } from '../auth';
 import AvatarCropper from '../components/AvatarCropper';
@@ -286,14 +286,19 @@ export default function MyProfile() {
     setVideoBusy(false);
   }
 
-  async function uploadCropped(blob: Blob) {
+  async function uploadCropped({ full, thumb }: { full: Blob; thumb: Blob | null }) {
     closeCrop(); setMsg('头像上传中…');
     const path = `${uid}/${crypto.randomUUID()}.jpg`;
-    const up = await withRetry(() => supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg' }));
+    const up = await withRetry(() => supabase.storage.from('avatars').upload(path, full, { contentType: 'image/jpeg' }));
     if (up.error) return setMsg('上传失败：' + up.error.message);
+    // 小图尽力上传：失败不阻塞，原图仍可用、列表回落原图。
+    await uploadThumbBestEffort('avatars', path, thumb, '128');
     const { error } = await withRetry(() => supabase.from('profiles').update({ avatar_path: path }).eq('id', uid));
     if (error) return setMsg('保存失败：' + error.message);
-    if (avatar) await supabase.storage.from('avatars').remove([avatar]);
+    if (avatar) {
+      const oldThumb = thumbPathFor(avatar, '128');
+      await supabase.storage.from('avatars').remove(oldThumb ? [avatar, oldThumb] : [avatar]);
+    }
     setAvatar(path); setMsg('照片已更新 ✓');
   }
 

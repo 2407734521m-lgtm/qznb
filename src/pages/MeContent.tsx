@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrls } from '../lib/media';
+import { useThumbSignedUrls } from '../lib/media';
 import MyFeedCard from '../components/MyFeedCard';
 import { fetchMyFeed, feedItemTarget, formatFeedTime, type FeedFilter, type FeedItem, type FeedPostItem } from '../lib/myFeed';
 import { fetchMembersByIds } from '../lib/memberDirectory';
@@ -67,7 +67,7 @@ export default function MeContent() {
   const [myComments, setMyComments] = useState<MyComment[] | null>(null);
   const [receivedLikes, setReceivedLikes] = useState<ReceivedLike[] | null>(null);
   const [interError, setInterError] = useState('');
-  const feedImageUrls = useSignedUrls('media', (feed ?? []).filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
+  const feedImageUrls = useThumbSignedUrls('media', (feed ?? []).filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url), '480');
 
   function switchTab(next: ContentTab, nextSub?: InteractionSub) {
     const params = new URLSearchParams();
@@ -418,7 +418,8 @@ export default function MeContent() {
                 <div className="mc-feed-list">
                   {shown.map(item => (
                     <MyFeedCard key={`${item.kind}-${item.id}`} item={item}
-                      imageUrl={item.kind === 'post' && item.image_url ? feedImageUrls[item.image_url] : undefined}
+                      imageUrl={item.kind === 'post' && item.image_url ? (feedImageUrls[item.image_url]?.thumb ?? feedImageUrls[item.image_url]?.full) : undefined}
+                      imageFallbackUrl={item.kind === 'post' && item.image_url && feedImageUrls[item.image_url]?.thumb ? feedImageUrls[item.image_url]?.full : undefined}
                       onOpen={openFeedItem} />
                   ))}
                 </div>

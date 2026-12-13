@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrl, useSignedUrls } from '../lib/media';
+import { useSignedUrl, useThumbSignedUrls } from '../lib/media';
 import './MeHub.css';
 import './MeHub.polish.css';
 import LargeTitleBar from '../components/LargeTitleBar';
@@ -71,7 +71,7 @@ export default function MeHub() {
   const [pending, setPending] = useState<{ greetings: number; notices: number } | null>(null);
   // fx4 235 BubbleMenu：快捷气泡开关，子气泡与下方网格共用 ME_QUICK_ENTRIES 与同一导航。
   const [bubbleOpen, setBubbleOpen] = useState(false);
-  const feedImageUrls = useSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url));
+  const feedImageUrls = useThumbSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url), '480');
   const avUrl = useSignedUrl('avatars', avatar);
   const activeRestrictions = accountStatus?.restrictions ?? [];
   const accountCondition = accountStatus?.banned_until
@@ -410,7 +410,8 @@ export default function MeHub() {
           <div className="me-hub-feed-list">
             {shownFeed.map(item => (
               <MyFeedCard key={`${item.kind}-${item.id}`} item={item}
-                imageUrl={item.kind === 'post' && item.image_url ? feedImageUrls[item.image_url] : undefined}
+                imageUrl={item.kind === 'post' && item.image_url ? (feedImageUrls[item.image_url]?.thumb ?? feedImageUrls[item.image_url]?.full) : undefined}
+                imageFallbackUrl={item.kind === 'post' && item.image_url && feedImageUrls[item.image_url]?.thumb ? feedImageUrls[item.image_url]?.full : undefined}
                 onOpen={openFeedItem} />
             ))}
           </div>

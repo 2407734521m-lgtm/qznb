@@ -9,7 +9,7 @@ import TypingIndicator from '@chatscope/chat-ui-kit-react/dist/es/TypingIndicato
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { downscaleImage, downloadMediaWithProgress, uploadMediaWithProgress, useSignedUrl, useSignedUrls } from '../lib/media';
+import { downscaleImage, downloadMediaWithProgress, makeThumbFile, thumbPathFor, uploadMediaWithProgress, uploadThumbBestEffort, useSignedUrl, useThumbSignedUrl, useThumbSignedUrls } from '../lib/media';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import VoiceGlow, { resolveVoiceGlow } from '../components/fx/VoiceGlow';
 import { useDelayedLoading } from '../components/fx/Skeleton';
@@ -116,7 +116,7 @@ const CHAT_EFFECT_LABELS: Record<ChatBubbleEffect, string> = {
 };
 
 
-function MessageImagePreview({ url }: { url: string }) {
+function MessageImagePreview({ url, fullUrl }: { url: string; fullUrl?: string }) {
   const [opened, setOpened] = useState(false);
   const reduceMotion = Boolean(useReducedMotion());
 
@@ -135,7 +135,7 @@ function MessageImagePreview({ url }: { url: string }) {
   return (
     <>
       <button type="button" className="im-photo-trigger" aria-label="放大查看聊天图片" onClick={() => setOpened(true)}>
-        <BlurImg className="im-photo" src={url} alt="聊天图片" />
+        <BlurImg className="im-photo" src={url} fallbackSrc={fullUrl} alt="聊天图片" />
       </button>
       <AnimatePresence>
         {opened && (
@@ -159,7 +159,7 @@ function MessageImagePreview({ url }: { url: string }) {
               whileTap={reduceMotion ? undefined : { scale: 0.92 }}
             >×</motion.button>
             <motion.img
-              src={url}
+              src={fullUrl ?? url}
               alt="聊天图片"
               onClick={event => event.stopPropagation()}
               initial={reduceMotion ? false : { opacity: 0, scale: 0.96, y: 12 }}
@@ -207,7 +207,9 @@ const MessageContent = memo(function MessageContent({ body, onMentionClick, mess
   const filePath = fileParts ? fileParts[0] : null;
   const fileName = fileParts && fileParts[1] ? fileParts[1] : '文件';
   const fileSize = fileParts && fileParts[2] ? Number(fileParts[2]) : 0;
-  const url = useSignedUrl('chat-media', imagePath ?? audioPath ?? videoPath ?? filePath);
+  const { thumbUrl: imageThumbUrl, fullUrl: imageFullUrl } = useThumbSignedUrl('chat-media', imagePath, '480');
+  const url = useSignedUrl('chat-media', audioPath ?? videoPath ?? filePath);
+  const imageUrl = imageThumbUrl ?? imageFullUrl;
   const posterUrl = useSignedUrl('chat-media', posterPath);
   const [downloading, setDownloading] = useState(false);
   const handleDownload = async (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -224,7 +226,7 @@ const MessageContent = memo(function MessageContent({ body, onMentionClick, mess
       setDownloading(false);
     }
   };
-  if (imagePath) return url ? <MessageImagePreview url={url} /> : <div className="fx-skel-wrap" role="status" aria-label="图片加载中"><div className="fx-skel" style={{ width: 220, height: 140, maxWidth: '68vw', borderRadius: 14 }} /></div>;
+  if (imagePath) return imageUrl ? <MessageImagePreview url={imageUrl} fullUrl={imageFullUrl ?? undefined} /> : <div className="fx-skel-wrap" role="status" aria-label="图片加载中"><div className="fx-skel" style={{ width: 220, height: 140, maxWidth: '68vw', borderRadius: 14 }} /></div>;
   if (videoPath) return url ? (
     <ChatVideoPlayer
       url={url}
@@ -736,8 +738,10 @@ function ChatInner() {
   const mountedRef = useRef(true);
   const loadSequenceRef = useRef(0);
   const backgroundPath = chatBackground.startsWith('image:') ? chatBackground.slice(6) : null;
-  const peerAvatarUrl = useSignedUrl('avatars', peer?.avatar_path);
-  const myAvatarUrl = useSignedUrl('avatars', myAvatarPath);
+  const { thumbUrl: peerAvatarThumbUrl, fullUrl: peerAvatarFullUrl } = useThumbSignedUrl('avatars', peer?.avatar_path, '128');
+  const peerAvatarUrl = peerAvatarThumbUrl ?? peerAvatarFullUrl;
+  const { thumbUrl: myAvatarThumbUrl, fullUrl: myAvatarFullUrl } = useThumbSignedUrl('avatars', myAvatarPath, '128');
+  const myAvatarUrl = myAvatarThumbUrl ?? myAvatarFullUrl;
   const sharedImageMessages = useMemo(
     () => msgs.filter(message => !message.deleted_at && stripChatBubbleEffect(message.body).startsWith('[[im-image:')),
     [msgs],
@@ -856,11 +860,12 @@ function ChatInner() {
   const headerExpandTimerRef = useRef<number | null>(null);
   const headerLastToggleAtRef = useRef(0);
   const [capsuleMounted, setCapsuleMounted] = useState(false);
-  const groupAvatarUrls = useSignedUrls('avatars', groupMembers.map(member => member.avatar_path));
+  const groupAvatarUrls = useThumbSignedUrls('avatars', groupMembers.map(member => member.avatar_path), '128');
   const groupAvatarUrlById = useMemo(() => {
     const map = new Map<string, string>();
     groupMembers.forEach(member => {
-      const url = member.avatar_path ? groupAvatarUrls[member.avatar_path] : undefined;
+      const entry = member.avatar_path ? groupAvatarUrls[member.avatar_path] : undefined;
+      const url = entry?.thumb ?? entry?.full;
       if (url) map.set(member.id, url);
     });
     return map;
@@ -2086,19 +2091,24 @@ function ChatInner() {
     if (cropSrc) URL.revokeObjectURL(cropSrc);
     setCropSrc(null);
   }
-  async function uploadCroppedAvatar(blob: Blob) {
+  async function uploadCroppedAvatar({ full, thumb }: { full: Blob; thumb: Blob | null }) {
     closeCrop();
     if (avatarSaving) return;
     setAvatarSaving(true);
     try {
       const path = me + '/' + crypto.randomUUID() + '.jpg';
-      const { error: uploadError } = await supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg' });
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(path, full, { contentType: 'image/jpeg' });
       if (uploadError) throw uploadError;
+      // 小图尽力上传：失败不阻塞，原图仍可用、列表回落原图。
+      await uploadThumbBestEffort('avatars', path, thumb, '128');
       const { error: saveError } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', me);
       if (saveError) throw saveError;
       const previous = myAvatarPath;
       setMyAvatarPath(path);
-      if (previous) await supabase.storage.from('avatars').remove([previous]);
+      if (previous) {
+        const oldThumb = thumbPathFor(previous, '128');
+        await supabase.storage.from('avatars').remove(oldThumb ? [previous, oldThumb] : [previous]);
+      }
       toast.success('头像已更新');
     } catch (error) {
       console.error('avatar upload failed', error);
@@ -2141,6 +2151,8 @@ function ChatInner() {
       const compact = await downscaleImage(file, 1440, 0.82);
       setUpPct(0);
       const path = await uploadMediaWithProgress('chat-media', compact, Number(cid) + '/' + me, pct => setUpPct(pct));
+      // 气泡小图尽力上传：失败不阻塞发送，气泡回落原图。
+      await uploadThumbBestEffort('chat-media', path, await makeThumbFile(compact, 480), '480');
       await persistMediaMessage('[[im-image:' + path + ']]', pendingAttachmentEffect, [path]);
     } catch (e) {
       console.error('chat image upload failed', e);
@@ -3522,7 +3534,7 @@ function ChatInner() {
         <button type="button" className="im-contact-stack" aria-label="查看会话资料" onClick={() => setShowDetails(true)}>
           <span className="im-stack-layer im-stack-expanded" aria-hidden={headerCompact}>
           <span className="im-avatar">
-            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
+            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" onError={event => { const el = event.currentTarget; if (peerAvatarFullUrl && el.src !== peerAvatarFullUrl) el.src = peerAvatarFullUrl; else el.style.display = 'none'; }} /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
           </span>
           <span className="im-contact-name-pill">
             <span className="im-title">{name}</span>
@@ -3542,7 +3554,7 @@ function ChatInner() {
           {capsuleMounted && (
             <span className={'im-stack-layer im-stack-capsule im-capsule-bare' + (headerCompact ? '' : ' im-stack-capsule--leaving')}>
           <span className="im-avatar">
-            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
+            {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" onError={event => { const el = event.currentTarget; if (peerAvatarFullUrl && el.src !== peerAvatarFullUrl) el.src = peerAvatarFullUrl; else el.style.display = 'none'; }} /> : (isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友'))}
           </span>
           <span className="im-contact-name-pill">
             <span className="im-title">{name}</span>
@@ -3658,7 +3670,7 @@ function ChatInner() {
             <div className="im-profile-hero">
               <button type="button" className="im-profile-avatar im-profile-avatar-btn" aria-label={isGroup ? '群聊资料' : '查看' + name + '的主页'}
                 onClick={() => { setShowDetails(false); if (peer && !isGroup) nav('/members/' + peer.id); }}>
-                {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" /> : <span>{isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友')}</span>}
+                {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" onError={event => { const el = event.currentTarget; if (peerAvatarFullUrl && el.src !== peerAvatarFullUrl) el.src = peerAvatarFullUrl; else el.style.display = 'none'; }} /> : <span>{isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友')}</span>}
               </button>
               <div className="im-profile-name">{peer?.display_name ?? name}</div>
               <div className="im-profile-username">{isGroup ? groupMembers.length + ' 位成员 · 群聊' : peer?.username ? '@' + peer.username : '一对一私密会话'}</div>
@@ -3873,7 +3885,7 @@ function ChatInner() {
               <div className="im-profile-section-heading">我的头像</div>
               <div className="im-my-avatar-row">
                 <span className="im-my-avatar">
-                  {myAvatarUrl ? <img src={myAvatarUrl} alt="我的头像" /> : <span>{'我'}</span>}
+                  {myAvatarUrl ? <img src={myAvatarUrl} alt="我的头像" onError={event => { const el = event.currentTarget; if (myAvatarFullUrl && el.src !== myAvatarFullUrl) el.src = myAvatarFullUrl; else el.style.display = 'none'; }} /> : <span>{'我'}</span>}
                 </span>
                 <span className="im-my-avatar-copy">
                   <span className="im-my-avatar-title">只会换你自己的头像</span>

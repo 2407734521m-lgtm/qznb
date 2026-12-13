@@ -9,7 +9,7 @@ import LargeTitleBar from '../components/LargeTitleBar';
 import PullToRefresh from '../components/PullToRefresh';
 import PostMedia from '../components/PostMedia';
 import AppealButton from '../components/AppealButton';
-import { useSignedUrls } from '../lib/media';
+import { useThumbSignedUrls } from '../lib/media';
 import CardSwitcher from '../components/CardSwitcher';
 import BorderBeam from '../components/fx/BorderBeam';
 import DotGrid from '../components/fx/DotGrid';
@@ -168,13 +168,13 @@ export default function Home() {
   const [loveComments, setLoveComments] = useState<Record<string, number>>({});
   const [names, setNames] = useState<Record<string, string>>({});
   const [avatars, setAvatars] = useState<Record<string, string>>({});
-  const feedImageUrls = useSignedUrls('media', feedPosts.map(post => post.image_url));
-  const avatarUrls = useSignedUrls('avatars', Object.values(avatars));
+  const feedImageUrls = useThumbSignedUrls('media', feedPosts.map(post => post.image_url), '480');
+  const avatarUrls = useThumbSignedUrls('avatars', Object.values(avatars), '128');
   // fx3 批次4（157）：3D 跑马灯的成员兜底——仅当本页主流程没拉 member_directory
   //（无动态时 ids 为空、主 RPC 被跳过）才补一次轻量 RPC，不与现有请求重复。
   type MarqueeFallbackMember = { id: string; name: string; avatarPath: string | null };
   const [marqueeFallback, setMarqueeFallback] = useState<MarqueeFallbackMember[]>([]);
-  const marqueeFallbackAvatarUrls = useSignedUrls('avatars', marqueeFallback.map(m => m.avatarPath));
+  const marqueeFallbackAvatarUrls = useThumbSignedUrls('avatars', marqueeFallback.map(m => m.avatarPath), '128');
   const marqueeFallbackTriedRef = useRef(-1);
   const [annPop, setAnnPop] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -357,7 +357,7 @@ export default function Home() {
   const circleMembers = Object.entries(names).map(([id, name]) => ({
     id,
     name,
-    avatarUrl: avatars[id] ? avatarUrls[avatars[id]] : null,
+    avatarUrl: avatars[id] ? (avatarUrls[avatars[id]]?.thumb ?? avatarUrls[avatars[id]]?.full ?? null) : null,
   }));
   // fx3 批次4（157）：3D 跑马灯优先复用上面的成员映射；主流程没拉到目录（无动态）时
   // 补一次 member_directory 轻量 RPC（与发现页同口径、lim 24），每个 reloadKey 只补一次。
@@ -382,7 +382,7 @@ export default function Home() {
     : marqueeFallback.map(m => ({
       id: m.id,
       name: m.name,
-      avatarUrl: m.avatarPath ? marqueeFallbackAvatarUrls[m.avatarPath] ?? null : null,
+      avatarUrl: m.avatarPath ? (marqueeFallbackAvatarUrls[m.avatarPath]?.thumb ?? marqueeFallbackAvatarUrls[m.avatarPath]?.full ?? null) : null,
     }));
   // 弹跳卡堆数据：复用本页已拉的 posts（精选为门槛，不足用置顶/最新补），不新增查询。
   const bounceItems = pickBouncePosts(feedPosts, 4).map(post => ({
@@ -390,7 +390,7 @@ export default function Home() {
     author: names[post.author_id] || '成员',
     excerpt: post.content || '分享了一条动态',
     tag: bounceTagOf(post),
-    avatarUrl: avatars[post.author_id] ? avatarUrls[avatars[post.author_id]] : null,
+    avatarUrl: avatars[post.author_id] ? (avatarUrls[avatars[post.author_id]]?.thumb ?? avatarUrls[avatars[post.author_id]]?.full ?? null) : null,
     timeLabel: timeAgo(post.created_at),
   }));
   const hasMore = filter === 'love'
@@ -637,7 +637,7 @@ export default function Home() {
               <AnimatedListItem key={`feed-${item.id}`} index={itemIndex}>
               <div className="vh-wall-card">
                 <Link className="vh-wall-authorlink" to={`/members/${item.feed.author_id}`} aria-label={`查看${names[item.feed.author_id] || '成员'}的主页`} onClick={saveHomeScroll}>
-                  <span className="vh-wall-avatar-wrap"><span className="vh-wall-avatar vh-wall-avatar-fallback">{(names[item.feed.author_id] || '成').slice(0, 1)}</span>{avatars[item.feed.author_id] && avatarUrls[avatars[item.feed.author_id]] ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]} alt="" onError={e => { e.currentTarget.style.display = 'none'; }} /> : null}</span>
+                  <span className="vh-wall-avatar-wrap"><span className="vh-wall-avatar vh-wall-avatar-fallback">{(names[item.feed.author_id] || '成').slice(0, 1)}</span>{avatars[item.feed.author_id] && (avatarUrls[avatars[item.feed.author_id]]?.thumb ?? avatarUrls[avatars[item.feed.author_id]]?.full) ? <img className="vh-wall-avatar" src={avatarUrls[avatars[item.feed.author_id]]?.thumb ?? avatarUrls[avatars[item.feed.author_id]]?.full} alt="" onError={e => { const el = e.currentTarget; const full = avatarUrls[avatars[item.feed.author_id]]?.full; if (full && el.src !== full) el.src = full; else el.style.display = 'none'; }} /> : null}</span>
                   <span className="vh-wall-to">{names[item.feed.author_id] || '成员'}</span>
                   <span className="vh-wall-meta">{timeAgo(item.created_at)}</span>
                 </Link>
@@ -658,8 +658,8 @@ export default function Home() {
                     {item.feed.is_featured && <span className="vh-cat-tag vh-cat-featured"><ShinyText text="精选" color="#9B773D" shine="#f6e7bd" /></span>}
                   </span>
                   <p className="vh-wall-content">{item.feed.content || '分享了一条动态'}</p>
-                  {item.feed.image_url && feedImageUrls[item.feed.image_url] && (
-                    <PostMedia url={feedImageUrls[item.feed.image_url]} className="vh-wall-media" />
+                  {item.feed.image_url && (feedImageUrls[item.feed.image_url]?.thumb ?? feedImageUrls[item.feed.image_url]?.full) && (
+                    <PostMedia url={feedImageUrls[item.feed.image_url]?.thumb ?? feedImageUrls[item.feed.image_url]?.full} fallbackUrl={feedImageUrls[item.feed.image_url]?.thumb ? feedImageUrls[item.feed.image_url]?.full : undefined} className="vh-wall-media" />
                   )}
                   {(feedLikes[item.feed.id] || feedComments[item.feed.id]) ? (
                     <span className="vh-wall-counts">

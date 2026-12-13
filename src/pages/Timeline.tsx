@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
-import { useSignedUrl, uploadMedia, uploadMediaWithProgress, downscaleImage, removeOwnedMedia } from '../lib/media';
+import { useThumbSignedUrl, uploadMedia, uploadMediaWithProgress, downscaleImage, makeThumbFile, uploadThumbBestEffort, removeOwnedMedia } from '../lib/media';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import BlurFade from '../components/fx3/BlurFade';
 import FxTimeline from '../components/fx3/FxTimeline';
@@ -25,11 +25,12 @@ type T = { id: number; profile_id: string; happened_on: string; title: string; c
 
 
 function MediaView({ path }: { path: string }) {
-  const url = useSignedUrl('media', path);
+  const { thumbUrl, fullUrl } = useThumbSignedUrl('media', path, '480');
+  const url = thumbUrl ?? fullUrl;
   if (!url) return null;
   return /\.mp4$/i.test(path)
-    ? <video src={url} controls playsInline />
-    : <BlurImg src={url} alt="" />;
+    ? <video src={fullUrl ?? url} controls playsInline />
+    : <BlurImg src={url} fallbackSrc={fullUrl ?? undefined} alt="" />;
 }
 
 export default function Timeline() {
@@ -85,6 +86,8 @@ export default function Timeline() {
         const f = file.type.startsWith('image/') ? await downscaleImage(file) : file;
         if (f.size > 10 * 1024 * 1024) throw new Error('文件不能超过 10MB');
         media_url = await uploadMediaWithProgress('media', f, undefined, pct => setUpPct(pct));
+        // 列表小图尽力上传：失败不阻塞，列表回落原图。
+        await uploadThumbBestEffort('media', media_url, await makeThumbFile(f, 480), '480');
       }
       const { error } = await supabase.from('timelines')
         .insert({ profile_id: me, happened_on: date, title: title.trim(), content: content.trim() || null, media_url });
@@ -116,6 +119,8 @@ export default function Timeline() {
         const file = editFile.type.startsWith('image/') ? await downscaleImage(editFile) : editFile;
         if (file.size > 10 * 1024 * 1024) throw new Error('文件不能超过 10MB。');
         uploadedPath = await uploadMedia('media', file);
+        // 列表小图尽力上传：失败不阻塞，列表回落原图。
+        await uploadThumbBestEffort('media', uploadedPath, await makeThumbFile(file, 480), '480');
         mediaUrl = uploadedPath;
       }
       const { data, error } = await supabase.from('timelines').update({

@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
@@ -19,24 +19,45 @@ const overlay: React.CSSProperties = {
   zIndex: 240,
   background: '#020711d9',
   display: 'flex',
-  alignItems: 'flex-end',
+  alignItems: 'center',
   justifyContent: 'center',
-  paddingTop: 'max(16px, env(safe-area-inset-top))',
+  padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
   overscrollBehavior: 'contain',
 };
 
 const panel: React.CSSProperties = {
   width: '100%',
   maxWidth: 600,
-  maxHeight: 'calc(100dvh - 24px)',
-  overflowY: 'auto',
-  borderRadius: '18px 18px 0 0',
+  maxHeight: 'min(760px, calc(100dvh - 32px))',
+  display: 'flex',
+  flexDirection: 'column',
+  boxSizing: 'border-box',
+  borderRadius: 18,
   padding: 16,
   margin: 0,
   background: 'linear-gradient(145deg,#17243a,#0b1423)',
   border: '1px solid #ffffff20',
   color: '#edf3f8',
   boxShadow: '0 24px 70px #0009',
+};
+
+// 中间内容区：面板太高时只有这里滚动，头部和底部按钮固定不动。
+const bodyScroll: React.CSSProperties = {
+  flex: '1 1 auto',
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  paddingRight: 2,
+};
+
+const footer: React.CSSProperties = {
+  flexShrink: 0,
+  display: 'flex',
+  gap: 8,
+  justifyContent: 'flex-end',
+  marginTop: 12,
+  paddingTop: 12,
+  borderTop: '1px solid #ffffff16',
 };
 
 const field: React.CSSProperties = {
@@ -52,7 +73,7 @@ const field: React.CSSProperties = {
 };
 
 const muted: React.CSSProperties = {
-  color: '#9aabc0',
+  color: '#c2d2e4',
   fontSize: 12,
   lineHeight: 1.65,
 };
@@ -73,6 +94,20 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
   const [body, setBody] = useState('');
   const [link, setLink] = useState('/me/notifications');
   const [sending, setSending] = useState(false);
+  const confirmingRef = useRef(false);
+
+  // Esc 关闭：与点蒙层同口径——只在标题和正文都为空时才关，免得一次
+  // 误触丢掉已输入的内容；确认框打开或发送进行中时也不抢 Esc。
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (sending || confirmingRef.current) return;
+      if (title.trim() || body.trim()) return;
+      onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sending, title, body, onClose]);
 
   const uniqueRecipients = useMemo(() => {
     const seen = new Set<string>();
@@ -99,10 +134,11 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
       return;
     }
 
+    confirmingRef.current = true;
     const confirmed = await confirmDialog(
       '确认向 ' + uniqueRecipients.length + ' 位成员发送站内消息？发送后无法撤回。',
       { confirmText: '确认发送' },
-    );
+    ).finally(() => { confirmingRef.current = false; });
     if (!confirmed) return;
 
     setSending(true);
@@ -135,7 +171,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         onClick={event => event.stopPropagation()}
         style={panel}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexShrink: 0 }}>
           <div>
             <h3 style={{ fontSize: 17, margin: '0 0 4px' }}>发送站内消息</h3>
             <p style={{ ...muted, margin: 0 }}>消息会进入成员的通知中心，并显示为「管理员消息」。</p>
@@ -143,6 +179,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
           <button type="button" style={button} onClick={onClose}>关闭</button>
         </div>
 
+        <div style={bodyScroll}>
         <div style={{ marginTop: 14, border: '1px solid #ffffff16', borderRadius: 12, padding: 11, background: '#ffffff07' }}>
           <div style={{ fontSize: 13, fontWeight: 750 }}>收件成员 · {uniqueRecipients.length}/100</div>
           {uniqueRecipients.length > 0 && uniqueRecipients.length <= 8
@@ -177,15 +214,16 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
             placeholder="/me/notifications"
             style={field} />
           <p style={{ ...muted, margin: '-3px 0 0' }}>只接受站内路径，不会把成员跳转到外部网站。</p>
+        </div>
+        </div>
 
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-            <button type="button" style={button} disabled={sending} onClick={onClose}>取消</button>
-            <button type="button" disabled={!canSend || sending}
-              onClick={() => void send()}
-              style={{ ...button, border: 0, color: '#fff', background: 'linear-gradient(135deg,#188b94,#39b9bd)', opacity: !canSend || sending ? .5 : 1 }}>
-              {sending ? '发送中…' : '确认发送'}
-            </button>
-          </div>
+        <div style={footer}>
+          <button type="button" style={button} disabled={sending} onClick={onClose}>取消</button>
+          <button type="button" disabled={!canSend || sending}
+            onClick={() => void send()}
+            style={{ ...button, border: 0, color: '#fff', background: 'linear-gradient(135deg,#188b94,#39b9bd)', opacity: !canSend || sending ? .5 : 1 }}>
+            {sending ? '发送中…' : '确认发送'}
+          </button>
         </div>
       </section>
     </div>

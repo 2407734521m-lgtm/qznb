@@ -261,6 +261,29 @@
   font-weight: 650;
 }
 
+/* Empty state: title + hint stacked as two lines, never clipped. Previously
+   unstyled, so <strong> + <small> ran as one inline flow and the tail was
+   cut off by the panel's overflow. */
+.qz-island-task-empty {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 17px 16px;
+}
+
+.qz-island-task-empty strong {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+
+.qz-island-task-empty small {
+  color: rgba(255,255,255,.5);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .qz-island-task-footnote {
   margin: 0;
   padding: 8px 15px 12px;

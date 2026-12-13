@@ -3526,6 +3526,102 @@ function ChatInner() {
     return items;
   };
 
+  // 输入框药丸共用内容：＋ ｜ Aa ｜ 输入框 ｜ 计时器 ｜ 麦克风/发送。
+  // 玻璃分支与无玻璃回退分支共用同一份，两边行为永远一致。
+  const composerInner = (
+    <>
+            <button
+              ref={attachmentButtonRef}
+              type="button"
+              className="im-plus"
+              aria-label={showStickers ? '关闭附件菜单' : '打开附件菜单'}
+              aria-expanded={showStickers}
+              aria-controls="chat-attachment-tray"
+              disabled={uploading || recording || chatBlocked}
+              onPointerDown={startAttachmentButtonPress}
+              onPointerUp={endAttachmentButtonPress}
+              onPointerCancel={endAttachmentButtonPress}
+              onPointerLeave={endAttachmentButtonPress}
+              onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker('attachment'); }}
+              onClick={handleAttachmentButtonClick}
+              title={pendingAttachmentEffect ? `下一条媒体：${CHAT_EFFECT_LABELS[pendingAttachmentEffect]}；长按修改` : '单击打开附件，长按设置媒体特效'}
+            >{showStickers ? '×' : '＋'}{pendingAttachmentEffect && <span className="im-attachment-effect-indicator" aria-hidden="true">✦</span>}</button>
+            <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
+              aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
+              title="文字格式" disabled={uploading || recording || chatBlocked}
+              onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
+              onClick={event => {
+                // This control only opens/closes the format toolbar. It never applies
+                // bold/spoiler formatting and must not pass a click into message content.
+                event.stopPropagation();
+                if (showFormatPanel) {
+                  setFormatPanelPinned(false);
+                  setFormatMoreOpen(false);
+                  const sel = readComposerSelection() ?? composerSelRef.current;
+                  if (sel) {
+                    setComposerSel(null);
+                    composerSelRef.current = null;
+                    inputRef.current?.setSelectionRange(sel.end, sel.end);
+                  }
+                } else {
+                  setFormatPanelPinned(true);
+                }
+                inputRef.current?.focus({ preventScroll: true });
+              }}>Aa</button>
+            <textarea ref={inputRef} className="im-input" rows={1} enterKeyHint="send"
+              value={text} onChange={e => { setText(e.target.value); notifyTyping(e.target.value); }}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                send();
+              }}
+              onPointerDown={() => setFormatMoreOpen(false)}
+              onSelect={() => {
+                const sel = readComposerSelection();
+                setComposerSel(sel);
+                composerSelRef.current = sel;
+              }}
+              onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
+              placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : '消息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
+            {!isGroup && (
+              <OptionSheet
+                value={disappearingOptionValue(disappearingMode, disappearingSeconds)}
+                title="消失的私信"
+                buttonContent={
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /><path d="M17.5 3.5 20 6" />
+                  </svg>
+                }
+                buttonAriaLabel={disappearingMode === 'off' ? '设置消失的私信' : `消失的私信：${disappearingButtonLabel(disappearingMode, disappearingSeconds)}`}
+                buttonClassName={'im-timer' + (disappearingMode !== 'off' ? ' im-timer--on' : '')}
+                buttonStyle={{ justifyContent: 'center', padding: 0 }}
+                options={DISAPPEARING_OPTIONS}
+                onChange={value => void saveDisappearingOption(value)}
+              />
+            )}
+            {!text.trim() && !voiceDraft && <button
+              type="button"
+              className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
+              aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
+              title="按住录音，松开发送前试听；向左滑动取消"
+              disabled={uploading || chatBlocked}
+              onPointerDown={startVoicePointer}
+              onPointerMove={moveVoicePointer}
+              onPointerUp={endVoicePointer}
+              onPointerCancel={cancelVoicePointer}
+              onClick={handleVoiceMicClick}
+            >
+              {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
+            </button>}
+            {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
+              disabled={uploading || recording || chatBlocked}
+              onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
+              onPointerCancel={endSendButtonPress}
+              onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
+              onClick={handleSendButtonClick}>↑</button>}
+    </>
+  );
+
   return (
     <div ref={pageRef} className={'im-page' + (useLiquidGlass ? ' im-glass-on' : '') + (headerCompact ? ' im-page--compact' : '')} data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
       '--im-wallpaper': chatWallpaper,
@@ -4357,38 +4453,6 @@ function ChatInner() {
         <input ref={fileRef} type="file" hidden onChange={e => sendFile(e.target.files?.[0])} />
         <input ref={gifRef} type="file" accept="image/gif,.gif" hidden onChange={e => sendGif(e.target.files?.[0])} />
         <input ref={videoRef} type="file" accept="video/mp4,video/webm,video/quicktime,video/3gpp,.mp4,.webm,.mov,.3gp,.m4v" hidden onChange={e => sendVideo(e.target.files?.[0])} />
-        <button
-          ref={attachmentButtonRef}
-          type="button"
-          className="im-plus"
-          aria-label={showStickers ? '关闭附件菜单' : '打开附件菜单'}
-          aria-expanded={showStickers}
-          aria-controls="chat-attachment-tray"
-          disabled={uploading || recording || chatBlocked}
-          onPointerDown={startAttachmentButtonPress}
-          onPointerUp={endAttachmentButtonPress}
-          onPointerCancel={endAttachmentButtonPress}
-          onPointerLeave={endAttachmentButtonPress}
-          onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker('attachment'); }}
-          onClick={handleAttachmentButtonClick}
-          title={pendingAttachmentEffect ? `下一条媒体：${CHAT_EFFECT_LABELS[pendingAttachmentEffect]}；长按修改` : '单击打开附件，长按设置媒体特效'}
-        >{showStickers ? '×' : '＋'}{pendingAttachmentEffect && <span className="im-attachment-effect-indicator" aria-hidden="true">✦</span>}</button>
-        {!isGroup && (
-          <OptionSheet
-            value={disappearingOptionValue(disappearingMode, disappearingSeconds)}
-            title="消失的私信"
-            buttonContent={
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /><path d="M17.5 3.5 20 6" />
-              </svg>
-            }
-            buttonAriaLabel={disappearingMode === 'off' ? '设置消失的私信' : `消失的私信：${disappearingButtonLabel(disappearingMode, disappearingSeconds)}`}
-            buttonClassName={'im-timer' + (disappearingMode !== 'off' ? ' im-timer--on' : '')}
-            buttonStyle={{ justifyContent: 'center', padding: 0 }}
-            options={DISAPPEARING_OPTIONS}
-            onChange={value => void saveDisappearingOption(value)}
-          />
-        )}
         {recording && (
           <div className={'im-voice-recording-status' + (recordCancelProgress >= 1 ? ' cancel-armed' : '')} role="status">
             <span className="im-voice-record-dot" aria-hidden="true" />
@@ -4408,7 +4472,7 @@ function ChatInner() {
               autodetectquality
               maxScale={1.35}
               reveal="immediate"
-              radius={22}
+              radius={999}
               blur={6}
               dispersion={70}
               aberrationIntensity={0.3}
@@ -4418,125 +4482,10 @@ function ChatInner() {
               backdropRef={glassBackdropRef}
               style={{ display: 'block', flex: '1 1 auto', minWidth: 0 }}
             >
-              <span className="im-input-inner">
-          <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
-            aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
-            title="文字格式" disabled={uploading || recording || chatBlocked}
-            onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
-            onClick={event => {
-              // This control only opens/closes the format toolbar. It never applies
-              // bold/spoiler formatting and must not pass a click into message content.
-              event.stopPropagation();
-              if (showFormatPanel) {
-                setFormatPanelPinned(false);
-                setFormatMoreOpen(false);
-                const sel = readComposerSelection() ?? composerSelRef.current;
-                if (sel) {
-                  setComposerSel(null);
-                  composerSelRef.current = null;
-                  inputRef.current?.setSelectionRange(sel.end, sel.end);
-                }
-              } else {
-                setFormatPanelPinned(true);
-              }
-              inputRef.current?.focus({ preventScroll: true });
-            }}>Aa</button>
-          <textarea ref={inputRef} className="im-input" rows={1} enterKeyHint="send"
-            value={text} onChange={e => { setText(e.target.value); notifyTyping(e.target.value); }}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              send();
-            }}
-            onPointerDown={() => setFormatMoreOpen(false)}
-            onSelect={() => {
-              const sel = readComposerSelection();
-              setComposerSel(sel);
-              composerSelRef.current = sel;
-            }}
-            onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-            placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
-          {!text.trim() && !voiceDraft && <button
-            type="button"
-            className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
-            aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
-            title="按住录音，松开发送前试听；向左滑动取消"
-            disabled={uploading || chatBlocked}
-            onPointerDown={startVoicePointer}
-            onPointerMove={moveVoicePointer}
-            onPointerUp={endVoicePointer}
-            onPointerCancel={cancelVoicePointer}
-            onClick={handleVoiceMicClick}
-          >
-            {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
-          </button>}
-          {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
-            disabled={uploading || recording || chatBlocked}
-            onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
-            onPointerCancel={endSendButtonPress}
-            onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
-            onClick={handleSendButtonClick}>↑</button>}
-        
-              </span>
+              <span className="im-input-inner">{composerInner}</span>
             </LiquidGlass>
           ) : (<>
-          <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
-            aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
-            title="文字格式" disabled={uploading || recording || chatBlocked}
-            onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
-            onClick={event => {
-              // This control only opens/closes the format toolbar. It never applies
-              // bold/spoiler formatting and must not pass a click into message content.
-              event.stopPropagation();
-              if (showFormatPanel) {
-                setFormatPanelPinned(false);
-                setFormatMoreOpen(false);
-                const sel = readComposerSelection() ?? composerSelRef.current;
-                if (sel) {
-                  setComposerSel(null);
-                  composerSelRef.current = null;
-                  inputRef.current?.setSelectionRange(sel.end, sel.end);
-                }
-              } else {
-                setFormatPanelPinned(true);
-              }
-              inputRef.current?.focus({ preventScroll: true });
-            }}>Aa</button>
-          <textarea ref={inputRef} className="im-input" rows={1} enterKeyHint="send"
-            value={text} onChange={e => { setText(e.target.value); notifyTyping(e.target.value); }}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              send();
-            }}
-            onPointerDown={() => setFormatMoreOpen(false)}
-            onSelect={() => {
-              const sel = readComposerSelection();
-              setComposerSel(sel);
-              composerSelRef.current = sel;
-            }}
-            onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-            placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : 'iMessage 信息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
-          {!text.trim() && !voiceDraft && <button
-            type="button"
-            className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
-            aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
-            title="按住录音，松开发送前试听；向左滑动取消"
-            disabled={uploading || chatBlocked}
-            onPointerDown={startVoicePointer}
-            onPointerMove={moveVoicePointer}
-            onPointerUp={endVoicePointer}
-            onPointerCancel={cancelVoicePointer}
-            onClick={handleVoiceMicClick}
-          >
-            {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
-          </button>}
-          {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
-            disabled={uploading || recording || chatBlocked}
-            onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
-            onPointerCancel={endSendButtonPress}
-            onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
-            onClick={handleSendButtonClick}>↑</button>}
+          {composerInner}
         </>)}
         </div>
         <VoiceGlow state={resolveVoiceGlow({ recording, focused: inputFocused })} />

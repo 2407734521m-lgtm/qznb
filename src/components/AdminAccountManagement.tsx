@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { lastSeenAt } from '../lib/lastSeen';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import { alog } from '../pages/admin/shared';
 import AdminMemberModal from './AdminMemberModal';
@@ -13,7 +14,7 @@ import DotDigits from './admin/DotDigits';
 
 const SORT_OPTIONS = [
   { value: 'newest', label: '最新注册' },
-  { value: 'recent_login', label: '最近登录' },
+  { value: 'recent_login', label: '最近上线' },
   { value: 'oldest', label: '最早注册' },
 ] as const;
 
@@ -105,7 +106,7 @@ export default function AdminAccountManagement({
       return Number.isFinite(parsed) ? parsed : 0;
     };
     return matched.sort((a, b) => {
-      if (sortBy === 'recent_login') return time(b.last_sign_in_at) - time(a.last_sign_in_at);
+      if (sortBy === 'recent_login') return time(lastSeenAt(b)) - time(lastSeenAt(a));
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
@@ -161,7 +162,7 @@ export default function AdminAccountManagement({
       return;
     }
     const exportRows = [
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近登录'],
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -169,7 +170,7 @@ export default function AdminAccountManagement({
         account.joined ? '权限正常' : '班级权限已暂停',
         account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
         account.created_at,
-        account.last_sign_in_at || '',
+        lastSeenAt(account) || '',
       ]),
     ];
     const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
@@ -307,7 +308,7 @@ export default function AdminAccountManagement({
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
         <div>
           <h2 style={{ margin: '0 0 5px', fontSize: 17 }}>账号与成员管理</h2>
-          <p style={{ ...muted, margin: 0 }}>查看注册资料、账号状态和可用的最近登录记录。敏感字段仅通过受权限保护的数据库函数读取。</p>
+          <p style={{ ...muted, margin: 0 }}>查看注册资料、账号状态和最近上线记录。最近上线取登录时间与在线心跳中较晚的一个：成员登录后不退出、每天打开站点也会更新。敏感字段仅通过受权限保护的数据库函数读取。</p>
         </div>
         <button style={btn} disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
       </div>
@@ -393,7 +394,7 @@ export default function AdminAccountManagement({
 
       <div style={{ ...muted, marginTop: 8 }}>
         <div>注册时间：{stamp(r.created_at)}</div>
-        <div>最近登录：{stamp(r.last_sign_in_at)}</div>
+        <div>最近上线：{stamp(lastSeenAt(r))}</div>
         <div>最近使用平台：{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</div>
         <div>所在地区：{r.location || '未分享'}</div>
       </div>
@@ -412,6 +413,7 @@ export default function AdminAccountManagement({
         <div style={muted}>客户端：{r.client ? (r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版') : '暂无记录'}</div>
         <div style={muted}>位置/设备资料更新时间：{stamp(r.presence_updated_at)}</div>
         <div style={muted}>账号注册时间：{stamp(r.created_at)}</div>
+        <div style={muted}>最近上线时间：{stamp(lastSeenAt(r))}</div>
         <div style={muted}>最近登录时间：{stamp(r.last_sign_in_at)}</div>
       </div>}
 

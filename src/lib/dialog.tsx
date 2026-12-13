@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useScrollLock } from './useScrollLock';
-import SlideToConfirm from '../components/SlideToConfirm';
+import GlassSlideToConfirm from '../components/glass/GlassSlideToConfirm';
 import { type TriggerPoint } from '../components/fx3/fx3Dialog2';
 import {
   MorphCard, captureMorphTrigger, noteMorphPointerDown,
@@ -280,9 +280,12 @@ export function DialogHost() {
                 {r.danger && <DangerIcon />}
                 <div style={msgStyle}>{r.message}</div>
                 <div style={{ marginTop: 18 }}>
-                  <SlideToConfirm
+                  {/* LiquidGlass 第二批：滑动确认换成 GlassSlideToConfirm。
+                      阈值显式传 0.92，保留旧件 92% 的确认门（新件默认 0.9 会放宽）。
+                      危险态仍由上方的 DangerIcon + 文案标示，填充色不随 danger 变红。 */}
+                  <GlassSlideToConfirm
                     label={r.confirmText}
-                    danger={r.danger}
+                    threshold={0.92}
                     onConfirm={() => { r.resolve(true); advance(); }}
                   />
                 </div>

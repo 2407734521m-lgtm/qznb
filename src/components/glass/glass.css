@@ -307,3 +307,199 @@
   color: #22314a !important;
 }
 .glass-force-light .glass-search__box input::placeholder { color: rgba(32, 39, 51, .45) !important; }
+
+/* ===== GlassCarousel（第二批，2026-12-14）=====
+ * 原库 GlassCarousel.vue 参数对照（见 liquidglass-batch2-spec.md §5）：
+ * - 面圆角 22px；横向 slideSize 默认 72%，纵向默认 height × 0.66；height 默认 20rem
+ * - 激活面 scale 1 / opacity 1，其余 scale .94 / opacity .64；
+ *   过渡 opacity 250ms ease、transform 340ms cubic-bezier(.22,.85,.29,1)
+ * - 淡出遮罩 edge clamp(20px, 11%, 68px)；箭头/播放钮 44px；圆点按钮横向 30×42px、
+ *   纵向 42×26px，点 7×7px；指示器横向 16×7px、纵向 7×16px
+ * - 圆点胶囊走 .glass-piece--soft（blur 16px + 55% 白底），不嵌套 backdrop-filter；
+ *   chrome 层只挂一层 blur(10px)，不与父层玻璃嵌套
+ * - 降档：bend（SVG 置换折射）与 view-timeline 逐帧联动不做，只留两档激活态；
+ *   指示器液态拉伸与玻璃高光层不做，只留位置平滑移动。 */
+.glass-carousel {
+  --carousel-arrow: 44px;
+  --carousel-gap: 12px;
+  --carousel-edge: clamp(20px, 11%, 68px);
+  --carousel-glass: var(--glass-popover, color-mix(in srgb, Canvas 82%, transparent));
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+}
+.glass-carousel-frame { position: relative; min-width: 0; }
+.glass-carousel[data-vertical] .glass-carousel-frame { padding-inline: calc(var(--carousel-arrow) + 8px); }
+.glass-carousel-viewport { min-width: 0; scrollbar-width: none; }
+.glass-carousel-viewport::-webkit-scrollbar { display: none; }
+.glass-carousel[data-vertical] .glass-carousel-viewport { height: var(--glass-carousel-height); }
+.glass-carousel[data-fade] .glass-carousel-optics {
+  mask-image: linear-gradient(to right, transparent, #000 var(--carousel-edge), #000 calc(100% - var(--carousel-edge)), transparent);
+}
+.glass-carousel[data-fade][data-vertical] .glass-carousel-optics {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--carousel-edge), #000 calc(100% - var(--carousel-edge)), transparent);
+}
+.glass-carousel-track { display: flex; gap: var(--carousel-gap); }
+.glass-carousel[data-vertical] .glass-carousel-track { flex-direction: column; }
+.glass-carousel-item {
+  flex: 0 0 min(100%, var(--glass-carousel-slide-size, 72%));
+  min-width: 0;
+  display: grid;
+}
+.glass-carousel[data-vertical] .glass-carousel-item {
+  flex: 0 0 min(var(--glass-carousel-height), var(--glass-carousel-slide-size, var(--glass-carousel-height) * 0.66));
+  min-height: 0;
+}
+.glass-carousel-face {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--carousel-glass);
+  transform: scale(0.94);
+  opacity: 0.64;
+  transition: opacity 250ms ease, transform 340ms cubic-bezier(.22,.85,.29,1);
+}
+.glass-carousel-item[data-active] .glass-carousel-face { transform: none; opacity: 1; }
+.glass-carousel-chrome {
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, Canvas 60%, transparent);
+  color: inherit;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 9%);
+  backdrop-filter: blur(10px);
+}
+.glass-carousel-arrow, .glass-carousel-play {
+  display: grid;
+  place-items: center;
+  width: var(--carousel-arrow);
+  height: var(--carousel-arrow);
+  padding: 0;
+  cursor: pointer;
+}
+.glass-carousel-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  translate: 0 -50%;
+}
+.glass-carousel-arrow.is-previous { inset-inline-start: 0; }
+.glass-carousel-arrow.is-next { inset-inline-end: 0; }
+.glass-carousel-arrow[aria-disabled='true'], .glass-carousel-arrow:disabled { opacity: 0.42; cursor: default; }
+.glass-carousel-arrow svg, .glass-carousel-play svg { width: 20px; height: 20px; pointer-events: none; }
+.glass-carousel-arrow.is-previous svg { rotate: 180deg; }
+.glass-carousel[data-vertical] .glass-carousel-arrow.is-previous svg { rotate: -90deg; }
+.glass-carousel[data-vertical] .glass-carousel-arrow.is-next svg { rotate: 90deg; }
+.glass-carousel:not([data-vertical]):dir(rtl) .glass-carousel-arrow svg { scale: -1 1; }
+.glass-carousel-controls {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding-block-start: 14px;
+}
+.glass-carousel-control-shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.glass-carousel-pill { position: relative; min-width: 0; min-height: var(--carousel-arrow); display: grid; place-items: center; }
+.glass-carousel-dots { max-width: 100%; }
+.glass-carousel-dot-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+}
+.glass-carousel-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.glass-carousel-dot-mark {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.43;
+}
+.glass-carousel-dot:focus-visible { z-index: 2; }
+.glass-carousel-indicator {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 22px;
+  width: 16px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  pointer-events: none;
+  transition: transform 340ms cubic-bezier(.22,.85,.29,1);
+}
+.glass-carousel-indicator[data-vertical] { left: 50%; top: 20px; width: 7px; height: 16px; }
+.glass-carousel button:focus-visible {
+  outline: 2px solid var(--focus, Highlight);
+  outline-offset: 2px;
+}
+.glass-carousel-viewport:focus-visible { outline: none; }
+.glass-carousel-screen:has(.glass-carousel-viewport:focus-visible) {
+  border-radius: 12px;
+  outline: 2px solid color-mix(in srgb, var(--focus, Highlight) 65%, transparent);
+  outline-offset: 3px;
+}
+.glass-carousel[data-vertical] .glass-carousel-controls {
+  position: absolute;
+  padding: 0;
+  inset-inline-end: 0;
+  inset-block: 0;
+}
+.glass-carousel[data-vertical] .glass-carousel-arrow { inset-inline: 0 auto; }
+.glass-carousel[data-vertical] .glass-carousel-arrow.is-previous { top: calc(50% - 26px); }
+.glass-carousel[data-vertical] .glass-carousel-arrow.is-next { top: calc(50% + 26px); }
+.glass-carousel[data-vertical] .glass-carousel-control-shell { flex-direction: column; }
+.glass-carousel[data-vertical] .glass-carousel-pill { width: var(--carousel-arrow); }
+.glass-carousel[data-vertical] .glass-carousel-dots {
+  max-height: max(44px, calc(var(--glass-carousel-height) - 16px));
+  overflow: auto;
+  scrollbar-width: none;
+}
+.glass-carousel[data-vertical] .glass-carousel-dot-row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  padding: 7px 0;
+}
+.glass-carousel[data-vertical] .has-play .glass-carousel-dots {
+  max-height: max(44px, calc(var(--glass-carousel-height) - var(--carousel-arrow) - 24px));
+}
+.glass-carousel[data-vertical] .glass-carousel-dot { flex: 0 0 26px; width: 42px; height: 26px; }
+.glass-carousel[data-vertical] .glass-carousel-dot:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glass-carousel[data-arrived] .glass-carousel-control-shell { animation: carousel-control-arrival 440ms cubic-bezier(.2,.8,.3,1) both; }
+}
+@keyframes carousel-control-arrival {
+  from { opacity: 0; transform: translateY(10px) scale(.92); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-carousel-face { transition: none; }
+  .glass-carousel-indicator { transition: none; }
+}
+@media (prefers-color-scheme: dark) {
+  .glass-carousel-pill.glass-piece--soft {
+    background: linear-gradient(145deg, rgba(38, 44, 58, .55), rgba(16, 20, 30, .55));
+  }
+}

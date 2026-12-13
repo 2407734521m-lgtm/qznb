@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase';
 import { fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
-import SwipeToDelete, { showUndoToast } from '../components/SwipeToDelete';
+import { showUndoToast } from '../components/SwipeToDelete';
+import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 
 /** 把条目插回原位（撤销用），下标夹在合法范围内。 */
@@ -120,7 +121,13 @@ export default function MeFavorites() {
       <MotionConfig reducedMotion="user">
         {items.map((r, index) => (
           <motion.div key={r.target_id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}>
-            <SwipeToDelete onSwipeDelete={() => swipeUnfav(r, index)}>
+            {/* LiquidGlass 第二批：左滑由“滑过即取消”改成“左滑露操作、点取消收藏才执行”，
+                提交仍走 swipeUnfav 的 5 秒撤销窗口。 */}
+            <GlassSwipeListRow
+              mode="wrap" showToggle={false}
+              actions={[{ id: 'unfav', label: '取消收藏' }]}
+              onAction={action => { if (action.id === 'unfav') swipeUnfav(r, index); }}
+            >
               <div className="card">
                 {tab === 'member' ? (
                   <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -149,7 +156,7 @@ export default function MeFavorites() {
                   </>
                 )}
               </div>
-            </SwipeToDelete>
+            </GlassSwipeListRow>
           </motion.div>
         ))}
       </MotionConfig>

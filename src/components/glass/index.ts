@@ -14,6 +14,18 @@ export { default as GlassActionButton } from './GlassActionButton';
 export type { GlassActionButtonProps, GlassActionButtonHandle, GlassActionState } from './GlassActionButton';
 export { default as GlassDialog } from './GlassDialog';
 export type { GlassDialogProps } from './GlassDialog';
+export { default as GlassCarousel } from './GlassCarousel';
+export type { GlassCarouselProps, GlassCarouselItem, GlassCarouselLabels } from './GlassCarousel';
+export { default as GlassCard } from './GlassCard';
+export type { GlassCardProps, GlassCardOptics, GlassMaterial } from './GlassCard';
+export { default as GlassSwipeList, GlassSwipeListRow } from './GlassSwipeList';
+export type { GlassSwipeListProps, GlassSwipeListRowProps, GlassSwipeListAction, GlassSwipeListItem, GlassSwipeListId } from './GlassSwipeList';
+export { GlassMenu } from './GlassMenu';
+export type { GlassMenuProps, GlassMenuEntry, GlassMenuSide, GlassMenuAlign } from './GlassMenu';
+export { default as GlassDropdownMenu } from './GlassDropdownMenu';
+export type { GlassDropdownMenuProps } from './GlassDropdownMenu';
+export { default as GlassSlideToConfirm } from './GlassSlideToConfirm';
+export type { GlassSlideToConfirmProps, GlassSlideToConfirmHandle, GlassSlideState, GlassSlideSize } from './GlassSlideToConfirm';
 export {
   REFRACTION_PILOT_ENABLED,
   normalizeSearchQuery,

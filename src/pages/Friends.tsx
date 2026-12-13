@@ -11,7 +11,8 @@ import { preloadRoute } from '../lib/routePreload';
 import { confirmDialog } from '../lib/dialog';
 import ChatConversationItem from '../components/chatcn/ChatConversationItem';
 import './Friends.chatcn.css';
-import SwipeToDelete, { showUndoToast } from '../components/SwipeToDelete';
+import { showUndoToast } from '../components/SwipeToDelete';
+import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
 import { readCachedUserPreferences } from '../lib/userPreferences';
 import { stripRichText } from '../lib/richText';
@@ -1173,7 +1174,7 @@ export default function Friends() {
         @media(max-width:520px){.im-conversation-list{border-radius:18px}.im-conversation-list > .im-inbox-row{gap:11px;padding:12px 13px}}
         @media(prefers-reduced-transparency:reduce){.im-primary-tabs,.im-search,.im-conversation-list{backdrop-filter:none;-webkit-backdrop-filter:none;background:#fff}}
         @media(prefers-reduced-motion:reduce){.im-inbox-row,.im-primary-thumb{transition:none}}
-        /* 会话行包了 SwipeToDelete 后不再是 .im-conversation-list 的直接子节点。
+        /* 会话行包了 GlassSwipeListRow 后不再是 .im-conversation-list 的直接子节点。
            ChatCN 行本身是 button.chatcn-conversation-item：布局/分隔线/未读态都在
            ChatConversationItem.css 里，只按嵌套路径补最后一行去分隔线
            （:last-child 现在落在 .swipe-delete 上，行自身的 :last-child 不再命中）；
@@ -1439,12 +1440,19 @@ export default function Friends() {
                 </div>
               ) : visibleConversations.map(conversation => (
                 <LongPressWrap key={conversation.conversation_id} onLongPress={() => setActionTarget(conversation)}>
-                <SwipeToDelete
-                  deleteLabel="隐藏"
-                  onSwipeDelete={() => swipeHideConversation(
-                    conversation,
-                    conversations.findIndex(item => item.conversation_id === conversation.conversation_id),
-                  )}
+                {/* LiquidGlass 第二批：左滑由“滑过即隐藏”改成“左滑露操作、点隐藏才执行”，
+                    提交仍走 swipeHideConversation 的 5 秒撤销窗口；长按菜单（置顶/免打扰/隐藏）不动，
+                    置顶/免打扰不新增左滑项。 */}
+                <GlassSwipeListRow
+                  mode="wrap" showToggle={false}
+                  actions={[{ id: 'hide', label: '隐藏', destructive: true }]}
+                  onAction={action => {
+                    if (action.id !== 'hide') return;
+                    swipeHideConversation(
+                      conversation,
+                      conversations.findIndex(item => item.conversation_id === conversation.conversation_id),
+                    );
+                  }}
                 >
                   <ChatConversationItem
                     title={conversation.group_name ?? conversation.display_name ?? conversation.username}
@@ -1457,7 +1465,7 @@ export default function Friends() {
                     onPointerDown={() => preloadRoute('/chat')}
                     onClick={() => openConversation(conversation)}
                   />
-                </SwipeToDelete>
+                </GlassSwipeListRow>
                 </LongPressWrap>
               ))}
               <button type="button" className="friends-hidden-entry" onClick={openHiddenConversations}>

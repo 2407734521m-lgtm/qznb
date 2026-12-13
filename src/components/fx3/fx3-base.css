@@ -67,6 +67,45 @@
   animation: fx3-loader-spin .8s linear infinite;
 }
 @keyframes fx3-loader-spin { to { transform: rotate(360deg); } }
+@keyframes fx3-loader-spin-rev { to { transform: rotate(-360deg); } }
+/* 双环：内外两环反向旋转 */
+.fx3-loader-ring-dual {
+  position: relative;
+  width: var(--fx3-loader-size);
+  height: var(--fx3-loader-size);
+}
+.fx3-loader-ring-dual-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: calc(var(--fx3-loader-size) * .11) solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: fx3-loader-spin .9s linear infinite;
+}
+.fx3-loader-ring-dual-inner {
+  position: absolute;
+  inset: 26%;
+  border-radius: 50%;
+  border: calc(var(--fx3-loader-size) * .11) solid color-mix(in srgb, currentColor 22%, transparent);
+  border-bottom-color: currentColor;
+  animation: fx3-loader-spin-rev 1.3s linear infinite;
+}
+/* 三点弹跳：上下位移跳动（与 dots 的缩放呼吸不同） */
+.fx3-loader--dots-bounce { gap: calc(var(--fx3-loader-size) * .18); }
+.fx3-loader-dot-bounce {
+  width: calc(var(--fx3-loader-size) * .28);
+  height: calc(var(--fx3-loader-size) * .28);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .45;
+  animation: fx3-loader-dot-bounce 1s ease-in-out infinite;
+}
+.fx3-loader-dot-bounce:nth-child(2) { animation-delay: .12s; }
+.fx3-loader-dot-bounce:nth-child(3) { animation-delay: .24s; }
+@keyframes fx3-loader-dot-bounce {
+  0%, 100% { opacity: .45; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(calc(var(--fx3-loader-size) * -.32)); }
+}
 /* 条：四条竖条依次起伏 */
 .fx3-loader--bars { gap: calc(var(--fx3-loader-size) * .14); height: var(--fx3-loader-size); }
 .fx3-loader-bar {
@@ -91,6 +130,13 @@
   .fx3-loader-dot { animation-duration: 1.7s; }
   .fx3-loader-ring { animation-duration: 1.5s; }
   .fx3-loader-bar { animation-duration: 1.6s; }
+  .fx3-loader-ring-dual-outer { animation-duration: 1.7s; }
+  .fx3-loader-ring-dual-inner { animation-duration: 2.2s; }
+  .fx3-loader-dot-bounce { animation-duration: 1.6s; }
+  @keyframes fx3-loader-dot-bounce {
+    0%, 100% { opacity: .55; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(calc(var(--fx3-loader-size) * -.14)); }
+  }
 }
 
 /* ---------- Stepper 步骤条（162） ---------- */

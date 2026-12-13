@@ -8,10 +8,13 @@ import type { FxLoaderSize } from './fx3Helpers';
  * - dots 点阵：三点依次放大呼吸（列表尾部、按钮内小加载）
  * - ring 环：整环旋转（按钮忙碌、局部等待）
  * - bars 条：四条竖条依次起伏（整块区域加载）
+ * 免费动效站第 1 批新增：
+ * - ring-dual 双环：内外两环反向旋转（与单环 ring 视觉不同，报名按钮忙碌态用）
+ * - dots-bounce 三点弹跳：三点上下位移跳动（与 dots 的缩放呼吸不同，加载更多按钮用）
  * 颜色跟随 currentColor，放在主按钮上自动变白、放在页面上跟随文字色。
  * 只动 transform/opacity；prefers-reduced-motion 只减弱幅度与速度，不停动画。
  */
-export type FxLoaderVariant = 'dots' | 'ring' | 'bars';
+export type FxLoaderVariant = 'dots' | 'ring' | 'bars' | 'ring-dual' | 'dots-bounce';
 
 export default function FxLoader({ variant = 'dots', size = 'md', label = '加载中', decorative = false, className, style }: {
   variant?: FxLoaderVariant;
@@ -36,10 +39,21 @@ export default function FxLoader({ variant = 'dots', size = 'md', label = '加�
       {...a11y}
     >
       {variant === 'ring' && <span className="fx3-loader-ring" aria-hidden="true" />}
+      {variant === 'ring-dual' && (
+        <span className="fx3-loader-ring-dual" aria-hidden="true">
+          <span className="fx3-loader-ring-dual-outer" />
+          <span className="fx3-loader-ring-dual-inner" />
+        </span>
+      )}
       {variant === 'dots' && (<>
         <span className="fx3-loader-dot" aria-hidden="true" />
         <span className="fx3-loader-dot" aria-hidden="true" />
         <span className="fx3-loader-dot" aria-hidden="true" />
+      </>)}
+      {variant === 'dots-bounce' && (<>
+        <span className="fx3-loader-dot-bounce" aria-hidden="true" />
+        <span className="fx3-loader-dot-bounce" aria-hidden="true" />
+        <span className="fx3-loader-dot-bounce" aria-hidden="true" />
       </>)}
       {variant === 'bars' && (<>
         <span className="fx3-loader-bar" aria-hidden="true" />

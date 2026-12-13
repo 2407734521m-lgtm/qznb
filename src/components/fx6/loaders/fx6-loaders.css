@@ -1,0 +1,222 @@
+/* 免费动效站第 1 批：加载动画（fx6/loaders）。
+   纯 CSS/SVG，只动 transform / opacity（ecg 的 stroke-dashoffset 除外，
+   那是 SVG 描边位移，不触发布局）；颜色跟随 currentColor；
+   prefers-reduced-motion 只减弱幅度与速度，不停动画。 */
+
+.fx6-loader {
+  --fx6-loader-size: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: inherit;
+  vertical-align: middle;
+}
+
+/* ---------- pulse 脉冲扩散：中心点 + 三圈依次外扩 ---------- */
+.fx6-loader--pulse {
+  position: relative;
+  width: var(--fx6-loader-size);
+  height: var(--fx6-loader-size);
+}
+.fx6-pulse-dot {
+  width: calc(var(--fx6-loader-size) * .3);
+  height: calc(var(--fx6-loader-size) * .3);
+  border-radius: 50%;
+  background: currentColor;
+}
+.fx6-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: calc(var(--fx6-loader-size) * .07) solid currentColor;
+  opacity: 0;
+  animation: fx6-pulse-ring 1.8s ease-out infinite;
+}
+.fx6-pulse-ring:nth-child(3) { animation-delay: .6s; }
+.fx6-pulse-ring:nth-child(4) { animation-delay: 1.2s; }
+@keyframes fx6-pulse-ring {
+  0% { opacity: .65; transform: scale(.35); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* ---------- orbit 小球轨道：三颗小球绕圈追逐 ---------- */
+.fx6-loader--orbit {
+  position: relative;
+  width: var(--fx6-loader-size);
+  height: var(--fx6-loader-size);
+  border-radius: 50%;
+  border: calc(var(--fx6-loader-size) * .06) solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.fx6-orbit-spin {
+  position: absolute;
+  inset: 0;
+  animation: fx6-orbit-spin 1.2s linear infinite;
+}
+.fx6-orbit-arm {
+  position: absolute;
+  inset: 0;
+}
+.fx6-orbit-arm:nth-child(2) { transform: rotate(120deg); }
+.fx6-orbit-arm:nth-child(3) { transform: rotate(240deg); }
+.fx6-orbit-dot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--fx6-loader-size) * .22);
+  height: calc(var(--fx6-loader-size) * .22);
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+@keyframes fx6-orbit-spin { to { transform: rotate(360deg); } }
+
+/* ---------- wave-dots 波浪点阵：一排点依次上下起伏 ---------- */
+.fx6-loader--wave-dots {
+  gap: calc(var(--fx6-loader-size) * .16);
+  height: var(--fx6-loader-size);
+}
+.fx6-wave-dot {
+  width: calc(var(--fx6-loader-size) * .2);
+  height: calc(var(--fx6-loader-size) * .2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .4;
+  animation: fx6-wave-dot 1.2s ease-in-out infinite;
+}
+.fx6-wave-dot:nth-child(2) { animation-delay: .09s; }
+.fx6-wave-dot:nth-child(3) { animation-delay: .18s; }
+.fx6-wave-dot:nth-child(4) { animation-delay: .27s; }
+.fx6-wave-dot:nth-child(5) { animation-delay: .36s; }
+.fx6-wave-dot:nth-child(6) { animation-delay: .45s; }
+.fx6-wave-dot:nth-child(7) { animation-delay: .54s; }
+@keyframes fx6-wave-dot {
+  0%, 100% { opacity: .4; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(calc(var(--fx6-loader-size) * -.3)); }
+}
+
+/* ---------- square-flip 方块翻转：3D 翻滚 ---------- */
+.fx6-loader--square-flip {
+  width: var(--fx6-loader-size);
+  height: var(--fx6-loader-size);
+  perspective: calc(var(--fx6-loader-size) * 5);
+}
+.fx6-square {
+  width: calc(var(--fx6-loader-size) * .72);
+  height: calc(var(--fx6-loader-size) * .72);
+  border-radius: calc(var(--fx6-loader-size) * .1);
+  background: currentColor;
+  animation: fx6-square-flip 1.6s ease-in-out infinite;
+}
+@keyframes fx6-square-flip {
+  0% { transform: perspective(calc(var(--fx6-loader-size) * 5)) rotateX(0deg) rotateY(0deg); }
+  50% { transform: perspective(calc(var(--fx6-loader-size) * 5)) rotateX(-180deg) rotateY(0deg); }
+  100% { transform: perspective(calc(var(--fx6-loader-size) * 5)) rotateX(-180deg) rotateY(-180deg); }
+}
+
+/* ---------- progress 进度流光：不确定进度条（无真实百分比时用） ---------- */
+.fx6-loader--progress {
+  display: block;
+  width: 100%;
+  height: calc(var(--fx6-loader-size) * .28);
+  min-height: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.fx6-progress-fill {
+  display: block;
+  width: 45%;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  animation: fx6-progress-slide 1.4s ease-in-out infinite;
+}
+@keyframes fx6-progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(240%); }
+}
+
+/* ---------- ecg 心电图线：描边一段心跳沿折线游走 ---------- */
+.fx6-loader--ecg {
+  width: calc(var(--fx6-loader-size) * 2.4);
+  height: var(--fx6-loader-size);
+}
+.fx6-ecg-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fx6-ecg-svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 18 82;
+  animation: fx6-ecg-draw 1.6s linear infinite;
+}
+@keyframes fx6-ecg-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---------- clock 时钟扫秒：分针飞转、时针慢转 ---------- */
+.fx6-loader--clock {
+  position: relative;
+  width: var(--fx6-loader-size);
+  height: var(--fx6-loader-size);
+}
+.fx6-clock-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: calc(var(--fx6-loader-size) * .08) solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.fx6-clock-hand {
+  position: absolute;
+  left: calc(50% - calc(var(--fx6-loader-size) * .045));
+  bottom: 50%;
+  width: calc(var(--fx6-loader-size) * .09);
+  border-radius: 99px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+}
+.fx6-clock-hand--minute {
+  height: 42%;
+  animation: fx6-clock-spin 1.2s linear infinite;
+}
+.fx6-clock-hand--hour {
+  height: 28%;
+  opacity: .65;
+  animation: fx6-clock-spin 7.2s linear infinite;
+}
+@keyframes fx6-clock-spin { to { transform: rotate(360deg); } }
+
+/* ---------- prefers-reduced-motion：只减弱幅度与速度，不停动画 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .fx6-pulse-ring { animation-duration: 3.2s; }
+  .fx6-orbit-spin { animation-duration: 2.4s; }
+  .fx6-wave-dot { animation-duration: 2s; }
+  .fx6-square { animation-duration: 3s; }
+  .fx6-progress-fill { animation-duration: 2.6s; }
+  .fx6-ecg-svg path { animation-duration: 3s; }
+  .fx6-clock-hand--minute { animation-duration: 2.4s; }
+  .fx6-clock-hand--hour { animation-duration: 12s; }
+  @keyframes fx6-pulse-ring {
+    0% { opacity: .5; transform: scale(.5); }
+    100% { opacity: 0; transform: scale(1.15); }
+  }
+  @keyframes fx6-wave-dot {
+    0%, 100% { opacity: .5; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(calc(var(--fx6-loader-size) * -.12)); }
+  }
+}
+.fx6-loader--reduced .fx6-pulse-ring { animation-duration: 3.2s; }
+.fx6-loader--reduced .fx6-orbit-spin { animation-duration: 2.4s; }
+.fx6-loader--reduced .fx6-wave-dot { animation-duration: 2s; }
+.fx6-loader--reduced .fx6-square { animation-duration: 3s; }
+.fx6-loader--reduced .fx6-progress-fill { animation-duration: 2.6s; }
+.fx6-loader--reduced .fx6-ecg-svg path { animation-duration: 3s; }
+.fx6-loader--reduced .fx6-clock-hand--minute { animation-duration: 2.4s; }
+.fx6-loader--reduced .fx6-clock-hand--hour { animation-duration: 12s; }

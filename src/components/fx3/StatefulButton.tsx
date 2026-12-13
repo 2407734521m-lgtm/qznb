@@ -1,7 +1,7 @@
 import './fx3-base.css';
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
-import FxLoader from './FxLoader';
+import FreeFxLoader from '../fx6/loaders/FreeFxLoaders';
 import { buttonStateIsBusy, buttonStateResetDelay, nextButtonState } from './fx3Helpers';
 import type { ButtonState } from './fx3Helpers';
 
@@ -103,7 +103,7 @@ export default function StatefulButton({
       <span className="fx3-stateful-tint fx3-stateful-tint-success" aria-hidden="true" />
       <span className="fx3-stateful-tint fx3-stateful-tint-error" aria-hidden="true" />
       <span className="fx3-stateful-icon" key={`icon-${state}`} aria-hidden="true">
-        {state === 'loading' ? <FxLoader variant="ring" size={15} decorative />
+        {state === 'loading' ? <FreeFxLoader variant="clock" size={15} decorative />
           : state === 'success' ? <CheckIcon />
             : state === 'error' ? <ErrorIcon />
               : (idleIcon ?? <SendIcon />)}

@@ -7418,3 +7418,14 @@
   /* 存量规则写了 flex:0 0 42px，flex-basis 会压过 width，必须一起收回。 */
   flex: 0 0 38px !important;
 }
+
+/* --- 24. 去掉气泡小尾巴（2026-12-13，用户点选）：气泡四个角已是 22px 大圆角，
+   尾巴（::after 底角往外伸的尖三角）接不上、像单独贴的小鳍。注意存量里有
+   一处 display:block !important（约 2286 行）会把尾巴重新显示出来，所以
+   这里用更高特异性（.im-page.im-page = 4 个类）+ !important、放在文件最末，
+   单条、连组、浅色/深色壁纸下都彻底隐藏。::before（左滑等）不动，气泡圆角、
+   颜色、连组圆角与分组逻辑一字不动。 --- */
+.im-page.im-page .im-bubble.mine::after,
+.im-page.im-page .im-bubble.theirs::after {
+  display: none !important;
+}

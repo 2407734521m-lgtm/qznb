@@ -71,6 +71,16 @@ const discoverCards: DiscoverSwipeCardData[] = [
     app: 'signature',
   },
   {
+    id: 'christmas-cards',
+    to: 'https://cards.qianzhi.pw/',
+    external: true,
+    category: '创作',
+    title: '圣诞贺卡',
+    description: '选一张 3D 圣诞卡，写下祝福、配上音乐，选平安夜送达。',
+    // 贺卡站自带的官方预览图（cards.qianzhi.pw 直出），不另存一份二进制图进本站。
+    photo: 'https://cards.qianzhi.pw/social-preview.jpg',
+  },
+  {
     id: 'music',
     to: '/music',
     category: '音乐',
@@ -210,6 +220,17 @@ const sections: {
     title: '创作空间',
     description: '制作作品，或进入独立的音乐空间。',
     cards: [
+      {
+        to: 'https://cards.qianzhi.pw/',
+        external: true,
+        className: 'discover-card--christmas',
+        // 贺卡站自带的官方预览图（cards.qianzhi.pw 直出），不另存一份二进制图进本站。
+        photo: 'https://cards.qianzhi.pw/social-preview.jpg',
+        eyebrow: '节日创作',
+        title: '圣诞贺卡',
+        description: '选一张 3D 圣诞卡，写下祝福、配上音乐，选平安夜送达。',
+        action: '写贺卡',
+      },
       {
         to: 'https://qianzhi.pw/signature/',
         external: true,

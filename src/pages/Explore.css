@@ -856,7 +856,8 @@
 .discover-card--ink .discover-photo { object-position: 80% 50%; }
 .discover-card--hot .discover-photo { object-position: 50% 32%; }
 .discover-card--signature .discover-photo,
-.discover-card--music .discover-photo { object-position: 50% 50%; }
+.discover-card--music .discover-photo,
+.discover-card--christmas .discover-photo { object-position: 50% 50%; }
 
 .discover-card-copy {
   display: flex;

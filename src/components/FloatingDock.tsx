@@ -14,7 +14,8 @@ import {
   jigglePhaseFor,
   moveDockTab,
 } from './dg/dockJiggle';
-import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor, isTouchSlide } from './dg/dockMagnify';
+import { TabBar } from 'glisse';
+import 'glisse/styles.css';
 import FluidGlassLayer from './fx4/FluidGlassLayer';
 import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
 
@@ -98,25 +99,11 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
   const rafRef = useRef(0);
   const fadeTimerRef = useRef(0);
   const pendingRef = useRef<{ x: number; y: number; pointerType: string } | null>(null);
-  // D1 Dinggao Dock：液态放大 + 透镜。放大只写各按钮的 --dg-mag（图标
-  // span 做 transform: scale），透镜只写 --dg-lens-x（自身 transform 位移）
-  // 与透明度；布局、居中、滑动底片一律不动。鼠标悬停与手指划过都驱动放大
-  // （手指要先横移成“划过”才起效，见 touchSlideRef）；reduced-motion
-  // 与编辑模式下不放大、不显示透镜。
-  const lensRef = useRef<HTMLSpanElement | null>(null);
-  /** 手指划过放大：按下点与是否已成划过（只走 ref，不经过 React state）。 */
-  const touchSlideRef = useRef<{
-    pointerId: number;
-    x0: number;
-    y0: number;
-    sliding: boolean;
-  } | null>(null);
-  const clearTouchSlide = () => { touchSlideRef.current = null; };
+  // glisse TabBar 可拖透镜：非编辑态 + 非 reduced-motion 时由它渲染四栏
+  // （按住透镜升起、拖动跟随、松手落最近栏切页）；编辑态与 reduced-motion
+  // 仍走下面的普通按钮——抖动换位要稳定的图标大小，透镜会跟拖动抢视觉；
+  // reduced-motion 下透镜弹簧与放大都关掉，点按切页不变。
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const tabCentersRef = useRef<Array<number | undefined>>([]);
-  const navGeomRef = useRef<{ left: number; width: number } | null>(null);
-  const lensXRef = useRef<number | null>(null);
-  const lastLensMsRef = useRef(0);
 
   // ---- 抖动模式手动拖拽（domvybe 按压判定思路，见 dockJiggle.ts）----
   // 拖动中只走 motion value，不经过 React state（PR #1065 教训：每
@@ -341,134 +328,47 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
     nav.style.setProperty('--fx4-fopacity', String(state.opacity));
     nav.style.setProperty('--fx4-fscale', String(state.scale));
   };
-  const updateDockMagnification = (clientX: number, pointerType: string, nowMs: number) => {
-    const nav = navRef.current;
-    if (!nav) return;
-    // 编辑模式下不放大、不显示透镜：拖动时图标大小要稳定，透镜会跟拖动抢视觉。
-    // 鼠标/笔是悬停驱动；手指是划过驱动——只有横移成“划过”才放大，轻点
-    // 与竖划（滚页面）不放大。sliding 在 rAF 执行时才读 ref，不读调度时的快照。
-    const isHover =
-      ((pointerType === 'mouse' || pointerType === 'pen') ||
-        (pointerType === 'touch' && touchSlideRef.current?.sliding === true)) &&
-      !reducedMotion &&
-      !editing;
-    // Dock 几何取缓存（ResizeObserver 刷新）：Dock 是 fixed 定位，滚动
-    // 不改 left/width；每帧不再读 getBoundingClientRect。
-    let geom = navGeomRef.current;
-    if (!geom) {
-      const rect = nav.getBoundingClientRect();
-      geom = { left: rect.left, width: rect.width };
-      navGeomRef.current = geom;
-    }
-    const centers = tabCentersRef.current;
-    for (let i = 0; i < tabRefs.current.length; i++) {
-      const btn = tabRefs.current[i];
-      if (!btn) continue;
-      let centerX = centers[i];
-      if (centerX === undefined) {
-        const r = btn.getBoundingClientRect();
-        centerX = r.left + r.width / 2;
-        centers[i] = centerX;
-      }
-      const target = isHover ? dockMagFactor(Math.abs(clientX - centerX)) : 0;
-      btn.style.setProperty('--dg-mag', target.toFixed(3));
-    }
-    const lens = lensRef.current;
-    if (!lens) return;
-    const dt = lastLensMsRef.current ? nowMs - lastLensMsRef.current : 16.7;
-    lastLensMsRef.current = nowMs;
-    if (isHover) {
-      const targetX = dockLensCenterX(clientX - geom.left, geom.width);
-      const nextX = dockDamp(lensXRef.current ?? targetX, targetX, dt);
-      lensXRef.current = nextX;
-      // 透镜横向走 transform（合成器层，不触发布局）；见 dg.css 注释。
-      lens.style.setProperty('--dg-lens-x', `${nextX - DG_DOCK_LENS_PX / 2}px`);
-      lens.style.setProperty('--dg-lens-opacity', '1');
-    } else {
-      lens.style.setProperty('--dg-lens-opacity', '0');
-    }
-  };
-  const resetDockMagnification = () => {
-    for (const btn of tabRefs.current) {
-      if (btn) btn.style.setProperty('--dg-mag', '0');
-    }
-    lensXRef.current = null;
-    lastLensMsRef.current = 0;
-    lensRef.current?.style.setProperty('--dg-lens-opacity', '0');
-  };
   const scheduleHighlight = (clientX: number, clientY: number, pointerType = 'mouse') => {
     pendingRef.current = { x: clientX, y: clientY, pointerType };
     if (rafRef.current) return;
-    rafRef.current = window.requestAnimationFrame((nowMs) => {
+    rafRef.current = window.requestAnimationFrame(() => {
       rafRef.current = 0;
       const pending = pendingRef.current;
       pendingRef.current = null;
       if (!pending) return;
       writeHighlight(true, pending.x, pending.y);
-      updateDockMagnification(pending.x, pending.pointerType, nowMs);
     });
   };
   const clearFade = () => {
     if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
     fadeTimerRef.current = 0;
   };
+  // 241 流体高光只跟随指针写 CSS 变量，不经过 React state；透镜选页
+  // 由 glisse TabBar 自己处理，这里的指针事件不再驱动放大。
+  // 不调 setPointerCapture：松手的 click 必须正常落到栏目按钮上
+  // （PR #1065 教训：抢捕获会把点按重定向走）。
   const onDockPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
-    // 手指划过判定：横移成划过才起放大；竖向主导是滚页面，取消本次划过
-    // 跟踪（手指之后再横漂也不补放大）。轻点几乎不动，永远到不了这一步。
-    // 长按 520ms 由 App.tsx 的 moveDockLongPress 另行取消（移 10px 即取消），
-    // 两边不打架：划过取消长按、长按不触发划过放大。
-    if (e.pointerType === 'touch') {
-      const slide = touchSlideRef.current;
-      if (slide && slide.pointerId === e.pointerId && !slide.sliding) {
-        const dx = e.clientX - slide.x0;
-        const dy = e.clientY - slide.y0;
-        if (isTouchSlide(dx, dy)) slide.sliding = true;
-        else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) >= 6) clearTouchSlide();
-      }
-    }
     scheduleHighlight(e.clientX, e.clientY, e.pointerType);
   };
   const onDockPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
-    // 手指按下只记起点、不立刻放大（按下不动是点按/长按，不是划过）。
-    // 不调 setPointerCapture：松手的 click 必须正常落到栏目按钮上
-    // （PR #1065 教训：抢捕获会把点按重定向走）。
-    if (e.pointerType === 'touch') {
-      touchSlideRef.current = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, sliding: false };
-    }
     writeHighlight(true, e.clientX, e.clientY);
   };
   const onDockPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
     // 触摸松手后没有后续 move：高光停留片刻再缓缓回中心；鼠标悬停则继续跟随。
     if (e.pointerType !== 'touch') return;
-    clearTouchSlide();
-    // 松手透镜收回：直接复位，160/180ms 的 CSS 过渡把它收得平滑。
-    resetDockMagnification();
     clearFade();
     fadeTimerRef.current = window.setTimeout(() => writeHighlight(false), 600);
   };
   const onDockPointerCancel = () => {
-    clearTouchSlide();
     clearFade();
     writeHighlight(false);
-    resetDockMagnification();
   };
   const onDockPointerLeave = () => {
-    clearTouchSlide();
     clearFade();
     writeHighlight(false);
-    resetDockMagnification();
   };
-
-  // 进抖动模式瞬间把透镜收回（手指按住 520ms 进编辑那一刻，划过放大即停）。
-  useEffect(() => {
-    if (!editing) return;
-    clearTouchSlide();
-    resetDockMagnification();
-    // resetDockMagnification 每渲染都新建，这里只在进/出编辑时跑。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
 
   useEffect(() => {
     writeHighlight(false);
@@ -480,29 +380,6 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
     // 挂载时把高光放到正中心；reducedMotion 变化时重写一遍强度口径。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducedMotion]);
-
-  // 图标中心缓存：挂载、栏位变化、选中切换（字重 400→600 会改文字宽）、
-  // Dock 尺寸变化时刷新；指针移动期间不再读布局。
-  useEffect(() => {
-    const refresh = () => {
-      tabCentersRef.current = tabRefs.current.map((btn) => {
-        if (!btn) return undefined;
-        const r = btn.getBoundingClientRect();
-        return r.left + r.width / 2;
-      });
-      const nav = navRef.current;
-      if (nav) {
-        const r = nav.getBoundingClientRect();
-        navGeomRef.current = { left: r.left, width: r.width };
-      }
-    };
-    refresh();
-    const nav = navRef.current;
-    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(refresh);
-    observer.observe(nav);
-    return () => observer.disconnect();
-  }, [items, activeItem]);
 
   // 单栏按钮：平时是普通 motion.button；编辑模式是手动拖拽的 motion.button
   // （domvybe 按压判定：鼠标移 6px 起拖、手指静按 320ms 起拖、320ms 前横移
@@ -566,8 +443,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
             } as CSSProperties : {}),
           }}
         >
-          {/* D1：放大只动图标 span（transform: scale），文字不动。 */}
-          <span className="dg-dock-icon" aria-hidden="true">{item.icon}</span>
+          <span aria-hidden="true">{item.icon}</span>
           <span>{item.label}</span>
         </span>
       </>
@@ -622,6 +498,10 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
     );
   };
 
+  // glisse TabBar 可拖透镜只在非编辑态 + 非 reduced-motion 时渲染；
+  // 编辑态与 reduced-motion 仍走普通按钮（抖动换位 / 静态点按）。
+  const useGlisseLens = !editing && !reducedMotion;
+
   return (
     <nav
       ref={navRef}
@@ -643,21 +523,46 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
         zIndex: 50,
         display: 'flex',
         alignItems: 'center',
+        justifyContent: useGlisseLens ? 'center' : undefined,
         padding: '0 7px',
         borderRadius: 28,
         userSelect: 'none',
         WebkitUserSelect: 'none',
-        // 横向划过走指针事件驱动放大，纵向仍交给浏览器滚页面
+        // 横向拖动归透镜，纵向仍交给浏览器滚页面
         // （与抖动模式按钮的 pan-y 一致；不写 pan-x，不拦横划）。
         touchAction: 'pan-y',
       }}
     >
       <style>{TAB_CSS}</style>
       <FluidGlassLayer reducedMotion={reducedMotion} />
-      {/* D1 Dinggao 液态透镜：跟随指针的圆形高光（CSS 近似 SDF 透镜，
-          无 backdrop-filter、不写 transform、不参与布局与命中）。 */}
-      <span ref={lensRef} className="dg-dock-lens" aria-hidden="true" />
-      {items.map((item, index) => renderTabButton(item, index))}
+      {useGlisseLens ? (
+        <TabBar
+          data-theme="light"
+          items={items.map((item) => ({ value: item.id, label: item.label, icon: item.icon }))}
+          value={activeItem || null}
+          onValueChange={(value) => onItemChange(value)}
+          style={{
+            // 强制浅色：data-theme="light" 让 glisse 用浅色变量；下面再把
+            // 选中底片与选中字色对回本站 Dock 的深色配浅底（本站 Dock 固定
+            // 白色，不随系统深色变）。
+            // 尺寸贴合现有 360×56 Dock 壳：4 栏 × 80px + 两侧 4px 内边距。
+            // --lg-blur: 0：透镜层自己的 backdrop blur 关掉，Dock 本身已是
+            // .fx-glass（带 blur），再套一层即嵌套 backdrop-blur（禁）；
+            // 磨砂由本站玻璃层提供，透镜折射仍走 glisse 自己的折射层。
+            '--lg-tab-width': '80px',
+            '--lg-tab-height': '48px',
+            '--lg-tab-inset': '4px',
+            '--lg-blur': '0px',
+            '--lg-field-glass': 'transparent',
+            '--lg-tab-selection': 'rgba(38,59,79,.10)',
+            '--lg-fill': '#263b4f',
+            width: '100%',
+            justifyContent: 'center',
+          } as CSSProperties}
+        />
+      ) : (
+        items.map((item, index) => renderTabButton(item, index))
+      )}
     </nav>
   );
 }

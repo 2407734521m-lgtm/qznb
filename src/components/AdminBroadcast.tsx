@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import type { Database } from '../lib/database.types';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
@@ -13,8 +14,26 @@ const KIND_OPTIONS = [
   { value: 'vote', label: '投票征集弹窗' },
   { value: 'form', label: '填写征集弹窗' },
   { value: 'signup', label: '报名弹窗' },
+  { value: 'app_update', label: '软件版更新' },
   { value: 'refresh', label: '远程刷新（不弹窗）' },
 ];
+const VISUAL_STYLE_OPTIONS = [
+  { value: 'standard', label: '标准样式' },
+  { value: 'highlight', label: '重点提醒' },
+  { value: 'compact', label: '紧凑样式' },
+  { value: 'update', label: '版本更新' },
+  { value: 'hero', label: '大图横幅' },
+  { value: 'urgent', label: '紧急提醒' },
+  { value: 'celebration', label: '庆祝' },
+  { value: 'glass', label: '毛玻璃' },
+];
+const VISUAL_STYLE_LABEL: Record<string, string> = {
+  standard: '标准样式', highlight: '重点提醒', compact: '紧凑样式', update: '版本更新',
+  hero: '大图横幅', urgent: '紧急提醒', celebration: '庆祝', glass: '毛玻璃',
+};
+// 列表查询的列清单：带 release_id 的版本与不带的两份查询共用这一份，
+// 避免两处手写列清单漂移。
+const BROADCAST_COLUMNS = 'id, kind, title, body, button_label, audience, created_at, expires_at, revoked, options, target_ids, starts_at, poke_at, poke_count, poke_target_ids, image_url, action_url, action_label, visual_style, max_impressions, repeat_interval_hours';
 const AUDIENCE_OPTIONS = [
   { value: 'all', label: '全部成员' },
   { value: 'app', label: '仅软件版' },
@@ -36,11 +55,11 @@ const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid rg
 // 预览弹窗与成员端 BroadcastPopup 共用文案口径。
 const PREVIEW_KICKER: Record<string, string> = {
   popup: '管理员广播', location: '位置共享', vote: '投票征集',
-  form: '信息征集', signup: '活动报名', refresh: '远程刷新',
+  form: '信息征集', signup: '活动报名', app_update: '软件版更新', refresh: '远程刷新',
 };
 const PREVIEW_DEFAULT_TITLE: Record<string, string> = {
   popup: '管理员消息', location: '位置共享邀请', vote: '投票征集',
-  form: '信息征集', signup: '活动报名', refresh: '远程刷新',
+  form: '信息征集', signup: '活动报名', app_update: '软件版更新', refresh: '远程刷新',
 };
 
 function fmtStart(iso: string): string {
@@ -63,7 +82,7 @@ function StatBar({ label, n, total, unit }: { label: string; n: number; total: n
   );
 }
 
-const KIND_LABEL: Record<string, string> = { popup: '普通弹窗', location: '位置征集', vote: '投票征集', form: '填写征集', signup: '报名', refresh: '远程刷新' };
+const KIND_LABEL: Record<string, string> = { popup: '普通弹窗', location: '位置征集', vote: '投票征集', form: '填写征集', signup: '报名', app_update: '软件版更新', refresh: '远程刷新' };
 const AUDIENCE_LABEL: Record<string, string> = { all: '全部', app: '仅软件版', web: '仅网页版', selected: '指定成员' };
 const STATUS_LABEL: Record<string, string> = {
   seen: '已读', declined: '暂不分享', shared: '已共享', denied: '系统未授权',
@@ -91,6 +110,13 @@ type BroadcastRow = {
   visual_style: string;
   max_impressions: number;
   repeat_interval_hours: number;
+  // 关联的软件版本（DB 线迁移新增的列；迁移落地前列表查询会退回不带该列，见 load）。
+  release_id: number | null;
+};
+
+type Release = {
+  id: number; version_name: string; version_code: number; update_notes: string;
+  force_update: boolean; min_code: number; published_at: string;
 };
 
 type TemplateRow = {
@@ -166,6 +192,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const [pvForm, setPvForm] = useState('');
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [templatePick, setTemplatePick] = useState('');
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [releaseId, setReleaseId] = useState('');
+  const [releasesLoaded, setReleasesLoaded] = useState(false);
 
   // 受众与分组只读取已加入成员；活动状态来自成员在线心跳时间。
   useEffect(() => {
@@ -282,6 +311,35 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
 
+  // 软件版更新的版本列表：只在选了该类型时才拉一次。
+  useEffect(() => {
+    if (kind !== 'app_update' || releasesLoaded) return;
+    void (async () => {
+      const { data } = await supabase.rpc('admin_list_app_releases');
+      setReleases((data ?? []) as Release[]);
+      setReleasesLoaded(true);
+    })();
+  }, [kind, releasesLoaded]);
+
+  function handleKindChange(v: string) {
+    setKind(v);
+    if (v === 'app_update') {
+      // 软件版更新只发给软件版成员，样式默认走版本更新。
+      setAudience('app');
+      setVisualStyle('update');
+    }
+  }
+
+  // 选版本后自动带标题、正文与样式；标题正文仍可手动改。
+  function applyRelease(idStr: string) {
+    setReleaseId(idStr);
+    const r = releases.find(x => String(x.id) === idStr);
+    if (!r) return;
+    setTitle(`版本更新：${r.version_name}`);
+    setBody(r.update_notes || '');
+    setVisualStyle('update');
+  }
+
   // 套用模板：只填类型/标题/正文/投票选项/可见范围，指定成员名单与发布时间不入模板。
   function applyTemplate(idStr: string) {
     setTemplatePick(idStr);
@@ -289,6 +347,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     if (!t) return;
     if (KIND_LABEL[t.kind]) setKind(t.kind);
     if (AUDIENCE_LABEL[t.audience]) setAudience(t.audience);
+    // 模板不存版本 id：套用软件版更新模板后仍要在下面选一个版本才能发布。
+    if (t.kind === 'app_update') { setAudience('app'); setVisualStyle('update'); }
     setTitle(t.title ?? '');
     setBody(t.body ?? '');
     setOptionsText(templateOptions(t).join('\n'));
@@ -328,11 +388,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   }
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('admin_broadcasts')
-      .select('id, kind, title, body, button_label, audience, created_at, expires_at, revoked, options, target_ids, starts_at, poke_at, poke_count, poke_target_ids, image_url, action_url, action_label, visual_style, max_impressions, repeat_interval_hours')
+    // 先带 release_id 查；该列随 DB 线迁移落地前会报 42703，这时退回不带该列，
+    // 列表本身不受影响（关联版本那行不显示）。迁移落地后可删掉这次重试。
+    // select 里带了生成类型中尚无的列，查询的返回类型是 SelectQueryError，
+    // 所以这里用 unknown 接住，再转回 BroadcastRow。
+    let { data }: { data: unknown } = await supabase.from('admin_broadcasts')
+      .select(`${BROADCAST_COLUMNS}, release_id`)
       .order('created_at', { ascending: false })
       .limit(30);
-    const rows = (data ?? []) as BroadcastRow[];
+    if (!data) {
+      const retry = await supabase.from('admin_broadcasts')
+        .select(BROADCAST_COLUMNS)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      data = retry.data;
+    }
+    const rows = ((data ?? []) as unknown as BroadcastRow[]).map(row => ({ ...row, release_id: row.release_id ?? null }));
     setList(rows);
     if (rows.length) {
       const { data: recs } = await supabase.from('broadcast_receipts')
@@ -371,7 +442,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     const voteOpts = kind === 'vote'
       ? [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6)
       : [];
+    const appUpdateRelease = kind === 'app_update'
+      ? releases.find(r => String(r.id) === releaseId)
+      : undefined;
+    // 图片/跳转字段只在普通弹窗与软件版更新时写入，其余类型沿用老规则（不写）。
+    const withMedia = kind === 'popup' || kind === 'app_update';
     if (kind === 'popup' && !t && !b) { setMsg('弹窗标题和正文至少填一个'); return; }
+    if (kind === 'app_update' && !appUpdateRelease) { setMsg('软件版更新要先选一个已发布版本'); return; }
     if (kind === 'vote') {
       if (!t) { setMsg('投票弹窗先填问题（标题）'); return; }
       if (voteOpts.length < 2) { setMsg('投票至少要 2 个选项，一行一个'); return; }
@@ -379,8 +456,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     if (kind === 'form' && !t && !b) { setMsg('填写征集的标题和说明至少填一个'); return; }
     if (kind === 'signup' && !t && !b) { setMsg('报名弹窗的标题和说明至少填一个'); return; }
     if (audience === 'selected' && selectedIds.length === 0) { setMsg('指定成员要先勾选至少一位成员'); return; }
-    if (kind === 'popup' && imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim())) { setMsg('图片地址必须使用 HTTPS'); return; }
-    if (kind === 'popup' && actionUrl.trim() && (!actionUrl.trim().startsWith('/') || actionUrl.trim().startsWith('//'))) { setMsg('跳转地址只能填写站内路径，例如 /discover'); return; }
+    if (withMedia && imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim())) { setMsg('图片地址必须使用 HTTPS'); return; }
+    if (withMedia && actionUrl.trim() && (!actionUrl.trim().startsWith('/') || actionUrl.trim().startsWith('//'))) { setMsg('跳转地址只能填写站内路径，例如 /discover'); return; }
     let startsAtIso: string | null = null;
     if (whenMode === 'later') {
       if (!startAt) { setMsg('定时发布要先选发布时间'); return; }
@@ -390,29 +467,37 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     }
     setBusy(true);
     const days = parseInt(exp, 10);
-    const { error } = await supabase.from('admin_broadcasts').insert({
+    // release_id 只在软件版更新时带上；database.types.ts 里尚无该列，
+    // 生成类型会对多余属性报错，这里先把整包转成 Insert 再传（运行时原样带上 release_id），
+    // DB 线加列并重生成类型后无需改动这里。
+    const insertPayload = {
       kind,
-      title: t || (kind === 'location' ? '位置共享邀请' : kind === 'refresh' ? '远程刷新' : ''),
+      title: t || (kind === 'location' ? '位置共享邀请' : kind === 'refresh' ? '远程刷新' : kind === 'app_update' && appUpdateRelease ? `版本更新：${appUpdateRelease.version_name}` : ''),
       body: b,
-      button_label: kind === 'popup' ? (buttonLabel.trim() || '知道了') : '知道了',
+      button_label: withMedia ? (buttonLabel.trim() || '知道了') : '知道了',
       audience,
       created_by: me,
       options: voteOpts,
       target_ids: audience === 'selected' ? selectedIds : [],
-      image_url: kind === 'popup' ? (imageUrl.trim() || null) : null,
-      action_url: kind === 'popup' ? (actionUrl.trim() || null) : null,
+      image_url: withMedia ? (imageUrl.trim() || null) : null,
+      action_url: withMedia ? (actionUrl.trim() || null) : null,
       action_label: actionLabel.trim() || '查看详情',
       visual_style: visualStyle,
-      max_impressions: kind === 'popup' ? Number(maxImpressions) : 1,
+      max_impressions: withMedia ? Number(maxImpressions) : 1,
       repeat_interval_hours: Number(repeatIntervalHours),
       starts_at: startsAtIso,
       expires_at: days > 0 ? new Date((startsAtIso ? new Date(startsAtIso).getTime() : Date.now()) + days * 864e5).toISOString() : null,
-    });
+      ...(kind === 'app_update' && appUpdateRelease ? { release_id: appUpdateRelease.id } : {}),
+    };
+    const { error } = await supabase.from('admin_broadcasts').insert(
+      insertPayload as unknown as Database['public']['Tables']['admin_broadcasts']['Insert'],
+    );
     setBusy(false);
     if (error) { setMsg('发布失败：' + adminErrorMessage(error)); return; }
     await alog('broadcast_post', { kind, audience, exp_days: days, targets: audience === 'selected' ? selectedIds.length : 0, starts_at: startsAtIso });
     setTitle(''); setBody(''); setButtonLabel('知道了'); setOptionsText(''); setSelectedIds([]); setExp('0');
     setImageUrl(''); setActionUrl(''); setActionLabel('查看详情'); setVisualStyle('standard'); setMaxImpressions('1'); setRepeatIntervalHours('24');
+    setReleaseId('');
     setWhenMode('now'); setStartAt('');
     if (startsAtIso) {
       setMsg(`已预约：${fmtStart(startsAtIso)} 自动生效，成员到点后在下一轮页面同步时收到`);
@@ -560,9 +645,16 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return `回执 ${total}：${parts.join(' · ')}`;
   }
 
+  // 列表里关联版本的显示名；版本列表还没拉到时只显示记录 id。
+  function releaseName(id: number): string {
+    const r = releases.find(x => x.id === id);
+    return r ? `${r.version_name} · #${r.version_code}` : `版本记录 #${id}`;
+  }
+
   const inputStyle: React.CSSProperties = { width: '100%', padding: '9px 11px', borderRadius: 10, border: '1px solid rgba(34,49,74,.2)', fontSize: 14, background: '#fff', color: '#22314a', boxSizing: 'border-box' };
 
   const pvOptions = [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6);
+  const selectedRelease = releases.find(r => String(r.id) === releaseId);
   const pickedTemplate = templates.find(t => String(t.id) === templatePick);
   const nowDate = new Date();
   const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -594,11 +686,15 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       <div style={card}>
         <h3 style={h3}>发布弹窗</h3>
         <p style={mut}>
-          普通弹窗：可配置图片、站内跳转、重点/紧凑样式、最多展示次数和重复间隔，后台记录查看与点击。位置征集：成员自愿共享城市 / 地区，本人点同意才定位，定位估算误差不超过 1000 米才采用，不存精确坐标。投票征集：成员选一项，后台看票数和名单。填写征集：成员填一段文字提交。报名：成员选参加 / 不参加，后台自动统计。远程刷新：不弹窗，成员在网站时会自动刷新到最新页面。可见范围可选全部 / 仅软件版 / 仅网页版 / 指定成员或保存的成员分组，支持有效期和撤回。定时发布按预约时间生效，成员在下一轮页面同步时收到；发布前可以预览，发布后可以催办。
+          普通弹窗：可配置图片、站内跳转、重点/紧凑样式、最多展示次数和重复间隔，后台记录查看与点击。位置征集：成员自愿共享城市 / 地区，本人点同意才定位，定位估算误差不超过 1000 米才采用，不存精确坐标。投票征集：成员选一项，后台看票数和名单。填写征集：成员填一段文字提交。报名：成员选参加 / 不参加，后台自动统计。软件版更新：选一个已发布版本，标题和更新说明自动带入，只发给软件版成员，成员端点「下载并更新」。远程刷新：不弹窗，成员在网站时会自动刷新到最新页面。可见范围可选全部 / 仅软件版 / 仅网页版 / 指定成员或保存的成员分组，支持有效期和撤回。定时发布按预约时间生效，成员在下一轮页面同步时收到；发布前可以预览，发布后可以催办。
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
-          <OptionSheet value={kind} options={KIND_OPTIONS} onChange={setKind} buttonText={KIND_LABEL[kind]} title="弹窗类型" buttonStyle={SHEET_BTN} />
-          <OptionSheet value={audience} options={AUDIENCE_OPTIONS} onChange={setAudience} buttonText={AUDIENCE_LABEL[audience]} title="可见范围" buttonStyle={SHEET_BTN} />
+          <OptionSheet value={kind} options={KIND_OPTIONS} onChange={handleKindChange} buttonText={KIND_LABEL[kind]} title="弹窗类型" buttonStyle={SHEET_BTN} />
+          {kind === 'app_update' ? (
+            <span style={{ ...SHEET_BTN, display: 'inline-flex', alignItems: 'center', opacity: .75, cursor: 'not-allowed' }}>仅软件版（软件版更新固定）</span>
+          ) : (
+            <OptionSheet value={audience} options={AUDIENCE_OPTIONS} onChange={setAudience} buttonText={AUDIENCE_LABEL[audience]} title="可见范围" buttonStyle={SHEET_BTN} />
+          )}
           <OptionSheet value={exp} options={EXP_OPTIONS} onChange={setExp} buttonText={EXP_OPTIONS.find(o => o.value === exp)?.label ?? '不过期'} title="有效期" buttonStyle={SHEET_BTN} />
           <OptionSheet value={whenMode} options={WHEN_OPTIONS} onChange={setWhenMode} buttonText={whenMode === 'later' ? '定时发布' : '立即发布'} title="发布时间" buttonStyle={SHEET_BTN} />
         </div>
@@ -617,6 +713,25 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             </div>
             <span style={{ fontSize: 12.5, color: '#817669' }}>到点自动发出，不用守着。</span>
           </div>
+        )}
+        {kind === 'app_update' && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 10px' }}>
+            <OptionSheet
+              value={releaseId}
+              options={releases.map(r => ({ value: String(r.id), label: `${r.version_name} · #${r.version_code}${r.force_update ? ' · 强制更新' : ''}` }))}
+              onChange={applyRelease}
+              buttonText={selectedRelease ? `版本：${selectedRelease.version_name}` : '选择已发布版本'}
+              title="选择软件版本"
+              buttonStyle={SHEET_BTN}
+            />
+            {selectedRelease && <span style={{ fontSize: 12.5, color: '#817669' }}>最低版本 {selectedRelease.min_code} · {new Date(selectedRelease.published_at).toLocaleDateString()}发布</span>}
+          </div>
+        )}
+        {kind === 'app_update' && releasesLoaded && releases.length === 0 && (
+          <p style={{ ...mut, margin: '0 0 10px' }}>还没有已发布的软件版本，先在「软件运营」里发布版本再来选。</p>
+        )}
+        {kind === 'app_update' && !releasesLoaded && (
+          <p style={{ ...mut, margin: '0 0 10px' }}>正在加载已发布版本…</p>
         )}
         {audience === 'selected' && (
           <div style={{ border: '1px solid rgba(34,49,74,.15)', borderRadius: 10, padding: '10px', marginBottom: 10, background: '#fff' }}>
@@ -654,14 +769,14 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <p style={{ ...mut, margin: '0 0 8px' }}>远程刷新不用填标题和正文，发布后成员的页面会自动刷新一次；谁刷新了会记在下面的回执名单里。</p>
         )}
         <input style={inputStyle} value={title} onChange={e => setTitle(e.target.value)} maxLength={60}
-          placeholder={kind === 'location' ? '标题（留空用「位置共享邀请」）' : kind === 'vote' ? '投票问题（标题，必填）' : '弹窗标题'} />
+          placeholder={kind === 'location' ? '标题（留空用「位置共享邀请」）' : kind === 'vote' ? '投票问题（标题，必填）' : kind === 'app_update' ? '标题（选版本后自动带入，可改）' : '弹窗标题'} />
         <textarea style={{ ...inputStyle, marginTop: 8, minHeight: 76, resize: 'vertical' }} value={body} onChange={e => setBody(e.target.value)} maxLength={500}
-          placeholder={kind === 'location' ? '说明为什么想收集大家的城市 / 地区（会显示在弹窗里）' : kind === 'vote' ? '补充说明（可留空）' : kind === 'form' ? '说明要收集什么（会显示在弹窗里）' : kind === 'signup' ? '活动说明：时间、地点、要带什么' : '弹窗正文'} />
+          placeholder={kind === 'location' ? '说明为什么想收集大家的城市 / 地区（会显示在弹窗里）' : kind === 'vote' ? '补充说明（可留空）' : kind === 'form' ? '说明要收集什么（会显示在弹窗里）' : kind === 'signup' ? '活动说明：时间、地点、要带什么' : kind === 'app_update' ? '更新说明（选版本后自动带入，可改）' : '弹窗正文'} />
         {kind === 'vote' && (
           <textarea style={{ ...inputStyle, marginTop: 8, minHeight: 88, resize: 'vertical' }} value={optionsText} onChange={e => setOptionsText(e.target.value)} maxLength={300}
             placeholder={'投票选项，一行一个，至少 2 个、最多 6 个\n例如：\n周六\n周日'} />
         )}
-        {kind === 'popup' && (
+        {(kind === 'popup' || kind === 'app_update') && (
           <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
             <input style={inputStyle} value={buttonLabel} onChange={e => setButtonLabel(e.target.value)} maxLength={12}
               placeholder="关闭按钮文字（默认「知道了」）" />
@@ -672,7 +787,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {actionUrl.trim() && <input style={inputStyle} value={actionLabel} onChange={e => setActionLabel(e.target.value)} maxLength={20}
               placeholder="跳转按钮文字，例如 查看详情" />}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <OptionSheet value={visualStyle} options={[{value:'standard',label:'标准样式'},{value:'highlight',label:'重点提醒'},{value:'compact',label:'紧凑样式'}]} onChange={setVisualStyle} buttonText={visualStyle==='highlight'?'重点提醒':visualStyle==='compact'?'紧凑样式':'标准样式'} title="弹窗样式" buttonStyle={SHEET_BTN} />
+              <OptionSheet value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={setVisualStyle} buttonText={VISUAL_STYLE_LABEL[visualStyle] ?? '标准样式'} title="弹窗样式" buttonStyle={SHEET_BTN} />
               <OptionSheet value={maxImpressions} options={[{value:'1',label:'显示 1 次'},{value:'2',label:'最多 2 次'},{value:'3',label:'最多 3 次'},{value:'5',label:'最多 5 次'}]} onChange={setMaxImpressions} buttonText={`最多显示 ${maxImpressions} 次`} title="展示次数" buttonStyle={SHEET_BTN} />
               <OptionSheet value={repeatIntervalHours} options={[{value:'1',label:'间隔 1 小时'},{value:'6',label:'间隔 6 小时'},{value:'12',label:'间隔 12 小时'},{value:'24',label:'间隔 24 小时'},{value:'72',label:'间隔 3 天'}]} onChange={setRepeatIntervalHours} buttonText={`间隔 ${repeatIntervalHours} 小时`} title="重复间隔" buttonStyle={SHEET_BTN} />
             </div>
@@ -717,6 +832,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             )}
             {row.image_url && <p style={{ ...mut, margin: '4px 0 0' }}>含图片 · {row.visual_style} 样式</p>}
             {row.action_url && <p style={{ ...mut, margin: '4px 0 0' }}>按钮跳转：{row.action_url}</p>}
+            {row.release_id != null && <p style={{ ...mut, margin: '4px 0 0' }}>关联软件版本：{releaseName(row.release_id)}</p>}
             <p style={{ ...mut, margin: '4px 0 0' }}>{countText(row)}</p>
             {row.poke_count > 0 && (
               <p style={{ ...mut, margin: '4px 0 0' }}>已催办 {row.poke_count} 次{pokeTargets(row).length > 0 ? ` · 上次只催了 ${pokeTargets(row).length} 人` : ''}</p>
@@ -819,7 +935,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       {preview && (
         <div className="bc-overlay" role="dialog" aria-modal="true" style={{ zIndex: 1400 }} onClick={() => setPreview(false)}>
           <div className={`bc-card bc-card--${visualStyle}`} onClick={e => e.stopPropagation()}>
-            {kind === 'popup' && imageUrl.trim() && <img className="bc-image" src={imageUrl} alt="" />}
+            {(kind === 'popup' || kind === 'app_update') && imageUrl.trim() && <img className="bc-image" src={imageUrl} alt="" />}
             <div className="bc-kicker">{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
             <h2 className="bc-title">{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</h2>
             {body.trim() && <p className="bc-body">{body}</p>}
@@ -829,6 +945,20 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                 {actionUrl.trim() && <button type="button" className="bc-primary" onClick={() => setPreview(false)}>{actionLabel.trim() || '查看详情'}</button>}
                 <button type="button" className={actionUrl.trim() ? 'bc-ghost' : 'bc-primary'} onClick={() => setPreview(false)}>{actionUrl.trim() ? '知道了' : (buttonLabel.trim() || '知道了')}</button>
               </div>
+            )}
+
+            {kind === 'app_update' && (
+              <>
+                {selectedRelease && (
+                  <p className="bc-note">
+                    版本 {selectedRelease.version_name} · #{selectedRelease.version_code}{selectedRelease.force_update ? ' · 强制更新' : ''} · 最低版本 {selectedRelease.min_code}
+                  </p>
+                )}
+                <div className="bc-actions">
+                  <button type="button" className="bc-primary" onClick={() => setPreview(false)}>下载并更新</button>
+                  <button type="button" className="bc-ghost" onClick={() => setPreview(false)}>{buttonLabel.trim() || '知道了'}</button>
+                </div>
+              </>
             )}
 
             {kind === 'location' && (

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateTimeField from './DateTimeField';
 import OptionSheet from './OptionSheet';
 import { confirmDialog, promptDialog } from '../lib/dialog';
-import { alog, card, h3, mut, rowBtn } from '../pages/admin/shared';
+import { alog } from '../pages/admin/shared';
+import AdminStatCard from './admin-pro/AdminStatCard';
 import {
   POSITION_REQUEST_STATUS_LABEL,
   STATUS_LABEL,
@@ -83,24 +84,6 @@ function toDateTimeLocal(value: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const inputStyle: React.CSSProperties = {
-  width: '100%', padding: '9px 11px', font: 'inherit', fontSize: 14, boxSizing: 'border-box',
-  border: '1px solid #d5dae0', borderRadius: 10, background: '#fff', color: '#20242a',
-};
-const labelStyle: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 5 };
-const fieldStyle: React.CSSProperties = { marginBottom: 10 };
-const btnStyle: React.CSSProperties = {
-  border: '1px solid #e2e8f0', borderRadius: 999, padding: '7px 16px', fontSize: 13.5,
-  background: '#fff', color: '#22314a', cursor: 'pointer',
-};
-const primaryBtnStyle: React.CSSProperties = {
-  ...btnStyle, background: '#f6c453', borderColor: '#f6c453', color: '#4a3716', fontWeight: 600,
-};
-const dangerBtnStyle: React.CSSProperties = { ...btnStyle, color: '#c44747', borderColor: '#f0d4d4' };
-const fullBannerStyle: React.CSSProperties = {
-  marginTop: 10, padding: '10px 14px', fontSize: 13.5, lineHeight: 1.6, color: '#4a3716',
-  background: '#fdf6e7', border: '1px solid #f0dfae', borderRadius: 12,
-};
 
 interface InterviewDraft { at: string; note: string; }
 
@@ -484,43 +467,48 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   }
 
   return (
-    <div>
-      <div style={card}>
-        <h3 style={h3}>招聘管理 · 瑞氏集团有限公司</h3>
-        <p style={mut}>公开职位在 qianzhi.pw/jobs 上，游客不用登录就能看和应聘。名额满了的职位自动显示“已满”，不能再报名；审核通过后发录用通知邮件到应聘者的 QQ 邮箱。</p>
-        {loading ? <p style={mut}>正在加载…</p> : null}
-        {err ? <p style={{ ...mut, color: '#c44747' }}>{err}</p> : null}
+    <div style={{ display: 'grid', gap: 12 }}>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div>
+            <h2 className="admin-pro-panel-title">招聘管理 · 瑞氏集团有限公司</h2>
+            <p className="admin-pro-panel-sub">公开职位在 qianzhi.pw/jobs 上，游客不用登录就能看和应聘。名额满了的职位自动显示“已满”，不能再报名；审核通过后发录用通知邮件到应聘者的 QQ 邮箱。</p>
+          </div>
+          <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
+            <button type="button" className="mini ghost" onClick={() => { setMsg(''); void load(positionFilter, statusFilter, requestFilter); }}>刷新</button>
+            <button type="button" className="mini" onClick={() => setForm({ ...EMPTY_FORM })}>新增职位</button>
+          </div>
+        </div>
+        {loading ? <p className="admin-pro-panel-sub">正在加载…</p> : null}
+        {err ? <p className="admin-pro-panel-sub" style={{ color: '#c44747' }}>{err}</p> : null}
         {stats && (
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 10, fontSize: 14 }}>
-            <span>职位 <b>{stats.total_positions}</b> 个（开放 <b>{stats.open_positions}</b>）</span>
-            <span>申请 <b>{stats.total_applications}</b> 条</span>
-            <span>待审核 <b>{pendingCount}</b> 条</span>
-            <span>已通过 <b>{stats.approved}</b> 人</span>
-            <span>未通过 <b>{stats.rejected}</b> 人</span>
+          <div className="admin-pro-stat-grid" aria-label="招聘汇总">
+            <AdminStatCard label="职位" value={String(stats.total_positions)} unit="个" hint={`开放 ${stats.open_positions} 个`} />
+            <AdminStatCard label="申请" value={String(stats.total_applications)} unit="条" hint="全部应聘申请" />
+            <AdminStatCard label="待审核" value={String(pendingCount)} unit="条" hint="点下方列表逐份审核" />
+            <AdminStatCard label="已通过" value={String(stats.approved)} unit="人" hint="已发录用通知" />
+            <AdminStatCard label="未通过" value={String(stats.rejected)} unit="人" hint="已驳回的申请" />
           </div>
         )}
         {fullPositions.length > 0 && (
-          <div style={fullBannerStyle}>
-            以下职位已招满，前台已显示“已满”，不能再报名：{fullPositions.map(p => p.title).join('、')}。
+          <div className="admin-pro-callout">
+            <span className="admin-pro-callout-title">以下职位已招满，前台已显示“已满”，不能再报名：</span>
+            {fullPositions.map(p => p.title).join('、')}。
           </div>
         )}
-        <div style={rowBtn}>
-          <button type="button" style={btnStyle} onClick={() => { setMsg(''); void load(positionFilter, statusFilter, requestFilter); }}>刷新</button>
-          <button type="button" style={primaryBtnStyle} onClick={() => setForm({ ...EMPTY_FORM })}>新增职位</button>
-        </div>
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>关闭时间</h3>
-        <p style={mut}>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">关闭时间</h3>
+        <p className="admin-pro-panel-sub">
           {closeAt
             ? isRecruitClosed(closeAt)
               ? `当前：已结束（关闭时间 ${formatDateTime(closeAt)}，北京时间），前台不再接受新申请。`
               : `当前：将于 ${formatDateTime(closeAt)}（北京时间）截止报名，前台正在显示截止时间。`
             : '当前：未设置关闭时间，正常开放招聘。'}
         </p>
-        <div style={fieldStyle}>
-          <label style={labelStyle}>关闭时间</label>
+        <div className="admin-pro-field">
+          <label>关闭时间</label>
           <DateTimeField
             value={closeDraft}
             onChange={setCloseDraft}
@@ -528,13 +516,13 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             placeholder="选择关闭日期和时间"
           />
         </div>
-        <p style={mut}>到了关闭时间，招聘板块自动关闭，不再接受新申请；已提交的申请照常审核，进度查询不受影响。</p>
-        <div style={rowBtn}>
-          <button type="button" style={primaryBtnStyle} disabled={closeBusy} onClick={() => void handleSaveCloseAt()}>
+        <p className="admin-pro-panel-sub">到了关闭时间，招聘板块自动关闭，不再接受新申请；已提交的申请照常审核，进度查询不受影响。</p>
+        <div className="admin-pro-actions-row">
+          <button type="button" className="mini" disabled={closeBusy} onClick={() => void handleSaveCloseAt()}>
             {closeBusy ? '保存中…' : '保存关闭时间'}
           </button>
           {closeAt && (
-            <button type="button" style={dangerBtnStyle} disabled={closeBusy} onClick={() => void handleClearCloseAt()}>
+            <button type="button" className="mini danger" disabled={closeBusy} onClick={() => void handleClearCloseAt()}>
               清除（重新开放）
             </button>
           )}
@@ -542,85 +530,85 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
       </div>
 
       {form && (
-        <div style={card}>
-          <h3 style={h3}>{form.id === null ? '新增职位' : `编辑职位：${form.title}`}</h3>
-          <div style={fieldStyle}>
-            <label style={labelStyle} htmlFor="rc-title">职位名称 *</label>
-            <input id="rc-title" style={inputStyle} value={form.title} maxLength={30} onChange={e => setForm({ ...form, title: e.target.value })} />
+        <div className="admin-pro-panel">
+          <h3 className="admin-pro-panel-title">{form.id === null ? '新增职位' : `编辑职位：${form.title}`}</h3>
+          <div className="admin-pro-field">
+            <label htmlFor="rc-title">职位名称 *</label>
+            <input id="rc-title" value={form.title} maxLength={30} onChange={e => setForm({ ...form, title: e.target.value })} />
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ ...fieldStyle, flex: '1 1 140px' }}>
-              <label style={labelStyle} htmlFor="rc-dept">部门 *</label>
-              <input id="rc-dept" style={inputStyle} value={form.department} maxLength={20} onChange={e => setForm({ ...form, department: e.target.value })} placeholder="例如：技术" />
+            <div className="admin-pro-field" style={{ flex: '1 1 140px' }}>
+              <label htmlFor="rc-dept">部门 *</label>
+              <input id="rc-dept" value={form.department} maxLength={20} onChange={e => setForm({ ...form, department: e.target.value })} placeholder="例如：技术" />
             </div>
-            <div style={{ ...fieldStyle, flex: '1 1 100px' }}>
-              <label style={labelStyle} htmlFor="rc-quota">名额 *</label>
-              <input id="rc-quota" style={inputStyle} type="number" min={0} max={100} value={form.quota} onChange={e => setForm({ ...form, quota: e.target.value })} />
+            <div className="admin-pro-field" style={{ flex: '1 1 100px' }}>
+              <label htmlFor="rc-quota">名额 *</label>
+              <input id="rc-quota" type="number" min={0} max={100} value={form.quota} onChange={e => setForm({ ...form, quota: e.target.value })} />
             </div>
-            <div style={{ ...fieldStyle, flex: '1 1 100px' }}>
-              <label style={labelStyle} htmlFor="rc-order">排序</label>
-              <input id="rc-order" style={inputStyle} type="number" value={form.sortOrder} onChange={e => setForm({ ...form, sortOrder: e.target.value })} />
+            <div className="admin-pro-field" style={{ flex: '1 1 100px' }}>
+              <label htmlFor="rc-order">排序</label>
+              <input id="rc-order" type="number" value={form.sortOrder} onChange={e => setForm({ ...form, sortOrder: e.target.value })} />
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ ...fieldStyle, flex: '1 1 140px' }}>
-              <label style={labelStyle} htmlFor="rc-sal-min">薪资下限（元/月，可空）</label>
-              <input id="rc-sal-min" style={inputStyle} type="number" min={0} value={form.salaryMin} onChange={e => setForm({ ...form, salaryMin: e.target.value })} placeholder="面议可留空" />
+            <div className="admin-pro-field" style={{ flex: '1 1 140px' }}>
+              <label htmlFor="rc-sal-min">薪资下限（元/月，可空）</label>
+              <input id="rc-sal-min" type="number" min={0} value={form.salaryMin} onChange={e => setForm({ ...form, salaryMin: e.target.value })} placeholder="面议可留空" />
             </div>
-            <div style={{ ...fieldStyle, flex: '1 1 140px' }}>
-              <label style={labelStyle} htmlFor="rc-sal-max">薪资上限（元/月，可空）</label>
-              <input id="rc-sal-max" style={inputStyle} type="number" min={0} value={form.salaryMax} onChange={e => setForm({ ...form, salaryMax: e.target.value })} placeholder="面议可留空" />
+            <div className="admin-pro-field" style={{ flex: '1 1 140px' }}>
+              <label htmlFor="rc-sal-max">薪资上限（元/月，可空）</label>
+              <input id="rc-sal-max" type="number" min={0} value={form.salaryMax} onChange={e => setForm({ ...form, salaryMax: e.target.value })} placeholder="面议可留空" />
             </div>
           </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle} htmlFor="rc-desc">职位描述</label>
-            <textarea id="rc-desc" style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }} value={form.description} maxLength={2000} onChange={e => setForm({ ...form, description: e.target.value })} />
+          <div className="admin-pro-field">
+            <label htmlFor="rc-desc">职位描述</label>
+            <textarea id="rc-desc" style={{ minHeight: 72, resize: 'vertical', width: '100%', boxSizing: 'border-box' }} value={form.description} maxLength={2000} onChange={e => setForm({ ...form, description: e.target.value })} />
           </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle} htmlFor="rc-req">任职要求</label>
-            <textarea id="rc-req" style={{ ...inputStyle, minHeight: 72, resize: 'vertical' }} value={form.requirements} maxLength={2000} onChange={e => setForm({ ...form, requirements: e.target.value })} />
+          <div className="admin-pro-field">
+            <label htmlFor="rc-req">任职要求</label>
+            <textarea id="rc-req" style={{ minHeight: 72, resize: 'vertical', width: '100%', boxSizing: 'border-box' }} value={form.requirements} maxLength={2000} onChange={e => setForm({ ...form, requirements: e.target.value })} />
           </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle} htmlFor="rc-holders">任职人（已入职人员）</label>
-            <input id="rc-holders" style={inputStyle} value={form.holders} maxLength={500} onChange={e => setForm({ ...form, holders: e.target.value })} placeholder="例如：王瑞、李柯，多个名字用顿号隔开" />
-            <p style={{ ...mut, margin: '4px 0 0' }}>任职人会算进已占名额：名额占满后前台显示“已满员”，不能再报名；留空表示暂无任职人员。</p>
+          <div className="admin-pro-field">
+            <label htmlFor="rc-holders">任职人（已入职人员）</label>
+            <input id="rc-holders" value={form.holders} maxLength={500} onChange={e => setForm({ ...form, holders: e.target.value })} placeholder="例如：王瑞、李柯，多个名字用顿号隔开" />
+            <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>任职人会算进已占名额：名额占满后前台显示“已满员”，不能再报名；留空表示暂无任职人员。</p>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, marginBottom: 12 }}>
             <input type="checkbox" checked={form.isOpen} onChange={e => setForm({ ...form, isOpen: e.target.checked })} />
             对外开放招聘（关掉后游客看不到这个职位，也不能再报名）
           </label>
-          <div style={rowBtn}>
-            <button type="button" style={primaryBtnStyle} disabled={saving} onClick={() => void handleSavePosition()}>
+          <div className="admin-pro-actions-row">
+            <button type="button" className="mini" disabled={saving} onClick={() => void handleSavePosition()}>
               {saving ? '保存中…' : '保存职位'}
             </button>
-            <button type="button" style={btnStyle} onClick={() => setForm(null)}>取消</button>
+            <button type="button" className="mini ghost" onClick={() => setForm(null)}>取消</button>
           </div>
         </div>
       )}
 
-      <div style={card}>
-        <h3 style={h3}>各职位招录情况</h3>
-        {positions.length === 0 ? <p style={mut}>暂无职位，先新增一个。</p> : positions.map(p => {
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">各职位招录情况</h3>
+        {positions.length === 0 ? <p className="admin-pro-panel-sub">暂无职位，先新增一个。</p> : <div className="admin-pro-list">{positions.map(p => {
           const holders = p.holder_names ?? [];
           const occupied = p.approved_count + holders.length;
           const remaining = Math.max(0, p.quota - occupied);
           const rate = p.total_count > 0 ? `${Math.round((p.approved_count / p.total_count) * 100)}%` : '—';
           return (
-            <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13.5, lineHeight: 2, flexWrap: 'wrap' }}>
-              <span>
+            <div key={p.id} className="admin-pro-list-row">
+              <span style={{ flex: 1, minWidth: 0 }}>
                 <b>{p.title}</b>（{p.department}）· {salaryText(p)} · 名额 {p.quota} · 已招 {occupied}{holders.length > 0 ? `（通过 ${p.approved_count} + 任职 ${holders.length}）` : ''} · 待审 {p.pending_count} · 收到 {p.total_count} 份 · 通过率 {rate}
                 {holders.length > 0 ? ` · 任职：${holders.join('、')}` : ''}
                 {p.is_open ? (remaining === 0 ? ' · 已满' : ` · 还剩 ${remaining}`) : ' · 已关闭'}
               </span>
-              <button type="button" style={btnStyle} onClick={() => setForm(toForm(p))}>编辑</button>
+              <button type="button" className="mini ghost" onClick={() => setForm(toForm(p))}>编辑</button>
             </div>
           );
-        })}
+        })}</div>}
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>新增岗位申请</h3>
-        <p style={mut}>访客在招聘页“申请新增岗位”提交的都在这里审核。通过后自动在职位列表里新增该职位（名额 1 人，开放招聘）；驳回只记在后台，不通知申请人。</p>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">新增岗位申请</h3>
+        <p className="admin-pro-panel-sub">访客在招聘页“申请新增岗位”提交的都在这里审核。通过后自动在职位列表里新增该职位（名额 1 人，开放招聘）；驳回只记在后台，不通知申请人。</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
           <OptionSheet title="选择状态" value={requestFilter}
             options={[
@@ -633,29 +621,29 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             buttonText={requestFilter === 'all' ? '全部状态' : POSITION_REQUEST_STATUS_LABEL[requestFilter as 'pending' | 'approved' | 'rejected']} />
         </div>
         {requests.length === 0 ? (
-          <p style={mut}>没有符合条件的申请。</p>
+          <p className="admin-pro-panel-sub">没有符合条件的申请。</p>
         ) : requests.map(req => (
-          <div key={req.id} style={{ borderTop: '1px solid #eef2f7', padding: '12px 0' }}>
+          <div key={req.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', padding: '12px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
               <span><b>{req.title}</b> · {req.department} · {salaryText(req)} · {req.qq_email}</span>
-              <span style={{ fontSize: 13, color: req.status === 'approved' ? '#23845b' : req.status === 'rejected' ? '#737b86' : '#a96f19' }}>
+              <span className={'admin-pro-status-pill ' + (req.status === 'approved' ? 'is-healthy' : req.status === 'rejected' ? 'is-waiting' : 'is-warning')}>
                 {POSITION_REQUEST_STATUS_LABEL[req.status]}{req.reviewed_at ? ` · ${formatDate(req.reviewed_at)}` : ''}
               </span>
             </div>
-            {req.description ? <p style={{ ...mut, margin: '6px 0 0' }}>岗位描述：{req.description}</p> : null}
-            {req.admin_note ? <p style={{ ...mut, margin: '4px 0 0' }}>备注：{req.admin_note}</p> : null}
-            <p style={{ ...mut, margin: '4px 0 0' }}>
+            {req.description ? <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>岗位描述：{req.description}</p> : null}
+            {req.admin_note ? <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>备注：{req.admin_note}</p> : null}
+            <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>
               申请于 {formatDate(req.created_at)}
               {req.status === 'approved' && req.created_position_id !== null ? (
                 <> · 已加上：<a href={`https://qianzhi.pw/#/jobs/${req.created_position_id}`} target="_blank" rel="noreferrer">在前台查看这个职位</a></>
               ) : null}
             </p>
             {req.status === 'pending' && (
-              <div style={rowBtn}>
-                <button type="button" style={primaryBtnStyle} disabled={requestBusyId === req.id} onClick={() => void handleReviewRequest(req, 'approved')}>
+              <div className="admin-pro-actions-row">
+                <button type="button" className="mini" disabled={requestBusyId === req.id} onClick={() => void handleReviewRequest(req, 'approved')}>
                   {requestBusyId === req.id ? '处理中…' : '通过并新增职位'}
                 </button>
-                <button type="button" style={dangerBtnStyle} disabled={requestBusyId === req.id} onClick={() => void handleReviewRequest(req, 'rejected')}>
+                <button type="button" className="mini danger" disabled={requestBusyId === req.id} onClick={() => void handleReviewRequest(req, 'rejected')}>
                   驳回
                 </button>
               </div>
@@ -664,21 +652,21 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
         ))}
       </div>
 
-      <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <h3 style={{ ...h3, margin: 0 }}>招聘看板</h3>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <h3 className="admin-pro-panel-title" style={{ margin: 0 }}>招聘看板</h3>
           <button type="button" className="mini ghost" onClick={() => setKanbanOpen(v => !v)}>
             {kanbanOpen ? '收起看板' : '展开看板'}
           </button>
         </div>
         {kanbanOpen && <>
-          <p style={mut}>每职位一条流水线：从收到简历到录用。卡片显示当前岗位、停留时长与下次面试；待审核的卡片可直接通过或驳回（与下方列表同一审核流程，通过后照常发录用邮件）。</p>
+          <p className="admin-pro-panel-sub">每职位一条流水线：从收到简历到录用。卡片显示当前岗位、停留时长与下次面试；待审核的卡片可直接通过或驳回（与下方列表同一审核流程，通过后照常发录用邮件）。</p>
           {pipelineByPosition.length > 0 && (
             <div style={{ marginBottom: 10 }}>
               {pipelineByPosition.map(({ position, counts }) => (
-                <div key={position.id} style={{ fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid #f8fafc', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div key={position.id} style={{ fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid rgba(43,33,19,.08)', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <strong>{position.title}</strong>
-                  <span style={mut}>收到简历 {counts.pending} · 已约面试 {counts.interview} · 已录用 {counts.approved} · 未通过 {counts.rejected}</span>
+                  <span className="admin-pro-panel-sub">收到简历 {counts.pending} · 已约面试 {counts.interview} · 已录用 {counts.approved} · 未通过 {counts.rejected}</span>
                 </div>
               ))}
             </div>
@@ -687,23 +675,23 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             {KANBAN_STAGES.map(stage => (
               <div key={stage.id} className="opsx-kanban-col">
                 <h4><span>{stage.label}</span><span style={{ color: '#64748b' }}>{kanbanByStage[stage.id].length}</span></h4>
-                {kanbanByStage[stage.id].length === 0 && <p style={{ ...mut, margin: 0 }}>暂无</p>}
+                {kanbanByStage[stage.id].length === 0 && <p className="admin-pro-panel-sub" style={{ margin: 0 }}>暂无</p>}
                 {kanbanByStage[stage.id].map(app => (
                   <div key={app.id} className="opsx-kanban-card">
                     <div style={{ fontSize: 13.5, fontWeight: 700 }}>{app.name}</div>
-                    <div style={{ ...mut, fontSize: 11.5, marginTop: 3 }}>
+                    <div className="admin-pro-panel-sub" style={{ fontSize: 11.5, marginTop: 3 }}>
                       {app.position_title} · 停留 {dwellDays(app.created_at)} 天
                     </div>
-                    <div style={{ ...mut, fontSize: 11.5 }}>
+                    <div className="admin-pro-panel-sub" style={{ fontSize: 11.5 }}>
                       {app.interview_at ? `下次面试：${formatDateTime(app.interview_at)}` : '未安排面试'}
                     </div>
-                    <div style={{ ...mut, fontSize: 11.5 }}>{app.qq_email}</div>
+                    <div className="admin-pro-panel-sub" style={{ fontSize: 11.5 }}>{app.qq_email}</div>
                     {app.status === 'pending' && (
                       <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                        <button type="button" style={primaryBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'approved')}>
+                        <button type="button" className="mini" disabled={busyId === app.id} onClick={() => void handleReview(app, 'approved')}>
                           {busyId === app.id ? '处理中…' : '通过'}
                         </button>
-                        <button type="button" style={dangerBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'rejected')}>
+                        <button type="button" className="mini danger" disabled={busyId === app.id} onClick={() => void handleReview(app, 'rejected')}>
                           驳回
                         </button>
                       </div>
@@ -716,8 +704,8 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
         </>}
       </div>
 
-      <div style={card}>
-        <h3 style={h3}>应聘申请</h3>
+      <div className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">应聘申请</h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
           <OptionSheet title="选择职位" value={positionFilter} options={positionOptions} onChange={setPositionFilter}
             buttonText={positionFilter === 'all' ? '全部职位' : (positions.find(p => String(p.id) === positionFilter)?.title ?? '全部职位')} />
@@ -742,24 +730,24 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
           </label>
         )}
         {selectedIds.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, padding: '10px 12px', background: '#fdf6e7', border: '1px solid #f0dfae', borderRadius: 12, fontSize: 13.5 }}>
+          <div className="admin-pro-callout" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13.5 }}>
             <span>已选 <b>{selectedIds.length}</b> 份</span>
-            <button type="button" style={primaryBtnStyle} disabled={batchBusy} onClick={() => void handleBatchReview('approved')}>
+            <button type="button" className="mini" disabled={batchBusy} onClick={() => void handleBatchReview('approved')}>
               {batchBusy ? '处理中…' : '批量通过'}
             </button>
-            <button type="button" style={dangerBtnStyle} disabled={batchBusy} onClick={() => void handleBatchReview('rejected')}>
+            <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void handleBatchReview('rejected')}>
               批量驳回
             </button>
-            <button type="button" style={btnStyle} onClick={() => setSelectedIds([])}>取消选择</button>
+            <button type="button" className="mini ghost" onClick={() => setSelectedIds([])}>取消选择</button>
           </div>
         )}
         {applications.length === 0 ? (
-          <p style={mut}>没有符合条件的申请。</p>
+          <p className="admin-pro-panel-sub">没有符合条件的申请。</p>
         ) : applications.map(app => {
           const draft = interviewDrafts[app.id] ?? { at: toDateTimeLocal(app.interview_at), note: app.interview_note ?? '' };
           const interviewEditorOpen = interviewOpen[app.id] ?? false;
           return (
-            <div key={app.id} style={{ borderTop: '1px solid #eef2f7', padding: '12px 0' }}>
+            <div key={app.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', padding: '12px 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
                 <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                   {app.status === 'pending' && (
@@ -773,16 +761,16 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
                   )}
                   <span><b>{app.name}</b> · {app.position_title} · {app.qq_email}{app.phone ? ` · ${app.phone}` : ''}</span>
                 </span>
-                <span style={{ fontSize: 13, color: app.status === 'approved' ? '#23845b' : app.status === 'rejected' ? '#737b86' : '#a96f19' }}>
+                <span className={'admin-pro-status-pill ' + (app.status === 'approved' ? 'is-healthy' : app.status === 'rejected' ? 'is-waiting' : 'is-warning')}>
                   {STATUS_LABEL[app.status]}{app.reviewed_at ? ` · ${formatDate(app.reviewed_at)}` : ''}{app.email_status === 'sent' ? ' · 邮件已发' : app.email_status === 'failed' ? ' · 邮件发送失败' : ''}
                 </span>
               </div>
-              {app.intro ? <p style={{ ...mut, margin: '6px 0 0' }}>自我介绍：{app.intro}</p> : null}
-              {app.experience ? <p style={{ ...mut, margin: '4px 0 0' }}>工作经历：{app.experience}</p> : null}
-              {app.admin_note ? <p style={{ ...mut, margin: '4px 0 0' }}>备注：{app.admin_note}</p> : null}
-              <p style={{ ...mut, margin: '4px 0 0' }}>申请于 {formatDate(app.created_at)}</p>
+              {app.intro ? <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>自我介绍：{app.intro}</p> : null}
+              {app.experience ? <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>工作经历：{app.experience}</p> : null}
+              {app.admin_note ? <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>备注：{app.admin_note}</p> : null}
+              <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>申请于 {formatDate(app.created_at)}</p>
               {app.status === 'approved' && (
-                <p style={{ ...mut, margin: '4px 0 0' }}>
+                <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>
                   {app.interview_at
                     ? <>面试时间：{formatDateTime(app.interview_at)}{app.interview_note ? `（${app.interview_note}）` : ''}</>
                     : '尚未安排面试。'}
@@ -790,25 +778,26 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
               )}
               {app.status !== 'rejected' && (
                 <div style={{ marginTop: 8 }}>
-                  <button type="button" style={btnStyle} onClick={() => openInterviewEditor(app)}>
+                  <button type="button" className="mini ghost" onClick={() => openInterviewEditor(app)}>
                     {app.status === 'approved'
                       ? (interviewEditorOpen ? '收起面试设置' : '修改面试时间')
                       : (interviewEditorOpen ? '收起面试设置' : '设置面试时间（通过时一并保存）')}
                   </button>
                   {interviewEditorOpen && (
                     <div style={{ marginTop: 8 }}>
-                      <label style={labelStyle}>面试时间</label>
-                      <DateTimeField
-                        value={draft.at}
-                        onChange={v => setInterviewDraft(app.id, { at: v })}
-                        mode="datetime"
-                        placeholder="选择面试日期和时间"
-                      />
-                      <div style={fieldStyle}>
-                        <label style={labelStyle} htmlFor={`rc-iv-note-${app.id}`}>面试说明（可选）</label>
+                      <div className="admin-pro-field">
+                        <label>面试时间</label>
+                        <DateTimeField
+                          value={draft.at}
+                          onChange={v => setInterviewDraft(app.id, { at: v })}
+                          mode="datetime"
+                          placeholder="选择面试日期和时间"
+                        />
+                      </div>
+                      <div className="admin-pro-field">
+                        <label htmlFor={`rc-iv-note-${app.id}`}>面试说明（可选）</label>
                         <input
                           id={`rc-iv-note-${app.id}`}
-                          style={inputStyle}
                           value={draft.note}
                           maxLength={500}
                           onChange={e => setInterviewDraft(app.id, { note: e.target.value })}
@@ -816,10 +805,10 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
                         />
                       </div>
                       {app.status === 'approved' && (
-                        <div style={rowBtn}>
+                        <div className="admin-pro-actions-row">
                           <button
                             type="button"
-                            style={primaryBtnStyle}
+                            className="mini"
                             disabled={interviewBusyId === app.id}
                             onClick={() => void handleSaveInterview(app)}
                           >
@@ -828,7 +817,7 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
                           {app.interview_at && (
                             <button
                               type="button"
-                              style={dangerBtnStyle}
+                              className="mini danger"
                               disabled={interviewBusyId === app.id}
                               onClick={() => {
                                 const cleared: InterviewDraft = { at: '', note: '' };
@@ -842,30 +831,30 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
                         </div>
                       )}
                       {app.status === 'pending' && (
-                        <p style={{ ...mut, margin: '4px 0 0' }}>面试时间会在点“通过”时一并保存，并写进录用通知邮件里。</p>
+                        <p className="admin-pro-panel-sub" style={{ margin: '4px 0 0' }}>面试时间会在点“通过”时一并保存，并写进录用通知邮件里。</p>
                       )}
                     </div>
                   )}
                 </div>
               )}
-              <div style={rowBtn}>
+              <div className="admin-pro-actions-row">
                 {app.status === 'pending' && (
                   <>
-                    <button type="button" style={primaryBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'approved')}>
+                    <button type="button" className="mini" disabled={busyId === app.id} onClick={() => void handleReview(app, 'approved')}>
                       {busyId === app.id ? '处理中…' : '通过并发送录用邮件'}
                     </button>
-                    <button type="button" style={dangerBtnStyle} disabled={busyId === app.id} onClick={() => void handleReview(app, 'rejected')}>
+                    <button type="button" className="mini danger" disabled={busyId === app.id} onClick={() => void handleReview(app, 'rejected')}>
                       驳回
                     </button>
                   </>
                 )}
                 {app.status === 'approved' && app.email_status !== 'sent' && (
-                  <button type="button" style={btnStyle} disabled={mailBusyId === app.id} onClick={() => void handleSendMail(app)}>
+                  <button type="button" className="mini ghost" disabled={mailBusyId === app.id} onClick={() => void handleSendMail(app)}>
                     {mailBusyId === app.id ? '发送中…' : '重发录用邮件'}
                   </button>
                 )}
                 {app.status === 'rejected' && app.email_status !== 'sent' && (
-                  <button type="button" style={btnStyle} disabled={mailBusyId === app.id} onClick={() => void handleSendMail(app)}>
+                  <button type="button" className="mini ghost" disabled={mailBusyId === app.id} onClick={() => void handleSendMail(app)}>
                     {mailBusyId === app.id ? '发送中…' : '发送婉拒邮件'}
                   </button>
                 )}

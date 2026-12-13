@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
-import { card, h3, mut } from '../pages/admin/shared';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 /**
  * 音乐共享账号：管理员扫码绑定自己的五平台账号，
@@ -127,9 +127,9 @@ const primaryBtn: React.CSSProperties = {
   boxShadow: '0 6px 16px rgba(191,103,31,.28)',
 };
 const ghostBtn: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 999,
+  border: '1px solid #e2e8f0', borderRadius: 999,
   padding: '9px 16px', minHeight: 40, fontSize: 13.5,
-  background: 'var(--admin-surface, #ffffff)', color: 'inherit', cursor: 'pointer',
+  background: '#ffffff', color: '#2b2113', cursor: 'pointer',
 };
 const dangerBtn: React.CSSProperties = {
   ...ghostBtn, borderColor: 'rgba(176,64,79,.4)', color: '#b0404f',
@@ -338,10 +338,10 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
   }
 
   return (
-    <div style={{ boxSizing: 'border-box', maxWidth: '100%' }}>
-      <div style={card}>
-        <h3 style={h3}>音乐共享账号</h3>
-        <p style={{ ...mut, margin: 0 }}>
+    <div style={{ boxSizing: 'border-box', maxWidth: '100%', display: 'grid', gap: 12 }}>
+      <div className="admin-pro-panel">
+        <h2 className="admin-pro-panel-title">音乐共享账号</h2>
+        <p className="admin-pro-panel-sub" style={{ margin: 0 }}>
           共享账号只供大家搜歌试听，下载仍需登录本站且只下免费完整版。
           绑定时用你自己的平台账号扫码：点「生成二维码」，再用对应平台的 App 扫码确认。
           每个平台绑一个账号即可，停用或解绑后大家就用不了这个平台的共享搜歌试听。
@@ -352,34 +352,26 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
           </button>
         </div>
         {!loading && providers.length > 0 && (
-          <div className="opsx-stat-grid" style={{ marginTop: 12 }}>
-            <div className="opsx-stat">
-              <div className="opsx-stat-label">已绑定平台</div>
-              <div className="opsx-stat-value">{providers.filter(p => p.bound).length} / {providers.length}</div>
-              <div className="opsx-stat-sub">五平台共享账号，按平台分组管理</div>
-            </div>
-            <div className="opsx-stat">
-              <div className="opsx-stat-label">启用中</div>
-              <div className="opsx-stat-value">{providers.filter(p => p.bound && p.enabled).length} 个</div>
-              <div className="opsx-stat-sub">停用的平台不参与搜歌试听</div>
-            </div>
+          <div className="admin-pro-stat-grid" style={{ marginTop: 12 }} aria-label="共享账号汇总">
+            <AdminStatCard label="已绑定平台" value={`${providers.filter(p => p.bound).length} / ${providers.length}`} hint="五平台共享账号，按平台分组管理" />
+            <AdminStatCard label="启用中" value={`${providers.filter(p => p.bound && p.enabled).length} 个`} hint="停用的平台不参与搜歌试听" />
           </div>
         )}
       </div>
 
       {loading && providers.length === 0 && (
-        <div style={card}><p style={{ ...mut, margin: 0 }}>正在读取共享账号状态…</p></div>
+        <div className="admin-pro-panel"><p className="admin-pro-panel-sub" style={{ margin: 0 }}>正在读取共享账号状态…</p></div>
       )}
       {!loading && loadErr && (
-        <div style={card}>
-          <p style={{ ...mut, margin: 0, color: '#b0404f' }}>{loadErr}</p>
+        <div className="admin-pro-panel">
+          <p className="admin-pro-panel-sub" style={{ margin: 0, color: '#b0404f' }}>{loadErr}</p>
           <div style={{ marginTop: 10 }}>
             <button type="button" style={{ ...primaryBtn }} onClick={() => void load()}>重新读取</button>
           </div>
         </div>
       )}
       {!loading && !loadErr && providers.length === 0 && (
-        <div style={card}><p style={{ ...mut, margin: 0 }}>服务端还没有返回可绑定的平台，请稍后刷新再看。</p></div>
+        <div className="admin-pro-panel"><p className="admin-pro-panel-sub" style={{ margin: 0 }}>服务端还没有返回可绑定的平台，请稍后刷新再看。</p></div>
       )}
 
       <div style={{
@@ -392,14 +384,10 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
           const qrActive = qrHere !== null
             && (qrHere.phase === 'loading' || qrHere.phase === 'waiting' || qrHere.phase === 'scanned');
           return (
-            <section key={p.provider} style={{ ...card, marginBottom: 0, boxSizing: 'border-box', minWidth: 0 }}>
+            <section key={p.provider} className="admin-pro-panel" style={{ marginBottom: 0, boxSizing: 'border-box', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h3 style={{ ...h3, margin: 0, flex: '1 1 auto', minWidth: 0 }}>{labelOf(p)}</h3>
-                <span style={{
-                  fontSize: 12, fontWeight: 650, borderRadius: 999, padding: '3px 10px',
-                  color: p.bound ? (p.enabled ? '#2e7d32' : '#7a6f5d') : '#b0404f',
-                  background: p.bound ? (p.enabled ? 'rgba(46,125,50,.1)' : 'rgba(122,111,93,.12)') : 'rgba(176,64,79,.08)',
-                }}>
+                <h3 className="admin-pro-panel-title" style={{ margin: 0, flex: '1 1 auto', minWidth: 0 }}>{labelOf(p)}</h3>
+                <span className={'admin-pro-status-pill ' + (p.bound ? (p.enabled ? 'is-healthy' : 'is-waiting') : 'is-error')}>
                   {p.bound ? (p.enabled ? '已绑定 · 启用中' : '已绑定 · 已停用') : '未绑定'}
                 </span>
               </div>
@@ -430,17 +418,17 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
                       <div style={{ fontSize: 14.5, fontWeight: 700, overflowWrap: 'anywhere' }}>
                         {p.nickname || '（平台未返回昵称）'}
                       </div>
-                      <div style={mut}>绑定于 {fmtTime(p.boundAt)}</div>
+                      <div className="admin-pro-panel-sub">绑定于 {fmtTime(p.boundAt)}</div>
                     </div>
                   </div>
-                  <p style={{ ...mut, margin: '10px 0 0' }}>
+                  <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>
                     用量：搜歌 {p.usageSearch ?? 0} 次 · 试听 {p.usagePreview ?? 0} 次
                     <br />
                     最近使用：{fmtTime(p.lastUsedAt)}
                   </p>
                 </div>
               ) : (
-                <p style={{ ...mut, margin: '10px 0 0' }}>
+                <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>
                   还没绑定。生成二维码后，用你自己的{labelOf(p)}账号扫码即可。
                 </p>
               )}
@@ -496,31 +484,23 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
 
               {/* 凭证详情抽屉：掩码显示，密码/Token 永不展示。 */}
               {drawerProvider === p.provider && (
-                <dl className="opsx-drawer">
-                  <dt>平台</dt>
-                  <dd>{labelOf(p)}</dd>
-                  <dt>账号 ID（掩码）</dt>
-                  <dd>{p.bound ? maskAccountId(p.accountId) : '未绑定'}</dd>
-                  <dt>账号昵称</dt>
-                  <dd>{p.nickname || '（平台未返回昵称）'}</dd>
-                  <dt>绑定时间</dt>
-                  <dd>{fmtTime(p.boundAt)}</dd>
-                  <dt>最近使用</dt>
-                  <dd>{fmtTime(p.lastUsedAt)}</dd>
-                  <dt>用量</dt>
-                  <dd>搜歌 {p.usageSearch ?? 0} 次 · 试听 {p.usagePreview ?? 0} 次</dd>
-                  <dt>双重验证（2FA）</dt>
-                  <dd>平台未返回 2FA 状态，这里不作推断；以各平台 App 内设置为准。</dd>
-                  <dt>安全说明</dt>
-                  <dd>共享账号凭证由服务端加密存储、经 Worker 代理使用；密码与 Token 永不明文展示，也不写入前端日志。</dd>
+                <dl className="admin-pro-detail-list" style={{ marginTop: 14 }}>
+                  <div className="admin-pro-detail-row"><span>平台</span><span>{labelOf(p)}</span></div>
+                  <div className="admin-pro-detail-row"><span>账号 ID（掩码）</span><span>{p.bound ? maskAccountId(p.accountId) : '未绑定'}</span></div>
+                  <div className="admin-pro-detail-row"><span>账号昵称</span><span>{p.nickname || '（平台未返回昵称）'}</span></div>
+                  <div className="admin-pro-detail-row"><span>绑定时间</span><span>{fmtTime(p.boundAt)}</span></div>
+                  <div className="admin-pro-detail-row"><span>最近使用</span><span>{fmtTime(p.lastUsedAt)}</span></div>
+                  <div className="admin-pro-detail-row"><span>用量</span><span>搜歌 {p.usageSearch ?? 0} 次 · 试听 {p.usagePreview ?? 0} 次</span></div>
+                  <div className="admin-pro-detail-row"><span>双重验证（2FA）</span><span>平台未返回 2FA 状态，这里不作推断；以各平台 App 内设置为准。</span></div>
+                  <div className="admin-pro-detail-row"><span>安全说明</span><span>共享账号凭证由服务端加密存储、经 Worker 代理使用；密码与 Token 永不明文展示，也不写入前端日志。</span></div>
                 </dl>
               )}
 
               {qrHere && (
                 <div style={{
                   marginTop: 14, padding: 14, borderRadius: 14, textAlign: 'center',
-                  border: '1px solid var(--admin-border, #e2e8f0)',
-                  background: 'var(--admin-surface-muted, #f8fafc)',
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
                   boxSizing: 'border-box', maxWidth: '100%',
                 }}>
                   {qrHere.img && qrHere.phase !== 'confirmed' && (
@@ -541,13 +521,13 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
                     role="status"
                     aria-live="polite"
                     style={{
-                      ...mut, margin: qrHere.img && qrHere.phase !== 'confirmed' ? '10px 0 0' : 0,
-                      fontSize: 13.5,
+                      margin: qrHere.img && qrHere.phase !== 'confirmed' ? '10px 0 0' : 0,
+                      fontSize: 13.5, lineHeight: 1.6,
                       color: qrHere.phase === 'confirmed'
                         ? '#2e7d32'
                         : qrHere.phase === 'expired' || qrHere.phase === 'error'
                           ? '#b0404f'
-                          : undefined,
+                          : '#7a6a55',
                     }}
                   >
                     {qrHere.phase === 'waiting' && '等待扫码：'}

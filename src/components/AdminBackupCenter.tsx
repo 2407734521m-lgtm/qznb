@@ -2,6 +2,7 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 type BucketSummary = {
   bucket_id: string;
@@ -52,13 +53,6 @@ const autoStatusNames: Record<string, string> = {
   running: '运行中',
 };
 
-const panel: React.CSSProperties = {
-  background: 'var(--admin-surface, #ffffff)',
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 16,
-  padding: 15, marginBottom: 11, color: 'var(--admin-text, #172033)',
-  boxShadow: 'var(--admin-shadow-card, 0 8px 24px rgba(15,23,42,.045))',
-};
-const muted: React.CSSProperties = { color: 'var(--admin-muted, #64748b)', fontSize: 11.5, lineHeight: 1.65 };
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
@@ -166,72 +160,67 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   }
 
   return <div className="admin-backup-page" style={{ display: 'grid', gap: 12 }}>
-    <section style={panel}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
         <div>
-          <div style={{ fontSize: 17, fontWeight: 850 }}>备份与灾备中心</div>
-          <div style={muted}>数据库自动备份、Storage 对象与人工备份记录</div>
+          <h2 className="admin-pro-panel-title">备份与灾备中心</h2>
+          <p className="admin-pro-panel-sub">数据库自动备份、Storage 对象与人工备份记录</p>
         </div>
         <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
-      <div style={{ marginTop: 12, padding: 11, borderRadius: 12, border: '1px solid #f0b85a55', background: '#f0b85a12' }}>
-        <div style={{ color: '#a16207', fontSize: 13, fontWeight: 800 }}>当前组织为 Supabase Free 套餐</div>
-        <div style={{ ...muted, color: '#8a6a32', marginTop: 4 }}>Free 套餐不包含每日自动数据库备份，本站已自建每晚自动备份（导出后做恢复对账，文件存私有桶，保留 14 天）。自动备份只含数据库与 Storage 对象计数清单，照片、音频等文件本体仍需单独备份。升级套餐后应重新核对备份能力。</div>
+      <div className="admin-pro-callout" style={{ marginTop: 12 }}>
+        <div className="admin-pro-callout-title">当前组织为 Supabase Free 套餐</div>
+        <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>Free 套餐不包含每日自动数据库备份，本站已自建每晚自动备份（导出后做恢复对账，文件存私有桶，保留 14 天）。自动备份只含数据库与 Storage 对象计数清单，照片、音频等文件本体仍需单独备份。升级套餐后应重新核对备份能力。</div>
       </div>
       {error && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{error}</p>}
-      {data && <div style={{ ...muted, marginTop: 8 }}>数据采样时间：{new Date(data.generated_at).toLocaleString()}</div>}
+      {data && <p className="admin-pro-panel-sub" style={{ marginTop: 8 }}>数据采样时间：{new Date(data.generated_at).toLocaleString()}</p>}
     </section>
 
-    {loading && !data ? <section style={panel}><p style={muted}>正在检查数据库与存储…</p></section> : null}
+    {loading && !data ? <section className="admin-pro-panel"><p className="admin-pro-panel-sub">正在检查数据库与存储…</p></section> : null}
     {data && <>
       {/* 备份任务列表（St0r 任务列表版式）：任务、执行进度、保留策略。 */}
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>备份任务</div>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">备份任务</h3>
         <div className="opsx-task-row">
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>每晚自动备份 · 03:30</div>
-            <div style={muted}>数据库导出 + 恢复对账，文件存私有桶 db-backups</div>
+            <div className="admin-pro-panel-sub">数据库导出 + 恢复对账，文件存私有桶 db-backups</div>
           </div>
-          <span className={'opsx-badge ' + (auto?.latest?.status === 'success' ? 'opsx-badge-ok' : auto?.latest?.status === 'running' ? 'opsx-badge-warn' : auto?.latest ? 'opsx-badge-bad' : 'opsx-badge-mut')}>
+          <span className={'admin-pro-status-pill ' + (auto?.latest?.status === 'success' ? 'is-healthy' : auto?.latest?.status === 'running' ? 'is-warning' : auto?.latest ? 'is-error' : 'is-waiting')}>
             {auto?.latest ? (autoStatusNames[auto.latest.status] ?? auto.latest.status) : '暂无记录'}
           </span>
         </div>
         <div className="opsx-task-row">
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>人工备份登记</div>
-            <div style={muted}>已登记 {data.manual_backup_count} 条 · 最近 {data.latest_manual_backup_at ? new Date(data.latest_manual_backup_at).toLocaleDateString() : '无记录'}</div>
+            <div className="admin-pro-panel-sub">已登记 {data.manual_backup_count} 条 · 最近 {data.latest_manual_backup_at ? new Date(data.latest_manual_backup_at).toLocaleDateString() : '无记录'}</div>
           </div>
-          <span className="opsx-badge opsx-badge-mut">人工核验</span>
+          <span className="admin-pro-status-pill is-waiting">人工核验</span>
         </div>
         {auto?.latest?.status === 'running' && <div style={{ marginTop: 10 }}>
-          <div style={{ ...muted, marginBottom: 6 }}>正在执行备份…（执行进度由服务端推进，这里只显示运行状态）</div>
+          <div className="admin-pro-panel-sub" style={{ marginBottom: 6 }}>正在执行备份…（执行进度由服务端推进，这里只显示运行状态）</div>
           <div className="opsx-progress" role="progressbar" aria-label="备份执行中"><i /></div>
         </div>}
-        <div style={{ ...muted, marginTop: 10 }}>
+        <div className="admin-pro-panel-sub" style={{ marginTop: 10 }}>
           保留策略：自动备份文件保留 14 天，过期由服务端清理；人工登记不设过期，只记核验凭证。
           每次自动备份记录 sha256 校验值与恢复对账结果，见下方恢复点。
         </div>
       </section>
 
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 9 }}>
-        {[
-          ['数据库大小', formatBytes(data.database_size_bytes)],
-          ['公开 Schema 表数', data.public_table_count.toLocaleString()],
-          ['Storage 对象数', objectCount.toLocaleString()],
-          ['Storage 对象元数据总大小', formatBytes(totalBytes)],
-          ['人工备份登记数', data.manual_backup_count.toLocaleString()],
-          ['最近人工备份', data.latest_manual_backup_at ? new Date(data.latest_manual_backup_at).toLocaleDateString() : '无记录'],
-        ].map(([label, value]) => <div key={label} style={{ padding: 12, borderRadius: 13, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
-          <div style={muted}>{label}</div>
-          <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4, overflowWrap: 'anywhere' }}>{value}</div>
-        </div>)}
+      <section className="admin-pro-stat-grid" aria-label="备份规模">
+        <AdminStatCard label="数据库大小" value={formatBytes(data.database_size_bytes)} hint="Supabase 数据库导出规模" />
+        <AdminStatCard label="公开 Schema 表数" value={data.public_table_count.toLocaleString()} hint="public 下的表数量" />
+        <AdminStatCard label="Storage 对象数" value={objectCount.toLocaleString()} hint="各分桶对象合计" />
+        <AdminStatCard label="Storage 对象元数据总大小" value={formatBytes(totalBytes)} hint="只计元数据，不含文件本体备份" />
+        <AdminStatCard label="人工备份登记数" value={data.manual_backup_count.toLocaleString()} hint="人工核验登记条数" />
+        <AdminStatCard label="最近人工备份" value={data.latest_manual_backup_at ? new Date(data.latest_manual_backup_at).toLocaleDateString() : '无记录'} hint="最近一次人工登记日期" />
       </section>
 
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>自动备份（每晚 03:30）</div>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">自动备份（每晚 03:30）</h3>
         {autoError && <p style={{ color: '#b42336', fontSize: 12.5 }}>自动备份状态读取失败：{autoError}</p>}
-        {!auto && !autoError && <p style={muted}>正在读取自动备份状态…</p>}
-        {auto && !auto.latest && <p style={muted}>暂无自动备份记录。首次运行在今晚 03:30，或在 GitHub Actions 里手动触发 Nightly DB backup。</p>}
+        {!auto && !autoError && <p className="admin-pro-panel-sub">正在读取自动备份状态…</p>}
+        {auto && !auto.latest && <p className="admin-pro-panel-sub">暂无自动备份记录。首次运行在今晚 03:30，或在 GitHub Actions 里手动触发 Nightly DB backup。</p>}
         {auto && auto.latest && <>
           {auto.stale && <div style={{ marginBottom: 9, padding: 10, borderRadius: 12, border: '1px solid #b4233655', background: '#b4233612', color: '#b42336', fontSize: 12.5, fontWeight: 700 }}>
             已超过 48 小时没有成功的自动备份，请检查 GitHub Actions 的 Nightly DB backup 运行记录。
@@ -239,7 +228,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>最近一次：{autoStatusNames[auto.latest.status] ?? auto.latest.status}</div>
-              <div style={muted}>
+              <div className="admin-pro-panel-sub">
                 {new Date(auto.latest.started_at).toLocaleString()}
                 {auto.latest.file_size != null ? ` · ${formatBytes(auto.latest.file_size)}` : ''}
                 {auto.latest.total_rows != null ? ` · ${auto.latest.total_rows.toLocaleString()} 行` : ''}
@@ -251,7 +240,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
               {auto.latest.status === 'success' ? '已验证可恢复' : '需关注'}
             </span>
           </div>
-          <div style={{ ...muted, marginTop: 8 }}>
+          <div className="admin-pro-panel-sub" style={{ marginTop: 8 }}>
             最近成功：{auto.last_success_at ? new Date(auto.last_success_at).toLocaleString() : '尚无成功记录'}。
             备份文件存私有桶 db-backups，保留 14 天；恢复前先在临时库验证，不要直接覆盖生产。
           </div>
@@ -267,14 +256,14 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
       </section>
 
       {/* 恢复点浏览（St0r 恢复点浏览版式）：每条自动备份即一个恢复点，带 checksum 与对账状态。 */}
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>恢复点浏览</div>
-        <p style={muted}>每条成功的自动备份就是一个恢复点。恢复演练先在临时库验证，不直接覆盖生产；演练前会两次确认。</p>
-        {!auto?.recent.length ? <p style={muted}>暂无恢复点。</p> : auto.recent.map(run => (
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">恢复点浏览</h3>
+        <p className="admin-pro-panel-sub">每条成功的自动备份就是一个恢复点。恢复演练先在临时库验证，不直接覆盖生产；演练前会两次确认。</p>
+        {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : auto.recent.map(run => (
           <div key={run.id} className="opsx-task-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>{new Date(run.started_at).toLocaleString()}</div>
-              <div style={muted}>
+              <div className="admin-pro-panel-sub">
                 {autoStatusNames[run.status] ?? run.status}
                 {run.file_size != null ? ` · ${formatBytes(run.file_size)}` : ''}
                 {run.total_rows != null ? ` · ${run.total_rows.toLocaleString()} 行` : ''}
@@ -297,24 +286,24 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
         ))}
       </section>
 
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>Storage 分桶清单</div>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">Storage 分桶清单</h3>
         {buckets.map(bucket => <div key={bucket.bucket_id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700 }}>{bucket.bucket_id}</div>
-            <div style={muted}>{bucket.is_public ? '公开桶' : '私有桶'}</div>
+            <div className="admin-pro-panel-sub">{bucket.is_public ? '公开桶' : '私有桶'}</div>
           </div>
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <div style={{ fontSize: 12.5 }}>{bucket.object_count} 个对象</div>
-            <div style={muted}>{formatBytes(bucket.total_bytes)}</div>
+            <div className="admin-pro-panel-sub">{formatBytes(bucket.total_bytes)}</div>
           </div>
         </div>)}
-        <p style={{ ...muted, margin: '9px 0 0' }}>这里只统计对象元数据，不读取文件内容。数据库备份不包含 Storage 对象本身。</p>
+        <p className="admin-pro-panel-sub" style={{ margin: '9px 0 0' }}>这里只统计对象元数据，不读取文件内容。数据库备份不包含 Storage 对象本身。</p>
       </section>
 
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>人工备份登记</div>
-        <p style={muted}>登记前请先在 Supabase 或其他安全环境完成导出，并确认文件存在、大小合理且可读取。登记功能只记录人工确认，不会创建备份。</p>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">人工备份登记</h3>
+        <p className="admin-pro-panel-sub">登记前请先在 Supabase 或其他安全环境完成导出，并确认文件存在、大小合理且可读取。登记功能只记录人工确认，不会创建备份。</p>
         <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
           {(['database', 'storage', 'full'] as const).map(scope => <button key={scope} className="mini" disabled={busy !== null} onClick={() => void recordBackup(scope)}>
             {busy === scope ? '登记中…' : '登记' + scopeNames[scope]}
@@ -322,26 +311,26 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
         </div>
       </section>
 
-      <section style={panel}>
-        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>最近备份记录</div>
-        {data.manual_backup_logs.length === 0 ? <p style={muted}>目前没有人工备份登记记录。不能据此推断没有外部备份，但本系统没有可验证的备份凭证。</p>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">最近备份记录</h3>
+        {data.manual_backup_logs.length === 0 ? <p className="admin-pro-panel-sub">目前没有人工备份登记记录。不能据此推断没有外部备份，但本系统没有可验证的备份凭证。</p>
           : data.manual_backup_logs.map(item => <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <strong style={{ fontSize: 12.5 }}>{scopeNames[item.scope] || item.scope}</strong>
               <span style={{ fontSize: 10.5, color: '#16835d' }}>人工登记</span>
             </div>
-            <div style={{ ...muted, marginTop: 3 }}>{new Date(item.created_at).toLocaleString()} · {item.created_by_name}</div>
+            <div className="admin-pro-panel-sub" style={{ marginTop: 3 }}>{new Date(item.created_at).toLocaleString()} · {item.created_by_name}</div>
             {item.note && <div style={{ fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>{item.note}</div>}
           </div>)}
       </section>
     </>}
 
-    <section style={panel}>
-      <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>备份入口与恢复边界</div>
-      <div style={muted}>自动备份文件在私有桶 db-backups（.dump 格式，恢复用 pg_restore，先恢复到临时库核对再决定是否动生产）。Supabase 官方备份入口：Dashboard → Database → Backups。Storage 文件需要另外导出，不能只备份数据库元数据。生产恢复可能覆盖新数据并造成停机；当前中心不会提供未经确认的一键恢复。</div>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title" style={{ fontSize: 13 }}>备份入口与恢复边界</h3>
+      <div className="admin-pro-panel-sub">自动备份文件在私有桶 db-backups（.dump 格式，恢复用 pg_restore，先恢复到临时库核对再决定是否动生产）。Supabase 官方备份入口：Dashboard → Database → Backups。Storage 文件需要另外导出，不能只备份数据库元数据。生产恢复可能覆盖新数据并造成停机；当前中心不会提供未经确认的一键恢复。</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-        <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/database/backups/scheduled" target="_blank" rel="noreferrer" style={{ ...muted, color: '#1d4ed8' }}>打开数据库备份页 ↗</a>
-        <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/storage/buckets" target="_blank" rel="noreferrer" style={{ ...muted, color: '#1d4ed8' }}>打开 Storage 分桶页 ↗</a>
+        <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/database/backups/scheduled" target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontSize: 11.5 }}>打开数据库备份页 ↗</a>
+        <a href="https://supabase.com/dashboard/project/ldypnxxxgscibopgiaso/storage/buckets" target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontSize: 11.5 }}>打开 Storage 分桶页 ↗</a>
       </div>
     </section>
   </div>;

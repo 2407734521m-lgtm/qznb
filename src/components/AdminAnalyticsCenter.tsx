@@ -136,16 +136,16 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   return (
     <div className="admin-analytics-page">
       <section className="admin-pro-panel">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+        <div className="admin-pro-panel-head">
           <div>
             <h2 className="admin-pro-panel-title">数据分析中心</h2>
             <p className="admin-pro-panel-sub">全站运营数据汇总 · 不展示成员身份和内容正文</p>
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
         </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[7, 14, 30, 90].map(value => (
-            <button key={value} className={'mini' + (days === value ? '' : ' ghost')} aria-pressed={days === value} onClick={() => setDays(value)}>
+            <button key={value} type="button" className={'admin-pro-chip' + (days === value ? ' is-active' : '')} aria-pressed={days === value} onClick={() => setDays(value)}>
               {value} 天
             </button>
           ))}

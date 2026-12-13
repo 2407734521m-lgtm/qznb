@@ -42,6 +42,7 @@ export default function Events() {
 
   function friendly(msg: string) {
     if (msg.includes('event full')) return '这个活动名额已满，不能再报名了';
+    if (msg.includes('event ended')) return '活动已结束，不能再报名了';
     if (msg.includes('event already started')) return '活动已经开始，不能再报名了';
     if (msg.includes('event not found')) return '这个活动不存在了';
     if (msg.includes('forbidden')) return '你还没有入班权限，不能报名';
@@ -73,7 +74,10 @@ export default function Events() {
       {list.map(e => {
         const joined = e.my_status === 'registered';
         const checkedIn = joined && !!e.my_checked_in_at;
-        const ended = !!e.event_at && new Date(e.event_at).getTime() < Date.now();
+        // 已结束按有效结束时间判定（ends_at 为空的旧活动回落到 event_at）；
+        // ends_at 列随迁移上线，迁移前为 undefined。
+        const endAt = e.ends_at ?? e.event_at;
+        const ended = !!endAt && new Date(endAt).getTime() < Date.now();
         const busy = busyId === e.id;
         // fx5 456：名额来自活动 capacity 字段（list_events_with_signups 回字段，零新增请求）；
         // 为空/0 时回退原数字展示。满员且本人未报名时报名按钮置灰「已满员」。
@@ -96,6 +100,7 @@ export default function Events() {
             {e.description && <p style={{ fontSize: 13.5, color: 'var(--mut)', margin: '6px 0' }}>{e.description}</p>}
             <div style={{ fontSize: 12.5, color: 'var(--mut)' }}>
               {e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}
+              {e.ends_at ? ` ～ ${new Date(e.ends_at).toLocaleString()}` : ''}
               {e.location ? ` · ${e.location}` : ''}
               {ended ? ' · 已结束' : ''}
             </div>

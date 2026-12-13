@@ -5,6 +5,7 @@ import { downscaleImage } from '../../lib/media';
 import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import OptionSheet from '../../components/OptionSheet';
+import { tableHasColumn } from '../../lib/dbColumns';
 import AdminDateTimePicker, { defaultScheduleISO, formatShanghai } from '../../components/AdminDateTimePicker';
 
 const EXP_OPTIONS = [
@@ -40,12 +41,14 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editAt, setEditAt] = useState(defaultScheduleISO);
   const [list, setList] = useState<any[]>([]);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'published' | 'expired'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'scheduled' | 'published' | 'expired'>('all');
+  // 草稿字段随迁移上线：迁移前列不存在，草稿入口先隐藏（探测到列才显示），
+  // 避免按不存在的列写库；后端 bm_sel 与触发器是真正的强制点。
+  const [draftReady, setDraftReady] = useState(false);
   // 发布状态（wepublish/wepublish 的定时发布与发布状态管理思路，MIT，
-  // 只借「草稿/定时/已发布/已下线」的状态划分，不搬 NestJS/GraphQL）：
-  // 本站 board_messages 没有草稿字段，草稿状态无法从后端区分，故筛选
-  // 只提供定时中/已发布/已过期三档；新建公告仍是立即发布或定时发布。
-  function boardStatus(n: any): { key: 'scheduled' | 'published' | 'expired'; label: string; cls: string } {
+  // 只借「草稿/定时/已发布/已下线」的状态划分，不搬 NestJS/GraphQL）。
+  function boardStatus(n: any): { key: 'draft' | 'scheduled' | 'published' | 'expired'; label: string; cls: string } {
+    if (n.is_draft) return { key: 'draft', label: '草稿', cls: 'is-muted' };
     if (n.publish_at && new Date(n.publish_at).getTime() > Date.now()) return { key: 'scheduled', label: '定时中', cls: 'is-warn' };
     if (n.expires_at && new Date(n.expires_at).getTime() <= Date.now()) return { key: 'expired', label: '已过期', cls: 'is-muted' };
     return { key: 'published', label: '已发布', cls: 'is-ok' };
@@ -54,12 +57,13 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
   const POP_CYCLE = ['0', '1', '2', '3', '999'];
   const popLabel = (v: any) => ({ '0': '关', '1': '1次', '2': '2次', '3': '3次', '999': '每次' } as any)[String(v ?? '0')] ?? '关';
   async function load() {
+    // select('*')：is_draft 列随迁移上线，迁移前行里没有该字段也能正常读。
     const { data } = await supabase.from('board_messages')
-      .select('id, title, content, is_pinned, popup_on_login, popup_times, audience, expires_at, publish_at, created_at').eq('is_admin_msg', true).is('deleted_at', null)
+      .select('*').eq('is_admin_msg', true).is('deleted_at', null)
       .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20);
     setList(data ?? []);
   }
-  useEffect(() => { load(); supabase.from('site_settings').select('key,value').in('key',['home_banner_text','home_banner_url']).then(({data}) => { (data ?? []).forEach((x:any) => { if(x.key==='home_banner_text') setBannerText(x.value || '把我们的青春，留在这里'); if(x.key==='home_banner_url') setBannerUrl(x.value || ''); }); }); }, []);
+  useEffect(() => { load(); void tableHasColumn('board_messages', 'is_draft').then(setDraftReady); supabase.from('site_settings').select('key,value').in('key',['home_banner_text','home_banner_url']).then(({data}) => { (data ?? []).forEach((x:any) => { if(x.key==='home_banner_text') setBannerText(x.value || '把我们的青春，留在这里'); if(x.key==='home_banner_url') setBannerUrl(x.value || ''); }); }); }, []);
   async function saveBanner(urlOverride?: string) {
     setBannerBusy(true); let failure = '';
     for (const item of [{key:'home_banner_text',value:bannerText.trim().slice(0,100) || '把我们的青春，留在这里'},{key:'home_banner_url',value:(urlOverride ?? bannerUrl).trim()}]) {
@@ -88,23 +92,35 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
     setBannerUrl(data.publicUrl);
     await saveBanner(data.publicUrl);
   }
-  async function post() {
+  async function post(asDraft = false) {
     const c = text.trim(); if (!c) return setMsg('先写点公告内容');
     const days = parseInt(exp, 10);
     const pt = parseInt(popupTimes, 10);
-    const publishAt = scheduleMode === 'later' ? scheduleAt : null;
+    // 草稿不带发布时间：publish_at 留空，发布时再按所选时间发布。
+    const publishAt = asDraft ? null : (scheduleMode === 'later' ? scheduleAt : null);
     const { error } = await supabase.from('board_messages').insert({
       author_id: me, title: title.trim().slice(0, 60) || null, content: c.slice(0, 500), is_admin_msg: true,
       expires_at: days > 0 ? new Date(Date.now() + days * 864e5).toISOString() : null,
       publish_at: publishAt,
       popup_on_login: pt > 0, popup_times: pt, audience,
+      ...(asDraft ? { is_draft: true } : {}),
     });
     if (!error) {
-      await alog('notice_post', { len: c.length, popup_times: pt, audience, publish_at: publishAt });
+      await alog(asDraft ? 'notice_draft_save' : 'notice_post', { len: c.length, popup_times: pt, audience, publish_at: publishAt });
       setTitle(''); setText(''); setExp('0'); setPopupTimes('1'); setAudience('all'); setScheduleMode('now'); setScheduleAt(defaultScheduleISO()); load();
-      setMsg(publishAt && new Date(publishAt).getTime() > Date.now() ? `公告已定时，将于 ${formatShanghai(publishAt)} 自动发布` : '公告已发布');
+      setMsg(asDraft ? '草稿已保存（只有管理员能看到，发布后成员才看得到）' : (publishAt && new Date(publishAt).getTime() > Date.now() ? `公告已定时，将于 ${formatShanghai(publishAt)} 自动发布` : '公告已发布'));
     }
     else setMsg('发布失败：' + adminErrorMessage(error));
+  }
+  async function publishDraft(n: any) {
+    // 草稿改发布：只清 is_draft；若之前设了定时时间，保留它（到时自动发布）。
+    const { error } = await supabase.from('board_messages').update({ is_draft: false }).eq('id', n.id);
+    if (!error) {
+      await alog('notice_draft_publish', { id: n.id });
+      load();
+      setMsg(n.publish_at && new Date(n.publish_at).getTime() > Date.now() ? `已发布（定时，将于 ${formatShanghai(n.publish_at)} 公开）` : '草稿已发布');
+    }
+    else setMsg('失败：' + adminErrorMessage(error));
   }
   async function setSchedule(n: any, iso: string | null) {
     const { error } = await supabase.from('board_messages').update({ publish_at: iso }).eq('id', n.id);
@@ -157,7 +173,9 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
       <input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="公告标题（可选）" style={{ marginBottom: 8 }} />
       <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={500} placeholder="写公告…" style={{ width: '100%' }} />
       <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={post}>发布公告</button>
+        <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={() => void post(false)}>发布公告</button>
+        {draftReady && <button className="mini ghost" style={{ minHeight: 44, padding: '10px 18px' }} onClick={() => void post(true)}>存草稿</button>}
+        {draftReady && <span style={mut}>草稿只有管理员能看到，发布后成员才看得到。</span>}
         <span style={mut}>过期：</span>
         <OptionSheet title="公告过期" value={exp} options={EXP_OPTIONS} onChange={setExp}
           buttonText={EXP_OPTIONS.find(o => o.value === exp)?.label ?? '不过期'} buttonStyle={SHEET_BTN} />
@@ -178,14 +196,16 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
       )}
       <div style={{ marginTop: 12 }}>
         <div className="rv-filter-row" style={{ marginBottom: 10 }}>
-          {([['all', '全部'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']] as const).map(([v, l]) => (
+          {((draftReady
+            ? [['all', '全部'], ['draft', '草稿'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']]
+            : [['all', '全部'], ['scheduled', '定时中'], ['published', '已发布'], ['expired', '已过期']]) as Array<[typeof statusFilter, string]>).map(([v, l]) => (
             <button key={v} className={'mini' + (statusFilter === v ? '' : ' ghost')} aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)}>
               {l}{v === 'all' ? `（${list.length}）` : `（${list.filter(n => boardStatus(n).key === v).length}）`}
             </button>
           ))}
         </div>
         {shownList.map(n => {
-          const scheduled = n.publish_at && new Date(n.publish_at).getTime() > Date.now();
+          const scheduled = !n.is_draft && n.publish_at && new Date(n.publish_at).getTime() > Date.now();
           const st = boardStatus(n);
           return (
           <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
@@ -200,6 +220,7 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
               {(n.popup_on_login || (n.popup_times ?? 0) > 0) ? ` · 弹窗${popLabel(n.popup_times)}` : ''}{n.audience === 'app' ? ' · 仅软件版' : ''}
               {scheduled ? ' · 到时前成员看不到' : ''}</div>
             <div style={rowBtn}>
+              {st.key === 'draft' && <button className="mini" onClick={() => void publishDraft(n)}>发布</button>}
               <button className="mini ghost" onClick={() => togglePin(n)}>{n.is_pinned ? '取消置顶' : '置顶'}</button>
               <button className="mini ghost" onClick={() => cyclePopup(n)}>弹窗：{popLabel(n.popup_times ?? (n.popup_on_login ? 1 : 0))}</button>
               <button className="mini ghost" onClick={() => cycleAudience(n)}>受众：{n.audience === 'app' ? '仅软件版' : '全部'}</button>

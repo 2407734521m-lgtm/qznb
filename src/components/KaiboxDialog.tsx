@@ -8,6 +8,8 @@ type RequestRow = {
   status: 'selected' | 'pending' | 'not_found' | 'completed' | 'closed';
   created_at: string;
   request_type: string;
+  // 处理备注随迁移上线（my_authorized_request_queue 回该列），迁移前为 undefined。
+  resolution_note?: string | null;
 };
 
 const TYPES = [
@@ -110,9 +112,12 @@ export default function KaiboxDialog({ onClose }: { onClose: () => void }) {
         <div style={{ marginTop: 20, borderTop: '1px solid #e7ebf1', paddingTop: 14 }}>
           <strong style={{ fontSize: 13 }}>我的申请进度</strong>
           {rows.length === 0 ? <p style={{ color: '#82909e', fontSize: 12 }}>暂无申请记录。</p> : rows.map(row => (
-            <div key={row.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderBottom: '1px solid #edf0f4', fontSize: 12 }}>
-              <span>{row.request_type} · {new Date(row.created_at).toLocaleString()}</span>
-              <strong>{statusText[row.status] || row.status}</strong>
+            <div key={row.id} style={{ padding: '9px 0', borderBottom: '1px solid #edf0f4', fontSize: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                <span>{row.request_type} · {new Date(row.created_at).toLocaleString()}</span>
+                <strong>{statusText[row.status] || row.status}</strong>
+              </div>
+              {row.resolution_note && <div style={{ marginTop: 4, color: '#596579' }}>处理备注：{row.resolution_note}</div>}
             </div>
           ))}
         </div>

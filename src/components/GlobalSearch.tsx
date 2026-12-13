@@ -76,11 +76,11 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
           supabase.from('albums').select('id, title, category')
             .is('deleted_at', null).ilike('title', pattern)
             .order('created_at', { ascending: false }).limit(4),
-          supabase.from('board_messages').select('id, title, content, created_at')
+          supabase.from('board_messages').select('*')
             .is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all']).ilike('content', pattern)
             .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
             .order('created_at', { ascending: false }).limit(4),
-          supabase.from('board_messages').select('id, title, content, created_at')
+          supabase.from('board_messages').select('*')
             .is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all']).ilike('title', pattern)
             .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
             .order('created_at', { ascending: false }).limit(4),
@@ -116,7 +116,9 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
             target: `/albums/${album.id}`,
           });
         });
-        const noticeRows = [...new Map([...(notices.data ?? []), ...(noticesByTitle.data ?? [])].map((notice: any) => [notice.id, notice])).values()];
+        // 草稿由后端 bm_sel 拦住（成员直连也搜不到），这里再滤一层是防管理
+        // 员本人在搜索里看到自己的草稿；is_draft 列随迁移上线，迁移前为 undefined。
+        const noticeRows = [...new Map([...(notices.data ?? []), ...(noticesByTitle.data ?? [])].map((notice: any) => [notice.id, notice])).values()].filter((notice: any) => !notice.is_draft);
         noticeRows.forEach((notice: any) => {
           next.push({
             kind: 'notice',

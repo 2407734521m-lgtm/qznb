@@ -1248,14 +1248,17 @@ function Shell() {
         } catch {}
         const now = new Date().toISOString();
         const { data } = await supabase.from('board_messages')
-          .select('id, title, content, popup_times, created_at')
+          // select('*')：is_draft 列随迁移上线，迁移前行里没有该字段也能正常读；
+          // 草稿由后端 bm_sel 拦住（成员直连也弹不到），这里再滤一层是防管理
+          // 员本人在登录弹窗里看到自己的草稿。
+          .select('*')
           .eq('is_admin_msg', true).eq('popup_on_login', true)
           .in('audience', isInApp() ? ['all', 'app'] : ['all'])
           .is('deleted_at', null)
           .or(`expires_at.is.null,expires_at.gt.${now}`)
           .or(`publish_at.is.null,publish_at.lte.${now}`)
           .order('created_at', { ascending: false }).limit(10);
-        const fresh = (data ?? []).filter(a => (counts[String(a.id)] || 0) < (a.popup_times ?? 1));
+        const fresh = ((data ?? []) as any[]).filter(a => !a.is_draft && (counts[String(a.id)] || 0) < (a.popup_times ?? 1));
         if (alive && fresh.length) setLoginPop(fresh[0]);
       } catch { /* 忽略 */ }
     })();

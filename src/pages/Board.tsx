@@ -13,7 +13,7 @@ import KaiboxDialog from '../components/KaiboxDialog';
 import './Board.polish.css';
 import './Board.starterblog.css';
 
-type Msg = { id: number; author_id: string; title: string | null; content: string; is_admin_msg: boolean; is_pinned: boolean; created_at: string };
+type Msg = { id: number; author_id: string; title: string | null; content: string; is_admin_msg: boolean; is_pinned: boolean; created_at: string; is_draft?: boolean };
 
 function Avatar({ p, size = 38 }: { p?: Profile; size?: number }) {
   const { thumbUrl, fullUrl } = useThumbSignedUrl('avatars', p?.avatar_path, '128');
@@ -62,7 +62,10 @@ export default function Board() {
   async function load() {
     const nowIso = new Date().toISOString();
     const { data, error } = await supabase.from('board_messages')
-      .select('id, author_id, title, content, is_admin_msg, is_pinned, created_at')
+      // select('*')：is_draft 列随迁移上线，迁移前行里没有该字段也能正常读；
+      // 草稿真正由后端 bm_sel 拦住（成员直连也读不到），这里再滤一层是防
+      // 管理员本人在成员面看到自己的草稿。
+      .select('*')
       .is('deleted_at', null)
       .in('audience', isInApp() ? ['all', 'app'] : ['all'])
       .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
@@ -71,7 +74,7 @@ export default function Board() {
     // 查询失败不要显示“还没有留言”空态，那会误导用户以为板上是空的（审计 FIX-3-3）。
     if (error) { setLoadError('公告板暂时无法加载：' + error.message); setLoading(false); return; }
     setLoadError('');
-    const list = (data ?? []) as Msg[];
+    const list = ((data ?? []) as Msg[]).filter(m => !m.is_draft);
     setMsgs(list);
     const { data: dir } = await supabase.rpc('member_directory', { q: '', lim: 50, skip: 0 });
     const pm: Record<string, Profile> = {};

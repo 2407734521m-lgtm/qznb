@@ -105,6 +105,7 @@ export type Database = {
           poke_at: string | null
           poke_count: number
           poke_target_ids: NonNullable<Json>
+          release_id: number | null
           repeat_interval_hours: number
           revoked: boolean
           starts_at: string | null
@@ -130,6 +131,7 @@ export type Database = {
           poke_at?: string | null
           poke_count?: number
           poke_target_ids?: NonNullable<Json>
+          release_id?: number | null
           repeat_interval_hours?: number
           revoked?: boolean
           starts_at?: string | null
@@ -154,6 +156,7 @@ export type Database = {
           poke_at?: string | null
           poke_count?: number
           poke_target_ids?: NonNullable<Json>
+          release_id?: number | null
           repeat_interval_hours?: number
           revoked?: boolean
           starts_at?: string | null
@@ -167,6 +170,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admin_broadcasts_release_id_fkey"
+            columns: ["release_id"]
+            isOneToOne: false
+            referencedRelation: "app_releases"
             referencedColumns: ["id"]
           },
         ]
@@ -567,38 +577,53 @@ export type Database = {
       }
       app_announcements: {
         Row: {
+          action_label: string
+          action_url: string | null
           body: string
           created_at: string
           created_by: string | null
           expires_at: string | null
           id: number
+          image_url: string | null
           is_published: boolean
           published_at: string | null
           show_popup: boolean
+          starts_at: string | null
           title: string
+          visual_style: string
         }
         ComputedFields: never
         Insert: {
+          action_label?: string
+          action_url?: string | null
           body: string
           created_at?: string
           created_by?: string | null
           expires_at?: string | null
           id?: never
+          image_url?: string | null
           is_published?: boolean
           published_at?: string | null
           show_popup?: boolean
+          starts_at?: string | null
           title: string
+          visual_style?: string
         }
         Update: {
+          action_label?: string
+          action_url?: string | null
           body?: string
           created_at?: string
           created_by?: string | null
           expires_at?: string | null
           id?: never
+          image_url?: string | null
           is_published?: boolean
           published_at?: string | null
           show_popup?: boolean
+          starts_at?: string | null
           title?: string
+          visual_style?: string
         }
         Relationships: [
           {
@@ -3481,10 +3506,15 @@ export type Database = {
       admin_client_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_create_app_announcement: {
         Args: {
+          p_action_label?: string
+          p_action_url?: string
           p_body: string
           p_expires_at?: string
+          p_image_url?: string
           p_show_popup?: boolean
+          p_starts_at?: string
           p_title: string
+          p_visual_style?: string
         }
         Returns: Json
       }
@@ -3571,14 +3601,19 @@ export type Database = {
       admin_list_app_announcements: {
         Args: Record<PropertyKey, never>
         Returns: {
+          action_label: string
+          action_url: string
           body: string
           created_at: string
           expires_at: string
           id: number
+          image_url: string
           is_published: boolean
           published_at: string
           show_popup: boolean
+          starts_at: string
           title: string
+          visual_style: string
         }[]
       }
       admin_list_app_click_events: {
@@ -4349,12 +4384,17 @@ export type Database = {
           expires_at: string
           id: number
           image_url: string
+          is_forced: boolean
           kind: string
           max_impressions: number
           options: Json
           poke_at: string
           poke_count: number
           poke_target_matches: boolean
+          release_apk_url: string
+          release_notes: string
+          release_version_code: number
+          release_version_name: string
           repeat_interval_hours: number
           starts_at: string
           title: string
@@ -4592,10 +4632,15 @@ export type Database = {
       public_app_announcements: {
         Args: Record<PropertyKey, never>
         Returns: {
+          action_label: string
+          action_url: string
           body: string
           created_at: string
           id: number
+          image_url: string
+          starts_at: string
           title: string
+          visual_style: string
         }[]
       }
       public_app_downloads: { Args: Record<PropertyKey, never>; Returns: Json }

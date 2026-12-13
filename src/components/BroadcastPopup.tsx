@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
 import { LocationError, resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from '../lib/location';
@@ -6,7 +6,9 @@ import './BroadcastPopup.css';
 import FreeFxLoader from './fx6/loaders/FreeFxLoaders';
 import { useScrollLock } from '../lib/useScrollLock';
 
-type BroadcastKind = 'popup' | 'location' | 'vote' | 'form' | 'signup' | 'refresh';
+type BroadcastKind = 'popup' | 'location' | 'vote' | 'form' | 'signup' | 'refresh' | 'app_update';
+// 成员端 visual_style：后台线复用同一套 bc-card--<style> class 名。
+type BroadcastVisualStyle = 'standard' | 'highlight' | 'compact' | 'update' | 'hero' | 'urgent' | 'celebration' | 'glass';
 type Broadcast = {
   id: number;
   kind: BroadcastKind;
@@ -23,12 +25,18 @@ type Broadcast = {
   image_url: string | null;
   action_url: string | null;
   action_label: string;
-  visual_style: 'standard' | 'highlight' | 'compact';
+  visual_style: BroadcastVisualStyle;
   max_impressions: number;
   repeat_interval_hours: number;
   delivery_view_count: number;
   delivery_last_viewed_at: string | null;
   poke_target_matches: boolean;
+  // app_update 专属：服务端算好返回，前端只读，不自己判断是否强制。
+  release_version_name: string | null;
+  release_version_code: number | null;
+  release_apk_url: string | null;
+  release_notes: string | null;
+  is_forced: boolean;
 };
 
 const KICKER: Record<BroadcastKind, string> = {
@@ -38,6 +46,7 @@ const KICKER: Record<BroadcastKind, string> = {
   form: '信息征集',
   signup: '活动报名',
   refresh: '远程刷新',
+  app_update: '应用更新',
 };
 const DEFAULT_TITLE: Record<BroadcastKind, string> = {
   popup: '管理员消息',
@@ -46,7 +55,26 @@ const DEFAULT_TITLE: Record<BroadcastKind, string> = {
   form: '信息征集',
   signup: '活动报名',
   refresh: '远程刷新',
+  app_update: '发现新版本',
 };
+
+// 服务端 visual_style 可能是旧值或任意串：只认白名单，其余回落 standard，
+// 避免拼出未知的 bc-card--xxx class。
+const VISUAL_STYLES: ReadonlySet<string> = new Set([
+  'standard', 'highlight', 'compact', 'update', 'hero', 'urgent', 'celebration', 'glass',
+]);
+function styleClass(b: Broadcast): BroadcastVisualStyle {
+  return VISUAL_STYLES.has(b.visual_style) ? b.visual_style : 'standard';
+}
+
+// apk 只允许 https（与 AppUpdateDialog 同口径）；否则更新按钮禁用，不跳转。
+function appUpdateUrl(b: Broadcast): string {
+  if (!b.release_apk_url) return '';
+  try {
+    const parsed = new URL(b.release_apk_url, window.location.href);
+    return parsed.protocol === 'https:' ? parsed.href : '';
+  } catch { return ''; }
+}
 
 
 function voteOptions(b: Broadcast): string[] {
@@ -74,6 +102,9 @@ const KIND_ICON: Record<BroadcastKind, ReactNode> = {
   refresh: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-2.6-6.4" /><path d="M21 3v6h-6" /></svg>
   ),
+  app_update: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5m0 0-4 4m4-4 4 4" /><path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V17" /></svg>
+  ),
 };
 
 function SuccessBlock({ children }: { children: ReactNode }) {
@@ -96,6 +127,10 @@ function SuccessBlock({ children }: { children: ReactNode }) {
 // - form：填写征集，填文字提交，回执 status=submitted、answer=填写内容。
 // - signup：报名征集，参加回执 joined、不参加回执 not_joined。
 // - refresh：远程刷新，不弹窗，领到后先写回执再刷新页面（sessionStorage 防重复刷新）。
+// - app_update：应用更新，大版本号 + Build 序号 + 更新说明 + 下载按钮；
+//   release_* 与 is_forced 由服务端算好返回，前端只读，不自己判断是否强制；
+//   apk 只允许 https，非强制可点「稍后」（回执 declined，管理员催办仍可重弹），
+//   强制时不渲染关闭/忽略按钮，Esc 与点灰区也不关；不走 popup 的 action_url 逻辑。
 // - 受众 selected：服务端只返回当前账号的收件记录，成员端不会接收到其他人的定向广播。
 // - 定时发布：starts_at 在未来的广播对成员不可见，到点自动生效。
 // - 催办重弹：管理员点「催办」后（poke_at 晚于本人 declined 回执），之前选了
@@ -260,6 +295,21 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     window.setTimeout(() => void poll(), 800);
   }
 
+  // Esc / 点灰区可关——强制更新弹窗除外（is_forced 为真时不注册、不响应）。
+  const isForcedUpdate = current?.kind === 'app_update' && current.is_forced === true;
+  useEffect(() => {
+    if (!current || isForcedUpdate) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [current, isForcedUpdate]);
+
+  function onOverlayClick(e: ReactMouseEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget) return;
+    if (isForcedUpdate) return;
+    close();
+  }
+
   async function openPopupAction() {
     if (!current?.action_url || !current.action_url.startsWith('/') || current.action_url.startsWith('//')) return;
     const destination = current.action_url;
@@ -272,6 +322,31 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     setBusy(false);
     close();
     window.location.assign(destination);
+  }
+
+  // app_update 不走 popup 的 action_url 逻辑：只认 release_apk_url（https 才可用）。
+  async function openAppUpdate() {
+    if (!current || current.kind !== 'app_update') return;
+    const url = appUpdateUrl(current);
+    if (!url) return;
+    setBusy(true);
+    // 先记 click 回执，再跳转（跳转后页面卸载，后面的 receipt/close 不再重要，
+    // 但顺序上 click 必须先落库）。
+    await supabase.rpc('record_broadcast_delivery_event', {
+      p_broadcast_id: current.id,
+      p_event: 'click',
+    });
+    await receipt('seen');
+    setBusy(false);
+    close();
+    window.location.assign(url);
+  }
+
+  // 非强制更新的「稍后」：记 declined 而不是 seen——本次不再弹，
+  // 管理员催办（poke）仍可重弹；记 seen 会永久不再弹。
+  async function dismissAppUpdate() {
+    await receipt('declined');
+    close();
   }
 
   async function confirmPopup() {
@@ -391,91 +466,91 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
 
   const kind = current.kind;
   const isLocation = kind === 'location';
+  const isAppUpdate = kind === 'app_update';
   const title = current.title.trim() || DEFAULT_TITLE[kind];
   const options = kind === 'vote' ? voteOptions(current) : [];
   // 成功态与效果图一致：只显示对勾环 + 成功文字 + 完成按钮，不再带图标牌/标题/正文。
   const showSuccess = answered !== null || (isLocation && !!sharedRegion);
+  // app_update 没指定样式时默认走 update 卡；其余 kind 按 visual_style。
+  const visualStyle = isAppUpdate && styleClass(current) === 'standard' ? 'update' : styleClass(current);
+  const updateUrl = isAppUpdate ? appUpdateUrl(current) : '';
+  const updateNotes = (current.release_notes || '').trim();
 
+  // shadcn Dialog 思路：卡片分滚动区（bc-scroll）与固定底部（bc-foot），
+  // 长内容只有中间滚，底部按钮初打开就可见，不会被截在首屏外。
   return (
-    <div className="bc-overlay" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`bc-card bc-card--${current.visual_style || 'standard'}`}>
-        {!showSuccess && (
-          <>
-            {current.image_url && (
-              <div className="bc-hero">
-                <img src={current.image_url} alt="" loading="lazy" />
-                <span className="bc-hero-cap">CLASS MEMORY</span>
-              </div>
-            )}
-            <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
-            <span className="bc-kicker">{KICKER[kind]}</span>
-            {pokeTimes !== null && (
-              <>
-                <p className="bc-poke">再次提醒 · 第 {pokeTimes} 次</p>
-                <p className="bc-poke-note">管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
-              </>
-            )}
-            <h2 className="bc-title">{title}</h2>
-            {current.body.trim() && <p className="bc-body">{current.body}</p>}
-          </>
-        )}
+    <div className="bc-overlay" role="dialog" aria-modal="true" aria-label={title} onClick={onOverlayClick}>
+      <div className={`bc-card bc-card--${visualStyle}`}>
+        <div className="bc-scroll">
+          {!showSuccess && (
+            <>
+              {current.image_url && (
+                <div className="bc-hero">
+                  <img src={current.image_url} alt="" loading="lazy" />
+                  <span className="bc-hero-cap">CLASS MEMORY</span>
+                </div>
+              )}
+              {isAppUpdate ? (
+                <div className="bc-update-head">
+                  <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
+                  {isForcedUpdate && <span className="bc-update-forced">强制更新</span>}
+                </div>
+              ) : (
+                <div className="bc-medallion" aria-hidden="true">{KIND_ICON[kind]}</div>
+              )}
+              <span className="bc-kicker">{KICKER[kind]}</span>
+              {pokeTimes !== null && (
+                <>
+                  <p className="bc-poke">再次提醒 · 第 {pokeTimes} 次</p>
+                  <p className="bc-poke-note">管理员再次提醒，这条之前弹过一次，请抽空处理一下。</p>
+                </>
+              )}
+              <h2 className="bc-title">{title}</h2>
+              {current.body.trim() && <p className="bc-body">{current.body}</p>}
+              {isAppUpdate && (
+                <div className="bc-update-version">
+                  {current.release_version_name && (
+                    <span className="bc-update-name">{current.release_version_name}</span>
+                  )}
+                  {current.release_version_code !== null && current.release_version_code !== undefined && (
+                    <span className="bc-update-build">Build {current.release_version_code}</span>
+                  )}
+                </div>
+              )}
+              {isAppUpdate && updateNotes && (
+                <div className="bc-update-notes" tabIndex={0}>{updateNotes}</div>
+              )}
+            </>
+          )}
 
-        {answered !== null && (
-          <>
+          {answered !== null && (
             <SuccessBlock>{answered}</SuccessBlock>
-            <div className="bc-actions">
-              <button type="button" className="bc-primary" onClick={close}>完成</button>
-            </div>
-          </>
-        )}
+          )}
 
-        {answered === null && kind === 'popup' && (
-          <div className="bc-actions">
-            {current.action_url && (
-              <button type="button" className="bc-primary" disabled={busy} onClick={() => void openPopupAction()}>
-                {busy ? '正在打开…' : current.action_label.trim() || '查看详情'}
-                {!busy && <span className="bc-btn-chev" aria-hidden="true">›</span>}
-              </button>
-            )}
-            <button type="button" className={current.action_url ? 'bc-ghost' : 'bc-primary'} onClick={() => void confirmPopup()}>
-              {current.action_url ? '知道了' : (current.button_label.trim() || '知道了')}
-            </button>
-          </div>
-        )}
+          {answered === null && kind === 'vote' && (
+            <>
+              <div className="bc-vote">
+                {options.map(opt => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={selected === opt ? 'bc-vote-opt bc-vote-opt-on' : 'bc-vote-opt'}
+                    aria-pressed={selected === opt}
+                    onClick={() => setSelected(opt)}
+                  >
+                    <span className="bc-vote-radio" aria-hidden="true" />
+                    <span className="bc-vote-label">{opt}</span>
+                    <span className="bc-vote-tick" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {options.length === 0 && <p className="bc-error">这条投票没有设置选项，请联系管理员。</p>}
+            </>
+          )}
 
-        {answered === null && kind === 'vote' && (
-          <>
-            <div className="bc-vote">
-              {options.map(opt => (
-                <button
-                  key={opt}
-                  type="button"
-                  className={selected === opt ? 'bc-vote-opt bc-vote-opt-on' : 'bc-vote-opt'}
-                  aria-pressed={selected === opt}
-                  onClick={() => setSelected(opt)}
-                >
-                  <span className="bc-vote-radio" aria-hidden="true" />
-                  <span className="bc-vote-label">{opt}</span>
-                  <span className="bc-vote-tick" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
-                  </span>
-                </button>
-              ))}
-            </div>
-            {options.length === 0 && <p className="bc-error">这条投票没有设置选项，请联系管理员。</p>}
-            <div className="bc-actions">
-              <button type="button" className="bc-primary" disabled={busy || !selected} onClick={() => void submitVote()}>
-                {busy ? '提交中…' : '提交投票'}
-              </button>
-              <button type="button" className="bc-ghost" disabled={busy} onClick={() => void skipCollect()}>
-                暂不参与
-              </button>
-            </div>
-          </>
-        )}
-
-        {answered === null && kind === 'form' && (
-          <>
+          {answered === null && kind === 'form' && (
             <textarea
               className="bc-form-input"
               value={formText}
@@ -484,6 +559,95 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
               maxLength={500}
               rows={3}
             />
+          )}
+
+          {answered === null && isLocation && !sharedRegion && (
+            <>
+              <p className="bc-note">
+                有两种获取方式，都只保存镇级地区（设备定位）或城市（网络位置识别），不保存精确位置和街道地址。设备定位会弹出系统授权，会等定位估算误差不超过 1000 米才采用，坐标先粗化到约 1 公里再识别到镇；网络位置识别不用定位授权，按上网地址估算所在城市，误差可能超过 1000 米，识别结果会先给你确认。不同意也不会有任何影响。
+              </p>
+              {error && <p className="bc-error">{error}</p>}
+              <div className="bc-network">
+                {networkCandidate ? (
+                  <div className="bc-network-candidate">
+                    <p>网络位置识别到：<b>{networkCandidate}</b></p>
+                    <p className="bc-network-hint">这是按上网地址估算的，可能不准。是你所在的地区吗？</p>
+                    <div className="bc-network-actions">
+                      <button type="button" className="bc-primary" disabled={busy} onClick={() => void confirmNetwork()}>
+                        {busy ? busyLabel || '正在保存…' : '是，确认分享'}
+                      </button>
+                      <button type="button" className="bc-ghost" disabled={busy} onClick={() => setNetworkCandidate(null)}>
+                        不是
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className="bc-ghost" disabled={busy} onClick={() => void shareNetwork()}>
+                    {busy ? busyLabel || '正在处理…' : '定位用不了？改用网络位置识别'}
+                  </button>
+                )}
+              </div>
+              <div className="bc-manual">
+                <label htmlFor="bc-manual-input">定位用不了时，也可以自己填写城市 / 地区</label>
+                <div className="bc-manual-row">
+                  <input
+                    id="bc-manual-input"
+                    value={manual}
+                    onChange={e => setManual(e.target.value)}
+                    placeholder="例如：平昌县 · 四川省 · 中国"
+                    maxLength={80}
+                  />
+                  <button
+                    type="button"
+                    className="bc-ghost"
+                    disabled={busy || manual.trim().length < 2}
+                    onClick={() => void shareManual()}
+                  >
+                    保存
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {answered === null && isLocation && sharedRegion && (
+            <SuccessBlock>已分享：{sharedRegion}<br />谢谢配合，随时可以在「我的 · 隐私设置」里撤回。</SuccessBlock>
+          )}
+        </div>
+
+        <div className="bc-foot">
+          {answered !== null && (
+            <div className="bc-actions">
+              <button type="button" className="bc-primary" onClick={close}>完成</button>
+            </div>
+          )}
+
+          {answered === null && kind === 'popup' && (
+            <div className="bc-actions">
+              {current.action_url && (
+                <button type="button" className="bc-primary" disabled={busy} onClick={() => void openPopupAction()}>
+                  {busy ? '正在打开…' : current.action_label.trim() || '查看详情'}
+                  {!busy && <span className="bc-btn-chev" aria-hidden="true">›</span>}
+                </button>
+              )}
+              <button type="button" className={current.action_url ? 'bc-ghost' : 'bc-primary'} onClick={() => void confirmPopup()}>
+                {current.action_url ? '知道了' : (current.button_label.trim() || '知道了')}
+              </button>
+            </div>
+          )}
+
+          {answered === null && kind === 'vote' && (
+            <div className="bc-actions">
+              <button type="button" className="bc-primary" disabled={busy || !selected} onClick={() => void submitVote()}>
+                {busy ? '提交中…' : '提交投票'}
+              </button>
+              <button type="button" className="bc-ghost" disabled={busy} onClick={() => void skipCollect()}>
+                暂不参与
+              </button>
+            </div>
+          )}
+
+          {answered === null && kind === 'form' && (
             <div className="bc-actions">
               <button type="button" className="bc-primary" disabled={busy || formText.trim().length === 0} onClick={() => void submitForm()}>
                 {busy ? '提交中…' : '提交'}
@@ -492,26 +656,33 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
                 暂不填写
               </button>
             </div>
-          </>
-        )}
+          )}
 
-        {answered === null && kind === 'signup' && (
-          <div className="bc-actions">
-            <button type="button" className="bc-primary" disabled={busy} onClick={() => void submitSignup(true)}>
-              {busy ? '提交中…' : '报名参加'}
-            </button>
-            <button type="button" className="bc-ghost" disabled={busy} onClick={() => void submitSignup(false)}>
-              不参加
-            </button>
-          </div>
-        )}
+          {answered === null && kind === 'signup' && (
+            <div className="bc-actions">
+              <button type="button" className="bc-primary" disabled={busy} onClick={() => void submitSignup(true)}>
+                {busy ? '提交中…' : '报名参加'}
+              </button>
+              <button type="button" className="bc-ghost" disabled={busy} onClick={() => void submitSignup(false)}>
+                不参加
+              </button>
+            </div>
+          )}
 
-        {answered === null && isLocation && !sharedRegion && (
-          <>
-            <p className="bc-note">
-              有两种获取方式，都只保存镇级地区（设备定位）或城市（网络位置识别），不保存精确位置和街道地址。设备定位会弹出系统授权，会等定位估算误差不超过 1000 米才采用，坐标先粗化到约 1 公里再识别到镇；网络位置识别不用定位授权，按上网地址估算所在城市，误差可能超过 1000 米，识别结果会先给你确认。不同意也不会有任何影响。
-            </p>
-            {error && <p className="bc-error">{error}</p>}
+          {answered === null && isAppUpdate && (
+            <div className="bc-actions">
+              <button type="button" className="bc-primary" disabled={busy || !updateUrl} onClick={() => void openAppUpdate()}>
+                {busy ? '正在打开…' : (updateUrl ? '下载并更新' : '更新链接暂不可用')}
+              </button>
+              {!isForcedUpdate && (
+                <button type="button" className="bc-ghost" disabled={busy} onClick={() => void dismissAppUpdate()}>
+                  稍后
+                </button>
+              )}
+            </div>
+          )}
+
+          {answered === null && isLocation && !sharedRegion && (
             <div className="bc-actions">
               <button type="button" className="bc-primary" disabled={busy} onClick={() => void shareDevice()}>
                 {busy ? (
@@ -525,57 +696,14 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
                 暂不分享
               </button>
             </div>
-            <div className="bc-network">
-              {networkCandidate ? (
-                <div className="bc-network-candidate">
-                  <p>网络位置识别到：<b>{networkCandidate}</b></p>
-                  <p className="bc-network-hint">这是按上网地址估算的，可能不准。是你所在的地区吗？</p>
-                  <div className="bc-network-actions">
-                    <button type="button" className="bc-primary" disabled={busy} onClick={() => void confirmNetwork()}>
-                      {busy ? busyLabel || '正在保存…' : '是，确认分享'}
-                    </button>
-                    <button type="button" className="bc-ghost" disabled={busy} onClick={() => setNetworkCandidate(null)}>
-                      不是
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" className="bc-ghost" disabled={busy} onClick={() => void shareNetwork()}>
-                  {busy ? busyLabel || '正在处理…' : '定位用不了？改用网络位置识别'}
-                </button>
-              )}
-            </div>
-            <div className="bc-manual">
-              <label htmlFor="bc-manual-input">定位用不了时，也可以自己填写城市 / 地区</label>
-              <div className="bc-manual-row">
-                <input
-                  id="bc-manual-input"
-                  value={manual}
-                  onChange={e => setManual(e.target.value)}
-                  placeholder="例如：平昌县 · 四川省 · 中国"
-                  maxLength={80}
-                />
-                <button
-                  type="button"
-                  className="bc-ghost"
-                  disabled={busy || manual.trim().length < 2}
-                  onClick={() => void shareManual()}
-                >
-                  保存
-                </button>
-              </div>
-            </div>
-          </>
-        )}
+          )}
 
-        {answered === null && isLocation && sharedRegion && (
-          <>
-            <SuccessBlock>已分享：{sharedRegion}<br />谢谢配合，随时可以在「我的 · 隐私设置」里撤回。</SuccessBlock>
+          {answered === null && isLocation && sharedRegion && (
             <div className="bc-actions">
               <button type="button" className="bc-primary" onClick={close}>完成</button>
             </div>
-          </>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

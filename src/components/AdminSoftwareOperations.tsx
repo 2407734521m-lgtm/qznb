@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { card, h3, mut } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
+import OptionSheet from './OptionSheet';
+import DateTimeField from './DateTimeField';
 
 type ClientMember = {
   id: string;
@@ -23,6 +25,13 @@ type Announcement = {
   published_at: string | null;
   expires_at: string | null;
   created_at: string;
+  // 以下 5 个字段由 DB 线给 admin_list_app_announcements() 加的新列；
+  // 迁移落地前 RPC 不返回它们，全部按缺失处理。
+  visual_style?: string | null;
+  image_url?: string | null;
+  action_url?: string | null;
+  action_label?: string | null;
+  starts_at?: string | null;
 };
 type Release = {
   id: number;
@@ -49,6 +58,31 @@ const label: React.CSSProperties = { display: 'block', color: 'var(--admin-muted
 const small: React.CSSProperties = { ...mut, fontSize: 11.5 };
 const when = (value?: string | null) => value ? new Date(value).toLocaleString() : '暂无记录';
 
+const VISUAL_STYLE_OPTIONS = [
+  { value: 'standard', label: '标准样式' },
+  { value: 'highlight', label: '重点提醒' },
+  { value: 'compact', label: '紧凑样式' },
+  { value: 'update', label: '版本更新' },
+  { value: 'hero', label: '大图横幅' },
+  { value: 'urgent', label: '紧急提醒' },
+  { value: 'celebration', label: '庆祝' },
+  { value: 'glass', label: '毛玻璃' },
+];
+const VISUAL_STYLE_LABEL: Record<string, string> = {
+  standard: '标准样式', highlight: '重点提醒', compact: '紧凑样式', update: '版本更新',
+  hero: '大图横幅', urgent: '紧急提醒', celebration: '庆祝', glass: '毛玻璃',
+};
+const EXP_OPTIONS = [
+  { value: '0', label: '不过期' },
+  { value: '1', label: '1 天' },
+  { value: '3', label: '3 天' },
+  { value: '7', label: '7 天' },
+];
+const WHEN_OPTIONS = [
+  { value: 'now', label: '立即发布' },
+  { value: 'later', label: '定时发布' },
+];
+
 function platformName(value: ClientMember['client_platform']) {
   return value === 'mobile' ? '移动端软件' : value === 'web' ? '网页版' : '待识别';
 }
@@ -68,6 +102,13 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [popup, setPopup] = useState(true);
+  const [visualStyle, setVisualStyle] = useState('standard');
+  const [imageUrl, setImageUrl] = useState('');
+  const [actionUrl, setActionUrl] = useState('');
+  const [actionLabel, setActionLabel] = useState('查看详情');
+  const [whenMode, setWhenMode] = useState('now');
+  const [startAt, setStartAt] = useState('');
+  const [expDays, setExpDays] = useState('0');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -98,24 +139,52 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
     [filter, members],
   );
 
+  const nowDate = new Date();
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const nowLocalMin = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}T${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`;
+
   async function publish() {
     const cleanTitle = title.trim();
     const cleanBody = body.trim();
     if (!cleanTitle || cleanTitle.length > 100) return setMsg('公告标题需要在 1～100 个字符之间。');
     if (!cleanBody || cleanBody.length > 3000) return setMsg('公告内容需要在 1～3000 个字符之间。');
+    let startsAtIso: string | null = null;
+    if (whenMode === 'later') {
+      if (!startAt) return setMsg('定时发布要先选发布时间。');
+      const at = new Date(startAt);
+      if (isNaN(at.getTime()) || at.getTime() <= Date.now()) return setMsg('发布时间要晚于现在。');
+      startsAtIso = at.toISOString();
+    }
+    if (imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim())) return setMsg('图片地址必须使用 HTTPS。');
+    if (actionUrl.trim() && (!actionUrl.trim().startsWith('/') || actionUrl.trim().startsWith('//'))) return setMsg('跳转地址只能填写站内路径，例如 /discover。');
+    const days = Number(expDays);
+    // 有效期从发布时间起算：定时发布按预约时间往后数天，立即发布按现在往后数天。
+    const baseTime = startsAtIso ? new Date(startsAtIso).getTime() : Date.now();
+    const expiresAtIso = days > 0 ? new Date(baseTime + days * 864e5).toISOString() : undefined;
     const ok = await confirmDialog(
-      '这条公告仅发给最近使用移动端软件的正式成员。当前识别到 ' + counts.mobile + ' 位，确认发布吗？',
+      '这条公告仅发给最近使用移动端软件的正式成员。当前识别到 ' + counts.mobile + ' 位'
+        + (startsAtIso ? '，将于 ' + when(startsAtIso) + ' 定时发布' : '')
+        + '，确认发布吗？',
       { confirmText: '发布给软件成员' },
     );
     if (!ok) return;
 
     setBusy(true);
-    const { data, error } = await supabase.rpc('admin_create_app_announcement', {
+    // 新参数（p_visual_style / p_image_url / p_action_url / p_action_label / p_starts_at）
+    // 由 DB 线给 admin_create_app_announcement 加，全部可选；这里先把整包组装成变量
+    // 再传（非字面量不触发多余属性检查），database.types.ts 重生成后无需改动这里。
+    const args = {
       p_title: cleanTitle,
       p_body: cleanBody,
       p_show_popup: popup,
-      p_expires_at: undefined,
-    });
+      p_expires_at: expiresAtIso,
+      p_visual_style: visualStyle,
+      p_image_url: imageUrl.trim() || undefined,
+      p_action_url: actionUrl.trim() || undefined,
+      p_action_label: actionLabel.trim() || undefined,
+      p_starts_at: startsAtIso ?? undefined,
+    };
+    const { data, error } = await supabase.rpc('admin_create_app_announcement', args);
     setBusy(false);
     if (error) return setMsg('发布失败：' + adminErrorMessage(error));
     const result = data && typeof data === 'object' && !Array.isArray(data)
@@ -124,8 +193,17 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
     const recipientCount = typeof result.recipient_count === 'number' ? result.recipient_count : 0;
     setTitle('');
     setBody('');
+    setVisualStyle('standard');
+    setImageUrl('');
+    setActionUrl('');
+    setActionLabel('查看详情');
+    setWhenMode('now');
+    setStartAt('');
+    setExpDays('0');
     await load();
-    setMsg('软件公告已发布，已向 ' + recipientCount + ' 位软件成员发送站内消息。');
+    setMsg(startsAtIso
+      ? '软件公告已预约，将于 ' + when(startsAtIso) + ' 发布。'
+      : '软件公告已发布，已向 ' + recipientCount + ' 位软件成员发送站内消息。');
   }
 
   async function setStatus(item: Announcement) {
@@ -203,6 +281,33 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       <button type="button" style={{ ...action, marginTop: 10, color: popup ? '#315ca8' : undefined, borderColor: popup ? '#8aa5e8' : undefined }} onClick={() => setPopup(value => !value)}>
         {popup ? '弹窗提醒：开启' : '弹窗提醒：关闭（仅消息通知）'}
       </button>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+        <OptionSheet value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={setVisualStyle} buttonText={VISUAL_STYLE_LABEL[visualStyle] ?? '标准样式'} title="弹窗样式" buttonStyle={action} />
+        <OptionSheet value={expDays} options={EXP_OPTIONS} onChange={setExpDays} buttonText={EXP_OPTIONS.find(o => o.value === expDays)?.label ?? '不过期'} title="有效期" buttonStyle={action} />
+        <OptionSheet value={whenMode} options={WHEN_OPTIONS} onChange={setWhenMode} buttonText={whenMode === 'later' ? '定时发布' : '立即发布'} title="发布时间" buttonStyle={action} />
+      </div>
+      {whenMode === 'later' && (
+        <div style={{ marginTop: 10 }}>
+          <label style={label}>发布时间</label>
+          <DateTimeField
+            value={startAt}
+            onChange={setStartAt}
+            mode="datetime"
+            min={nowLocalMin}
+            placeholder="选择日期和时间"
+            style={{ ...control, margin: 0 }}
+          />
+          <p style={{ ...small, margin: '6px 0 0' }}>到点自动发出，不用守着。</p>
+        </div>
+      )}
+      <label style={{ ...label, marginTop: 11 }}>图片 HTTPS 地址（可选）</label>
+      <input style={control} value={imageUrl} maxLength={1000} onChange={event => setImageUrl(event.target.value)} placeholder="https://…" />
+      <label style={{ ...label, marginTop: 11 }}>跳转站内路径（可选）</label>
+      <input style={control} value={actionUrl} maxLength={300} onChange={event => setActionUrl(event.target.value)} placeholder="/discover" />
+      {actionUrl.trim() && <>
+        <label style={{ ...label, marginTop: 11 }}>跳转按钮文字</label>
+        <input style={control} value={actionLabel} maxLength={20} onChange={event => setActionLabel(event.target.value)} placeholder="查看详情" />
+      </>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
         <button className="mini" disabled={busy} onClick={() => void publish()}>{busy ? '发布中…' : '发布给软件成员'}</button>
       </div>
@@ -215,7 +320,9 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
           <strong style={{ fontSize: 13.5 }}>{item.title}</strong>
           <span style={{ color: item.is_published ? '#16835d' : '#8a6470', fontSize: 10.5 }}>{item.is_published ? '已发布' : '已撤下'}</span>
         </div>
-        <div style={small}>{when(item.published_at || item.created_at)} · {item.show_popup ? '弹窗公告' : '普通消息'}</div>
+        <div style={small}>{when(item.published_at || item.created_at)} · {item.show_popup ? '弹窗公告' : '普通消息'}{item.visual_style ? ` · ${VISUAL_STYLE_LABEL[item.visual_style] ?? item.visual_style}` : ''}{item.starts_at ? ` · 定时 ${when(item.starts_at)}` : ''}</div>
+        {item.image_url && <div style={small}>含图片</div>}
+        {item.action_url && <div style={small}>跳转：{item.action_url}</div>}
         <p style={{ fontSize: 12.5, lineHeight: 1.7, whiteSpace: 'pre-wrap', margin: '7px 0', overflowWrap: 'anywhere' }}>{item.body}</p>
         <button style={action} disabled={busy} onClick={() => void setStatus(item)}>{item.is_published ? '撤下公告' : '重新发布'}</button>
       </article>) : <p style={small}>暂无软件公告。</p>}

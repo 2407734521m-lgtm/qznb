@@ -70,17 +70,6 @@ type Dashboard = {
   latestExport: { status: string; scope: string; created_at: string; note: string | null } | null;
 };
 
-const panel: React.CSSProperties = {
-  background: 'var(--admin-surface, #ffffff)',
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 16,
-  padding: 15, marginBottom: 11, color: 'var(--admin-text, #172033)',
-  boxShadow: 'var(--admin-shadow-card, 0 8px 24px rgba(15,23,42,.045))',
-};
-const muted: React.CSSProperties = { color: 'var(--admin-muted, #64748b)', fontSize: 12.5, lineHeight: 1.6 };
-const button: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 11, padding: '10px 13px', minHeight: 40,
-  background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', fontWeight: 650, cursor: 'pointer',
-};
 const highRiskActions = [
   'setting_change', 'member_ban', 'member_unban', 'set_role',
   'maintenance_codes_revoked', 'notice_purge', 'comment_purge',
@@ -174,11 +163,11 @@ function StatCard({ label, value, detail, tone = 'neutral' }: {
   const color = tone === 'good' ? '#16835d' : tone === 'warn' ? '#a16207' : tone === 'bad' ? '#b42336' : '#334155';
   return <div style={{
     minWidth: 0, padding: 13, borderRadius: 16,
-    background: 'var(--admin-surface-muted, #f8fafc)', border: '1px solid var(--admin-border, #e2e8f0)',
+    background: '#fffdf8', border: '1px solid #e9e2d5',
   }}>
-    <div style={{ color: '#64748b', fontSize: 11.5 }}>{label}</div>
+    <div style={{ color: '#7a6a55', fontSize: 11.5 }}>{label}</div>
     <div style={{ color, fontSize: 21, fontWeight: 800, letterSpacing: '-.4px', margin: '5px 0 2px', overflowWrap: 'anywhere' }}>{value}</div>
-    <div style={{ color: '#8491a5', fontSize: 10.5, lineHeight: 1.45 }}>{detail}</div>
+    <div style={{ color: '#7a6a55', fontSize: 10.5, lineHeight: 1.45 }}>{detail}</div>
   </div>;
 }
 
@@ -456,23 +445,22 @@ export default function AdminSystemCenter({ setMsg, go }: {
   const maintenanceTone: CheckStatus = dashboard?.maintenance.includes('维护进行中') || dashboard?.maintenance.includes('手动维护已开启') ? 'warn'
     : dashboard?.maintenance.includes('异常') ? 'error' : 'ok';
 
-  return <div className="admin-system-page" style={{ color: 'var(--admin-text, #172033)' }}>
-    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-      <div>
-        <div style={{ fontSize: 23, fontWeight: 850, letterSpacing: '-.7px' }}>超级管理中心</div>
-        <div style={{ ...muted, marginTop: 4 }}>实时运行监控、安全审计与全站运维入口</div>
-        <div style={{ ...muted, marginTop: 3, fontSize: 10.5 }}>
-          {dashboard ? '最近更新：' + formatTime(dashboard.loadedAt) + ' · 每 30 秒刷新' : '正在连接监控数据…'}
+  return <div className="admin-system-page" style={{ color: '#2b2113' }}>
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div>
+          <p className="admin-pro-panel-sub" style={{ margin: 0 }}>实时运行监控、安全审计与全站运维入口</p>
+          <p className="admin-pro-panel-note">{dashboard ? '最近更新：' + formatTime(dashboard.loadedAt) + ' · 每 30 秒刷新' : '正在连接监控数据…'}</p>
         </div>
+        <button type="button" className="mini" disabled={busy} onClick={() => void refresh(false)}>
+          {busy ? '巡检中…' : '立即巡检'}
+        </button>
       </div>
-      <button type="button" style={button} disabled={busy} onClick={() => void refresh(false)}>
-        {busy ? '巡检中…' : '立即巡检'}
-      </button>
     </div>
 
-    <section style={panel}>
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 11 }}>实时运行状态</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(138px,1fr))', gap: 9 }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">实时运行状态</h3>
+      <div className="admin-pro-stat-grid">
         <StatCard
           label="实时在线连接"
           value={presence.status === 'connected' && presence.online !== null ? String(presence.online) : '—'}
@@ -498,15 +486,15 @@ export default function AdminSystemCenter({ setMsg, go }: {
           tone={dashboard ? (dashboard.sessionOk && dashboard.roleOk ? 'good' : 'bad') : 'neutral'}
         />
       </div>
-      <div style={{ ...muted, marginTop: 10 }}>
+      <div className="admin-pro-panel-sub" style={{ marginTop: 10 }}>
         在线数字来自独立 Presence 通道；同一账号多设备或多标签页可能计为多个连接，不代表去重人数。
       </div>
     </section>
 
-    <section style={panel}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>外部端点监控</div>
-        <span style={{ ...muted, fontSize: 10.5 }}>检查间隔 30 秒 · HTTP 探测</span>
+        <h3 className="admin-pro-panel-title">外部端点监控</h3>
+        <span className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>检查间隔 30 秒 · HTTP 探测</span>
       </div>
       {([
         { key: 'pages', label: '主站 Pages', type: 'HTTP', url: 'https://qianzhi.pw/' },
@@ -515,12 +503,12 @@ export default function AdminSystemCenter({ setMsg, go }: {
         const probe = probes[item.key];
         const status: CheckStatus = !probe || probe.status === 'checking' ? 'warn' : probe.status === 'ok' ? 'ok' : 'error';
         return (
-          <div key={item.key} style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+          <div key={item.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <strong style={{ fontSize: 12.5 }}>{item.label} <span style={{ ...muted, fontWeight: 400 }}>· {item.type}</span></strong>
+              <strong style={{ fontSize: 12.5 }}>{item.label} <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· {item.type}</span></strong>
               <StatusPill status={status} />
             </div>
-            <div style={{ ...muted, marginTop: 4, overflowWrap: 'anywhere' }}>
+            <div className="admin-pro-panel-sub" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>
               {item.url}
               {probe?.status === 'ok' ? ` · 响应约 ${probe.ms} ms` : probe?.status === 'error' ? ' · 网络不可达' : ' · 探测中…'}
               {probe?.checkedAt ? ` · 最近检查 ${formatTime(probe.checkedAt)}` : ''}
@@ -528,52 +516,52 @@ export default function AdminSystemCenter({ setMsg, go }: {
           </div>
         );
       })}
-      <div style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <strong style={{ fontSize: 12.5 }}>Supabase 数据库 <span style={{ ...muted, fontWeight: 400 }}>· 只读探测</span></strong>
+          <strong style={{ fontSize: 12.5 }}>Supabase 数据库 <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· 只读探测</span></strong>
           <StatusPill status={!dashboard ? 'warn' : dashboard.dbOk ? 'ok' : 'error'} />
         </div>
-        <div style={{ ...muted, marginTop: 4 }}>
+        <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>
           {dashboard ? (dashboard.dbOk ? `只读探测成功，响应约 ${dashboard.dbMs} ms` : '只读探测失败') : '探测中…'}
           {dashboard ? ` · 最近检查 ${formatTime(dashboard.loadedAt)}` : ''}
         </div>
       </div>
-      <div style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <strong style={{ fontSize: 12.5 }}>证书到期 <span style={{ ...muted, fontWeight: 400 }}>· HTTPS 证书</span></strong>
+          <strong style={{ fontSize: 12.5 }}>证书到期 <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· HTTPS 证书</span></strong>
           <StatusPill status="warn" />
         </div>
-        <div style={{ ...muted, marginTop: 4 }}>未接通：浏览器端读不到证书到期日，需服务端探针留存结果后才能显示。</div>
+        <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>未接通：浏览器端读不到证书到期日，需服务端探针留存结果后才能显示。</div>
       </div>
-      <p style={{ ...muted, marginBottom: 0 }}>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
         维护开关：{dashboard?.maintenance ?? '读取中…'}。历史可用率曲线与阈值告警需服务端留存每次探针结果，当前只保留最近一次检查时间，不编造历史曲线。
       </p>
     </section>
 
-    <section style={panel}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>安全巡检</div>
-        <span style={{ ...muted, fontSize: 10.5 }}>全部为只读检查</span>
+        <h3 className="admin-pro-panel-title">安全巡检</h3>
+        <span className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>全部为只读检查</span>
       </div>
-      {!dashboard && <p style={muted}>正在读取数据库、管理员权限与审计状态…</p>}
+      {!dashboard && <p className="admin-pro-panel-sub">正在读取数据库、管理员权限与审计状态…</p>}
       {dashboard?.checks.map(check => (
-        <div key={check.key} style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+        <div key={check.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 12.5 }}>{check.label}</strong>
             <StatusPill status={check.status} />
           </div>
-          <div style={{ ...muted, marginTop: 4, overflowWrap: 'anywhere' }}>{check.detail}</div>
+          <div className="admin-pro-panel-sub" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{check.detail}</div>
         </div>
       ))}
       {dashboard && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-        <button type="button" style={button} onClick={exportReport}>导出巡检报告</button>
-        <button type="button" style={button} onClick={() => go('logs')}>查看完整审计日志</button>
+        <button type="button" className="mini" onClick={exportReport}>导出巡检报告</button>
+        <button type="button" className="mini" onClick={() => go('logs')}>查看完整审计日志</button>
       </div>}
     </section>
 
-    <section style={panel}>
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 10 }}>服务与数据健康</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(138px,1fr))', gap: 9 }}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">服务与数据健康</h3>
+      <div className="admin-pro-stat-grid">
         <StatCard
           label="24 小时登录失败"
           value={dashboard?.loginFailures24h === null || dashboard?.loginFailures24h === undefined ? '未验证' : String(dashboard.loginFailures24h)}
@@ -600,13 +588,13 @@ export default function AdminSystemCenter({ setMsg, go }: {
         />
       </div>
 
-      <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', marginTop: 13, paddingTop: 11 }}>
-        <div style={{ fontSize: 13, fontWeight: 800 }}>最近邮件任务</div>
+      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+        <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>最近邮件任务</div>
         {!dashboard?.emailHistoryOk
-          ? <p style={muted}>邮件历史读取失败，无法验证发送状态。</p>
+          ? <p className="admin-pro-panel-sub">邮件历史读取失败，无法验证发送状态。</p>
           : !dashboard.latestEmailCampaign
-            ? <p style={muted}>暂无发送记录，暂时无法验证邮件服务状态。</p>
-            : <div style={{ ...muted, marginTop: 6 }}>
+            ? <p className="admin-pro-panel-sub">暂无发送记录，暂时无法验证邮件服务状态。</p>
+            : <div className="admin-pro-panel-sub" style={{ marginTop: 6 }}>
                 <div>状态：{dashboard.latestEmailCampaign.status === 'completed' ? '已全部提交给服务商'
                   : dashboard.latestEmailCampaign.status === 'partial' ? '部分提交失败'
                     : dashboard.latestEmailCampaign.status === 'failed' ? '发送失败' : '处理中'}</div>
@@ -617,22 +605,22 @@ export default function AdminSystemCenter({ setMsg, go }: {
               </div>}
       </div>
 
-      <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', marginTop: 13, paddingTop: 11 }}>
-        <div style={{ fontSize: 13, fontWeight: 800 }}>存储桶占用</div>
+      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+        <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>存储桶占用</div>
         {!dashboard?.backupOk
-          ? <p style={muted}>存储统计不可用，未将缺少数据视为正常。</p>
+          ? <p className="admin-pro-panel-sub">存储统计不可用，未将缺少数据视为正常。</p>
           : dashboard.storageBuckets.length === 0
-            ? <p style={muted}>没有返回存储桶统计。</p>
+            ? <p className="admin-pro-panel-sub">没有返回存储桶统计。</p>
             : dashboard.storageBuckets.map(bucket => <div key={bucket.bucket_id}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(190,210,255,.07)', fontSize: 12 }}>
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)', fontSize: 12 }}>
                 <span style={{ overflowWrap: 'anywhere' }}>{bucket.bucket_id}{bucket.is_public ? ' · 公开' : ' · 私有'}</span>
-                <span style={{ whiteSpace: 'nowrap', color: '#526176' }}>{bucket.object_count} 个 · {formatBytes(bucket.total_bytes)}</span>
+                <span style={{ whiteSpace: 'nowrap', color: '#7a6a55' }}>{bucket.object_count} 个 · {formatBytes(bucket.total_bytes)}</span>
               </div>)}
       </div>
 
-      <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', marginTop: 13, paddingTop: 11 }}>
-        <div style={{ fontSize: 13, fontWeight: 800 }}>备份登记核验</div>
-        <p style={{ ...muted, marginBottom: 0 }}>
+      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+        <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>备份登记核验</div>
+        <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
           {!dashboard?.backupOk ? '备份登记读取失败。'
             : dashboard.manualBackupCount === 0 ? '暂无人工备份登记。'
               : '后台记录了 ' + dashboard.manualBackupCount + ' 次人工备份登记，最近一次：' + formatTime(dashboard.latestManualBackupAt) + '。'}
@@ -642,8 +630,8 @@ export default function AdminSystemCenter({ setMsg, go }: {
     </section>
 
     {usage && (
-      <section style={panel}>
-        <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 10 }}>资源用量明细（免费额度）</div>
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">资源用量明细（免费额度）</h3>
         <div style={{ display: 'grid', gap: 10 }}>
           {([
             ['数据库', Number(usage.db_size_bytes) || 0, 500 * 1024 * 1024],
@@ -652,7 +640,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
             <div key={label}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
                 <span>{label}</span>
-                <span style={muted}>{formatBytes(used)} / 免费版参考上限 {formatBytes(limit)}（{Math.min(100, Math.round(used / limit * 100))}%）</span>
+                <span className="admin-pro-panel-sub">{formatBytes(used)} / 免费版参考上限 {formatBytes(limit)}（{Math.min(100, Math.round(used / limit * 100))}%）</span>
               </div>
               <div style={{ height: 8, borderRadius: 999, background: 'rgba(43,33,19,.08)', marginTop: 5, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#b42336' : '#D97831', borderRadius: 999 }} />
@@ -660,93 +648,93 @@ export default function AdminSystemCenter({ setMsg, go }: {
             </div>
           ))}
         </div>
-        <div style={{ borderTop: '1px solid var(--admin-border, #e2e8f0)', marginTop: 13, paddingTop: 11 }}>
-          <div style={{ fontSize: 13, fontWeight: 800 }}>占用最大的数据表</div>
+        <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+          <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>占用最大的数据表</div>
           {(usage.tables ?? []).slice(0, 8).map((t: any) => (
-            <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(190,210,255,.07)', fontSize: 12 }}>
+            <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)', fontSize: 12 }}>
               <span style={{ overflowWrap: 'anywhere' }}>{t.name}</span>
-              <span style={{ whiteSpace: 'nowrap', color: '#526176' }}>约 {Number(t.rows_estimate).toLocaleString()} 行 · {formatBytes(Number(t.bytes) || 0)}</span>
+              <span style={{ whiteSpace: 'nowrap', color: '#7a6a55' }}>约 {Number(t.rows_estimate).toLocaleString()} 行 · {formatBytes(Number(t.bytes) || 0)}</span>
             </div>
           ))}
-          <p style={{ ...muted, marginTop: 8 }}>行数为数据库估算值。成员 {usage.members_total} 人 · 动态 {usage.posts_total} 条。免费版参考上限为 Supabase 免费套餐的数据库 500MB 与文件存储 1GB，接近上限时需要清理或升级。</p>
+          <p className="admin-pro-panel-sub" style={{ marginTop: 8 }}>行数为数据库估算值。成员 {usage.members_total} 人 · 动态 {usage.posts_total} 条。免费版参考上限为 Supabase 免费套餐的数据库 500MB 与文件存储 1GB，接近上限时需要清理或升级。</p>
         </div>
       </section>
     )}
 
-    <section style={panel}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>维护状态</div>
+        <h3 className="admin-pro-panel-title">维护状态</h3>
         {dashboard && <StatusPill status={maintenanceTone} />}
       </div>
       <div style={{ fontSize: 18, fontWeight: 800, marginTop: 8 }}>{dashboard?.maintenance ?? '读取中…'}</div>
-      <div style={{ ...muted, marginTop: 3 }}>{dashboard?.nextMaintenance ?? '正在读取维护配置'}</div>
+      <div className="admin-pro-panel-sub" style={{ marginTop: 3 }}>{dashboard?.nextMaintenance ?? '正在读取维护配置'}</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-        <button type="button" style={button} onClick={() => go('settings')}>维护计划与全站设置</button>
-        <button type="button" style={button} onClick={() => go('settings')}>临时通行码管理</button>
+        <button type="button" className="mini" onClick={() => go('settings')}>维护计划与全站设置</button>
+        <button type="button" className="mini" onClick={() => go('settings')}>临时通行码管理</button>
       </div>
     </section>
 
-    <section style={panel}>
+    <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>高风险操作审计</div>
+        <h3 className="admin-pro-panel-title">高风险操作审计</h3>
         <span style={{ color: '#a16207', fontSize: 11, fontWeight: 750 }}>
           近 24 小时：{dashboard?.criticalCount === null || dashboard?.criticalCount === undefined ? '暂不可用' : dashboard.criticalCount + ' 次'}
         </span>
       </div>
       {dashboard?.audit.map(entry => (
-        <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+        <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
           <div style={{ width: 7, height: 7, borderRadius: 99, background: highRiskActions.includes(entry.action) ? '#ffb86c' : '#6f9dff', flexShrink: 0, marginTop: 6 }} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 12.5, fontWeight: 750 }}>{actionNames[entry.action] || entry.action}</div>
-            <div style={{ ...muted, fontSize: 10.5 }}>{formatTime(entry.created_at)} · 管理员操作</div>
+            <div className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>{formatTime(entry.created_at)} · 管理员操作</div>
           </div>
           {highRiskActions.includes(entry.action) && <span style={{ color: '#a16207', fontSize: 10, whiteSpace: 'nowrap' }}>重点关注</span>}
         </div>
       ))}
-      {dashboard && dashboard.audit.length === 0 && <p style={muted}>暂时没有审计记录。</p>}
-      <button type="button" style={{ ...button, marginTop: 10 }} onClick={() => go('logs')}>打开操作日志</button>
+      {dashboard && dashboard.audit.length === 0 && <p className="admin-pro-panel-sub">暂时没有审计记录。</p>}
+      <button type="button" className="mini" style={{ marginTop: 10 }} onClick={() => go('logs')}>打开操作日志</button>
     </section>
 
-    <section style={panel}>
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 8 }}>数据导出记录</div>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">数据导出记录</h3>
       {dashboard?.latestExport ? <>
         <div style={{ fontSize: 13, fontWeight: 700 }}>
           最近一次记录：{dashboard.latestExport.status === 'ok' ? '导出完成' : dashboard.latestExport.status === 'fail' ? '导出失败' : dashboard.latestExport.status === 'manual_verified' ? '人工备份已登记（非自动备份）' : dashboard.latestExport.status}
         </div>
-        <div style={{ ...muted, marginTop: 4 }}>{formatTime(dashboard.latestExport.created_at)} · {formatExportScope(dashboard.latestExport.scope)}</div>
-        {dashboard.latestExport.note && <div style={{ ...muted, marginTop: 4, overflowWrap: 'anywhere' }}>{dashboard.latestExport.note}</div>}
-      </> : <p style={muted}>暂未读取到数据导出记录。</p>}
-      <p style={{ ...muted, margin: '10px 0 0' }}>
+        <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>{formatTime(dashboard.latestExport.created_at)} · {formatExportScope(dashboard.latestExport.scope)}</div>
+        {dashboard.latestExport.note && <div className="admin-pro-panel-sub" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{dashboard.latestExport.note}</div>}
+      </> : <p className="admin-pro-panel-sub">暂未读取到数据导出记录。</p>}
+      <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>
         这里展示的是后台业务数据导出记录，不代表 Supabase 自动备份或可恢复快照。真正灾备状态需在 Supabase 项目端核验。
       </p>
     </section>
 
-    <section style={panel}>
-      <div style={{ fontSize: 15, fontWeight: 800 }}>快捷管理入口</div>
-      <p style={muted}>这些入口会打开已有管理模块，不会创建重复的控制开关。</p>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">快捷管理入口</h3>
+      <p className="admin-pro-panel-sub">这些入口会打开已有管理模块，不会创建重复的控制开关。</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8 }}>
-        <button type="button" style={button} onClick={() => go('accounts')}>账号与会话管理</button>
-        <button type="button" style={button} onClick={() => go('moderate')}>内容审核与举报</button>
-        <button type="button" style={button} onClick={() => go('notifications')}>全站通知中心</button>
-        <button type="button" style={button} onClick={() => go('settings')}>全站设置与维护</button>
-        <button type="button" style={button} onClick={() => go('logs')}>管理员操作日志</button>
+        <button type="button" className="mini" onClick={() => go('accounts')}>账号与会话管理</button>
+        <button type="button" className="mini" onClick={() => go('moderate')}>内容审核与举报</button>
+        <button type="button" className="mini" onClick={() => go('notifications')}>全站通知中心</button>
+        <button type="button" className="mini" onClick={() => go('settings')}>全站设置与维护</button>
+        <button type="button" className="mini" onClick={() => go('logs')}>管理员操作日志</button>
       </div>
     </section>
 
-    <section style={panel}>
-      <div style={{ fontSize: 15, fontWeight: 800 }}>成员数据导出</div>
-      <p style={muted}>最多导出 5,000 条基础成员资料，包含用户 ID、用户名、显示名称和角色；不包含邮箱、联系方式、照片地址或个人简介。</p>
-      <button type="button" style={button} disabled={exportBusy} onClick={() => void exportMembers()}>
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">成员数据导出</h3>
+      <p className="admin-pro-panel-sub">最多导出 5,000 条基础成员资料，包含用户 ID、用户名、显示名称和角色；不包含邮箱、联系方式、照片地址或个人简介。</p>
+      <button type="button" className="mini" disabled={exportBusy} onClick={() => void exportMembers()}>
         {exportBusy ? '正在导出…' : '导出成员 CSV'}
       </button>
-      <p style={{ ...muted, marginBottom: 0 }}>文件包含可识别的成员资料，请仅用于必要的管理工作并妥善保管。</p>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>文件包含可识别的成员资料，请仅用于必要的管理工作并妥善保管。</p>
     </section>
 
-    <section style={{ ...panel, borderColor: 'rgba(255,190,110,.18)' }}>
+    <div className="admin-pro-callout">
       <div style={{ fontSize: 13, fontWeight: 800, color: '#a16207' }}>监控范围说明</div>
-      <p style={{ ...muted, marginBottom: 0 }}>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
         此面板可验证当前管理员会话、角色 RPC、数据库只读请求、审计表、维护配置和 Presence 连接。浏览器端无法证明全部 RLS 隔离正确，也不能直接读取服务器 CPU、内存、磁盘、登录失败明细或 Supabase 自动备份快照；这些项目不会被伪装成“正常”。
       </p>
-    </section>
+    </div>
   </div>;
 }

@@ -1272,3 +1272,28 @@
    table-search / status-pill / detail-row / feedback-item；三只 portal
    到 body 的弹窗不吃 .admin-shell-v3 作用域，改用 Grove 字面色。
    全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+
+/* ---------- 账号与安全型页签 B6（feat/admin-fill-all-b6） ----------
+   版式来源（只取版式不搬代码）：
+   - twentyhq/twenty（约 62.2k stars）：CRM 成员列表——可点汇总卡切筛选 +
+     搜索 + 筛选药丸 + 逐条成员卡 + 行内操作；账号管理照此排，角色矩阵
+     仍沿用 yile2020/fastapi-react-admin 的用户 / 角色 / 菜单三层 RBAC 思路。
+   - supabase/supabase（约 116k stars）+ keycloak/keycloak（约 38k stars，
+     Apache-2.0）：控制台 MFA / TOTP 绑定流程与账号安全设置分区——安全总览
+     状态行 + 分区表单 + 动态码倒计时；账户安全照此排，备用码未接通仍明说。
+   - keycloak/keycloak（约 38k stars）+ refinedev/refine（约 36.1k stars，
+     MIT）：安全事件聚合指标 + 逐条命中处理区；安全中心照此排，登录异常
+     只展示聚合数据，添加敏感词弹窗用 Grove 字面色。
+   - louislam/uptime-kuma（约 95.5k stars，MIT）+ grafana/grafana
+     （约 78.5k stars，AGPL-3.0）：端点监控列表 + 健康仪表盘指标卡；
+     系统中心照此排，证书到期与历史可用率未接通仍明说，不编造曲线。
+   - logto/logto（约 15k stars，MPL-2.0）+ calcom/cal.com（约 50k stars）：
+     访问控制开关行 + 时段开放计划；游客管理照此排，访客统计暂无数据源
+     仍明说，不编造访问数字。
+   - satnaing/shadcn-admin（约 17.3k stars，MIT）+ refinedev/refine
+     （约 36.1k stars）：左侧分组导航 + 右侧表单区 + 开关行；设置照此排，
+     App 下载与更新属应用中心页签，不在本页；壁纸与通行码子组件未动。
+   本批未新增样式类，复用已有 admin-pro-panel / stat-grid / stat-card /
+   chip / table-search / table-filter / table-pager / status-pill /
+   detail-list / detail-row / note-block / callout / panel-head / panel-note。
+   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */

@@ -10,7 +10,7 @@ import AdminMemberMessageComposer from './AdminMemberMessageComposer';
 import AdminMemberPopupComposer from './AdminMemberPopupComposer';
 import AdminOnboarding from './AdminOnboarding';
 import OptionSheet from './OptionSheet';
-import DotDigits from './admin/DotDigits';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 const SORT_OPTIONS = [
   { value: 'newest', label: '最新注册' },
@@ -37,17 +37,6 @@ type Account = {
   presence_updated_at: string | null;
 };
 
-const panel: React.CSSProperties = {
-  background: 'var(--admin-surface, #ffffff)',
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 16, padding: 15, marginBottom: 11,
-  boxShadow: 'var(--admin-shadow-card, 0 8px 24px rgba(15,23,42,.045))',
-};
-const muted: React.CSSProperties = { color: 'var(--admin-muted, #64748b)', fontSize: 11.5, lineHeight: 1.7 };
-const btn: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 10, padding: '8px 11px',
-  background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', fontSize: 12, cursor: 'pointer',
-  whiteSpace: 'nowrap', flexShrink: 0,
-};
 
 function stamp(value: string | null) {
   if (!value) return '暂无记录';
@@ -325,46 +314,32 @@ export default function AdminAccountManagement({
   const moderationTarget = rows.find(account => account.id === moderationId && account.role === 'member') ?? null;
 
   return <section className="admin-accounts-page">
-    <div style={panel}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-        <div>
-          <h2 style={{ margin: '0 0 5px', fontSize: 17 }}>账号与成员管理</h2>
-          <p style={{ ...muted, margin: 0 }}>查看注册资料、账号状态和最近上线记录。最近上线取登录时间与在线心跳中较晚的一个：成员登录后不退出、每天打开站点也会更新。敏感字段仅通过受权限保护的数据库函数读取。</p>
-        </div>
-        <button style={btn} disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 7, marginTop: 12 }}>
-        {[
-          ['全部账号', rows.length],
-          ['正常成员', activeCount],
-          ['已禁用', disabledCount],
-        ].map(([label, value]) => <div key={String(label)} style={{ border: '1px solid #ffffff12', borderRadius: 11, padding: 9, background: '#ffffff06' }}>
-          <div style={muted}>{label}</div><div style={{ marginTop: 3 }}><DotDigits value={String(value)} size="sm" /></div>
-        </div>)}
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 7, marginTop: 7 }}>
-        {[
-          ['超级管理员', roleCounts.super_admin],
-          ['内容管理员', roleCounts.admin],
-          ['普通成员', roleCounts.member],
-        ].map(([label, value]) => <div key={String(label)} style={{ border: '1px solid #ffffff12', borderRadius: 11, padding: 9, background: '#ffffff06' }}>
-          <div style={muted}>{label}</div><div style={{ marginTop: 3 }}><DotDigits value={String(value)} size="sm" /></div>
-        </div>)}
-      </div>
+    <div className="admin-pro-stat-grid">
+      <AdminStatCard label="全部账号" value={rows.length} hint="注册成员总数 · 点卡清除筛选" onClick={() => { setStatus('all'); setRoleFilter('all'); }} />
+      <AdminStatCard label="正常成员" value={activeCount} hint="班级权限正常" onClick={() => setStatus('active')} />
+      <AdminStatCard label="已禁用" value={disabledCount} hint="班级权限已暂停" onClick={() => setStatus('disabled')} />
+      <AdminStatCard label="超级管理员" value={roleCounts.super_admin} hint="点卡只看超级管理员" onClick={() => setRoleFilter('super_admin')} />
+      <AdminStatCard label="内容管理员" value={roleCounts.admin} hint="点卡只看内容管理员" onClick={() => setRoleFilter('admin')} />
+      <AdminStatCard label="普通成员" value={roleCounts.member} hint="点卡只看普通成员" onClick={() => setRoleFilter('member')} />
     </div>
+    <p className="admin-pro-panel-note" style={{ marginTop: 0 }}>最近上线取登录时间与在线心跳中较晚的一个：成员登录后不退出、每天打开站点也会更新。敏感字段仅通过受权限保护的数据库函数读取。</p>
 
-    <div style={panel}>
-      <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800 }}>角色与权限矩阵</h3>
-      <p style={{ ...muted, margin: '0 0 10px' }}>角色决定能看到哪些菜单、能操作哪些账号；改角色走审批中心双人审批，不在本页直接改。普通成员不进入管理后台。</p>
+    <div className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">角色与权限矩阵</h3>
+      <p className="admin-pro-panel-sub">角色决定能看到哪些菜单、能操作哪些账号；改角色走审批中心双人审批，不在本页直接改。普通成员不进入管理后台。</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.7fr)', gap: 0, fontSize: 12 }}>
-        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14' }}>能力</div>
-        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14', textAlign: 'center' }}>超级管理员</div>
-        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14', textAlign: 'center' }}>内容管理员</div>
+        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>能力</div>
+        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)', textAlign: 'center' }}>超级管理员</div>
+        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)', textAlign: 'center' }}>内容管理员</div>
         {ROLE_MATRIX.map(row => (
           <div key={row.capability} style={{ display: 'contents' }}>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', lineHeight: 1.5 }}>{row.capability}</div>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', textAlign: 'center', color: row.superAdmin ? '#8de0b7' : '#ffb5c1', fontWeight: 700 }}>{row.superAdmin ? '可' : '无'}</div>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', textAlign: 'center', color: row.admin ? '#8de0b7' : '#ffb5c1', fontWeight: 700 }}>{row.admin ? '可' : '无'}</div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', lineHeight: 1.5 }}>{row.capability}</div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', textAlign: 'center' }}>
+              <span className={['admin-pro-status-pill', row.superAdmin ? 'is-healthy' : 'is-error'].join(' ')}>{row.superAdmin ? '可' : '无'}</span>
+            </div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', textAlign: 'center' }}>
+              <span className={['admin-pro-status-pill', row.admin ? 'is-healthy' : 'is-error'].join(' ')}>{row.admin ? '可' : '无'}</span>
+            </div>
           </div>
         ))}
       </div>
@@ -372,38 +347,49 @@ export default function AdminAccountManagement({
 
     <AdminOnboarding me={me} setMsg={setMsg} />
 
-    <div style={panel}>
-      <input value={query} onChange={(e) => setQuery(e.target.value)}
-        placeholder="搜索用户名、真实姓名、邮箱或账号 ID"
-        aria-label="搜索账号"
-        style={{ width: '100%', boxSizing: 'border-box', padding: '10px 11px', borderRadius: 10, border: '1px solid #ffffff1c', background: '#ffffff08', color: '#fff', fontSize: 13 }} />
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 9 }}>
+    <div className="admin-pro-panel">
+      <div className="admin-pro-panel-head">
+        <div>
+          <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>账号列表</h2>
+          <p className="admin-pro-panel-sub">搜索、筛选与排序只影响本页显示；导出不含邮箱、联系方式或账号 ID。</p>
+        </div>
+        <button type="button" className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
+      </div>
+      <label className="admin-pro-table-search">
+        <span aria-hidden="true">搜</span>
+        <input value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索用户名、真实姓名、邮箱或账号 ID"
+          aria-label="搜索账号" />
+      </label>
+      <div className="admin-pro-table-filter" role="group" aria-label="账号状态">
+        <span className="admin-pro-table-filter-label">状态</span>
         {([['all', '全部'], ['active', '正常'], ['disabled', '已禁用']] as const).map(([value, label]) =>
-          <button key={value} style={{ ...btn, background: status === value ? '#f6c453' : '#ffffff', color: status === value ? '#4a3716' : '#22314a', borderColor: status === value ? 'rgba(233,201,90,.9)' : 'rgba(34,49,74,.2)' }}
+          <button key={value} type="button" className={['admin-pro-chip', status === value ? 'is-active' : ''].join(' ')}
             aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>)}
       </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+      <div className="admin-pro-table-filter" role="group" aria-label="角色">
+        <span className="admin-pro-table-filter-label">角色</span>
         {([['all', '全部角色'], ['member', '普通成员'], ['admin', '内容管理员'], ['super_admin', '超级管理员']] as const).map(([value, label]) =>
-          <button key={value} style={{ ...btn, padding: '6px 9px', background: roleFilter === value ? '#f6c453' : '#ffffff', color: roleFilter === value ? '#4a3716' : '#22314a', borderColor: roleFilter === value ? 'rgba(233,201,90,.9)' : 'rgba(34,49,74,.2)' }}
+          <button key={value} type="button" className={['admin-pro-chip', roleFilter === value ? 'is-active' : ''].join(' ')}
             aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}</button>)}
       </div>
-      <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
-        <span style={{ ...muted, marginRight: 2 }}>排序</span>
+      <div className="admin-pro-actions-row">
+        <span style={{ color: '#7a6a55', fontSize: 12.5 }}>排序</span>
         <OptionSheet title="排序" value={sortBy} options={[...SORT_OPTIONS]}
           onChange={v => setSortBy(v as typeof sortBy)}
           buttonText={SORT_OPTIONS.find(o => o.value === sortBy)?.label ?? '最新注册'}
-          buttonStyle={{ ...btn, padding: '6px 9px' }} />
+          buttonStyle={{ minHeight: 36 }} />
       </div>
-      {!(loading && rows.length === 0) && <p style={{ ...muted, margin: '8px 0 0' }}>当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 9 }}>
-        <button style={btn} onClick={exportFiltered}>导出当前筛选 CSV</button>
-        <button style={btn} onClick={() => setSelected(new Set(shown.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择本页</button>
-        <button style={btn} onClick={() => setSelected(new Set(filtered.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择筛选结果</button>
-        <button style={btn} onClick={() => setSelected(new Set())}>清空选择</button>
+      {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
+      <div className="admin-pro-actions-row">
+        <button type="button" className="mini" onClick={exportFiltered}>导出当前筛选 CSV</button>
+        <button type="button" className="mini ghost" onClick={() => setSelected(new Set(shown.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择本页</button>
+        <button type="button" className="mini ghost" onClick={() => setSelected(new Set(filtered.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择筛选结果</button>
+        <button type="button" className="mini ghost" onClick={() => setSelected(new Set())}>清空选择</button>
       </div>
-      {filtered.some(account => selected.has(account.id)) && <div className="admin-account-batchbar-active" style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 9, alignItems: 'center' }}>
-        <span style={{ ...muted, alignSelf: 'center' }}>当前筛选已选 {filtered.filter(account => selected.has(account.id)).length} 个</span>
-        <button style={btn} onClick={() => {
+      {filtered.some(account => selected.has(account.id)) && <div className="admin-pro-table-batch" role="status">
+        <span>当前筛选已选 {filtered.filter(account => selected.has(account.id)).length} 个</span>
+        <button type="button" className="mini" onClick={() => {
           const recipients = filtered.filter(account => selected.has(account.id) && account.role === 'member' && account.joined)
             .map(account => ({ id: account.id, name: account.display_name || account.username }));
           if (recipients.length > 100) {
@@ -412,86 +398,85 @@ export default function AdminAccountManagement({
           }
           setMessageRecipients(recipients);
         }}>发送给已选成员</button>
-        <button style={btn} disabled={batchBusy} onClick={exportSelected}>导出已选 CSV</button>
-        <button style={{ ...btn, color: '#8de0b7' }} disabled={batchBusy} onClick={() => void batchSetJoined(true)}>批量恢复</button>
-        <button style={{ ...btn, color: '#ffb5c1' }} disabled={batchBusy} onClick={() => void batchSetJoined(false)}>批量暂停权限</button>
+        <button type="button" className="mini ghost" disabled={batchBusy} onClick={exportSelected}>导出已选 CSV</button>
+        <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchSetJoined(true)}>批量恢复</button>
+        <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void batchSetJoined(false)}>批量暂停权限</button>
       </div>}
     </div>
 
-    {loading && rows.length === 0 && <p style={{ ...muted, textAlign: 'center', padding: 20 }}>正在读取账号信息…</p>}
-    {!loading && filtered.length === 0 && <p style={{ ...muted, textAlign: 'center', padding: 20 }}>没有找到符合条件的账号。</p>}
+    {loading && rows.length === 0 && <p className="admin-pro-empty">正在读取账号信息…</p>}
+    {!loading && filtered.length === 0 && <p className="admin-pro-empty">没有找到符合条件的账号。</p>}
 
-    {shown.map((r) => <article key={r.id} style={{ ...panel, opacity: r.joined ? 1 : .72 }}>
+    {shown.map((r) => <article key={r.id} className="admin-pro-panel" style={{ opacity: r.joined ? 1 : .72 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
         <input type="checkbox" aria-label={'选择 ' + (r.display_name || r.username)} checked={selected.has(r.id)} onChange={event => setSelected(current => { const next = new Set(current); event.target.checked ? next.add(r.id) : next.delete(r.id); return next; })} disabled={r.id === me || r.role !== 'member'} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 14, fontWeight: 750, overflowWrap: 'anywhere' }}>{r.display_name || r.username}
-            <span style={{ ...muted, marginLeft: 6 }}>{r.role === 'super_admin' ? '超级管理员' : r.role === 'admin' ? '内容管理员' : '成员'}</span>
+            <span style={{ color: '#7a6a55', fontSize: 12, marginLeft: 6 }}>{r.role === 'super_admin' ? '超级管理员' : r.role === 'admin' ? '内容管理员' : '成员'}</span>
           </div>
-          <div style={{ ...muted, overflowWrap: 'anywhere' }}>@{r.username} · {r.real_name || '未填写真实姓名'}</div>
-          <div style={{ ...muted, overflowWrap: 'anywhere' }}>{r.email || '未取得邮箱记录'}</div>
+          <div className="admin-pro-cell-sub">@{r.username} · {r.real_name || '未填写真实姓名'}</div>
+          <div className="admin-pro-cell-sub">{r.email || '未取得邮箱记录'}</div>
         </div>
-        {r.client && <span style={{ flexShrink: 0, fontSize: 10.5, padding: '4px 7px', borderRadius: 999, border: r.client.startsWith('app:') ? '1px solid rgba(34,49,74,.2)' : '1px solid rgba(34,49,74,.14)', color: r.client.startsWith('app:') ? '#22314a' : '#6d6a5e', background: r.client.startsWith('app:') ? '#f3ead6' : '#f1ede2' }}>
+        {r.client && <span className="admin-pro-status-pill is-waiting">
           {r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版'}
         </span>}
-        <span style={{ flexShrink: 0, fontSize: 10.5, padding: '4px 7px', borderRadius: 999, border: '1px solid #ffffff20', color: r.joined ? '#8de0b7' : '#ffb5c1', background: r.joined ? '#4ade8010' : '#ff879610' }}>
+        <span className={['admin-pro-status-pill', r.joined ? 'is-healthy' : 'is-error'].join(' ')}>
           {r.joined ? '正常' : '已禁用'}
         </span>
       </div>
 
-      <div style={{ ...muted, marginTop: 8 }}>
-        <div>注册时间：{stamp(r.created_at)}</div>
-        <div>最近上线：{stamp(lastSeenAt(r))}</div>
-        <div>最近使用平台：{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</div>
-        <div>所在地区：{r.location || '未分享'}</div>
+      <div className="admin-pro-detail-list" style={{ marginTop: 10 }}>
+        <div className="admin-pro-detail-row"><span>注册时间</span><span>{stamp(r.created_at)}</span></div>
+        <div className="admin-pro-detail-row"><span>最近上线</span><span>{stamp(lastSeenAt(r))}</span></div>
+        <div className="admin-pro-detail-row"><span>最近使用平台</span><span>{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</span></div>
+        <div className="admin-pro-detail-row"><span>所在地区</span><span>{r.location || '未分享'}</span></div>
       </div>
 
-      <button style={{ ...btn, marginTop: 9 }} onClick={() => toggleDetails(r.id)} aria-expanded={expanded.has(r.id)}>
+      <button type="button" className="mini ghost" style={{ marginTop: 9 }} onClick={() => toggleDetails(r.id)} aria-expanded={expanded.has(r.id)}>
         {expanded.has(r.id) ? '收起详细信息' : '查看详细信息'}
       </button>
-      {expanded.has(r.id) && <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px solid #ffffff12', background: '#ffffff05', overflowWrap: 'anywhere' }}>
-        <div style={muted}>账号 ID：{r.id}</div>
-        <div style={muted}>邮箱：{r.email || '暂无记录'}</div>
-        <div style={muted}>真实姓名：{r.real_name || '未填写'}</div>
-        <div style={muted}>自愿分享的所在地区：{r.location || '未分享'}</div>
-        <div style={muted}>客户端类型：{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</div>
-        <div style={muted}>软件版本：{r.app_version_name || '未上报'} · {r.app_version_code ?? '—'}</div>
-        <div style={muted}>设备信息：{r.device || '暂无记录'}</div>
-        <div style={muted}>客户端：{r.client ? (r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版') : '暂无记录'}</div>
-        <div style={muted}>位置/设备资料更新时间：{stamp(r.presence_updated_at)}</div>
-        <div style={muted}>账号注册时间：{stamp(r.created_at)}</div>
-        <div style={muted}>最近上线时间：{stamp(lastSeenAt(r))}</div>
-        <div style={muted}>最近登录时间：{stamp(r.last_sign_in_at)}</div>
+      {expanded.has(r.id) && <div className="admin-pro-note-block">
+        <div className="admin-pro-detail-list">
+          <div className="admin-pro-detail-row"><span>账号 ID</span><span>{r.id}</span></div>
+          <div className="admin-pro-detail-row"><span>邮箱</span><span>{r.email || '暂无记录'}</span></div>
+          <div className="admin-pro-detail-row"><span>真实姓名</span><span>{r.real_name || '未填写'}</span></div>
+          <div className="admin-pro-detail-row"><span>所在地区</span><span>{r.location || '未分享'}</span></div>
+          <div className="admin-pro-detail-row"><span>客户端类型</span><span>{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</span></div>
+          <div className="admin-pro-detail-row"><span>软件版本</span><span>{r.app_version_name || '未上报'} · {r.app_version_code ?? '—'}</span></div>
+          <div className="admin-pro-detail-row"><span>设备信息</span><span>{r.device || '暂无记录'}</span></div>
+          <div className="admin-pro-detail-row"><span>客户端</span><span>{r.client ? (r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版') : '暂无记录'}</span></div>
+          <div className="admin-pro-detail-row"><span>位置/设备资料更新时间</span><span>{stamp(r.presence_updated_at)}</span></div>
+          <div className="admin-pro-detail-row"><span>账号注册时间</span><span>{stamp(r.created_at)}</span></div>
+          <div className="admin-pro-detail-row"><span>最近上线时间</span><span>{stamp(lastSeenAt(r))}</span></div>
+          <div className="admin-pro-detail-row"><span>最近登录时间</span><span>{stamp(r.last_sign_in_at)}</span></div>
+        </div>
       </div>}
 
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 10 }}>
-        {isSuper && r.role === 'member' && r.joined && <button style={{ ...btn, borderColor: '#6abac766', color: '#9de3e2' }}
+      <div className="admin-pro-actions-row" style={{ marginTop: 10 }}>
+        {isSuper && r.role === 'member' && r.joined && <button type="button" className="mini"
           onClick={() => setMessageRecipients([{ id: r.id, name: r.display_name || r.username }])}>发送消息</button>}
-        {isSuper && r.role === 'member' && r.joined && <button
-          style={{ ...btn, borderColor: '#d6a24a88', color: '#9a6a1a' }}
+        {isSuper && r.role === 'member' && r.joined && <button type="button" className="mini"
           onClick={() => setPopupTarget({ id: r.id, name: r.display_name || r.username })}>单独弹窗</button>}
-        {isSuper && r.role === 'member' && <button style={{ ...btn, borderColor: '#e6a85c66', color: '#f1c37d' }}
+        {isSuper && r.role === 'member' && <button type="button" className="mini"
           onClick={() => setModerationId(current => current === r.id ? null : r.id)}>纪律管理</button>}
-        <button style={btn} onClick={() => setDetailId(r.id)}>成员档案 / 活动记录</button>
-        <button style={btn} onClick={() => void copyAccountId(r)}>复制账号 ID</button>
-        <button style={{ ...btn, borderColor: r.joined ? '#ff879655' : '#7ed9b055', color: r.joined ? '#ffb5c1' : '#8de0b7' }}
+        <button type="button" className="mini ghost" onClick={() => setDetailId(r.id)}>成员档案 / 活动记录</button>
+        <button type="button" className="mini ghost" onClick={() => void copyAccountId(r)}>复制账号 ID</button>
+        <button type="button" className={r.joined ? 'mini danger' : 'mini'}
           disabled={!isSuper || r.id === me || busy === r.id}
           onClick={() => void toggleAccount(r)}>
           {busy === r.id ? '处理中…' : r.joined ? '暂停班级权限' : '恢复班级权限'}
         </button>
-        {isSuper && r.role === 'member' && <button
-          style={{ ...btn, borderColor: '#e6a85c66', color: '#f1c37d' }}
+        {isSuper && r.role === 'member' && <button type="button" className="mini danger"
           disabled={r.id === me || busy === r.id}
           onClick={() => void deletePosts(r)}>
           {busy === r.id ? '处理中…' : '删除全部帖子'}
         </button>}
-        {isSuper && r.role === 'member' && <button
-          style={{ ...btn, borderColor: '#ff5d6c88', color: '#ff9da7', background: '#ff5d6c12' }}
+        {isSuper && r.role === 'member' && <button type="button" className="mini danger"
           disabled={r.id === me || busy === r.id}
           onClick={() => void deleteAccount(r)}>
           {busy === r.id ? '处理中…' : '直接永久删除'}
         </button>}
-        {!isSuper && <span style={muted}>账号管理操作仅超级管理员可用</span>}
+        {!isSuper && <span className="admin-pro-panel-note" style={{ margin: 0 }}>账号管理操作仅超级管理员可用</span>}
       </div>
     </article>)}
     {detailId && <AdminMemberModal memberId={detailId} onClose={() => setDetailId(null)} onChanged={load} isSuper={isSuper} />}
@@ -512,16 +497,18 @@ export default function AdminAccountManagement({
       onClose={() => setPopupTarget(null)}
       setMsg={setMsg}
     />}
-    {pageCount > 1 && <div style={{ ...panel, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12 }}>
-      <button style={btn} disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>上一页</button>
-      <span style={muted}>{page + 1} / {pageCount}</span>
-      <button style={btn} disabled={page >= pageCount - 1} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}>下一页</button>
+    {pageCount > 1 && <div className="admin-pro-panel">
+      <div className="admin-pro-table-pager">
+        <button type="button" className="mini ghost" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>上一页</button>
+        <span>{page + 1} / {pageCount}</span>
+        <button type="button" className="mini ghost" disabled={page >= pageCount - 1} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}>下一页</button>
+      </div>
     </div>}
-    <div style={{ ...panel, ...muted }}>
-      <strong style={{ color: '#dce5ff' }}>管理边界说明</strong>
-      <div>本版的“暂停班级权限”沿用现有 set_joined 权限函数，只限制班级成员权限，不会阻止 Supabase 登录，也不等同于远程撤销会话。</div>
-      <div>“删除全部帖子”只删该成员的动态、表白墙与歌声墙帖子，账号本身保留；删除前会先显示数量并二次确认，操作写入审计日志。管理员账号与自己的帖子不能用这个按钮删除。</div>
-      <div>社区禁言、私聊禁言和全站互动限制由数据库 RLS 与受保护的管理函数执行；浏览、登录和举报能力保持独立。</div>
+    <div className="admin-pro-callout">
+      <div className="admin-pro-callout-title">管理边界说明</div>
+      <div className="admin-pro-cell-text" style={{ marginTop: 6 }}>本版的“暂停班级权限”沿用现有 set_joined 权限函数，只限制班级成员权限，不会阻止 Supabase 登录，也不等同于远程撤销会话。</div>
+      <div className="admin-pro-cell-text" style={{ marginTop: 4 }}>“删除全部帖子”只删该成员的动态、表白墙与歌声墙帖子，账号本身保留；删除前会先显示数量并二次确认，操作写入审计日志。管理员账号与自己的帖子不能用这个按钮删除。</div>
+      <div className="admin-pro-cell-text" style={{ marginTop: 4 }}>社区禁言、私聊禁言和全站互动限制由数据库 RLS 与受保护的管理函数执行；浏览、登录和举报能力保持独立。</div>
     </div>
   </section>;
 }

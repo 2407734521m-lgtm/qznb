@@ -1,7 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { card, h3, mut } from '../pages/admin/shared';
 import { confirmDialog } from '../lib/dialog';
 import DateTimeField from './DateTimeField';
 
@@ -136,13 +135,13 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div style={card}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h3 style={h3}>游客访问管理</h3>
-          <span style={{ ...mut, fontSize: 11 }}>只读访问 · 不计入成员</span>
+      <div className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <h3 className="admin-pro-panel-title" style={{ fontSize: 16 }}>游客访问管理</h3>
+          <span className="admin-pro-panel-count">只读访问 · 不计入成员</span>
         </div>
-        <p style={mut}>游客无需邮箱和密码，只能查看你允许公开的内容。昵称只保存在当前浏览器标签页，不创建正式账号，也不会计入成员人数或在线成员统计。</p>
-        <p style={{ ...mut, fontSize: 11.5, margin: '6px 0 0' }}>未单独设置过的开关按「关闭」生效；上面显示的就是当前实际生效的值。</p>
+        <p className="admin-pro-panel-sub">游客无需邮箱和密码，只能查看你允许公开的内容。昵称只保存在当前浏览器标签页，不创建正式账号，也不会计入成员人数或在线成员统计。</p>
+        <p className="admin-pro-panel-sub" style={{ fontSize: 11.5, margin: '6px 0 0' }}>未单独设置过的开关按「关闭」生效；上面显示的就是当前实际生效的值。</p>
         {/* 访客统计（InsightFlare 的统计卡片与时序图版式，只借版式）：
             本站没有访客量/独立访客/实时访客的数据源（无访客会话统计表），
             这里只展示现有设置聚合出的真实值，不编造访问数字；
@@ -190,18 +189,18 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
           </div>
           <p className="opsx-note" style={{ margin: '8px 0 0' }}>访问量、独立访客与实时访客时序图暂无数据源：本站不做 Cookie 追踪、也无访客会话统计表，待后端补聚合后再接，此处不展示编造数字。</p>
         </div>
-        {loading ? <p style={mut}>正在读取游客设置…</p> : (
+        {loading ? <p className="admin-pro-panel-sub">正在读取游客设置…</p> : (
           <>
             <div style={{ display: 'grid', gap: 9 }}>
               {switches.map(item => {
                 const enabled = settings[item.key] !== 'false';
                 return <div key={item.key} style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                  padding: '11px 12px', borderRadius: 12, border: '1px solid #e5eaf2', background: '#f8fafc',
+                  padding: '11px 12px', borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8',
                 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 700 }}>{item.label}</div>
-                    <div style={{ ...mut, fontSize: 11.5 }}>{item.detail}</div>
+                    <div className="admin-pro-panel-sub" style={{ fontSize: 11.5 }}>{item.detail}</div>
                     <div style={{ fontSize: 10.5, marginTop: 3, color: enabled ? '#16835d' : '#a33f48' }}>{enabled ? '已开启' : '已关闭'}</div>
                   </div>
                   <button type="button" className={enabled ? 'mini ghost' : 'mini'}
@@ -223,9 +222,9 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
               })}
             </div>
 
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 5 }}>游客会话有效期</div>
-              <p style={{ ...mut, margin: '0 0 9px' }}>从游客进入时开始计时，到期自动退出；浏览期间不会自动延长。关闭浏览器标签页也会结束本次游客身份。</p>
+              <p className="admin-pro-panel-sub" style={{ margin: '0 0 9px' }}>从游客进入时开始计时，到期自动退出；浏览期间不会自动延长。关闭浏览器标签页也会结束本次游客身份。</p>
               <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                 {SESSION_DURATIONS.map(option => {
                   const active = Number(settings.guest_session_minutes || 60) === option.value;
@@ -238,15 +237,15 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
                   </button>;
                 })}
               </div>
-              <p style={{ ...mut, margin: '8px 0 0' }}>当前有效期：{SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时'}</p>
+              <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>当前有效期：{SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时'}</p>
             </div>
 
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 5 }}>定时开放游客入口</div>
-              <p style={{ ...mut, margin: '0 0 10px' }}>按当前设备时区设置。计划启用后，只有在开始与结束时间之间允许游客进入；到期自动关闭，不需要管理员在线。</p>
-              <label style={mut}>开放开始时间</label>
+              <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>按当前设备时区设置。计划启用后，只有在开始与结束时间之间允许游客进入；到期自动关闭，不需要管理员在线。</p>
+              <label className="admin-pro-panel-sub">开放开始时间</label>
               <DateTimeField value={scheduleStart} onChange={setScheduleStart} style={{ margin: '5px 0 10px' }} />
-              <label style={mut}>开放结束时间</label>
+              <label className="admin-pro-panel-sub">开放结束时间</label>
               <DateTimeField value={scheduleEnd} onChange={setScheduleEnd} style={{ margin: '5px 0 10px' }} />
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <button className="pri" style={{ width: 'auto' }} disabled={busy !== null || revokeBusy} onClick={() => void saveGuestSchedule()}>
@@ -256,14 +255,14 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
                   取消定时计划
                 </button>
               </div>
-              {scheduleEnabled && <p style={{ ...mut, margin: '9px 0 0', color: '#16835d' }}>
+              {scheduleEnabled && <p className="admin-pro-panel-sub" style={{ margin: '9px 0 0', color: '#16835d' }}>
                 定时计划已启用 · {scheduleStart ? new Date(scheduleStart).toLocaleString() : '未设置'} 至 {scheduleEnd ? new Date(scheduleEnd).toLocaleString() : '未设置'}
               </p>}
             </div>
 
             <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fff7f7', border: '1px solid #f2dddd' }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: '#963f4a', marginBottom: 5 }}>紧急清退游客</div>
-              <p style={{ ...mut, margin: '0 0 10px' }}>立即撤销所有当前游客会话。清退后游客需要重新输入昵称进入；不会影响正式成员或管理员。</p>
+              <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>立即撤销所有当前游客会话。清退后游客需要重新输入昵称进入；不会影响正式成员或管理员。</p>
               <button type="button" className="mini" disabled={revokeBusy || busy !== null} onClick={() => void revokeGuestSessions()}>
                 {revokeBusy ? '正在清退…' : '立即结束全部游客会话'}
               </button>

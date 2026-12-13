@@ -4009,7 +4009,7 @@
 }
 
 /* 7. 输入框合成一个胶囊：Aa 和麦克风不再有自己的浅色底，和输入区同一种
-   深色玻璃；占位字保持参考图的“iMessage 信息”。 */
+   深色玻璃；占位字是「消息」。 */
 .im-page .im-input-wrap,
 .im-page .im-input-wrap:focus-within {
   background: rgba(10,34,40,.42) !important;
@@ -7350,3 +7350,52 @@
 .im-page .im-format-btn:disabled { opacity: .45; cursor: default; }
 .im-page .im-input-wrap--blocked { background: rgba(238,242,247,.85) !important; }
 .im-page .im-input-wrap--blocked .im-input:disabled { color: #9aa5b5 !important; }
+
+/* ============================================================
+   输入框药丸改版（2026-12-13）：＋ ｜ Aa ｜ 输入框 ｜ 计时器 ｜ 麦克风/发送
+   合并进同一条满圆角药丸。只改布局与形状：颜色、字号（＋ 字号随钮缩小除外）、
+   动效、玻璃参数一律不动；各按钮的 handler 与状态一字未动（见 Chat.tsx 的
+   composerInner，玻璃分支与无玻璃回退分支共用同一份）。
+   ============================================================ */
+
+/* 药丸本体：满圆角。回退分支的白底与玻璃分支的壳走同一半径。 */
+.im-page .im-input-wrap {
+  border-radius: 999px !important;
+}
+.im-page.im-glass-on .im-input-wrap {
+  border-radius: 999px !important;
+}
+
+/* 玻璃分支：胶囊内左右留白收窄，控件之间留 2px 间距。 */
+.im-page.im-glass-on .im-input-inner {
+  padding: 0 6px !important;
+  gap: 2px;
+}
+
+/* 回退分支：胶囊内左右对称留白，控件之间留 2px 间距。 */
+.im-page .im-input-wrap {
+  padding: 0 7px !important;
+  gap: 2px;
+}
+
+/* 药丸内的小圆钮：统一 38px 圆形，与胶囊高度（约 50px）留边；＋ 字号随钮收小。 */
+.im-page.im-page .im-input-wrap .im-plus,
+.im-page.im-page .im-input-wrap .im-timer {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+}
+.im-page.im-page .im-input-wrap .im-plus {
+  font-size: 22px !important;
+}
+.im-page.im-page .im-input-wrap .im-mic {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+}
+
+/* VoiceGlow 左缘改贴药丸左缘：＋ 钮已收进药丸，不再空出 60px。 */
+.im-page.im-page .im-composer > .fx-voice-glow {
+  left: 0 !important;
+}

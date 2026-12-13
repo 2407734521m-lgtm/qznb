@@ -402,7 +402,8 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
             </button>
           </div>
         )}
-        <AnimatePresence mode="wait" initial={false}>
+        {/* popLayout：新页签立即入场、旧页签淡出时脱离布局，不留 mode="wait" 的空白档（切页签约 1 秒白屏）。 */}
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             className="admin-content"
             key={tab + ':' + refreshNonce}

@@ -1,5 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { confirmDialog } from '../lib/dialog';
 import { useScrollLock } from '../lib/useScrollLock';
 import { alog } from '../pages/admin/shared';
@@ -165,7 +166,9 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
     onClose();
   }
 
-  return (
+  // portal 到 body：页签内容块的入场动画用 fill both，结束后仍留着
+  // transform: translateY(0)，fixed 弹窗会被它拽离视口；挂 body 下只认视口。
+  return createPortal((
     <div
       style={overlay}
       role="presentation"
@@ -306,5 +309,5 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
         </div>
       </section>
     </div>
-  );
+  ), document.body);
 }

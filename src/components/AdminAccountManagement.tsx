@@ -46,6 +46,7 @@ const muted: React.CSSProperties = { color: 'var(--admin-muted, #64748b)', fontS
 const btn: React.CSSProperties = {
   border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 10, padding: '8px 11px',
   background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', fontSize: 12, cursor: 'pointer',
+  whiteSpace: 'nowrap', flexShrink: 0,
 };
 
 function stamp(value: string | null) {
@@ -347,7 +348,7 @@ export default function AdminAccountManagement({
           buttonText={SORT_OPTIONS.find(o => o.value === sortBy)?.label ?? '最新注册'}
           buttonStyle={{ ...btn, padding: '6px 9px' }} />
       </div>
-      <p style={{ ...muted, margin: '8px 0 0' }}>当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>
+      {!(loading && rows.length === 0) && <p style={{ ...muted, margin: '8px 0 0' }}>当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
       <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 9 }}>
         <button style={btn} onClick={exportFiltered}>导出当前筛选 CSV</button>
         <button style={btn} onClick={() => setSelected(new Set(shown.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择本页</button>

@@ -25,6 +25,8 @@ const overlay: React.CSSProperties = {
   padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
   background: 'rgba(15, 23, 42, .48)',
   overscrollBehavior: 'contain',
+  // 面板万一高于视口时遮罩本身可滚，配合面板 margin auto，顶部不会被居中裁掉。
+  overflowY: 'auto',
 };
 
 const panel: React.CSSProperties = {
@@ -37,6 +39,9 @@ const panel: React.CSSProperties = {
   border: '1px solid var(--admin-border, #e2e8f0)',
   borderRadius: 18,
   padding: 18,
+  // margin auto：flex 居中的兜底——面板高于视口时自动顶到上沿、遮罩可滚，
+  // resize / 转屏后仍居中，不靠写死的 top 偏移。
+  margin: 'auto',
   background: 'var(--admin-surface, #fff)',
   color: 'var(--admin-text, #172033)',
   boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
@@ -76,8 +81,11 @@ const field: React.CSSProperties = {
   fontSize: 13,
 };
 
+// 说明/标签/提示文字：白底上的深 slate，实测对比度 5.41:1（≥4.5:1）。
+// 不用 var(--admin-muted)：多份样式表各自定义了 --admin-muted，
+// portal 到 body 后解析结果不可控；字面色值写死才不会再被层叠反转。
 const muted: React.CSSProperties = {
-  color: 'var(--admin-muted, #64748b)',
+  color: '#5b6b84',
   fontSize: 12,
   lineHeight: 1.65,
 };

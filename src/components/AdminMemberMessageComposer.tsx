@@ -23,8 +23,13 @@ const overlay: React.CSSProperties = {
   justifyContent: 'center',
   padding: 'max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))',
   overscrollBehavior: 'contain',
+  // 面板万一高于视口时遮罩本身可滚，配合面板 margin auto，顶部不会被居中裁掉。
+  overflowY: 'auto',
 };
 
+// 浅色主题（与 AdminMemberPopupComposer 同款）：面板实际渲染为白底——
+// styles.css 的 .card 规则会用 !important 把背景压成白色，上一轮按深底
+// 配的浅色字（#c2d2e4，白底对比只有 1.54:1）因此看不清；这里直接按白底配色。
 const panel: React.CSSProperties = {
   width: '100%',
   maxWidth: 600,
@@ -34,11 +39,13 @@ const panel: React.CSSProperties = {
   boxSizing: 'border-box',
   borderRadius: 18,
   padding: 16,
-  margin: 0,
-  background: 'linear-gradient(145deg,#17243a,#0b1423)',
-  border: '1px solid #ffffff20',
-  color: '#edf3f8',
-  boxShadow: '0 24px 70px #0009',
+  // margin auto：flex 居中的兜底——面板高于视口时自动顶到上沿、遮罩可滚，
+  // resize / 转屏后仍居中，不靠写死的 top 偏移。
+  margin: 'auto',
+  background: 'var(--admin-surface, #fff)',
+  border: '1px solid var(--admin-border, #e2e8f0)',
+  color: 'var(--admin-text, #172033)',
+  boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
 };
 
 // 中间内容区：面板太高时只有这里滚动，头部和底部按钮固定不动。
@@ -57,33 +64,36 @@ const footer: React.CSSProperties = {
   justifyContent: 'flex-end',
   marginTop: 12,
   paddingTop: 12,
-  borderTop: '1px solid #ffffff16',
+  borderTop: '1px solid var(--admin-border, #e2e8f0)',
 };
 
 const field: React.CSSProperties = {
   width: '100%',
   boxSizing: 'border-box',
-  border: '1px solid #ffffff20',
+  border: '1px solid var(--admin-border, #dbe2ea)',
   borderRadius: 10,
   padding: 11,
-  background: '#081321',
-  color: '#f1f5f9',
+  background: 'var(--admin-surface-muted, #f8fafc)',
+  color: 'var(--admin-text, #172033)',
   font: 'inherit',
   fontSize: 13,
 };
 
+// 说明/标签/提示文字：白底上的深 slate，实测对比度 5.41:1（≥4.5:1）。
+// 不用 var(--admin-muted)：多份样式表各自定义了 --admin-muted，
+// portal 到 body 后解析结果不可控；字面色值写死才不会再被层叠反转。
 const muted: React.CSSProperties = {
-  color: '#c2d2e4',
+  color: '#5b6b84',
   fontSize: 12,
   lineHeight: 1.65,
 };
 
 const button: React.CSSProperties = {
-  border: '1px solid #ffffff22',
+  border: '1px solid var(--admin-border, #dbe2ea)',
   borderRadius: 10,
   padding: '9px 12px',
-  background: '#ffffff0c',
-  color: '#eaf2f7',
+  background: 'var(--admin-surface-muted, #f8fafc)',
+  color: 'var(--admin-text, #172033)',
   fontSize: 12,
   cursor: 'pointer',
 };
@@ -167,7 +177,10 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         role="dialog"
         aria-modal="true"
         aria-label="发送站内消息"
-        className="card admin-modal-card"
+        // 不挂 card 类：styles.css 的 .card 会用 !important 把面板背景
+        // 压成白色、文字压成深色，行内深色主题会被悄悄覆盖；本组件已
+        // 在行内完整指定浅色主题，不需要 card 类兜底。
+        className="admin-modal-card"
         onClick={event => event.stopPropagation()}
         style={panel}
       >
@@ -180,7 +193,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         </div>
 
         <div style={bodyScroll}>
-        <div style={{ marginTop: 14, border: '1px solid #ffffff16', borderRadius: 12, padding: 11, background: '#ffffff07' }}>
+        <div style={{ marginTop: 14, border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 12, padding: 11, background: 'var(--admin-surface-muted, #f8fafc)' }}>
           <div style={{ fontSize: 13, fontWeight: 750 }}>收件成员 · {uniqueRecipients.length}/100</div>
           {uniqueRecipients.length > 0 && uniqueRecipients.length <= 8
             ? <div style={{ ...muted, marginTop: 5 }}>{uniqueRecipients.map(r => r.name).join('、')}</div>
@@ -190,7 +203,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
                 {uniqueRecipients.map(r => <div key={r.id}>{r.name}</div>)}
               </div>
             </details>}
-          {uniqueRecipients.length > 100 && <p style={{ color: '#ff9fa8', fontSize: 12 }}>一次最多选择 100 位成员，请减少选中人数。</p>}
+          {uniqueRecipients.length > 100 && <p style={{ color: '#b91c1c', fontSize: 12 }}>一次最多选择 100 位成员，请减少选中人数。</p>}
           {uniqueRecipients.length === 0 && <p style={muted}>没有有效收件人，请返回成员列表重新选择。</p>}
         </div>
 

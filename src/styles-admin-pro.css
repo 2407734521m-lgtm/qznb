@@ -1077,3 +1077,119 @@
   color: #7a6a55;
   margin-bottom: 5px;
 }
+
+/* ---------- 列表型页签 B3（feat/admin-fill-all-b3） ----------
+   版式来源（只取版式不搬代码）：
+   - marmelab/react-admin（约 27.0k stars，MIT）：List 版式——搜索框 +
+     筛选药丸 + 数据表 + 分页 + 行内操作；日志 / 审核 / 活动三页的表格照此排。
+   - refinedev/refine（约 36.1k stars，MIT）：List / 工单详情版式——
+     面板 + 状态药丸 + 逐条处理区；审核详情与授权请求照此排。
+   - calcom/cal.com（约 50k stars）：活动列表 + 报名名单 / 签到结构——
+     活动页的“活动表 + 展开报名名单”照此排。
+   - nocobase/nocobase（约 25k stars）：工作流审批 + 待办 / 已办分区 +
+     全程审计记录——审批中心与授权请求队列的待办分区照此排。
+   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+.admin-shell-v3 .admin-pro-cell-text {
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #2b2113;
+  max-width: 460px;
+}
+.admin-shell-v3 .admin-pro-cell-sub {
+  font-size: 12px;
+  color: #7a6a55;
+  line-height: 1.55;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.admin-shell-v3 .admin-pro-detail-list {
+  display: grid;
+  gap: 5px;
+}
+.admin-shell-v3 .admin-pro-detail-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 110px) minmax(0, 1fr);
+  gap: 8px;
+  line-height: 1.55;
+  font-size: 12.5px;
+}
+.admin-shell-v3 .admin-pro-detail-row > span:first-child {
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-detail-row > span:last-child {
+  color: #475569;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.admin-shell-v3 .admin-pro-warn {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  line-height: 1.6;
+  color: #7c4a03;
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  font-size: 12px;
+}
+.admin-shell-v3 .admin-pro-note-block {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e5eaf2;
+}
+.admin-shell-v3 .admin-pro-note-block .admin-pro-cell-text {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.admin-shell-v3 .admin-pro-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(4, 6, 12, 0.6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+.admin-shell-v3 .admin-pro-sheet {
+  width: min(100vw, 560px);
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 18px 18px 0 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #fffdf8;
+  border: 1px solid #e9e2d5;
+  box-shadow: 0 12px 34px rgba(28, 39, 55, 0.12);
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.admin-shell-v3 .admin-pro-sheet-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+.admin-shell-v3 .admin-pro-sheet-meta {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #7a6a55;
+  line-height: 1.6;
+}
+.admin-shell-v3 .admin-pro-inline-editor {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .admin-shell-v3 .admin-pro-cell-text {
+    max-width: none;
+  }
+}

@@ -7398,3 +7398,23 @@
 .im-page.im-page .im-composer > .fx-voice-glow {
   left: 0 !important;
 }
+
+/* --- 23. 药丸里的消失计时器（2026-12-13）：计时器已随药丸改版收进胶囊，
+   但 3642 行的 display:none 还在生效，1v1 会话里仍看不到它。这里在药丸
+   内恢复可见（消失的私信的快捷入口；资料页里的设置入口不动）。 --- */
+.im-page.im-page .im-input-wrap .im-timer {
+  display: grid !important;
+  place-items: center !important;
+}
+/* 药丸内小圆钮统一 38px（并行合入的药丸自定的标准）：玻璃分支的麦克风被
+   存量 min-height:42px 顶成 42px、发送键被 44px 规则盖成 44px，这里收回 38px。 */
+.im-page.im-page .im-input-wrap .im-mic,
+.im-page.im-page .im-input-wrap .im-send {
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  /* 存量规则写了 flex:0 0 42px，flex-basis 会压过 width，必须一起收回。 */
+  flex: 0 0 38px !important;
+}

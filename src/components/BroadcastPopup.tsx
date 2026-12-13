@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
+import { BROADCAST_WAKE_CHANNEL, BROADCAST_WAKE_EVENT } from '../lib/broadcastWake';
 import { isInApp } from '../lib/installedApp';
 import { LocationError, resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from '../lib/location';
 import './BroadcastPopup.css';
@@ -245,6 +246,27 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [poll]);
+
+  // 叫醒信号：后台发布新广播后往 broadcast-wake 频道发一条轻信号
+  // （只有事件名和时间戳，不带任何广播内容），收到就立刻跑一次 poll()，
+  // 不用等下一轮 60 秒定时。60 秒轮询 + visibilitychange 全部保留当兜底；
+  // Realtime 断线由客户端自己重连，重连不上就靠轮询。订阅失败静默，不打扰用户。
+  // ref 守卫防重复订阅：StrictMode 下 effect 跑两次也只订一次。
+  const wakeChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  useEffect(() => {
+    if (wakeChannelRef.current) return;
+    const channel = supabase.channel(BROADCAST_WAKE_CHANNEL, {
+      config: { broadcast: { self: false } },
+    });
+    wakeChannelRef.current = channel;
+    channel
+      .on('broadcast', { event: BROADCAST_WAKE_EVENT }, () => { void poll(); })
+      .subscribe();
+    return () => {
+      wakeChannelRef.current = null;
+      void supabase.removeChannel(channel);
     };
   }, [poll]);
 

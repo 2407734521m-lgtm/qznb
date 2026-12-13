@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import DgLiquidPill from './dg/DgLiquidPill';
 
 type Person = { id: string; username: string | null; display_name: string | null; real_name: string | null };
 type Campaign = { id: number; subject: string; selected_count: number; sent_count: number; failed_count: number; no_email_count: number; provider_failure_count: number; status: string; created_at: string; completed_at: string | null; actor_name: string };
@@ -13,6 +14,13 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // D3 液态玻璃形变胶囊：发送成功后短暂显示完成态（对勾 + 脉冲环），2.6 秒后回落。
+  const [sentDone, setSentDone] = useState(false);
+  useEffect(() => {
+    if (!sentDone) return;
+    const timer = window.setTimeout(() => setSentDone(false), 2600);
+    return () => window.clearTimeout(timer);
+  }, [sentDone]);
   const [loading, setLoading] = useState(true);
   const [history, setHistory] = useState<Campaign[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -64,6 +72,7 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     setSelected(prev => all ? prev.filter(id => !ids.includes(id)) : [...new Set([...prev, ...ids])]);
   }
   async function send() {
+    setSentDone(false);
     if (!selected.length) { setMsg('请先选择收件账号。'); return; }
     if (!subject.trim() || subject.trim().length > 160) { setMsg('邮件标题需填写，且不超过 160 个字。'); return; }
     if (!body.trim() || body.trim().length > 10000) { setMsg('邮件内容需填写，且不超过 10000 个字。'); return; }
@@ -84,6 +93,7 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       if (invokeError) throw new Error(adminErrorMessage(invokeError, '发送失败。请检查邮件服务配置。'));
       if (result?.error) throw new Error(result.error || '发送失败。请检查邮件服务配置。');
       setMsg(`发送任务完成：已提交 ${result.sent || 0} 封，未提交 ${result.failed || 0} 封。${result.detail ? '失败原因：' + result.detail : ''}`);
+      setSentDone(true);
       setSelected([]);
       await loadHistory();
     } catch (e) { setMsg(adminErrorMessage(e, '发送失败。')); }
@@ -109,7 +119,17 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={160} placeholder="例如：班级活动通知" style={field} />
       <label style={label}>邮件内容</label>
       <textarea value={body} onChange={e => setBody(e.target.value)} maxLength={10000} rows={6} placeholder="写下邮件正文…" style={{ ...field, resize: 'vertical' }} />
-      <button className={`admin-email-send-button${confirming ? ' is-confirming' : ''}`} disabled={busy} onClick={() => void send()} style={{ ...sendBtn, opacity: busy ? .6 : 1 }}>{busy ? '发送中…' : confirming ? `确认发送？将发送给 ${selected.length} 个账号` : `发送给已选择的 ${selected.length} 个账号`}</button>
+      <DgLiquidPill
+        phase={busy ? 'working' : sentDone ? 'done' : 'idle'}
+        idleLabel={confirming ? `确认发送？将发送给 ${selected.length} 个账号` : `发送给已选择的 ${selected.length} 个账号`}
+        workingLabel="发送中…"
+        doneLabel="已发送"
+        confirming={confirming}
+        disabled={busy}
+        onClick={() => void send()}
+        className="admin-email-send-button"
+        style={{ ...sendBtn, opacity: busy ? .6 : 1 }}
+      />
       <p style={{ color: '#8994b2', fontSize: 10, lineHeight: 1.6, marginBottom: 0 }}>只向你明确勾选的账号发送；请勿发送骚扰、敏感或与社区无关的邮件。发送记录只保存邮件主题、数量和状态，不保存正文或邮箱地址。</p>
     </div>
     <div className="admin-email-panel" style={{ ...panel, marginTop: 12 }}>

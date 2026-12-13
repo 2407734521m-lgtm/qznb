@@ -11,6 +11,8 @@ import { ADMIN_NAV_GROUPS, ADMIN_TAB_SHORT_LABELS, adminGroupFor } from '../lib/
 import { applyFontSize, readFontSize, FONT_SIZES, type FontSize } from '../lib/fontSize';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
+import { ensureFxScrollPause } from './fx/scrollPause';
+import './dg/dg.css';
 
 type AdminTab = [string, string, boolean];
 
@@ -299,6 +301,9 @@ export default function AdminWorkspace({
   const current = tabs.find(item => item[0] === activeTab);
   const currentGroup = groupFor(activeTab);
   const todoCountFor = (id: string) => todoCounts?.[id] ?? 0;
+
+  // D3 光学高光指令栏：滚动暂停（scrollPause 给 <html> 加 .fx-scrolling，dg.css 据此暂停光束）。
+  useEffect(() => { ensureFxScrollPause(); }, []);
 
   // 与总览使用同一组待办口径；仅在后台前台可见时刷新，失败时不伪报 0。
   useEffect(() => {
@@ -1036,7 +1041,8 @@ export default function AdminWorkspace({
 
       {paletteOpen && (
         <div className="admin-command-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPaletteOpen(false); }}>
-          <section ref={commandDialog} className="admin-command-palette" role="dialog" aria-modal="true" aria-label="搜索管理功能">
+          <section ref={commandDialog} className="admin-command-palette dg-specular-frame" role="dialog" aria-modal="true" aria-label="搜索管理功能">
+            <span className="dg-specular-beam" aria-hidden="true" />
             <div className="admin-command-input-wrap">
               <AdminIcon name="search" size={18} />
               <input ref={commandInput} value={query} aria-label="搜索管理功能、动作或记录" onChange={event => setQuery(event.target.value)}

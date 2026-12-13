@@ -267,3 +267,29 @@ SOFTWARE.
 - Package: `wavesurfer.js@7.12.12`
 - Usage: interactive voice-message waveform rendering, seeking and playback progress.
 - License: BSD-3-Clause. Used as a dependency; no upstream application UI is copied.
+
+## Dinggao — liquid glass motion studies (D3 batch: glass interaction)
+
+- Site: https://dinggao.design/
+- Adapted sources (free MIT pieces, single-file demos, zero external links):
+  `motion-liquid-pill.html` (liquid glass morphing action capsule),
+  `motion-liquid-magnifier.html` (liquid glass orbital magnifier),
+  `motion-specular-command.html` (specular command bar).
+- Local adaptations:
+  - `src/components/dg/DgLiquidPill.tsx` + `src/components/dg/dg.css` — the capsule
+    rewritten in pure CSS/DOM as a multi-step button (idle → working with an
+    indeterminate liquid wave sweep → done with a drawn checkmark and pulse ring);
+    no WebGL, transform/opacity only. Wired to the bulk-email send button
+    (`src/components/AdminBulkEmail.tsx`), whose existing confirm/send flow,
+    labels and admin button styling are unchanged.
+  - `src/components/dg/DgImageMagnifier.tsx` + `src/components/dg/dg.css` — the
+    magnifier rewritten in pure DOM as a draggable circular lens layer over the
+    existing chat image viewer (`src/pages/Chat.tsx`); spherical rim highlights
+    and caustics are CSS only, no new viewer is created.
+  - `src/components/dg/dg.css` (`.dg-specular-frame` / `.dg-specular-beam`) — the
+    specular highlight rewritten as a CSS-only orbiting border beam (same
+    `@property` angle-spin technique as the local BorderBeam) on the admin
+    command palette frame (`src/components/AdminWorkspace.tsx`); palette
+    function and search logic are unchanged.
+- License: MIT (Dinggao free pieces; no copyright notice is embedded in the
+  upstream single-file demos, so attribution is recorded here).

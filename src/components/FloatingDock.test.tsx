@@ -86,7 +86,6 @@ function mockDockGeometry() {
 }
 
 function renderDock(
-  editing = false,
   onItemChange: (id: string) => void = () => {},
   reducedMotion = false,
 ) {
@@ -96,8 +95,6 @@ function renderDock(
       items={ITEMS}
       activeItem="/home"
       onItemChange={onItemChange}
-      editing={editing}
-      onOrderChange={() => {}}
       reducedMotion={reducedMotion}
     />,
   );
@@ -127,7 +124,7 @@ function editTabButton(container: HTMLElement, label: string): HTMLButtonElement
 }
 
 describe('FloatingDock glisse 可拖透镜', () => {
-  it('非编辑态渲染 glisse TabBar：四栏齐全、选中栏标出、旧透镜已删', () => {
+  it('渲染 glisse TabBar：四栏齐全、选中栏标出、旧透镜已删', () => {
     const { container } = renderDock();
     const bar = container.querySelector('.lg-tab-bar') as HTMLElement;
     expect(bar).not.toBeNull();
@@ -143,7 +140,7 @@ describe('FloatingDock glisse 可拖透镜', () => {
 
   it('轻点切页：按下松手落在“发现”上就切过去', async () => {
     const seen: string[] = [];
-    const { container } = renderDock(false, (id) => { seen.push(id); });
+    const { container } = renderDock((id) => { seen.push(id); });
     const tab = glisseTab(container, '发现');
     // isPrimary: glisse 的手势入口只认主指针，jsdom 里 PointerEvent 默认不是主指针，必须显式传。
     fireEvent.pointerDown(tab, { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 915, clientY: 900, button: 0 });
@@ -153,7 +150,7 @@ describe('FloatingDock glisse 可拖透镜', () => {
 
   it('拖动落点切页：从“首页”按住拖到“发现”松手', async () => {
     const seen: string[] = [];
-    const { container } = renderDock(false, (id) => { seen.push(id); });
+    const { container } = renderDock((id) => { seen.push(id); });
     const home = glisseTab(container, '首页');
     fireEvent.pointerDown(home, { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 825, clientY: 900, button: 0 });
     fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 915, clientY: 900 });
@@ -161,15 +158,8 @@ describe('FloatingDock glisse 可拖透镜', () => {
     await waitFor(() => { expect(seen).toEqual(['/explore']); });
   });
 
-  it('编辑模式仍走普通按钮、不渲染 glisse TabBar', () => {
-    const { container } = renderDock(true);
-    expect(container.querySelector('.lg-tab-bar')).toBeNull();
-    expect(editTabButton(container, '发现')).not.toBeNull();
-    expect(editTabButton(container, '首页').getAttribute('aria-current')).toBe('page');
-  });
-
   it('reduced-motion 仍走普通按钮、不渲染 glisse TabBar', () => {
-    const { container } = renderDock(false, () => {}, true);
+    const { container } = renderDock(() => {}, true);
     expect(container.querySelector('.lg-tab-bar')).toBeNull();
     expect(editTabButton(container, '发现')).not.toBeNull();
   });

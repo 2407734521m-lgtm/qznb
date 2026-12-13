@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../lib/dialog';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -31,13 +31,37 @@ const panel: React.CSSProperties = {
   width: '100%',
   maxWidth: 480,
   maxHeight: 'min(760px, calc(100dvh - 32px))',
-  overflowY: 'auto',
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'column',
   border: '1px solid var(--admin-border, #e2e8f0)',
   borderRadius: 18,
   padding: 18,
   background: 'var(--admin-surface, #fff)',
   color: 'var(--admin-text, #172033)',
   boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
+};
+
+// 中间内容区：面板太高时只有这里滚动，头部和底部按钮固定不动。
+const bodyScroll: React.CSSProperties = {
+  flex: '1 1 auto',
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  display: 'grid',
+  gap: 8,
+  marginTop: 16,
+  paddingRight: 2,
+};
+
+const footer: React.CSSProperties = {
+  flexShrink: 0,
+  display: 'flex',
+  justifyContent: 'flex-end',
+  gap: 8,
+  marginTop: 12,
+  paddingTop: 12,
+  borderTop: '1px solid var(--admin-border, #e2e8f0)',
 };
 
 const field: React.CSSProperties = {
@@ -88,6 +112,19 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
   const [repeatIntervalHours, setRepeatIntervalHours] = useState<'1' | '6' | '12' | '24' | '72'>('24');
   const [expiryDays, setExpiryDays] = useState<'1' | '3' | '7' | '0'>('7');
   const [busy, setBusy] = useState(false);
+  const confirmingRef = useRef(false);
+
+  // Esc 关闭：确认框打开时由它自己处理 Esc（取消），这里不抢，
+  // 免得一次 Esc 把确认框和本弹窗一起关掉；发布进行中也不关。
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (busy || confirmingRef.current) return;
+      onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
 
   async function publish() {
     const normalizedTitle = title.trim();
@@ -124,10 +161,11 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
     const deliveryDescription = days > 0
       ? '对方在线时会在下一轮页面同步时看到；离线时会在 ' + days + ' 天有效期内下次打开网站或软件版时看到。'
       : '对方在线时会在下一轮页面同步时看到；离线时下次打开网站或软件版时也会看到。';
+    confirmingRef.current = true;
     const confirmed = await confirmDialog(
       '确认只向「' + recipient.name + '」发布这条弹窗？' + deliveryDescription + '这不是手机系统推送。',
       { confirmText: '发布给此成员' },
-    );
+    ).finally(() => { confirmingRef.current = false; });
     if (!confirmed) return;
 
     setBusy(true);
@@ -184,7 +222,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
         onClick={event => event.stopPropagation()}
         style={panel}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexShrink: 0 }}>
           <div>
             <h3 id="admin-member-popup-title" style={{ margin: 0, fontSize: 17 }}>向成员单独弹窗</h3>
             <p style={{ ...muted, margin: '5px 0 0' }}>仅发送给：<strong>{recipient.name}</strong></p>
@@ -192,7 +230,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
           <button type="button" style={button} disabled={busy} onClick={onClose}>关闭</button>
         </div>
 
-        <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
+        <div style={bodyScroll}>
           <label htmlFor="admin-member-popup-title" style={muted}>弹窗标题 · 最多 60 字</label>
           <input
             id="admin-member-popup-title"
@@ -288,24 +326,24 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
             </div>
           </div>
           <p style={{ ...muted, margin: 0 }}>成员端只会按这位成员的账号 ID 显示弹窗，其他成员不会收到。有效期默认 7 天。</p>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 5 }}>
-            <button type="button" style={button} disabled={busy} onClick={onClose}>取消</button>
-            <button
-              type="button"
-              disabled={busy || (!title.trim() && !body.trim())}
-              onClick={() => void publish()}
-              style={{
-                ...button,
-                border: 0,
-                color: '#fff',
-                background: 'var(--admin-accent, #536bd5)',
-                opacity: busy || (!title.trim() && !body.trim()) ? .55 : 1,
-                fontWeight: 700,
-              }}
-            >
-              {busy ? '发布中…' : '发布单独弹窗'}
-            </button>
-          </div>
+        </div>
+        <div style={footer}>
+          <button type="button" style={button} disabled={busy} onClick={onClose}>取消</button>
+          <button
+            type="button"
+            disabled={busy || (!title.trim() && !body.trim())}
+            onClick={() => void publish()}
+            style={{
+              ...button,
+              border: 0,
+              color: '#fff',
+              background: 'var(--admin-accent, #536bd5)',
+              opacity: busy || (!title.trim() && !body.trim()) ? .55 : 1,
+              fontWeight: 700,
+            }}
+          >
+            {busy ? '发布中…' : '发布单独弹窗'}
+          </button>
         </div>
       </section>
     </div>

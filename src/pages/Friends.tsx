@@ -1292,7 +1292,11 @@ export default function Friends() {
         )}
       </header>
 
-      <div className={'im-primary-tabs' + (section === 'private' ? ' chatcn-hidden' : '')} role="tablist" aria-label="消息分类">
+      {/* 私信 / 消息切换常显：原来私信区加了 chatcn-hidden 把整条藏掉，
+          消息区只能靠 ?tab=notifications 直链进入，页内点不进去；
+          2026-12-13 用户定把「消息」移到私聊页，这里就是它的入口，
+          未读红点沿用现有的 unreadNotificationCount，不新增表与字段。 */}
+      <div className="im-primary-tabs" role="tablist" aria-label="消息分类">
         <span aria-hidden="true" className={'im-primary-thumb' + (section === 'notifications' ? ' right' : '')} />
         <button type="button" role="tab" aria-selected={section === 'private'} className={section === 'private' ? 'on' : ''}
           onClick={() => { setSection('private'); setQuery(''); }}>私信</button>

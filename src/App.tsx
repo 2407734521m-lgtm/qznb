@@ -104,15 +104,16 @@ const SongWall = lazyWithRetry(() => import('./pages/SongWall'));
 const Daily = lazyWithRetry(() => import('./pages/Daily'));
 const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
-import { alertDialog, slideConfirmDialog } from './lib/dialog';
+import { alertDialog } from './lib/dialog';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
 import MusicIsland from './components/MusicIsland';
 import { BRAND_NAME, BRAND_SUBTITLE, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
 
 // Dock 保留四个高频入口：首页、发现、私聊、我的。（2026-11-15 用户定：
-// 第二栏改回「发现」，取代 PR #518 的「回忆」；「回忆」退回长按 Dock 打开的
-// 玻璃快捷面板。「班级」取消——成员列表页已在 PR #462 下线，不恢复。）
+// 第二栏改回「发现」，取代 PR #518 的「回忆」；「回忆」入口在「我的 → 内容管理」。
+// 2026-12-13 用户定：长按 Dock 的玻璃快捷面板整个删掉，只把「消息」移到私聊页。
+// 「班级」取消——成员列表页已在 PR #462 下线，不恢复。）
 type DockKind = 'home' | 'memories' | 'explore' | 'friends' | 'me';
 const TABS: { to: string; label: string; kind: DockKind }[] = [
   { to: '/home', label: '首页', kind: 'home' },
@@ -166,15 +167,6 @@ function DockIcon({ kind, unread = false }: {
   );
 }
 
-const DOCK_MORE_TABS = [
-  { to: '/timeline', label: '回忆' },
-  { to: '/board', label: '公告' },
-  { to: '/me/notifications', label: '消息' },
-  { to: '/songs', label: '歌声墙' },
-  { to: '/love-wall', label: '表白墙' },
-  { to: '/daily', label: '日常' },
-];
-
 // 从 UA 里提取设备型号（如 Android 的机型标识），供管理员在成员管理里查看
 function parseDevice(ua: string): string {
   const m = ua.match(/Android [\d.]+; ([^;)]+)/);
@@ -194,11 +186,6 @@ function isTabActive(tab: string, path: string) {
   // 导致在动态页 Dock 还高亮「发现」，误导当前所在页面。
   if (tab === '/explore') return ['/explore','/albums','/hot','/greetings','/events','/capsule','/wishes','/particle-flower','/air-ink','/calendar','/love-wall','/fate-notebook'].some(p => path.startsWith(p));
   if (tab === '/friends') return ['/friends','/chat'].some(p => path.startsWith(p));
-  if (tab === '/songs') return path.startsWith('/songs');
-  if (tab === '/love-wall') return path.startsWith('/love-wall');
-  if (tab === '/daily') return path.startsWith('/daily');
-  if (tab === '/timeline') return path.startsWith('/timeline');
-  if (tab === '/me/notifications') return path.startsWith('/me/notifications');
   if (tab === '/me') return path.startsWith('/me') && !path.startsWith('/me/notifications');
   return path === tab;
 }
@@ -638,11 +625,10 @@ function Shell() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInitialQuery, setSearchInitialQuery] = useState('');
-  const [dockMoreOpen, setDockMoreOpen] = useState(false);
-  // Dock 栏位顺序（本机）：长按面板“调整顺序”进抖动模式后拖动换位，
-  // 顺序只存本机 localStorage（dockJiggle.ts），不走账号；面板顺序不动。
+  // Dock 栏位顺序（本机）：长按 Dock 图标进抖动模式后拖动换位，
+  // 顺序只存本机 localStorage（dockJiggle.ts），不走账号。
   const [dockOrder, setDockOrder] = useState<string[]>(() => loadDockOrder(TABS.map((tab) => tab.to)));
-  // 抖动编辑模式：只由面板“调整顺序”点进来，长按本身不开编辑。
+  // 抖动编辑模式：长按 Dock 上的某个图标进来（苹果做法）；点按仍切页。
   const [dockEditing, setDockEditing] = useState(false);
   // 软键盘弹起时隐藏 dock：dock 按 100dvh 定位会骑到键盘上方，
   // 盖住表单底部的确认勾选与提交按钮（命运笔记真机录屏实锤）。
@@ -667,15 +653,18 @@ function Shell() {
   };
   const startDockLongPress = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
-    // 抖动编辑模式里长按不开面板（拖动换位时按住不动不能把面板弹出来）。
+    // 抖动编辑模式里长按不再进编辑（拖动换位时按住不动不能重复触发）。
     if (dockEditing) return;
+    // 只认图标本身：长按 Dock 上的某个图标进抖动模式（苹果做法），
+    // 长按 Dock 空白处不做任何事；快捷面板已随 2026-12-13 用户决定删掉。
+    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab')) return;
     clearDockLongPress();
     dockLongPressTriggered.current = false;
     dockLongPressOrigin.current = { x: event.clientX, y: event.clientY };
     dockLongPressTimer.current = window.setTimeout(() => {
       dockLongPressTriggered.current = true;
       dockLongPressOrigin.current = null;
-      setDockMoreOpen(true);
+      setDockEditing(true);
     }, 520);
   };
   const moveDockLongPress = (event: ReactPointerEvent<HTMLElement>) => {
@@ -687,10 +676,12 @@ function Shell() {
   };
   const handleDockContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (dockEditing) return;
+    // 右键也只认图标本身：进抖动模式；Dock 空白处不弹原生菜单也不进编辑。
+    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab')) return;
     event.preventDefault();
     clearDockLongPress();
     dockLongPressTriggered.current = true;
-    setDockMoreOpen(true);
+    setDockEditing(true);
     window.setTimeout(() => { dockLongPressTriggered.current = false; }, 800);
   };
   const handleDockClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
@@ -1675,15 +1666,6 @@ function Shell() {
 
   async function logout() { await supabase.auth.signOut({ scope: 'local' }); }
 
-  // Dock 快捷面板里的“退出登录”：先关面板，再走滑动确认，滑到底才退出。
-  // 顶栏已撤，快捷面板是全站任何页面都能打开退出入口的地方。
-  // 文案沿用原来的站内确认框，确认方式从点按钮改成滑到底。
-  async function handleDockLogout() {
-    setDockMoreOpen(false);
-    if (!(await slideConfirmDialog('确定退出登录吗？退出后需要重新登录才能进入。', { danger: true, confirmText: '退出登录' }))) return;
-    await logout();
-  }
-
   if (loading) return <DelayedPageSkeleton />;
   if (!session && isAdminPage) return (<><div className="glow" /><div style={{ position: 'fixed', inset: 0, background: '#fff' }} /><div style={{ position: 'relative' }}><AdminLogin /></div></>);
   // 招聘公开页：未登录（包括游客模式）直接渲染招聘路由，不经过登录页。
@@ -2028,85 +2010,6 @@ function Shell() {
           </button>
         </>
       )}
-      <AnimatePresence>
-        {dockMoreOpen && !isAdminPage && !isChatPage && !isImmersivePage && !keyboardOpen && (
-          <>
-            <motion.button
-              type="button"
-              className="qz-ios26-dock-more-backdrop"
-              aria-label="关闭 Dock 快捷菜单"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setDockMoreOpen(false)}
-            />
-            <LiquidGlass
-              className="qz-ios26-dock-more-glass"
-              renderer="webgl"
-              autodetectquality
-              maxScale={1.2}
-              reveal="immediate"
-              radius={28}
-              blur={10}
-              dispersion={30}
-              aberrationIntensity={0.16}
-              saturation={168}
-              glassColor="rgba(255,255,255,0.38)"
-              style={{
-                position: 'fixed',
-                left: '50%',
-                bottom: 'calc(84px + env(safe-area-inset-bottom))',
-                transform: 'translateX(-50%)',
-                zIndex: 61,
-                width: 'min(420px, calc(100vw - 28px))',
-                // Let the quick panel size to its content instead of inheriting 100vh.
-                height: 'auto',
-                maxHeight: 'calc(100dvh - 120px)',
-                display: 'block',
-              }}
-            >
-              <motion.div
-                className="qz-ios26-dock-more-panel"
-                initial={{ opacity: 0, y: 14, scale: .96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: .98 }}
-                transition={{ duration: reduce ? 0 : .22, ease: EASE }}
-              >
-                <div className="qz-ios26-dock-more-heading">
-                  <span>快捷入口</span>
-                  <span className="qz-ios26-dock-more-hint">长按 Dock 打开</span>
-                </div>
-                <div className="qz-ios26-dock-more-grid">
-                  {DOCK_MORE_TABS.map((item) => (
-                    <NavLink key={item.to} to={item.to}
-                      className={({ isActive }) => `qz-ios26-dock-more-item ${isActive || isTabActive(item.to, loc.pathname) ? 'on' : ''}`}
-                      onClick={() => setDockMoreOpen(false)}>
-                      <span>{item.label}</span>
-                      {item.to === '/me/notifications' && notifUnread && !quietHoursActive && <i className="qz-ios26-dock-more-unread" />}
-                    </NavLink>
-                  ))}
-                </div>
-                <div className="qz-ios26-dock-more-actions">
-                  <button type="button" onClick={() => { setSearchOpen(true); setDockMoreOpen(false); }}>
-                    ⌕ 搜索
-                  </button>
-                  <button type="button" onClick={() => void handleDockLogout()}>
-                    退出登录
-                  </button>
-                  <button type="button" onClick={() => { setDockCollapsed(value => !value); setDockMoreOpen(false); }}>
-                    {dockCollapsed ? '展开 Dock' : '收起 Dock'}
-                  </button>
-                  <button type="button" onClick={() => { setDockSide(side => side === 'left' ? 'right' : 'left'); setDockMoreOpen(false); }}>
-                    切换停靠位置
-                  </button>
-                  <button type="button" onClick={() => { setDockMoreOpen(false); setDockEditing(true); }}>
-                    调整顺序
-                  </button>
-                  <button type="button" onClick={() => setDockMoreOpen(false)}>关闭</button>
-                </div>
-              </motion.div>
-            </LiquidGlass>
-          </>
-        )}
-      </AnimatePresence>
       {searchOpen && (
         <Suspense fallback={null}>
           <GlobalSearch open={searchOpen} initialQuery={searchInitialQuery} onClose={() => setSearchOpen(false)} />

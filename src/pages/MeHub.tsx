@@ -16,6 +16,7 @@ import GameBadge from '../components/GameBadge';
 import BubbleMenu, { type BubbleMenuItem } from '../components/fx4/BubbleMenu';
 import MoltenMetal from '../components/fx4/MoltenMetal';
 import { BellRingIcon } from '../components/fx6/icons/FreeFxIcons';
+import { slideConfirmDialog } from '../lib/dialog';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -72,6 +73,12 @@ export default function MeHub() {
   const [pending, setPending] = useState<{ greetings: number; notices: number } | null>(null);
   // fx4 235 BubbleMenu：快捷气泡开关，子气泡与下方网格共用 ME_QUICK_ENTRIES 与同一导航。
   const [bubbleOpen, setBubbleOpen] = useState(false);
+  // 退出登录：原 Dock 快捷面板里的入口已随面板删掉（2026-12-13 用户定），
+  // 落点改到「我的」页底部；仍走滑动确认、只退当前设备，退出逻辑不动。
+  async function handleLogout() {
+    if (!(await slideConfirmDialog('确定退出登录吗？退出后需要重新登录才能进入。', { danger: true, confirmText: '退出登录' }))) return;
+    await supabase.auth.signOut({ scope: 'local' });
+  }
   const feedImageUrls = useThumbSignedUrls('media', feed.filter((item): item is FeedPostItem => item.kind === 'post').map(item => item.image_url), '480');
   const avUrl = useSignedUrl('avatars', avatar);
   const activeRestrictions = accountStatus?.restrictions ?? [];
@@ -422,6 +429,9 @@ export default function MeHub() {
         )}
       </section>
 
+      <button type="button" className="me-hub-logout" onClick={() => void handleLogout()}>
+        退出登录
+      </button>
     </main>
   );
 }

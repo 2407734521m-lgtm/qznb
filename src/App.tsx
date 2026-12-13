@@ -7,7 +7,17 @@ import { LiquidGlass } from 'simple-liquid-glass';
 import FloatingDock from './components/FloatingDock';
 import CodeInput from './components/CodeInput';
 import { LiquidGlassScene } from 'simple-liquid-glass/backdrop';
-import { DUR, EASE } from './lib/motion';
+import { EASE } from './lib/motion';
+import {
+  pageStackCoverAnimate,
+  pageStackCoverInitial,
+  pageStackDuration,
+  pageStackFadeAnimate,
+  pageStackFadeExit,
+  pageStackFadeInitial,
+  pageStackRecedeExit,
+  pageStackReducedExit,
+} from './components/fx6/transitions/FreeFxTransitions';
 import { supabase } from './lib/supabase';
 import { detectInstalledApp, detectInstalledAdminApp, isBelowMinCode, isInApp, isNewerAppCode } from './lib/installedApp';
 import { CallProvider } from './lib/call';
@@ -1858,13 +1868,20 @@ function Shell() {
 
       <div className={isChatPage ? "wrap chat-shell" : loc.pathname === '/friends' ? "wrap inbox-shell" : "wrap"}>
         {routePending && <div className="qz-route-progress" role="status" aria-label="正在打开…" />}
-        <AnimatePresence mode="wait">
+        {/*
+          页面层叠滑动（fx6 第 4 批）：popLayout 把退场页按实测尺寸弹出文档流、
+          新页立即进流盖上来——旧页原地缩小淡出（退后），新页从下方滑入（覆盖）。
+          不用手写 absolute：手写 left/right 0 会按 .wrap 的 padding 盒定宽，
+          退场页瞬间变宽约 28px 导致文字重排；popLayout 用实测盒定位，无重排。
+          全屏页保持纯淡入淡出；减弱动效保持原有无位移行为。
+        */}
+        <AnimatePresence mode="popLayout">
           <motion.div key={displayLoc.pathname}
             className={isImmersivePage ? "qz-route-transition qz-route-transition--fullscreen" : "qz-route-transition"}
-            initial={reduce ? false : isImmersivePage ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.992 }}
-            animate={isImmersivePage ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 1 } : isImmersivePage ? { opacity: 0 } : { opacity: 0, y: -7, scale: 0.996 }}
-            transition={{ duration: reduce ? 0 : DUR.base + 0.06, ease: EASE }}>
+            initial={reduce ? false : isImmersivePage ? pageStackFadeInitial : pageStackCoverInitial}
+            animate={isImmersivePage ? pageStackFadeAnimate : pageStackCoverAnimate}
+            exit={reduce ? pageStackReducedExit : isImmersivePage ? pageStackFadeExit : pageStackRecedeExit}
+            transition={{ duration: reduce ? 0 : pageStackDuration, ease: EASE }}>
             <Suspense fallback={<RouteTransitionSkeleton pathname={displayLoc.pathname} />}>
             <Routes location={displayLoc}>
               <Route path="/" element={<Navigate to="/home" replace />} />

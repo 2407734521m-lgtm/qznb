@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import { FreeFxAccordion } from '../components/fx6/transitions/FreeFxTransitions';
 
 type MyFeedbackItem = {
   id: number;
@@ -24,6 +25,29 @@ const statusColor: Record<string, string> = {
   in_progress: '#75a8ff',
   done: '#3cae79',
 };
+
+/**
+ * 反馈常见问题（fx6 第 4 批 accordion 落点）：答案只复述本页已有事实——
+ * 反馈进管理员后台待处理队列、三种状态含义、两种反馈类型的区别；
+ * 不新增文案口径，不改动下方反馈记录列表。
+ */
+const FEEDBACK_FAQ = [
+  {
+    id: 'where',
+    title: '提交的反馈去哪了？',
+    body: '反馈会进入管理员后台的待处理队列，处理进度和管理员回复都会出现在这页，不用重复提交。',
+  },
+  {
+    id: 'status',
+    title: '待处理、处理中、已处理是什么意思？',
+    body: '待处理是管理员还没开始看；处理中是正在跟进；已处理是已经处理完，有回复时会显示在对应记录的「管理员处理说明」里。',
+  },
+  {
+    id: 'kind',
+    title: '登录问题和意见反馈有什么不同？',
+    body: '提交时选的类型不同：登录问题是进不去、验证码这类账号问题；意见反馈是对网站功能和内容的建议。两类记录都会出现在这里。',
+  },
+];
 
 export default function MeFeedback() {
   const me = useAuth().session?.user.id ?? '';
@@ -61,6 +85,10 @@ export default function MeFeedback() {
         {loading ? '刷新中…' : '刷新记录'}
       </button>
     </section>
+
+    <div style={{ marginBottom: 12 }}>
+      <FreeFxAccordion label="反馈常见问题" items={FEEDBACK_FAQ} />
+    </div>
 
     {showSkeleton && <FeedSkeleton count={2} />}
     {!loading && error && <section className="card" role="alert">{error}</section>}

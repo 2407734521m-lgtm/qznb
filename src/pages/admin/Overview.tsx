@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type MotionProps } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../../lib/sitePresence';
-import { card, h3, mut, timeAgo, bucket30 } from './shared';
+import { mut, timeAgo, bucket30 } from './shared';
 import DotDigits from '../../components/admin/DotDigits';
 import AdminStatCard from '../../components/admin-pro/AdminStatCard';
-import { TrendChart } from './charts';
+import AdminProTable from '../../components/admin-pro/AdminProTable';
+import { AreaChart, DonutChart, HBarList } from '../../components/admin-pro/AdminProCharts';
 
 /* Pro 改版：环比 = 近 7 天合计 vs 再往前 7 天合计；上期为 0 时不编造涨跌，返回 null。 */
 function deltaPctFor(data: number[]): number | null {
@@ -60,8 +61,8 @@ function tapProps(reduce: boolean | null): MotionProps {
 
 /* ---------------- 总览（仪表盘） ---------------- */
 // 总览顶部待办中心：五个待处理队列的计数汇总在一处，点一行直达对应页签处理。
+// Pro 重做：行用共享 HBarList（横向条形榜单，可点），不再用旧卡片样式。
 function TodoCenter({ go }: { go: (tab: string) => void }) {
-  const reduce = useReducedMotion();
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [err, setErr] = useState(false);
 
@@ -93,34 +94,38 @@ function TodoCenter({ go }: { go: (tab: string) => void }) {
     ['feedback', '反馈未处理', 'feedback'],
   ];
   const total = counts ? items.reduce((a, [k]) => a + (counts[k] || 0), 0) : 0;
-  return <div style={card}>
-    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-      <h3 style={{ ...h3, margin: 0 }}>待处理{counts && total > 0 ? `（共 ${total} 件）` : ''}</h3>
-      <button className="mini ghost" onClick={() => void load()}>刷新</button>
+  return <>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">待处理任务</h3><p className="admin-pro-panel-sub">{counts && total > 0 ? `共 ${total} 件待处理` : '审核队列'}</p></div>
+      <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
     </div>
-    {err && <p style={mut}>待办计数读取失败，点刷新重试。</p>}
-    {!counts && !err && <p style={mut}>正在统计…</p>}
-    {counts && total === 0 && !err && <p className="admin-overview-todo-done" style={{ fontSize: 13.5, color: '#2e7d4f', margin: '6px 0 2px' }}>全部处理完了，没有积压。</p>}
-    {counts && items.map(([k, label, tab]) => (
-      <motion.button key={k} onClick={() => go(tab)} {...tapProps(reduce)}
-        style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '9px 2px', background: 'transparent', border: 0, borderBottom: '1px solid rgba(31,42,58,.08)', cursor: 'pointer', textAlign: 'left' }}>
-        <span style={{ flex: 1, fontSize: 13.5, color: (counts[k] || 0) === 0 ? '#5d686f' : '#1f2a3a' }}>{label}</span>
-        {(counts[k] || 0) > 0
-          ? <span style={{ background: '#b0404f', color: '#fff', fontWeight: 800, fontSize: 12, borderRadius: 999, padding: '2px 9px' }}>{counts[k]}</span>
-          : <span style={{ fontSize: 12, color: '#5d686f' }}>无</span>}
-        <span style={{ color: '#5d686f', fontSize: 13 }}>›</span>
-      </motion.button>
-    ))}
-  </div>;
+    {err && <p className="admin-pro-empty">待办计数读取失败，点刷新重试。</p>}
+    {!counts && !err && <p className="admin-pro-empty">正在统计…</p>}
+    {counts && total === 0 && !err && <p className="admin-pro-empty">全部处理完了，没有积压。</p>}
+    {counts && total > 0 && (
+      <HBarList
+        ariaLabel="待处理任务分布"
+        items={items.map(([k, label, tab]) => ({ key: k, label, value: counts[k] || 0, onClick: () => go(tab) }))}
+      />
+    )}
+  </>;
 }
 
 /* ---------------- 客户端构成（总览底部卡） ---------------- */
 // 数据来自 admin_client_stats RPC：按 member_presence 每位成员最近一次上报的 client 聚合，
 // 只给管理员看计数与版本分布，不展示成员身份。
+// Pro 重做：分布用共享 DonutChart（纯 SVG 环形）+ HBarList（各端计数），
+// 不再用 conic-gradient 自绘仪表盘与旧卡片样式。
 type ClientStats = {
   total: number; app: number; web: number; admin: number; unknown: number;
   versions: { kind: string; version: string; count: number }[];
 };
+const CLIENT_SEGMENTS: [string, string][] = [
+  ['用户端应用', '#D97831'],
+  ['网页版', '#5DBE63'],
+  ['管理端应用', '#A2C8D2'],
+  ['未识别客户端', '#E3DCCF'],
+];
 function ClientStatsCard() {
   const reduce = useReducedMotion();
   const [stats, setStats] = useState<ClientStats | null>(null);
@@ -134,105 +139,31 @@ function ClientStatsCard() {
   }
   useEffect(() => { void load(); }, []);
 
-  const rows: [string, number][] = stats ? [
-    ['用户端应用', stats.app],
-    ['网页版', stats.web],
-    ['管理端应用', stats.admin],
-    ['未识别客户端', stats.unknown],
-  ] : [];
+  const values = stats ? [stats.app, stats.web, stats.admin, stats.unknown] : [];
   const identified = stats ? stats.app + stats.web + stats.admin : 0;
   const ratio = stats && stats.total > 0 ? Math.round(identified / stats.total * 100) : null;
-  /* Grove 改版：环形三段按 Grove 配色（橙 / 绿 / 蓝 = 用户端应用 /
-     网页版 / 管理端应用），未识别一段走暖灰轨道，与图例圆点一致。 */
-  const gaugeColors = ['#FEB66E', '#5DBE63', '#A2C8D2'];
-  let gaugeBackground: string | undefined;
-  if (stats && stats.total > 0) {
-    if (identified > 0) {
-      const identifiedShare = (identified / stats.total) * 100;
-      const parts: string[] = [];
-      let acc = 0;
-      [stats.app, stats.web, stats.admin].forEach((v, i) => {
-        if (v <= 0) return;
-        const len = (v / identified) * identifiedShare;
-        const end = acc + len;
-        parts.push(`${gaugeColors[i]} ${acc.toFixed(2)}% ${Math.max(end - 1.2, acc).toFixed(2)}%`);
-        acc = end;
-      });
-      gaugeBackground = `conic-gradient(${parts.join(', ')}, #E9E2D5 ${acc.toFixed(2)}% 100%)`;
-    } else {
-      gaugeBackground = 'conic-gradient(#E9E2D5 0 100%)';
-    }
-  }
-  /* Grove 改版：分布条与图例共用同一组颜色（第四段未识别走暖灰）；
-     刻度点落在各段按占总数的累计边界上。 */
-  const distColors = [...gaugeColors, '#E3DCCF'];
-  const distBoundaries: number[] = [];
-  if (stats && stats.total > 0) {
-    let acc = 0;
-    rows.forEach(([, count]) => {
-      acc += count;
-      if (count > 0 && acc < stats.total) distBoundaries.push((acc / stats.total) * 100);
-    });
-  }
-  return <motion.section className="admin-overview-client-card" {...riseProps(reduce, 0.15)}>
-    <div className="admin-overview-panel-heading">
-      <div><h3>客户端分布</h3><p>依据成员最近一次客户端上报汇总</p></div>
+  return <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.15)}>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">客户端分布</h3><p className="admin-pro-panel-sub">依据成员最近一次客户端上报汇总</p></div>
       <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
     </div>
-    {err && <p className="admin-overview-empty">客户端统计读取失败，点刷新重试。</p>}
-    {!stats && !err && <p className="admin-overview-empty">正在统计…</p>}
+    {err && <p className="admin-pro-empty">客户端统计读取失败，点刷新重试。</p>}
+    {!stats && !err && <p className="admin-pro-empty">正在统计…</p>}
     {stats && (
       <>
-        <div className="admin-overview-client-summary">
-          {/* STEP 6: the ring fades in (its conic-gradient can't sweep),
-              the centre ratio counts up with the shared NumberTicker. */}
-          <motion.div className="admin-overview-client-gauge" style={gaugeBackground ? { background: gaugeBackground } : undefined}
-            initial={reduce ? false : { opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.35, delay: 0.2, ease: 'easeOut' }}>
-            <div className="admin-overview-client-gauge-inner">
-              {/* Grove 改版：环形中心比率用小号点阵数字（含 % 号）。 */}
-              <strong>{ratio === null ? '—' : <DotDigits value={`${ratio}%`} size="sm" label={`已识别 ${ratio}%`} />}</strong>
-              <span>已识别</span>
-            </div>
-          </motion.div>
-          <div className="admin-overview-client-total">
-            <strong>{stats.total.toLocaleString('zh-CN')}</strong>
-            <span>条客户端记录</span>
-            <small>{identified.toLocaleString('zh-CN')} 条已识别类型</small>
-          </div>
-        </div>
-        <div className="admin-overview-client-legend">
-          {rows.map(([label, count], index) => (
-            <motion.div className="admin-overview-client-legend-row" key={label}
-              initial={reduce ? false : { opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.25, delay: 0.25 + index * 0.05, ease: 'easeOut' }}>
-              <i className={`tone-${index}`} aria-hidden="true" />
-              <span>{label}</span>
-              <strong>{count.toLocaleString('zh-CN')}</strong>
-            </motion.div>
-          ))}
-        </div>
-        {/* Grove 改版：细线圆点刻度分布条——同一组计数按占总数的份额
-            横向展开；标签一行排开、强制单行显示。 */}
-        {stats.total > 0 && (
-          <div className="admin-overview-client-dist">
-            <div className="admin-overview-client-dist-bar" aria-hidden="true">
-              {rows.map(([label, count], index) => count > 0 ? (
-                <i key={label} style={{ flexGrow: count, background: distColors[index] }} />
-              ) : null)}
-            </div>
-            <div className="admin-overview-client-dist-ticks" aria-hidden="true">
-              {distBoundaries.map(pct => <i key={pct} style={{ left: `${pct}%` }} />)}
-            </div>
-            <div className="admin-overview-client-dist-labels">
-              {rows.map(([label, count], index) => (
-                <span key={label}><i style={{ background: distColors[index] }} aria-hidden="true" />{label} {Math.round((count / stats.total) * 100)}%</span>
-              ))}
-            </div>
-          </div>
-        )}
+        <DonutChart
+          segments={CLIENT_SEGMENTS.map(([label, color], index) => ({ label, value: values[index], color }))}
+          centerLabel="条客户端记录"
+        />
+        <p className="admin-pro-panel-note">
+          已识别 {ratio === null ? '—' : `${ratio}%`} · {identified.toLocaleString('zh-CN')} / {stats.total.toLocaleString('zh-CN')} 条
+        </p>
+        <HBarList
+          ariaLabel="各客户端计数"
+          items={CLIENT_SEGMENTS.map(([label], index) => ({ key: label, label, value: values[index] }))}
+        />
         {stats.versions.length > 0 && (
-          <p className="admin-overview-client-versions">
+          <p className="admin-pro-panel-note">
             版本：{stats.versions.map(v => `${v.kind === 'admin' ? '管理端' : '用户端'} ${v.version}（${v.count}）`).join(' · ')}
           </p>
         )}
@@ -246,6 +177,7 @@ function ClientStatsCard() {
 // 不拖垮总览其余部分。贺卡计数走 cards.qianzhi.pw 的公开端点（只回计数）；
 // 网易云绑定与巡查记录走管理员 RPC（admin_netease_status /
 // admin_patrol_latest），权限在后端 my_role() 门控，前端只做展示。
+// Pro 重做：三卡用共享 .admin-pro-panel，不再用旧面板样式。
 type CardsStats = {
   lettersToday: number; opensToday: number; totalLetters: number; totalOpens: number; generatedAt: string;
 };
@@ -285,13 +217,13 @@ function CardsStatsCard() {
   }
   useEffect(() => { void load(); }, []);
 
-  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.2)}>
-    <div className="admin-overview-panel-heading">
-      <div><span className="admin-overview-section-kicker">CHRISTMAS CARDS</span><h3>圣诞贺卡</h3><p>今日与累计信件计数</p></div>
+  return <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.2)}>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">圣诞贺卡</h3><p className="admin-pro-panel-sub">今日与累计信件计数</p></div>
       <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
     </div>
-    {err && <p className="admin-overview-empty">状态未知，计数暂时读不到，点刷新重试。</p>}
-    {!stats && !err && <p className="admin-overview-empty">正在读取…</p>}
+    {err && <p className="admin-pro-empty">状态未知，计数暂时读不到，点刷新重试。</p>}
+    {!stats && !err && <p className="admin-pro-empty">正在读取…</p>}
     {stats && (
       <>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, margin: '8px 0 4px' }}>
@@ -302,7 +234,7 @@ function CardsStatsCard() {
         <p style={mut}>累计打开 {stats.totalOpens.toLocaleString('zh-CN')} 次 · 更新于 {new Date(stats.generatedAt).toLocaleTimeString()}</p>
       </>
     )}
-    <p style={{ ...mut, marginTop: 8 }}>
+    <p className="admin-pro-panel-note" style={{ marginTop: 8 }}>
       <a href="https://cards.qianzhi.pw/admin" target="_blank" rel="noreferrer">打开贺卡后台</a>
       {' '}cards.qianzhi.pw/admin
     </p>
@@ -322,13 +254,13 @@ function NeteaseStatusCard() {
   }
   useEffect(() => { void load(); }, []);
 
-  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.25)}>
-    <div className="admin-overview-panel-heading">
-      <div><span className="admin-overview-section-kicker">NETEASE</span><h3>网易云绑定</h3><p>本站账号的网易云同步状态</p></div>
+  return <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.25)}>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">网易云绑定</h3><p className="admin-pro-panel-sub">本站账号的网易云同步状态</p></div>
       <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
     </div>
-    {err && <p className="admin-overview-empty">状态未知，绑定信息暂时读不到，点刷新重试。</p>}
-    {!status && !err && <p className="admin-overview-empty">正在读取…</p>}
+    {err && <p className="admin-pro-empty">状态未知，绑定信息暂时读不到，点刷新重试。</p>}
+    {!status && !err && <p className="admin-pro-empty">正在读取…</p>}
     {status && (status.bound
       ? <>
           <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
@@ -337,8 +269,8 @@ function NeteaseStatusCard() {
           {status.updated_at && <p style={mut}>绑定更新于 {timeAgo(status.updated_at)}（{new Date(status.updated_at).toLocaleString()}）</p>}
         </>
       : <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>未绑定</p>)}
-    <p style={{ ...mut, marginTop: 8 }}>签到与播放状态见巡查汇报。</p>
-    <p style={{ ...mut, marginTop: 4 }}>
+    <p className="admin-pro-panel-note" style={{ marginTop: 8 }}>签到与播放状态见巡查汇报。</p>
+    <p className="admin-pro-panel-note" style={{ marginTop: 4 }}>
       <a href="https://music.qianzhi.pw" target="_blank" rel="noreferrer">打开音乐站</a>
       {' '}music.qianzhi.pw
     </p>
@@ -359,14 +291,14 @@ function PatrolStatusCard() {
   useEffect(() => { void load(); }, []);
 
   const latest = patrol?.latest ?? null;
-  return <motion.section className="admin-overview-panel" {...riseProps(reduce, 0.3)}>
-    <div className="admin-overview-panel-heading">
-      <div><span className="admin-overview-section-kicker">REVIEW PATROL</span><h3>审核巡查</h3><p>每 5 分钟一轮的先发后审复核</p></div>
+  return <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.3)}>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">审核巡查</h3><p className="admin-pro-panel-sub">每 5 分钟一轮的先发后审复核</p></div>
       <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
     </div>
-    {err && <p className="admin-overview-empty">状态未知，巡查记录暂时读不到，点刷新重试。</p>}
-    {!patrol && !err && <p className="admin-overview-empty">正在读取…</p>}
-    {patrol && !latest && <p className="admin-overview-empty">暂无巡查记录</p>}
+    {err && <p className="admin-pro-empty">状态未知，巡查记录暂时读不到，点刷新重试。</p>}
+    {!patrol && !err && <p className="admin-pro-empty">正在读取…</p>}
+    {patrol && !latest && <p className="admin-pro-empty">暂无巡查记录</p>}
     {patrol && latest && (
       <>
         <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
@@ -389,16 +321,18 @@ function PatrolStatusCard() {
 function CrossSiteSection() {
   const reduce = useReducedMotion();
   return <motion.section aria-label="跨站状态" {...riseProps(reduce, 0.18)}>
-    <div className="admin-overview-panel-heading" style={{ margin: '4px 2px 10px' }}>
-      <div><span className="admin-overview-section-kicker">CROSS-SITE</span><h3>跨站状态</h3><p>贺卡站 · 网易云 · 审核巡查</p></div>
-    </div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12 }}>
+    <div className="admin-pro-panel-grid-3">
       <CardsStatsCard />
       <NeteaseStatusCard />
       <PatrolStatusCard />
     </div>
   </motion.section>;
 }
+
+type RuntimeRow = {
+  key: string; name: string; sub: string; updated: string; response: string;
+  status: 'healthy' | 'warning' | 'waiting' | 'unhealthy'; statusText: string;
+};
 
 export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) => void; go: (tab: string) => void; isSuper: boolean }) {
   const reduce = useReducedMotion();
@@ -560,11 +494,15 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
     const timer = window.setTimeout(() => setLoadTimedOut(true), 12000);
     return () => window.clearTimeout(timer);
   }, [st, refreshSeq]);
-  if (!st && !loadTimedOut) return <div className="admin-overview-loading" role="status"><span className="admin-loading-pulse" />正在整理总览数据…</div>;
-  if (!st) return <div className="admin-overview-timeout"><strong>总览数据暂时没有响应</strong><p>后台其他功能仍可使用。请检查网络后重试。</p><button type="button" onClick={() => { setLoadTimedOut(false); setRefreshSeq(value => value + 1); }}>重新加载</button></div>;
-  /* STEP 5: 30-day window — six evenly spaced axis labels across the
-     30 buckets (day 1, 7, 13, 19, 25, 30). */
-  const dlabels = [0, 6, 12, 18, 24, 29].map(i => {
+  if (!st && !loadTimedOut) return <div className="admin-pro-overview-loading" role="status"><span className="admin-pro-overview-pulse" />正在整理总览数据…</div>;
+  if (!st) return <div className="admin-pro-overview-timeout"><strong>总览数据暂时没有响应</strong><p>后台其他功能仍可使用。请检查网络后重试。</p><button type="button" onClick={() => { setLoadTimedOut(false); setRefreshSeq(value => value + 1); }}>重新加载</button></div>;
+  const refreshOverview = () => {
+    setSt(null);
+    setLoadTimedOut(false);
+    setRefreshSeq(value => value + 1);
+  };
+  /* 30 天趋势横轴：近 30 天逐日 M-D 标签，AreaChart 只取其中 4 个刻度显示。 */
+  const trendLabels = (st.dPro as number[]).map((_, i) => {
     const d = new Date(); d.setDate(d.getDate() - (29 - i));
     return `${d.getMonth() + 1}-${d.getDate()}`;
   });
@@ -599,6 +537,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   // 进度按可见项算，Admin.tsx 的 switchTab 兜底还会再拦一次。
   const visibleGuideItems = guideItems.filter(item => !item.super || isSuper);
   const guideDone = visibleGuideItems.filter(i => i.done).length;
+  const guidePct = visibleGuideItems.length ? Math.round((guideDone / visibleGuideItems.length) * 100) : 0;
   const recentLogs = (st.recentLogs as any[]).slice(0, 4);
   /* Pro 改版：最近活动时间线——新成员加入 + 最近管理操作按时间合并，取 6 条。 */
   const timelineItems = [
@@ -618,123 +557,85 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   const new30 = (st.dPro as number[]).reduce((a, b) => a + b, 0);
   const sampledOnline = presence && presence.sampledAt ? presence.online : null;
   const lastSample = presence?.sampledAt ? new Date(presence.sampledAt).toLocaleTimeString() : '等待首次采样';
+  /* Pro 重做：壳子 AdminWorkspace 已在每个页签上方渲染 AdminPageHeader
+     （面包屑 管理后台 / 分组 / 总览 + 标题 + 刷新本页等操作），总览不再
+     另起「欢迎回来，管理员」标题行与旧药丸——快捷入口改成一排 Pro 矩形
+     按钮，运行状态改成页头下的一行简明状态，数据口径与去向都不变。
+     Two honest approximations, because the admin has no dedicated
+     page for them (the overseas-video system was removed, and there
+     is no file-manager tab):
+     - 文件管理 → 设置页 (settings): the media-upload switches live
+       there (相册照片上传 / 共享媒体上传).
+     - 视频管理 → 公告页 (board): the homepage banner media is
+       managed there (home_banner_text/url) — the only
+       admin-managed homepage media.
+     超管专属的快捷入口（数据分析、文件管理）对内容管理员隐藏，否则点后是空白页
+     （审计 FIX-4-2）；Admin.tsx 的 switchTab 兜底还会再拦一次。 */
+  const quickActions: [string, string, boolean][] = [
+    ['新任务', 'board', false],
+    ['数据分析', 'analytics', true],
+    ['报表分析', 'logs', false],
+    ['文件管理', 'settings', true],
+    ['视频管理', 'board', false],
+  ];
+  const visibleQuickActions = quickActions.filter(([, , sup]) => !sup || isSuper);
+  const todoEntries: [string, string, string][] = todo ? ([
+    ['reports', '举报', 'reviewCenter'],
+    ['appeals', '申诉', 'reviewCenter'],
+    ['hidden_posts', '被藏动态', 'moderate'],
+    ['moderation_hits', '防护命中', 'security'],
+    ['approvals', '审批', 'approvals'],
+    ['contact_requests', '开盒申请', 'authorizedRequests'],
+    ['feedbacks', '反馈', 'feedback'],
+    ['love_pending', '表白待审', 'reviewCenter'],
+    ['song_pending', '歌声待审', 'reviewCenter'],
+    ['game_pending', '段位待审', 'reviewCenter'],
+  ] as [string, string, string][]).filter(([key]) => (todo[key] ?? 0) > 0) : [];
+  const runtimeRows: RuntimeRow[] = [
+    {
+      key: 'db', name: '数据库连接', sub: 'Supabase',
+      updated: new Date(st.loadedAt).toLocaleTimeString(),
+      response: st.dbOk ? `${st.dbMs} ms` : '—',
+      status: st.dbOk ? 'healthy' : 'unhealthy', statusText: st.dbOk ? '正常' : '异常',
+    },
+    {
+      key: 'presence', name: '在线服务', sub: 'Presence',
+      updated: lastSample,
+      response: sampledOnline === null ? '—' : `${sampledOnline} 人`,
+      status: realtimeReady ? 'healthy' : realtimeFailed ? 'warning' : 'waiting',
+      statusText: realtimeReady ? '在线' : realtimeFailed ? '降级' : '连接中',
+    },
+    {
+      key: 'reports', name: '举报队列', sub: '内容审核',
+      updated: new Date(st.loadedAt).toLocaleTimeString(),
+      response: `${st.pendingReports} 条`,
+      status: st.pendingReports > 0 ? 'warning' : 'healthy',
+      statusText: st.pendingReports > 0 ? '待处理' : '正常',
+    },
+  ];
   return (
-    <div className="admin-overview-dashboard admin-overview-reference-layout admin-pro-overview">
-      {/* STEP 2 (Flux rebuild): the welcome hero card is gone — the reference
-          opens with a plain title row (title left, action pills right) and
-          the live numbers live in the runtime table below. The old
-          "系统运行" card is folded into one compact status strip under the
-          title so no number is lost: health, online count, DB latency and
-          the last sample time. Pills keep their existing handlers/styles;
-          the pill look itself is step 3. */}
-      <motion.div className="admin-overview-title-row" {...riseProps(reduce, 0)}>
-        <div className="admin-overview-title-copy">
-          <h2>欢迎回来，管理员</h2>
-          <p>{new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())} · 数据更新于 {new Date(st.loadedAt).toLocaleTimeString()}</p>
-        </div>
-        {/* STEP 3 (Flux rebuild): five action pills like the reference.
-            Destinations are real tabs only — no dead buttons. 超管专属的
-            药丸（数据分析、文件管理）对内容管理员隐藏，否则点后是空白页
-            （审计 FIX-4-2）；Admin.tsx 的 switchTab 兜底还会再拦一次。
-            Two honest approximations, because the admin has no dedicated
-            page for them (the overseas-video system was removed, and there
-            is no file-manager tab):
-            - 文件管理 → 设置页 (settings): the media-upload switches live
-              there (相册照片上传 / 共享媒体上传).
-            - 视频管理 → 公告页 (board): the homepage banner media is
-              managed there (home_banner_text/url) — the only
-              admin-managed homepage media.
-            The old 刷新数据 button moves to the status strip below so its
-            function is not lost. The amber fill on the last pill matches
-            the reference. */}
-        <div className="admin-overview-welcome-actions">
-          {([
-            ['新任务', 'board', false],
-            ['数据分析', 'analytics', true],
-            ['报表分析', 'logs', false],
-            ['文件管理', 'settings', true],
-            ['视频管理', 'board', false],
-          ] as [string, string, boolean][]).filter(([, , sup]) => !sup || isSuper).map(([label, tab], i, arr) => (
-            <motion.button key={label} type="button" className={i === arr.length - 1 ? 'is-amber' : undefined} onClick={() => go(tab)} {...tapProps(reduce)}>{label}</motion.button>
-          ))}
-        </div>
-      </motion.div>
-      <motion.div className="admin-overview-status-strip" role="status" aria-label="站点运行状态" {...riseProps(reduce, 0.05)}>
-        <span className={st.dbOk ? 'is-healthy' : 'is-unhealthy'}><i aria-hidden="true" />{st.dbOk ? '运行正常' : '连接异常'}</span>
+    <div className="admin-pro-overview">
+      {/* 状态行：旧状态条的信息（运行/在线/延迟）改成页头下的一行简明状态，
+          刷新保留；详情仍在底部的实时运行表里。 */}
+      <motion.div className="admin-pro-overview-meta" role="status" aria-label="站点运行状态" {...riseProps(reduce, 0)}>
+        <span>数据更新于 {new Date(st.loadedAt).toLocaleTimeString()}</span>
+        <span className={st.dbOk ? 'is-ok' : 'is-bad'}><i aria-hidden="true" />{st.dbOk ? '运行正常' : '连接异常'}</span>
         <span>当前在线 <strong>{sampledOnline === null ? '—' : sampledOnline}</strong><small>{realtimeReady ? '实时连接' : realtimeFailed ? '备用统计' : '等待连接'}</small></span>
         <span>数据库延迟 <strong>{st.dbOk ? `${st.dbMs} ms` : '异常'}</strong></span>
-        <span>在线数据最近更新 <strong>{lastSample}</strong></span>
-        <button className="mini ghost" type="button" style={{ marginLeft: 'auto' }} onClick={() => {
-          setSt(null);
-          setLoadTimedOut(false);
-          setRefreshSeq(value => value + 1);
-        }}>刷新</button>
+        <button className="mini ghost" type="button" onClick={refreshOverview}>刷新数据</button>
       </motion.div>
-
-      {todo && (
-        <motion.section className="admin-overview-todo-strip" aria-label="待办汇总" {...riseProps(reduce, 0.08)}>
-          <div className="admin-overview-todo-head">
-            <strong>待办</strong>
-            <span>{todo.total > 0 ? `共 ${todo.total} 件需要处理` : '队列已清，暂无待办'}</span>
-          </div>
-          {todo.total > 0 && (
-            <div className="admin-overview-todo-chips">
-              {([
-                ['reports', '举报', 'reviewCenter'],
-                ['appeals', '申诉', 'reviewCenter'],
-                ['hidden_posts', '被藏动态', 'moderate'],
-                ['moderation_hits', '防护命中', 'security'],
-                ['approvals', '审批', 'approvals'],
-                ['contact_requests', '开盒申请', 'authorizedRequests'],
-                ['feedbacks', '反馈', 'feedback'],
-                ['love_pending', '表白待审', 'reviewCenter'],
-                ['song_pending', '歌声待审', 'reviewCenter'],
-                ['game_pending', '段位待审', 'reviewCenter'],
-              ] as [string, string, string][]).filter(([key]) => (todo[key] ?? 0) > 0).map(([key, label, tab]) => (
-                <motion.button key={key} type="button" onClick={() => go(tab)} {...tapProps(reduce)}>
-                  {label}<strong>{todo[key]}</strong>
-                </motion.button>
-              ))}
-            </div>
-          )}
-        </motion.section>
-      )}
-
-      <div className="admin-overview-start-grid">
-        <motion.section className="admin-overview-guide-panel" {...riseProps(reduce, 0.1)}>
-          <div className="admin-overview-guide-heading">
-            <div><span className="admin-overview-section-kicker">QUICK START</span><h3>入门指南</h3></div>
-            <span>常用管理入口</span>
-          </div>
-          <div className="admin-overview-guide-progress">
-            {/* STEP 6: the bar fills with a 0.5s easeOut instead of jumping
-                to its width; the check circles pop when their item is done. */}
-            <div className="admin-overview-guide-progress-track"><motion.i
-              initial={reduce ? false : { width: 0 }} animate={{ width: `${visibleGuideItems.length ? (guideDone / visibleGuideItems.length) * 100 : 0}%` }}
-              transition={{ duration: 0.5, ease: 'easeOut' }} /></div>
-            <span>已完成 {guideDone}/{visibleGuideItems.length}</span>
-          </div>
-          <div className="admin-overview-guide-list">
-            {visibleGuideItems.map(item => (
-              <motion.button key={item.key} type="button" onClick={() => go(item.tab)} {...tapProps(reduce)}>
-                <motion.span className={['admin-overview-guide-check', item.done ? 'is-done' : ''].join(' ')} aria-hidden="true"
-                  initial={reduce || !item.done ? false : { scale: 0 }} animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 480, damping: 24 }}>{item.done ? '✓' : ''}</motion.span>
-                <span className="admin-overview-guide-copy"><strong>{item.title}</strong><small>{item.desc}</small></span>
-                <span className="admin-overview-guide-arrow">↗</span>
-              </motion.button>
-            ))}
-          </div>
-        </motion.section>
-        <ClientStatsCard />
-      </div>
+      <motion.div className="admin-pro-overview-actions" aria-label="总览快捷入口" {...riseProps(reduce, 0.02)}>
+        {visibleQuickActions.map(([label, tab], i, arr) => (
+          <motion.button key={label} type="button" className={i === arr.length - 1 ? 'is-primary' : undefined} onClick={() => go(tab)} {...tapProps(reduce)}>{label}</motion.button>
+        ))}
+      </motion.div>
 
       {/* Pro 改版：指标卡（数值 + 环比箭头 + 迷你趋势线），数据与原来同一组 30 天聚合。 */}
       <section className="admin-pro-stat-grid" aria-label="核心数据">
         {stats.map(([label, value, trend, color, unit], index) => {
           const pct = statDeltas[label];
           return (
-            <motion.div key={label} {...riseProps(reduce, 0.16 + index * 0.05)}>
+            <motion.div key={label} {...riseProps(reduce, 0.08 + index * 0.05)}>
               <AdminStatCard
                 label={label}
                 value={<DotDigits value={value} size="lg" label={`${label} ${value}${unit}`} />}
@@ -749,99 +650,103 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
         })}
       </section>
 
-      <CrossSiteSection />
-
-      <div className="admin-overview-bottom-grid">
-        <motion.section className="admin-overview-panel admin-overview-trend-panel" {...riseProps(reduce, 0.26)}>
-          <div className="admin-overview-panel-heading">
-            <div><span className="admin-overview-section-kicker">GROWTH</span><h3>30天运营趋势</h3><p>成员注册每日变化</p></div>
-            <span className="admin-overview-range-label">近 30 天</span>
+      {/* Pro Analysis 版式：趋势图（2/3）+ 客户端分布（1/3），窄屏转单列。 */}
+      <div className="admin-pro-panel-grid admin-pro-overview-trend-grid">
+        <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.14)}>
+          <div className="admin-pro-panel-head">
+            <div><h3 className="admin-pro-panel-title">30天运营趋势</h3><p className="admin-pro-panel-sub">成员注册每日变化</p></div>
+            <span className="admin-pro-panel-count">近 30 天</span>
           </div>
-          <div className="admin-overview-trend-hero">
-            {/* Grove 改版：趋势主数字用点阵数字（琥珀）。 */}
+          <div className="admin-pro-trend-hero">
             <strong><DotDigits value={new30} size="lg" label={`近 30 天新增成员 ${new30}`} /></strong>
             <span>近 30 天新增成员</span>
           </div>
-          <TrendChart data={st.dPro} />
-          <div className="admin-overview-chart-labels">
-            {dlabels.map(label => <span key={label}>{label}</span>)}
-          </div>
+          <AreaChart
+            labels={trendLabels}
+            series={[{ key: 'members', label: '每日新增成员', color: '#D97831', values: st.dPro as number[] }]}
+            ariaLabel="近 30 天每日新增成员趋势"
+          />
         </motion.section>
+        <ClientStatsCard />
+      </div>
 
-        <motion.section className="admin-overview-panel admin-overview-runtime-panel" {...riseProps(reduce, 0.31)}>
-          <div className="admin-overview-panel-heading">
-            <div><span className="admin-overview-section-kicker">LIVE STATUS</span><h3>实时运行</h3><p>站点关键服务与最近操作</p></div>
-            <span className={['admin-overview-live-status', realtimeReady ? 'is-live' : (presence?.error || realtimeFailed ? 'is-error' : 'is-waiting')].join(' ')}>
-              <i aria-hidden="true" />{realtimeReady ? '实时推送' : realtimeFailed ? '备用统计' : '连接中'}
-            </span>
+      {/* 待办汇总（admin_todo_counts）+ 入门指南，并排两栏，窄屏转单列。 */}
+      <div className="admin-pro-panel-grid">
+        {todo && (
+          <motion.section className="admin-pro-panel" aria-label="待办汇总" {...riseProps(reduce, 0.18)}>
+            <div className="admin-pro-panel-head">
+              <div><h3 className="admin-pro-panel-title">待办</h3><p className="admin-pro-panel-sub">{todo.total > 0 ? `共 ${todo.total} 件需要处理` : '队列已清，暂无待办'}</p></div>
+            </div>
+            {todo.total > 0 ? (
+              <HBarList
+                ariaLabel="待办分布"
+                items={todoEntries.map(([key, label, tab]) => ({ key, label, value: todo[key] ?? 0, onClick: () => go(tab) }))}
+              />
+            ) : (
+              <p className="admin-pro-empty">队列已清，暂无待办</p>
+            )}
+          </motion.section>
+        )}
+        <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.22)}>
+          <div className="admin-pro-panel-head">
+            <div><h3 className="admin-pro-panel-title">入门指南</h3><p className="admin-pro-panel-sub">常用管理入口</p></div>
+            <span className="admin-pro-panel-count">已完成 {guideDone}/{visibleGuideItems.length}</span>
           </div>
-          <div className="admin-overview-runtime-table-wrap">
-            <table className="admin-overview-runtime-table">
-              <thead><tr><th>名称</th><th>最近更新</th><th>响应</th><th>状态</th></tr></thead>
-              <tbody>
-                <tr>
-                  <td><strong>数据库连接</strong><small>Supabase</small></td>
-                  <td>{new Date(st.loadedAt).toLocaleTimeString()}</td>
-                  <td>{st.dbOk ? `${st.dbMs} ms` : '—'}</td>
-                  <td><span className={st.dbOk ? 'is-healthy' : 'is-unhealthy'}>{st.dbOk ? '正常' : '异常'}</span></td>
-                </tr>
-                <tr>
-                  <td><strong>在线服务</strong><small>Presence</small></td>
-                  <td>{lastSample}</td>
-                  <td>{sampledOnline === null ? '—' : `${sampledOnline} 人`}</td>
-                  <td><span className={realtimeReady ? 'is-healthy' : realtimeFailed ? 'is-warning' : 'is-waiting'}>{realtimeReady ? '在线' : realtimeFailed ? '降级' : '连接中'}</span></td>
-                </tr>
-                <tr>
-                  <td><strong>举报队列</strong><small>内容审核</small></td>
-                  <td>{new Date(st.loadedAt).toLocaleTimeString()}</td>
-                  <td>{st.pendingReports} 条</td>
-                  <td><span className={st.pendingReports > 0 ? 'is-warning' : 'is-healthy'}>{st.pendingReports > 0 ? '待处理' : '正常'}</span></td>
-                </tr>
-              </tbody>
-            </table>
+          <div
+            className="admin-pro-guide-progress"
+            role="progressbar"
+            aria-valuenow={guidePct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="入门指南完成进度"
+          >
+            <div className="admin-pro-guide-progress-track"><motion.i
+              initial={reduce ? false : { width: 0 }} animate={{ width: `${guidePct}%` }}
+              transition={{ duration: 0.5, ease: 'easeOut' }} /></div>
           </div>
-          <div className="admin-overview-runtime-logs">
-            <div className="admin-overview-runtime-logs-heading"><strong>最近管理操作</strong><button type="button" onClick={() => go('logs')}>查看全部</button></div>
-            {st.logsError
-              ? <p className="admin-overview-empty">审计记录读取失败</p>
-              : recentLogs.length
-                ? recentLogs.slice(0, 2).map((log: any) => (
-                  <div className="admin-overview-runtime-log" key={log.id}>
-                    <span>{log.action}</span><time>{timeAgo(log.created_at)}</time>
-                  </div>
-                ))
-                : <p className="admin-overview-empty">暂无管理操作记录</p>}
+          <div className="admin-pro-guide-list">
+            {visibleGuideItems.map(item => (
+              <motion.button key={item.key} type="button" className="admin-pro-guide-row" onClick={() => go(item.tab)} {...tapProps(reduce)}>
+                <motion.span className={['admin-pro-guide-check', item.done ? 'is-done' : ''].join(' ')} aria-hidden="true"
+                  initial={reduce || !item.done ? false : { scale: 0 }} animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 480, damping: 24 }}>{item.done ? '✓' : ''}</motion.span>
+                <span className="admin-pro-guide-copy"><strong>{item.title}</strong><small>{item.desc}</small></span>
+                <span className="admin-pro-guide-arrow" aria-hidden="true">↗</span>
+              </motion.button>
+            ))}
           </div>
         </motion.section>
       </div>
 
-      <div className="admin-overview-followup-grid">
-        <motion.section className="admin-overview-todo" aria-label="待处理任务" {...riseProps(reduce, 0.36)}>
+      <CrossSiteSection />
+
+      <div className="admin-pro-overview-trio">
+        <motion.section className="admin-pro-panel" aria-label="待处理任务" {...riseProps(reduce, 0.36)}>
           <TodoCenter go={go} />
         </motion.section>
-        <motion.section className="admin-overview-panel admin-overview-recent-members" {...riseProps(reduce, 0.41)}>
-          <div className="admin-overview-panel-heading">
-            <div><span className="admin-overview-section-kicker">NEW MEMBERS</span><h3>最近加入</h3><p>最新注册的成员</p></div>
-            <span className="admin-overview-count">{st.newMembers.length} 人</span>
+        <motion.section className="admin-pro-panel" {...riseProps(reduce, 0.41)}>
+          <div className="admin-pro-panel-head">
+            <div><h3 className="admin-pro-panel-title">最近加入</h3><p className="admin-pro-panel-sub">最新注册的成员</p></div>
+            <span className="admin-pro-panel-count">{st.newMembers.length} 人</span>
           </div>
-          <div className="admin-overview-list">
+          <div className="admin-pro-list">
             {(st.newMembers as any[]).map((member: any) => (
-              <div key={member.id} className="admin-overview-list-row">
-                <span className="admin-overview-member-avatar">{(member.display_name || member.username || '用').slice(0, 1)}</span>
+              <div key={member.id} className="admin-pro-list-row">
+                <span className="admin-pro-member-avatar">{(member.display_name || member.username || '用').slice(0, 1)}</span>
                 <strong>{member.display_name || member.username}</strong>
                 <time>{timeAgo(member.created_at)}</time>
               </div>
             ))}
-            {st.newMembers.length === 0 && <p className="admin-overview-empty">暂时还没有新成员</p>}
+            {st.newMembers.length === 0 && <p className="admin-pro-empty">暂时还没有新成员</p>}
           </div>
         </motion.section>
         {/* Pro 改版：最近活动时间线（新成员 + 管理操作），与待办、最近加入并排三栏，窄屏转单列。 */}
-        <motion.section className="admin-overview-panel admin-pro-timeline-panel" aria-label="最近活动" {...riseProps(reduce, 0.46)}>
-          <div className="admin-overview-panel-heading">
-            <div><span className="admin-overview-section-kicker">ACTIVITY</span><h3>最近活动</h3><p>新成员加入与管理操作时间线</p></div>
+        <motion.section className="admin-pro-panel" aria-label="最近活动" {...riseProps(reduce, 0.46)}>
+          <div className="admin-pro-panel-head">
+            <div><h3 className="admin-pro-panel-title">最近活动</h3><p className="admin-pro-panel-sub">新成员加入与管理操作时间线</p></div>
             <button type="button" className="mini ghost" onClick={() => go('logs')}>查看日志</button>
           </div>
-          {timelineItems.length === 0 && <p className="admin-overview-empty">暂无最近活动</p>}
+          {timelineItems.length === 0 && <p className="admin-pro-empty">暂无最近活动</p>}
           {timelineItems.length > 0 && (
             <ol className="admin-pro-timeline">
               {timelineItems.map(item => (
@@ -855,6 +760,46 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           )}
         </motion.section>
       </div>
+
+      <motion.section className="admin-pro-panel admin-pro-overview-runtime" {...riseProps(reduce, 0.51)}>
+        <div className="admin-pro-panel-head">
+          <div><h3 className="admin-pro-panel-title">实时运行</h3><p className="admin-pro-panel-sub">站点关键服务与最近操作</p></div>
+          <span className={['admin-pro-status-pill', realtimeReady ? 'is-healthy' : (presence?.error || realtimeFailed ? 'is-error' : 'is-waiting')].join(' ')}>
+            {realtimeReady ? '实时推送' : realtimeFailed ? '备用统计' : '连接中'}
+          </span>
+        </div>
+        <AdminProTable<RuntimeRow>
+          columns={[
+            {
+              key: 'name', label: '名称',
+              render: row => (<><strong>{row.name}</strong><br /><small style={{ color: '#7a6a55' }}>{row.sub}</small></>),
+            },
+            { key: 'updated', label: '最近更新', text: row => row.updated },
+            { key: 'response', label: '响应', text: row => row.response },
+            {
+              key: 'status', label: '状态',
+              render: row => <span className={['admin-pro-status-pill', `is-${row.status}`].join(' ')}>{row.statusText}</span>,
+            },
+          ]}
+          rows={runtimeRows}
+          rowKey={row => row.key}
+          emptyText="暂无运行状态"
+          ariaLabel="实时运行状态"
+        />
+        <div className="admin-pro-logs-head">
+          <strong>最近管理操作</strong>
+          <button type="button" className="mini ghost" onClick={() => go('logs')}>查看全部</button>
+        </div>
+        {st.logsError
+          ? <p className="admin-pro-empty">审计记录读取失败</p>
+          : recentLogs.length
+            ? recentLogs.slice(0, 2).map((log: any) => (
+              <div className="admin-pro-log-row" key={log.id}>
+                <span>{log.action}</span><time>{timeAgo(log.created_at)}</time>
+              </div>
+            ))
+            : <p className="admin-pro-empty">暂无管理操作记录</p>}
+      </motion.section>
     </div>
   );
 }

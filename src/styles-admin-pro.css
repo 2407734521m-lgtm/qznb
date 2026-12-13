@@ -562,6 +562,393 @@
   color: #7a6a55;
 }
 
+.admin-shell-v3 .admin-pro-overview-loading {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #7a6a55;
+  font-size: 13px;
+}
+.admin-shell-v3 .admin-pro-overview-pulse {
+  width: 9px;
+  height: 9px;
+  border-radius: 99px;
+  background: #1677ff;
+  animation: admin-pro-overview-pulse 1.5s ease-out infinite;
+}
+@keyframes admin-pro-overview-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(22, 119, 255, .35); }
+  100% { box-shadow: 0 0 0 9px rgba(22, 119, 255, 0); }
+}
+.admin-shell-v3 .admin-pro-overview-timeout {
+  margin: 12px 0;
+  padding: 22px 16px;
+  border: 1px solid #f0e2c8;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: #2b2113;
+  text-align: center;
+}
+.admin-shell-v3 .admin-pro-overview-timeout strong {
+  font-size: 15px;
+}
+.admin-shell-v3 .admin-pro-overview-timeout p {
+  margin: 8px 0 14px;
+  color: #7a6a55;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.admin-shell-v3 .admin-pro-overview-timeout button {
+  min-height: 32px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #1677ff;
+  border-color: #1677ff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* ---------- 总览 Pro 重做（feat/admin-fill-overview） ----------
+   版式来源（只取版式不搬代码）：
+   - ant-design/ant-design-pro（约 39.0k stars，MIT）：Analysis 页
+     “指标卡行 → 大图卡 + 榜单 → 列表三栏” 的纵向次序与 PageHeader
+     通栏白底页头；本站壳子 AdminWorkspace 已渲染 AdminPageHeader，
+     总览不再另起标题行。
+   - ColorlibHQ/AdminLTE（约 45.7k stars，MIT）：Dashboard 的
+     4 格小统计盒 + To Do List 卡 + 状态行。
+   - tabler/tabler（约 42.2k stars，MIT）：页头标题 + 操作、
+     带趋势的指标卡、右侧活动时间线、环形分布 + 图例。
+   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+.admin-shell-v3 .admin-pro-overview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-overview-meta strong {
+  color: #2b2113;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell-v3 .admin-pro-overview-meta small {
+  margin-left: 4px;
+}
+.admin-shell-v3 .admin-pro-overview-meta .is-ok,
+.admin-shell-v3 .admin-pro-overview-meta .is-bad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.admin-shell-v3 .admin-pro-overview-meta .is-ok { color: #2e7d4f; }
+.admin-shell-v3 .admin-pro-overview-meta .is-bad { color: #b0404f; }
+.admin-shell-v3 .admin-pro-overview-meta .is-ok i,
+.admin-shell-v3 .admin-pro-overview-meta .is-bad i {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: currentColor;
+}
+.admin-shell-v3 .admin-pro-overview-meta button {
+  margin-left: auto;
+}
+.admin-shell-v3 .admin-pro-overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-overview-actions button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #ffffff;
+  color: rgba(0, 0, 0, .88);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-shell-v3 .admin-pro-overview-actions button:hover {
+  border-color: #4096ff;
+  color: #1677ff;
+}
+.admin-shell-v3 .admin-pro-overview-actions button.is-primary {
+  background: #1677ff;
+  border-color: #1677ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+.admin-shell-v3 .admin-pro-overview-actions button.is-primary:hover {
+  background: #4096ff;
+  border-color: #4096ff;
+  color: #ffffff;
+}
+.admin-shell-v3 .admin-pro-overview-trend-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.admin-shell-v3 .admin-pro-panel-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-overview-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-overview-runtime {
+  margin-bottom: 12px;
+}
+.admin-shell-v3 .admin-pro-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.admin-shell-v3 .admin-pro-panel-head .mini {
+  flex: 0 0 auto;
+}
+.admin-shell-v3 .admin-pro-panel-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #7a6a55;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.admin-shell-v3 .admin-pro-panel-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-panel-note a {
+  color: #1677ff;
+}
+.admin-shell-v3 .admin-pro-trend-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.admin-shell-v3 .admin-pro-trend-hero strong {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-trend-hero span {
+  font-size: 12.5px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-guide-progress {
+  margin-bottom: 6px;
+}
+.admin-shell-v3 .admin-pro-guide-progress-track {
+  height: 8px;
+  border-radius: 99px;
+  background: #f0eadd;
+  overflow: hidden;
+}
+.admin-shell-v3 .admin-pro-guide-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #d97831;
+}
+.admin-shell-v3 .admin-pro-guide-list {
+  display: grid;
+}
+.admin-shell-v3 .admin-pro-guide-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  background: transparent;
+  color: #2b2113;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-shell-v3 .admin-pro-guide-row:last-child {
+  border-bottom: 0;
+}
+.admin-shell-v3 .admin-pro-guide-check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 99px;
+  border: 1.5px solid #d8cfba;
+  background: #ffffff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.admin-shell-v3 .admin-pro-guide-check.is-done {
+  border-color: #d97831;
+  background: #d97831;
+}
+.admin-shell-v3 .admin-pro-guide-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.admin-shell-v3 .admin-pro-guide-copy strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.admin-shell-v3 .admin-pro-guide-copy small {
+  font-size: 12px;
+  color: #7a6a55;
+  line-height: 1.5;
+}
+.admin-shell-v3 .admin-pro-guide-arrow {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-guide-row:hover .admin-pro-guide-copy strong,
+.admin-shell-v3 .admin-pro-guide-row:hover .admin-pro-guide-arrow {
+  color: #d97831;
+}
+.admin-shell-v3 .admin-pro-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-status-pill.is-healthy {
+  background: #e6f4ea;
+  color: #2e7d4f;
+}
+.admin-shell-v3 .admin-pro-status-pill.is-warning {
+  background: #fdf3e3;
+  color: #b25e09;
+}
+.admin-shell-v3 .admin-pro-status-pill.is-waiting {
+  background: #f0eadd;
+  color: #7a6a55;
+}
+.admin-shell-v3 .admin-pro-status-pill.is-error,
+.admin-shell-v3 .admin-pro-status-pill.is-unhealthy {
+  background: #fdecea;
+  color: #b0404f;
+}
+.admin-shell-v3 .admin-pro-list {
+  display: grid;
+}
+.admin-shell-v3 .admin-pro-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  font-size: 13.5px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-list-row:last-child {
+  border-bottom: 0;
+}
+.admin-shell-v3 .admin-pro-list-row strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-list-row time {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #7a6a55;
+  white-space: nowrap;
+}
+.admin-shell-v3 .admin-pro-member-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  background: #e6f4ff;
+  color: #1677ff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-shell-v3 .admin-pro-logs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(43, 33, 19, 0.08);
+}
+.admin-shell-v3 .admin-pro-logs-head strong {
+  font-size: 13.5px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  font-size: 13px;
+  color: #2b2113;
+}
+.admin-shell-v3 .admin-pro-log-row:last-child {
+  border-bottom: 0;
+}
+.admin-shell-v3 .admin-pro-log-row time {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #7a6a55;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .admin-shell-v3 .admin-pro-overview-trend-grid,
+  .admin-shell-v3 .admin-pro-panel-grid-3,
+  .admin-shell-v3 .admin-pro-overview-trio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .admin-shell-v3 .admin-pro-overview-meta {
+    font-size: 12px;
+    gap: 4px 12px;
+  }
+  .admin-shell-v3 .admin-pro-overview-meta button {
+    margin-left: 0;
+  }
+  .admin-shell-v3 .admin-pro-overview-actions button {
+    flex: 1 1 auto;
+    padding: 0 10px;
+  }
+}
+
 /* ---------- 窄屏 ---------- */
 @media (max-width: 1100px) {
   .admin-shell-v3 .admin-pro-stat-grid {

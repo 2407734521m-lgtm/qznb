@@ -44,6 +44,21 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
   const [featureBusy, setFeatureBusy] = useState<string | null>(null);
   const [savingKeys, setSavingKeys] = useState<Record<string, boolean>>({});
+  // shadcn-admin 的“左侧分组导航 + 右侧表单区”布局骨架（只借骨架；
+  // 其 shadcn/ui 与 Tailwind 全部不引，导航与表单用本站自研 CSS 重写为 Grove 浅色）。
+  const [activeGroup, setActiveGroup] = useState('site');
+  const SETTING_GROUPS = [
+    { id: 'wallpaper', label: '外观壁纸' },
+    { id: 'site', label: '站点设置' },
+    { id: 'features', label: '功能开关' },
+    { id: 'access', label: '临时通行码' },
+    { id: 'health', label: '健康检查' },
+    { id: 'export', label: '数据导出' },
+  ] as const;
+  function scrollToGroup(id: string) {
+    setActiveGroup(id);
+    document.getElementById('opsx-set-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   async function loadNotifyCount() {
     const { count } = await supabase.from('maintenance_notify_emails').select('id', { count: 'exact', head: true });
@@ -342,8 +357,24 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
   }
 
   return <div className="admin-settings-page">
-    <AdminWallpaperSettings setMsg={setMsg} />
-    <div style={card}>
+    <div className="opsx-settings-layout">
+      <nav className="opsx-settings-nav" aria-label="设置分组">
+        {SETTING_GROUPS.map(group => (
+          <button
+            key={group.id}
+            type="button"
+            aria-current={activeGroup === group.id}
+            onClick={() => scrollToGroup(group.id)}
+          >
+            {group.label}
+          </button>
+        ))}
+      </nav>
+      <div className="opsx-settings-main">
+    <div id="opsx-set-wallpaper">
+      <AdminWallpaperSettings setMsg={setMsg} />
+    </div>
+    <div style={card} id="opsx-set-site">
       <h3 style={h3}>全站设置</h3>
       <label style={mut}>网站标题</label>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
@@ -452,7 +483,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       </div>
     </div>
 
-    <div style={card}>
+    <div style={card} id="opsx-set-features">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h3 style={h3}>全站功能开关中心</h3>
         <span style={{ ...mut, fontSize: 11 }}>数据库权限强制执行</span>
@@ -490,15 +521,17 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
     </div>
 
     {vals.maintenance_access_codes_enabled === 'true' ? (
-      <MaintenanceAccessManager setMsg={setMsg} />
+      <div id="opsx-set-access">
+        <MaintenanceAccessManager setMsg={setMsg} />
+      </div>
     ) : (
-      <div style={card}>
+      <div style={card} id="opsx-set-access">
         <h3 style={h3}>临时通行码管理</h3>
         <p style={mut}>当前已关闭访客临时通行码。开启上方开关后，才会显示生成、复制和撤销通行码的管理工具。</p>
       </div>
     )}
 
-    <div style={card}>
+    <div style={card} id="opsx-set-health">
       <h3 style={h3}>健康检查</h3>
       <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={checkHealth}>开始检查</button>
       {health && (
@@ -510,7 +543,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       )}
     </div>
 
-    <div style={card}>
+    <div style={card} id="opsx-set-export">
       <h3 style={h3}>数据库数据导出</h3>
       <p style={mut}>逐表分页导出全部业务数据并校验行数，同时记录 Storage 文件清单。当前导出不包含照片、音频、视频等文件本体，也不是事务级快照，不能代替完整灾备。</p>
       <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={backup}>导出数据库数据与文件清单</button>
@@ -522,6 +555,8 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           </div>
         ))}
         {backups.length === 0 && <p style={mut}>暂无备份记录</p>}
+      </div>
+    </div>
       </div>
     </div>
   </div>;

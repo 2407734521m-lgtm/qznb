@@ -34,6 +34,24 @@ function roleLabel(role: string) {
   return role === 'super_admin' ? '超级管理员' : role === 'admin' ? '管理员' : role;
 }
 
+// TOTP 30 秒倒计时（借 brutalharsh/TwoFactorAuth-Web 的绑定流程思路：二维码、
+// 手动密钥、30 秒倒计时、首次验证码校验）。只展示当前码剩余有效时间，不做校验。
+function TotpCountdown() {
+  const [secondsLeft, setSecondsLeft] = useState(() => 30 - (Math.floor(Date.now() / 1000) % 30));
+  useEffect(() => {
+    const timer = window.setInterval(() => setSecondsLeft(30 - (Math.floor(Date.now() / 1000) % 30)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div style={{ display: 'grid', gap: 5 }}>
+      <span style={mut}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
+      <div style={{ height: 6, borderRadius: 999, background: 'rgba(43,33,19,.08)', overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#b42336' : '#D97831', borderRadius: 999 }} />
+      </div>
+    </div>
+  );
+}
+
 async function invokeErrorBody(error: unknown): Promise<{ code?: string; error?: string }> {
   const context = (error as { context?: unknown } | null)?.context;
   if (context instanceof Response) {
@@ -579,6 +597,24 @@ export default function AdminSecondaryPassword() {
 
   return <div style={{ display: 'grid', gap: 12 }}>
     <section style={{ ...card, margin: 0 }}>
+      <h3 style={h3}>安全总览</h3>
+      <div style={{ display: 'grid', gap: 8 }}>
+        {[
+          ['二级密码', configured === true ? '已设置' : configured === false ? '未设置' : '读取中…', configured === true],
+          ['身份验证器（TOTP）', totpFactor ? '已绑定' : '未绑定', Boolean(totpFactor)],
+          ['后台独立密码', separateSet === true ? '已设置' : separateSet === false ? '未设置' : '读取中…', separateSet === true],
+          ['改主站密码双重验证', totpFactor ? '已启用（当前密码 + 动态码）' : '未启用（先绑定身份验证器）', Boolean(totpFactor)],
+        ].map(([label, value, ok]) => (
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid #ffffff0c' }}>
+            <span style={{ fontSize: 13.5 }}>{label}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: ok ? '#166534' : '#b45309', textAlign: 'right' }}>{value}</span>
+          </div>
+        ))}
+      </div>
+      <p style={{ ...mut, marginBottom: 0 }}>TOTP 密钥由服务端加密存储；绑定与解绑须先验当前二级密码或动态码，改密码须当前密码加动态码双重验证，改后吊销其他设备会话。</p>
+    </section>
+
+    <section style={{ ...card, margin: 0 }}>
       <h3 style={h3}>登录账号</h3>
       {accountLoading && <p style={mut}>正在读取账号信息…</p>}
       {account && <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
@@ -635,6 +671,7 @@ export default function AdminSecondaryPassword() {
         </div>}
         <p style={{ ...mut, margin: 0 }}>扫不了时可手动输入密钥：</p>
         <code style={{ fontSize: 12.5, wordBreak: 'break-all', background: 'rgba(255,255,255,.55)', border: '1px solid rgba(255,255,255,.62)', borderRadius: 8, padding: '8px 10px' }}>{enrollSecret}</code>
+        <TotpCountdown />
         <label htmlFor="admin-enroll-code" style={labelStyle}>身份验证器动态码</label>
         <PinBoxes id="admin-enroll-code" value={enrollCode} onChange={setEnrollCode}
           autoComplete="one-time-code" disabled={enrollBusy} label="身份验证器动态码" />
@@ -649,6 +686,7 @@ export default function AdminSecondaryPassword() {
         <p style={{ ...mut, margin: 0 }}>
           身份验证器已绑定（{totpFactor.friendlyName}）。验证器丢了改不了主站密码时找栀处理；登录后台不受影响。
         </p>
+        <TotpCountdown />
         <label htmlFor="admin-current-login-pw" style={labelStyle}>当前主站密码</label>
         <PasswordField value={curPw} onChange={setCurPw} placeholder="当前密码" autoComplete="current-password"
           disabled={pwBusy} ariaLabel="当前主站密码" />
@@ -679,6 +717,15 @@ export default function AdminSecondaryPassword() {
       </div>}
       {pwError && <p role="alert" style={errStyle}>{pwError}</p>}
       {pwNotice && <p role="status" style={okStyle}>{pwNotice}</p>}
+    </section>
+
+    <section style={{ ...card, margin: 0 }}>
+      <h3 style={h3}>备用码</h3>
+      <p style={{ ...mut, margin: 0 }}>
+        备用码用于验证器丢失时恢复改密码能力，目前未启用：服务端还没有备用码的生成与核销能力，本页不生成假备用码。
+        验证器丢失时请联系另一位超级管理员或找栀处理，按后台密码恢复流程核验身份后重绑验证器。
+      </p>
+      <p style={{ ...mut, marginBottom: 0 }}>状态：未启用（需后端支持，权限审计线出方案后接）。</p>
     </section>
 
     <section style={{

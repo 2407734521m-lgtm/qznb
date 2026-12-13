@@ -3,18 +3,33 @@ import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
 import type { AdminSongPost as Song } from '../types/song';
 
+// 审阅布局（Reloops-App/Reloops 的音频审阅页布局思路，AGPL-3.0，只借
+// 「左侧播放区 + 右侧元数据与审核操作」的版式，不搬其代码与 Supabase
+// 结构）：桌面两栏，390px 单列，操作按钮放底部、移动端吸底。
 function ReviewSong({ song, onStatus, busy }: { song: Song; onStatus: (id: string, status: string) => void; busy: string | null }) {
   const url = useSignedUrl('song-audio', song.audio_path);
-  return <article style={{ border: '1px solid #ffffff18', borderRadius: 13, padding: 12, background: '#11182b' }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12 }}><b>{song.title}</b><span style={{ color: '#aab4d0' }}>{song.status}</span></div>
-    {song.description && <p style={{ color: '#b8bfd7', fontSize: 11, lineHeight: 1.6 }}>{song.description}</p>}
-    <p style={{ color: '#929dbb', fontSize: 10, overflowWrap: 'anywhere' }}>投稿账号：{song.author_id}</p>
-    {url && <audio controls preload="none" src={url} style={{ width: '100%', height: 36 }} />}
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-      {song.status !== 'published' && <button disabled={busy === song.id} onClick={() => onStatus(song.id, 'published')} style={action}>审核通过</button>}
-      {song.status !== 'hidden' && <button disabled={busy === song.id} onClick={() => onStatus(song.id, 'hidden')} style={action}>隐藏</button>}
-      {song.status !== 'rejected' && <button disabled={busy === song.id} onClick={() => onStatus(song.id, 'rejected')} style={action}>拒绝</button>}
-      {song.status !== 'pending' && <button disabled={busy === song.id} onClick={() => onStatus(song.id, 'pending')} style={action}>退回待审核</button>}
+  return <article className="rv-card rv-song-card">
+    <div className="rv-song-media">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, alignItems: 'baseline' }}>
+        <b style={{ overflowWrap: 'anywhere' }}>{song.title || '（无标题）'}</b>
+        <span className={'rv-badge ' + (song.status === 'published' ? 'is-ok' : song.status === 'pending' ? 'is-warn' : song.status === 'rejected' ? 'is-bad' : 'is-muted')}>{song.status}</span>
+      </div>
+      <div className="rv-song-wave">
+        {url
+          ? <audio controls preload="none" src={url} />
+          : <p className="rv-muted" style={{ margin: 0 }}>音频加载中或暂无音频文件。</p>}
+      </div>
+      <p className="rv-muted" style={{ margin: 0 }}>投稿于 {new Date(song.created_at).toLocaleString()}</p>
+    </div>
+    <div className="rv-song-meta">
+      {song.description && <p style={{ fontSize: 13, lineHeight: 1.7, margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{song.description}</p>}
+      <p className="rv-muted" style={{ margin: 0, overflowWrap: 'anywhere' }}>投稿账号：{song.author_id}</p>
+      <div className="rv-song-actions">
+        {song.status !== 'published' && <button className="mini" disabled={busy === song.id} onClick={() => onStatus(song.id, 'published')}>审核通过</button>}
+        {song.status !== 'hidden' && <button className="mini ghost" disabled={busy === song.id} onClick={() => onStatus(song.id, 'hidden')}>隐藏</button>}
+        {song.status !== 'rejected' && <button className="mini danger" disabled={busy === song.id} onClick={() => onStatus(song.id, 'rejected')}>拒绝</button>}
+        {song.status !== 'pending' && <button className="mini ghost" disabled={busy === song.id} onClick={() => onStatus(song.id, 'pending')}>退回待审核</button>}
+      </div>
     </div>
   </article>;
 }
@@ -38,13 +53,12 @@ export default function AdminSongWall({ setMsg }: { setMsg: (s: string) => void 
   }
   const shown = filter === 'all' ? rows : rows.filter(r => r.status === filter);
   return <section>
-    <div style={{ background: 'linear-gradient(145deg,#171e33,#0d1222)', border: '1px solid #ffffff18', borderRadius: 14, padding: 13, marginBottom: 10 }}>
+    <div className="rv-card">
       <h2 style={{ fontSize: 15, margin: '0 0 6px' }}>歌声墙审核</h2>
-      <p style={{ color: '#9da6c3', fontSize: 11, lineHeight: 1.6 }}>投稿默认匿名并立即公开；管理员可在这里试听、隐藏或拒绝不合规作品。</p>
-      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>{[['pending','待审核'],['published','已发布'],['hidden','已隐藏'],['rejected','未通过'],['all','全部']].map(([v,l]) => <button key={v} onClick={() => setFilter(v)} aria-pressed={filter===v} style={{ border: 0, borderRadius: 999, padding: '7px 10px', fontSize: 11, background: filter===v?'#f6c453':'#ffffff12', color: filter===v?'#4a3716':'#fff' }}>{l} {v==='all'?rows.length:rows.filter(p=>p.status===v).length}</button>)}</div>
+      <p className="rv-muted" style={{ margin: '0 0 10px' }}>投稿默认匿名并立即公开；管理员可在这里试听、隐藏或拒绝不合规作品。</p>
+      <div className="rv-filter-row">{[['pending', '待审核'], ['published', '已发布'], ['hidden', '已隐藏'], ['rejected', '未通过'], ['all', '全部']].map(([v, l]) => <button key={v} className={'mini' + (filter === v ? '' : ' ghost')} aria-pressed={filter === v} onClick={() => setFilter(v)}>{l} {v === 'all' ? rows.length : rows.filter(p => p.status === v).length}</button>)}</div>
     </div>
-    <div style={{ display: 'grid', gap: 9 }}>{shown.map(song => <ReviewSong key={song.id} song={song} busy={busy} onStatus={(id,status) => void setStatus(id,status)} />)}</div>
-    {!shown.length && <p style={{ color: '#9da6c3', textAlign: 'center', padding: 22, fontSize: 12 }}>这个分类暂时没有投稿。</p>}
+    <div style={{ display: 'grid', gap: 10 }}>{shown.map(song => <ReviewSong key={song.id} song={song} busy={busy} onStatus={(id, status) => void setStatus(id, status)} />)}</div>
+    {!shown.length && <p className="rv-muted" style={{ textAlign: 'center', padding: 22 }}>这个分类暂时没有投稿。</p>}
   </section>;
 }
-const action: React.CSSProperties = { border: '1px solid #ffffff20', borderRadius: 999, padding: '7px 10px', background: '#ffffff0d', color: '#eef0ff', fontSize: 11, cursor: 'pointer' };

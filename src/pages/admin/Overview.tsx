@@ -5,7 +5,17 @@ import { supabase } from '../../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../../lib/sitePresence';
 import { card, h3, mut, timeAgo, bucket30 } from './shared';
 import DotDigits from '../../components/admin/DotDigits';
-import { Spark, SparkBars, TrendChart } from './charts';
+import AdminStatCard from '../../components/admin-pro/AdminStatCard';
+import { TrendChart } from './charts';
+
+/* Pro 改版：环比 = 近 7 天合计 vs 再往前 7 天合计；上期为 0 时不编造涨跌，返回 null。 */
+function deltaPctFor(data: number[]): number | null {
+  if (data.length < 14) return null;
+  const prev = data.slice(-14, -7).reduce((a, b) => a + b, 0);
+  if (prev === 0) return null;
+  const last = data.slice(-7).reduce((a, b) => a + b, 0);
+  return ((last - prev) / prev) * 100;
+}
 
 /* STEP 3 (Flux rebuild): mini-chart tone is real, never decorative.
    Daily series: last 7 days vs the previous 7. Cumulative members: the
@@ -558,11 +568,17 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
     const d = new Date(); d.setDate(d.getDate() - (29 - i));
     return `${d.getMonth() + 1}-${d.getDate()}`;
   });
-  const statSub: Record<string, React.ReactNode> = {
-    '注册成员': <span className="admin-overview-positive">近 7 天新增 +{st.new7}</span>,
-    '社区动态': st.posts === 0 ? <span>暂无新动态</span> : <span>持续更新中</span>,
-    '日常帖子': st.dailyPosts === 0 ? <span>暂无日常</span> : <span>持续更新中</span>,
-    '相册照片': st.photos === 0 ? <span>暂无新照片</span> : <span>持续更新中</span>,
+  const statDeltas: Record<string, number | null> = {
+    '注册成员': deltaPctFor(st.dPro as number[]),
+    '社区动态': deltaPctFor(st.dPost as number[]),
+    '日常帖子': deltaPctFor(st.dDailyPost as number[]),
+    '相册照片': deltaPctFor(st.dPhoto as number[]),
+  };
+  const statSubText: Record<string, string> = {
+    '注册成员': `近 7 天新增 +${st.new7}`,
+    '社区动态': st.posts === 0 ? '暂无新动态' : '持续更新中',
+    '日常帖子': st.dailyPosts === 0 ? '暂无日常' : '持续更新中',
+    '相册照片': st.photos === 0 ? '暂无新照片' : '持续更新中',
   };
   const stats: [string, number, number[], string, string, 'bars' | 'area'][] = [
     ['注册成员', st.members, st.cum, trendTone(st.cum, true), '人', 'bars'],
@@ -584,13 +600,26 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   const visibleGuideItems = guideItems.filter(item => !item.super || isSuper);
   const guideDone = visibleGuideItems.filter(i => i.done).length;
   const recentLogs = (st.recentLogs as any[]).slice(0, 4);
+  /* Pro 改版：最近活动时间线——新成员加入 + 最近管理操作按时间合并，取 6 条。 */
+  const timelineItems = [
+    ...(st.newMembers as any[]).map((member: any) => ({
+      key: `member-${member.id}`,
+      text: `${member.display_name || member.username} 加入了班级`,
+      at: member.created_at as string,
+    })),
+    ...recentLogs.map((log: any) => ({
+      key: `log-${log.id}`,
+      text: `管理操作：${log.action}`,
+      at: log.created_at as string,
+    })),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 6);
   /* STEP 5: the trend hero number is the real 30-day new-member count —
      the sum of the 30 daily registration buckets. */
   const new30 = (st.dPro as number[]).reduce((a, b) => a + b, 0);
   const sampledOnline = presence && presence.sampledAt ? presence.online : null;
   const lastSample = presence?.sampledAt ? new Date(presence.sampledAt).toLocaleTimeString() : '等待首次采样';
   return (
-    <div className="admin-overview-dashboard admin-overview-reference-layout">
+    <div className="admin-overview-dashboard admin-overview-reference-layout admin-pro-overview">
       {/* STEP 2 (Flux rebuild): the welcome hero card is gone — the reference
           opens with a plain title row (title left, action pills right) and
           the live numbers live in the runtime table below. The old
@@ -700,20 +729,24 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
         <ClientStatsCard />
       </div>
 
-      <section className="admin-overview-primary-grid" aria-label="核心数据">
-        {stats.map(([label, value, trend, color, unit, kind], index) => (
-          <motion.article key={label} className="admin-overview-metric-card" {...riseProps(reduce, 0.16 + index * 0.05)}
-            whileHover={reduce ? undefined : { y: -2 }}>
-            <div className="admin-overview-metric-topline">
-              <span className="admin-overview-metric-label">{label}</span>
-              <span className={`admin-overview-metric-icon tone-${index}`}>{['人', '动', '日', '图'][index]}</span>
-            </div>
-            {/* Grove 改版：指标大数字用点阵数字（琥珀），单位仍用小字。 */}
-            <div className="admin-overview-metric-value"><DotDigits value={value} size="lg" label={`${label} ${value}${unit}`} /><small>{unit}</small></div>
-            <div className="admin-overview-metric-hint">{statSub[label]}</div>
-            {kind === 'bars' ? <SparkBars data={trend} color={color} /> : <Spark data={trend} color={color} />}
-          </motion.article>
-        ))}
+      {/* Pro 改版：指标卡（数值 + 环比箭头 + 迷你趋势线），数据与原来同一组 30 天聚合。 */}
+      <section className="admin-pro-stat-grid" aria-label="核心数据">
+        {stats.map(([label, value, trend, color, unit], index) => {
+          const pct = statDeltas[label];
+          return (
+            <motion.div key={label} {...riseProps(reduce, 0.16 + index * 0.05)}>
+              <AdminStatCard
+                label={label}
+                value={<DotDigits value={value} size="lg" label={`${label} ${value}${unit}`} />}
+                unit={unit}
+                deltaPct={pct}
+                deltaLabel={pct === null ? statSubText[label] : `较上 7 天 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% · ${statSubText[label]}`}
+                spark={trend}
+                sparkColor={color}
+              />
+            </motion.div>
+          );
+        })}
       </section>
 
       <CrossSiteSection />
@@ -801,6 +834,25 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
             ))}
             {st.newMembers.length === 0 && <p className="admin-overview-empty">暂时还没有新成员</p>}
           </div>
+        </motion.section>
+        {/* Pro 改版：最近活动时间线（新成员 + 管理操作），与待办、最近加入并排三栏，窄屏转单列。 */}
+        <motion.section className="admin-overview-panel admin-pro-timeline-panel" aria-label="最近活动" {...riseProps(reduce, 0.46)}>
+          <div className="admin-overview-panel-heading">
+            <div><span className="admin-overview-section-kicker">ACTIVITY</span><h3>最近活动</h3><p>新成员加入与管理操作时间线</p></div>
+            <button type="button" className="mini ghost" onClick={() => go('logs')}>查看日志</button>
+          </div>
+          {timelineItems.length === 0 && <p className="admin-overview-empty">暂无最近活动</p>}
+          {timelineItems.length > 0 && (
+            <ol className="admin-pro-timeline">
+              {timelineItems.map(item => (
+                <li key={item.key}>
+                  <span className="admin-pro-timeline-dot" aria-hidden="true" />
+                  <span>{item.text}</span>
+                  <time>{timeAgo(item.at)}</time>
+                </li>
+              ))}
+            </ol>
+          )}
         </motion.section>
       </div>
     </div>

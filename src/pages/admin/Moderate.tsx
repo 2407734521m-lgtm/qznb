@@ -257,7 +257,25 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
   }
   const pending = reports.filter(r => r.status === 'pending').length;
   const trashCount = trashP.length + trashC.length + trashB.length;
+  // 审核流水线（SashiDo content-moderation-application 的队列划分思路，
+  // Apache-2.0，只借版式、不搬代码）：举报 → 内容 → 回收站 → 匿名提问。
+  const hiddenPosts = posts.filter(p => isModerationHidden(p)).length;
+  const pipeline: { key: typeof sub; label: string; count: number }[] = [
+    { key: 'reports', label: '待处理举报', count: pending },
+    { key: 'posts', label: '已隐藏帖子', count: hiddenPosts },
+    { key: 'trash', label: '回收站', count: trashCount },
+    { key: 'questions', label: '匿名提问', count: anonymousQuestions.length },
+  ];
   return (<div className="admin-moderation-page">
+    <div className="rv-pipeline" role="tablist" aria-label="审核队列">
+      {pipeline.map(item => (
+        <button key={item.key} type="button" role="tab" aria-selected={sub === item.key}
+          className={'rv-pipe' + (sub === item.key ? ' is-active' : '')}
+          onClick={() => setSub(item.key)}>
+          <strong>{item.count}</strong><span>{item.label}</span>
+        </button>
+      ))}
+    </div>
     <div className="row" style={{ gap: 6, marginBottom: 12 }}>
       <button className={'mini' + (sub === 'reports' ? '' : ' ghost')} onClick={() => setSub('reports')}>举报{pending ? `（${pending}）` : ''}</button>
       <button className={'mini' + (sub === 'posts' ? '' : ' ghost')} onClick={() => setSub('posts')}>帖子</button>

@@ -26,6 +26,8 @@ const statusLabel: Record<string, string> = {
 export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSuper: boolean; setMsg: (s: string) => void }) {
   const [list, setList] = useState<Fb[]>([]);
   const [filter, setFilter] = useState('all');
+  // moufette 式分类筛选：kind 只有 login（登录反馈）与其它（意见反馈）两类，后台列表与处理状态不动。
+  const [kindFilter, setKindFilter] = useState<'all' | 'login' | 'other'>('all');
   const [replyOpen, setReplyOpen] = useState<number | null>(null);
   const [replyText, setReplyText] = useState<Record<number, string>>({});
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
@@ -94,16 +96,30 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
     finally { setReplyBusy(false); }
   }
 
-  const shown = list.filter(f => filter === 'all' ? true : f.status === filter);
+  const shown = list.filter(f =>
+    (filter === 'all' ? true : f.status === filter) &&
+    (kindFilter === 'all' ? true : kindFilter === 'login' ? f.kind === 'login' : f.kind !== 'login'));
   const todo = list.filter(f => f.status === 'open' || f.status === 'in_progress').length;
+  const statusCounts = {
+    open: list.filter(f => f.status === 'open').length,
+    in_progress: list.filter(f => f.status === 'in_progress').length,
+    done: list.filter(f => f.status === 'done').length,
+  };
   return (
     <div style={card}>
       <h3 style={h3}>反馈与申诉（{todo} 条待跟进）</h3>
+      <p style={{ ...mut, margin: '0 0 10px' }}>待处理 {statusCounts.open} · 处理中 {statusCounts.in_progress} · 已处理 {statusCounts.done} · 共 {list.length} 条</p>
       <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         {([['all', '全部'], ['open', '待处理'], ['in_progress', '处理中'], ['done', '已处理']] as const).map(([k, l]) => (
           <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => setFilter(k)}>{l}</button>
         ))}
         <button className="mini ghost" onClick={() => void load()}>刷新</button>
+      </div>
+      <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+        <span style={{ ...mut, alignSelf: 'center' }}>分类：</span>
+        {([['all', '全部分类'], ['login', '登录反馈'], ['other', '意见反馈']] as const).map(([k, l]) => (
+          <button key={k} className={'mini' + (kindFilter === k ? '' : ' ghost')} onClick={() => setKindFilter(k)}>{l}</button>
+        ))}
       </div>
       {loadError && <p className="err">读取失败：{loadError}</p>}
       {shown.length === 0 && !loadError && <p style={mut}>暂无反馈</p>}
@@ -114,7 +130,17 @@ export default function FeedbackTab({ me, isSuper, setMsg }: { me: string; isSup
             <span style={{ fontSize: 10.5, color: f.status === 'done' ? '#7ee2a8' : f.status === 'in_progress' ? '#8bb5ff' : '#f5c26b' }}>{statusLabel[f.status] || f.status}</span>
             {(f.name || f.contact) && <span style={mut}>— {f.name ?? ''}{f.name && f.contact ? ' / ' : ''}{f.contact ?? ''}</span>}
           </div>
-          <div style={{ fontSize: 14, margin: '5px 0 8px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{f.content}</div>
+          <div style={{ fontSize: 14, margin: '5px 0 8px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {f.content.length > 200 ? (
+              <>
+                {f.content.slice(0, 200)}……
+                <details style={{ marginTop: 4 }}>
+                  <summary style={{ cursor: 'pointer', color: '#8bb5ff', fontSize: 12 }}>展开全文</summary>
+                  <div style={{ marginTop: 4 }}>{f.content}</div>
+                </details>
+              </>
+            ) : f.content}
+          </div>
           <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', marginBottom: 5 }}>给提交人的处理说明（最多 500 字）</label>
           <textarea
             value={noteDrafts[f.id] ?? ''}

@@ -9,7 +9,7 @@ const EXPECTED_TAB_IDS = [
   'overview', 'opsStudio', 'analytics', 'backups', 'release', 'appCenter',
   'appClickStats', 'recruit', 'accounts', 'invite', 'moderate', 'reviewCenter',
   'contentManager', 'loveWall', 'authorizedRequests', 'songWall',
-  'musicDownloads', 'musicShared', 'bulkEmail', 'communication', 'notifications', 'feedback',
+  'musicDownloads', 'musicShared', 'bulkEmail', 'communication', 'broadcast', 'notifications', 'feedback',
   'zhiOrders', 'coupleQuiz', 'cardsAdmin', 'game', 'board', 'events', 'logs',
   'mySecurity', 'security', 'approvals', 'system', 'guestAccess', 'settings',
   'test',

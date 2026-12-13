@@ -302,6 +302,26 @@ export default function AdminAccountManagement({
 
   const activeCount = rows.filter((r) => r.joined).length;
   const disabledCount = rows.length - activeCount;
+  const roleCounts = useMemo(() => {
+    const counts = { super_admin: 0, admin: 0, member: 0 };
+    rows.forEach(r => { if (r.role in counts) counts[r.role as keyof typeof counts]++; });
+    return counts;
+  }, [rows]);
+
+  // 角色与权限矩阵（借 yile2020/fastapi-react-admin 的用户 / 角色 / 菜单三层
+  // RBAC 思路：角色决定可见行与可见菜单，而不仅是可见按钮）。本表按 Admin.tsx
+  // 的 TABS_ALL 仅超管标记如实列出；普通成员不进入管理后台；行级数据范围由
+  // 服务端函数 admin_member_accounts 决定，前端只做展示，不做权限判定。
+  const ROLE_MATRIX: { capability: string; superAdmin: boolean; admin: boolean }[] = [
+    { capability: '账号管理（改状态、删账号、删帖）', superAdmin: true, admin: false },
+    { capability: '审批中心（双人审批高风险操作）', superAdmin: true, admin: false },
+    { capability: '安全防护（登录异常、敏感词、会话）', superAdmin: true, admin: false },
+    { capability: '安全与监控（巡检、备份、邮件）', superAdmin: true, admin: false },
+    { capability: '数据分析 / 备份与恢复 / 版本发布 / 招聘', superAdmin: true, admin: false },
+    { capability: '内容审核 / 表白墙 / 歌声墙 / 广播 / 反馈', superAdmin: true, admin: true },
+    { capability: '公告 / 活动 / 段位 / 应用管理 / 游客管理', superAdmin: true, admin: true },
+    { capability: '账户安全（改本人密码、二级密码、验证器）', superAdmin: true, admin: true },
+  ];
   const moderationTarget = rows.find(account => account.id === moderationId && account.role === 'member') ?? null;
 
   return <section className="admin-accounts-page">
@@ -321,6 +341,32 @@ export default function AdminAccountManagement({
         ].map(([label, value]) => <div key={String(label)} style={{ border: '1px solid #ffffff12', borderRadius: 11, padding: 9, background: '#ffffff06' }}>
           <div style={muted}>{label}</div><div style={{ marginTop: 3 }}><DotDigits value={String(value)} size="sm" /></div>
         </div>)}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 7, marginTop: 7 }}>
+        {[
+          ['超级管理员', roleCounts.super_admin],
+          ['内容管理员', roleCounts.admin],
+          ['普通成员', roleCounts.member],
+        ].map(([label, value]) => <div key={String(label)} style={{ border: '1px solid #ffffff12', borderRadius: 11, padding: 9, background: '#ffffff06' }}>
+          <div style={muted}>{label}</div><div style={{ marginTop: 3 }}><DotDigits value={String(value)} size="sm" /></div>
+        </div>)}
+      </div>
+    </div>
+
+    <div style={panel}>
+      <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 800 }}>角色与权限矩阵</h3>
+      <p style={{ ...muted, margin: '0 0 10px' }}>角色决定能看到哪些菜单、能操作哪些账号；改角色走审批中心双人审批，不在本页直接改。普通成员不进入管理后台。</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.7fr)', gap: 0, fontSize: 12 }}>
+        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14' }}>能力</div>
+        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14', textAlign: 'center' }}>超级管理员</div>
+        <div style={{ ...muted, fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid #ffffff14', textAlign: 'center' }}>内容管理员</div>
+        {ROLE_MATRIX.map(row => (
+          <div key={row.capability} style={{ display: 'contents' }}>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', lineHeight: 1.5 }}>{row.capability}</div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', textAlign: 'center', color: row.superAdmin ? '#8de0b7' : '#ffb5c1', fontWeight: 700 }}>{row.superAdmin ? '可' : '无'}</div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid #ffffff0c', textAlign: 'center', color: row.admin ? '#8de0b7' : '#ffb5c1', fontWeight: 700 }}>{row.admin ? '可' : '无'}</div>
+          </div>
+        ))}
       </div>
     </div>
 

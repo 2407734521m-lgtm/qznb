@@ -3,8 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import DgLiquidPill from './dg/DgLiquidPill';
 
-type Person = { id: string; username: string | null; display_name: string | null; real_name: string | null };
+type Person = { id: string; username: string | null; display_name: string | null; real_name: string | null; created_at: string };
 type Campaign = { id: number; subject: string; selected_count: number; sent_count: number; failed_count: number; no_email_count: number; provider_failure_count: number; status: string; created_at: string; completed_at: string | null; actor_name: string };
+// Opensend 式内置邮件模板（只填标题与正文，不接新服务、不另建名单库）：
+// 每人单独一封，不会把其他收件人的邮箱暴露给彼此；模板本身不存库，改后直接发。
+const EMAIL_PRESETS = [
+  { name: '活动通知', subject: '班级活动通知', body: '同学你好：\n\n近期班级有一场活动，详情见站内公告。欢迎参加，如有问题请在站内反馈。\n\nClass Memory' },
+  { name: '新功能上线', subject: '网站新功能上线通知', body: '同学你好：\n\n网站上线了新功能，登录后即可体验。遇到问题请在站内反馈，我们会尽快处理。\n\nClass Memory' },
+  { name: '节日问候', subject: '节日快乐', body: '同学你好：\n\n节日快乐，愿你开心顺利。\n\nClass Memory' },
+] as const;
 export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
@@ -26,7 +33,7 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
   const [historyLoading, setHistoryLoading] = useState(false);
   useEffect(() => {
     let live = true;
-    supabase.from('profiles').select('id,username,display_name,real_name').order('created_at', { ascending: false }).limit(1000)
+    supabase.from('profiles').select('id,username,display_name,real_name,created_at').order('created_at', { ascending: false }).limit(1000)
       .then(({ data, error }) => {
         if (!live) return;
         if (error) setMsg('成员列表加载失败。');
@@ -66,6 +73,23 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     return people.filter(p => !q || [p.username,p.display_name,p.real_name,p.id,emails[p.id]].some(v => (v || '').toLowerCase().includes(q)));
   }, [people, query, emails]);
   function toggle(id: string) { setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }
+  function applyPreset(preset: (typeof EMAIL_PRESETS)[number]) {
+    setSubject(preset.subject);
+    setBody(preset.body);
+    setMsg(`已套用「${preset.name}」模板，检查无误后再发送。`);
+  }
+  // 受众分组快选（仍取本站成员表，不另建名单库）：单次上限 100 人，超出时取最近加入的 100 人。
+  function applyGroup(kind: 'all' | 'recent30') {
+    const cutoff = kind === 'recent30' ? Date.now() - 30 * 24 * 60 * 60 * 1000 : 0;
+    const ids = people
+      .filter(p => !cutoff || new Date(p.created_at).getTime() >= cutoff)
+      .map(p => p.id)
+      .slice(0, 100);
+    setSelected(ids);
+    setMsg(kind === 'recent30'
+      ? `已选近 30 天加入的 ${ids.length} 个账号${people.filter(p => new Date(p.created_at).getTime() >= cutoff).length > 100 ? '（单次上限 100 人，已取最近加入的 100 人）' : ''}。`
+      : `已选全部 ${ids.length} 个账号${people.length > 100 ? '（单次上限 100 人，已取最近加入的 100 人）' : ''}。`);
+  }
   function toggleVisible() {
     const ids = filtered.map(p => p.id);
     const all = ids.length > 0 && ids.every(id => selected.includes(id));
@@ -103,6 +127,15 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     <div className="admin-email-panel" style={panel}>
       <h2 style={{ fontSize: 14, margin: '0 0 4px' }}>批量发送邮件</h2>
       <p style={{ color: '#9da6c3', fontSize: 11, lineHeight: 1.65, margin: '0 0 12px' }}>搜索并勾选收件账号，再填写邮件标题和正文。系统会逐个发送，不会把其他收件人的邮箱地址暴露给彼此。每次最多 100 个账号。</p>
+      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+        <span style={{ color: '#b9c2dd', fontSize: 11 }}>常用模板：</span>
+        {EMAIL_PRESETS.map(preset => <button key={preset.name} type="button" onClick={() => applyPreset(preset)} style={small}>{preset.name}</button>)}
+      </div>
+      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+        <span style={{ color: '#b9c2dd', fontSize: 11 }}>受众分组：</span>
+        <button type="button" onClick={() => applyGroup('all')} style={small}>全部成员</button>
+        <button type="button" onClick={() => applyGroup('recent30')} style={small}>近 30 天加入</button>
+      </div>
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索昵称、姓名或用户名…" style={field} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '9px 0', gap: 8 }}>
         <span style={{ color: '#b9c2dd', fontSize: 11 }}>已选择 {selected.length} 个账号</span>

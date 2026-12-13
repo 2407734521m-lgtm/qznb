@@ -47,6 +47,23 @@ function likeScore(s: QuizSession): string {
   return q1 ? `${q1.answer} 分` : '—';
 }
 
+// surveyjs 式逐题作答呈现：进度 = 已答题数 / 18 题；停留分布取平均与最久一题。
+function progressOf(s: QuizSession): { answered: number; total: number; pct: number } {
+  const answered = (s.answers ?? []).filter(a => (a.answer ?? '').trim().length > 0).length;
+  const total = 18;
+  return { answered, total, pct: Math.round((answered / total) * 100) };
+}
+
+function dwellSummary(s: QuizSession): { avg: number; longestIndex: number; longestSeconds: number } {
+  const answers = s.answers ?? [];
+  if (!answers.length) return { avg: 0, longestIndex: -1, longestSeconds: 0 };
+  const dwells = answers.map(a => Number(a.dwellSeconds) || 0);
+  const avg = dwells.reduce((a, b) => a + b, 0) / dwells.length;
+  let longestIndex = 0;
+  dwells.forEach((d, i) => { if (d > dwells[longestIndex]) longestIndex = i; });
+  return { avg, longestIndex, longestSeconds: dwells[longestIndex] };
+}
+
 function statusLabel(s: QuizSession): string {
   if (s.status === 'completed') return '已答完';
   const n = Math.min((s.current_index ?? 0) + 1, 18);
@@ -92,15 +109,25 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
   function renderDetail(s: QuizSession) {
     const answers = s.answers ?? [];
     const maxDwell = Math.max(1, ...answers.map(a => Number(a.dwellSeconds) || 0));
+    const progress = progressOf(s);
+    const dwell = dwellSummary(s);
     return (
       <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
           {s.status === 'completed' ? '她填的答案（已答完）' : `她填的答案（还没答完，已答 ${answers.length} 题）`}
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--admin-surface-muted, #f1e9dd)', overflow: 'hidden' }}>
+            <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: 'var(--admin-accent, #D97831)' }} />
+          </div>
+          <span style={{ ...mut, whiteSpace: 'nowrap' }}>已答 {progress.answered}/{progress.total} 题 · {progress.pct}%</span>
+        </div>
         <p style={{ ...mut, margin: '0 0 10px' }}>
           开始 {fmtTime(s.started_at ?? s.created_at)}
           {s.finished_at ? ` · 完成 ${fmtTime(s.finished_at)}` : ''}
           {' · '}总用时 {fmtDur(Number(s.total_seconds) || 0)} · 喜欢值 {likeScore(s)}
+          {answers.length > 0 && ` · 平均每题停留 ${fmtDur(dwell.avg)}`}
+          {dwell.longestIndex >= 0 && dwell.longestSeconds >= 20 && ` · 停留最久：第 ${dwell.longestIndex + 1} 题（${fmtDur(dwell.longestSeconds)}）`}
         </p>
         {answers.length === 0 && <p style={mut}>对方刚打开，还没答第一题。</p>}
         {answers.map((a, i) => {
@@ -152,6 +179,7 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
 
       {list.map(s => {
         const expanded = s.id === selectedId;
+        const progress = progressOf(s);
         return (
           <div
             key={s.id}
@@ -161,6 +189,12 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
               background: expanded ? 'var(--admin-surface-muted, #faf6ef)' : 'transparent',
             }}
           >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
+              <div style={{ flex: 1, height: 5, borderRadius: 99, background: 'var(--admin-surface-muted, #f1e9dd)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: s.status === 'completed' ? '#3d9d6e' : 'var(--admin-accent, #D97831)' }} />
+              </div>
+              <span style={{ ...mut, whiteSpace: 'nowrap' }}>{progress.answered}/{progress.total} 题</span>
+            </div>
             <div
               onClick={() => toggle(s.id)}
               style={{ cursor: 'pointer', fontSize: 12, display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}

@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../lib/sitePresence';
 
@@ -198,6 +198,30 @@ export default function AdminSystemCenter({ setMsg, go }: {
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [usage, setUsage] = useState<any>(null);
+  // 外部端点探测（借 louislam/uptime-kuma 的监控类型与状态模型：HTTP 检查、
+  // 检查间隔、状态页；只做轻量诊断页，不部署本体、不探服务器 CPU/容器指标）。
+  // no-cors 下任何 HTTP 响应都算可达，只有网络层失败才算不可达。
+  const [probes, setProbes] = useState<Record<string, { status: 'checking' | 'ok' | 'error'; ms: number | null; checkedAt: string }>>({});
+  const probeEndpoints = useCallback(async () => {
+    const targets = [
+      { key: 'pages', url: 'https://qianzhi.pw/' },
+      { key: 'api', url: 'https://api.qianzhi.pw/' },
+    ];
+    setProbes(prev => {
+      const next = { ...prev };
+      targets.forEach(t => { next[t.key] = { status: 'checking', ms: prev[t.key]?.ms ?? null, checkedAt: prev[t.key]?.checkedAt ?? '' }; });
+      return next;
+    });
+    await Promise.all(targets.map(async t => {
+      const started = performance.now();
+      try {
+        await fetch(t.url, { mode: 'no-cors', cache: 'no-store' });
+        setProbes(prev => ({ ...prev, [t.key]: { status: 'ok', ms: Math.round(performance.now() - started), checkedAt: new Date().toISOString() } }));
+      } catch {
+        setProbes(prev => ({ ...prev, [t.key]: { status: 'error', ms: null, checkedAt: new Date().toISOString() } }));
+      }
+    }));
+  }, []);
   const [presence, setPresence] = useState<SitePresenceSnapshot>({
     status: 'connecting', online: null, updatedAt: null,
   });
@@ -360,10 +384,11 @@ export default function AdminSystemCenter({ setMsg, go }: {
 
   useEffect(() => {
     void refresh(true);
+    void probeEndpoints();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh(true);
+      if (document.visibilityState === 'visible') { void refresh(true); void probeEndpoints(); }
     }, 30_000);
-    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(true); };
+    const onVisible = () => { if (document.visibilityState === 'visible') { void refresh(true); void probeEndpoints(); } };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {
@@ -476,6 +501,53 @@ export default function AdminSystemCenter({ setMsg, go }: {
       <div style={{ ...muted, marginTop: 10 }}>
         在线数字来自独立 Presence 通道；同一账号多设备或多标签页可能计为多个连接，不代表去重人数。
       </div>
+    </section>
+
+    <section style={panel}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ fontSize: 15, fontWeight: 800 }}>外部端点监控</div>
+        <span style={{ ...muted, fontSize: 10.5 }}>检查间隔 30 秒 · HTTP 探测</span>
+      </div>
+      {([
+        { key: 'pages', label: '主站 Pages', type: 'HTTP', url: 'https://qianzhi.pw/' },
+        { key: 'api', label: '接口 api.qianzhi.pw', type: 'HTTP', url: 'https://api.qianzhi.pw/' },
+      ] as const).map(item => {
+        const probe = probes[item.key];
+        const status: CheckStatus = !probe || probe.status === 'checking' ? 'warn' : probe.status === 'ok' ? 'ok' : 'error';
+        return (
+          <div key={item.key} style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <strong style={{ fontSize: 12.5 }}>{item.label} <span style={{ ...muted, fontWeight: 400 }}>· {item.type}</span></strong>
+              <StatusPill status={status} />
+            </div>
+            <div style={{ ...muted, marginTop: 4, overflowWrap: 'anywhere' }}>
+              {item.url}
+              {probe?.status === 'ok' ? ` · 响应约 ${probe.ms} ms` : probe?.status === 'error' ? ' · 网络不可达' : ' · 探测中…'}
+              {probe?.checkedAt ? ` · 最近检查 ${formatTime(probe.checkedAt)}` : ''}
+            </div>
+          </div>
+        );
+      })}
+      <div style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <strong style={{ fontSize: 12.5 }}>Supabase 数据库 <span style={{ ...muted, fontWeight: 400 }}>· 只读探测</span></strong>
+          <StatusPill status={!dashboard ? 'warn' : dashboard.dbOk ? 'ok' : 'error'} />
+        </div>
+        <div style={{ ...muted, marginTop: 4 }}>
+          {dashboard ? (dashboard.dbOk ? `只读探测成功，响应约 ${dashboard.dbMs} ms` : '只读探测失败') : '探测中…'}
+          {dashboard ? ` · 最近检查 ${formatTime(dashboard.loadedAt)}` : ''}
+        </div>
+      </div>
+      <div style={{ padding: '10px 0', borderTop: '1px solid var(--admin-border, #e2e8f0)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <strong style={{ fontSize: 12.5 }}>证书到期 <span style={{ ...muted, fontWeight: 400 }}>· HTTPS 证书</span></strong>
+          <StatusPill status="warn" />
+        </div>
+        <div style={{ ...muted, marginTop: 4 }}>未接通：浏览器端读不到证书到期日，需服务端探针留存结果后才能显示。</div>
+      </div>
+      <p style={{ ...muted, marginBottom: 0 }}>
+        维护开关：{dashboard?.maintenance ?? '读取中…'}。历史可用率曲线与阈值告警需服务端留存每次探针结果，当前只保留最近一次检查时间，不编造历史曲线。
+      </p>
     </section>
 
     <section style={panel}>
@@ -641,7 +713,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         <div style={{ fontSize: 13, fontWeight: 700 }}>
           最近一次记录：{dashboard.latestExport.status === 'ok' ? '导出完成' : dashboard.latestExport.status === 'fail' ? '导出失败' : dashboard.latestExport.status === 'manual_verified' ? '人工备份已登记（非自动备份）' : dashboard.latestExport.status}
         </div>
-        <div style={{ ...muted, marginTop: 4 }}>{formatTime(dashboard.latestExport.created_at)} · formatExportScope(dashboard.latestExport.scope)</div>
+        <div style={{ ...muted, marginTop: 4 }}>{formatTime(dashboard.latestExport.created_at)} · {formatExportScope(dashboard.latestExport.scope)}</div>
         {dashboard.latestExport.note && <div style={{ ...muted, marginTop: 4, overflowWrap: 'anywhere' }}>{dashboard.latestExport.note}</div>}
       </> : <p style={muted}>暂未读取到数据导出记录。</p>}
       <p style={{ ...muted, margin: '10px 0 0' }}>

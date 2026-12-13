@@ -25,6 +25,16 @@ function statusLabel(r: SignupRow) {
   return r.checked_in_at ? '已签到' : '已报名';
 }
 
+// 活动状态（satwikgeddada/event-hub 的活动列表结构思路，MIT，只借页面
+// 结构、不搬代码与 Firebase 后端）：本站活动只有开始时间，无结束时间，
+// 开始时间已过视为已结束，未到视为即将开始。
+function eventStatus(e: any): { label: string; cls: string } {
+  if (!e.event_at) return { label: '时间待定', cls: 'is-muted' };
+  return new Date(e.event_at).getTime() > Date.now()
+    ? { label: '即将开始', cls: 'is-info' }
+    : { label: '已结束', cls: 'is-muted' };
+}
+
 export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: string) => void }) {
   const [list, setList] = useState<any[]>([]);
   const [title, setTitle] = useState('');
@@ -37,6 +47,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [openId, setOpenId] = useState<number | null>(null);
   const [signupData, setSignupData] = useState<Record<number, SignupData>>({});
   const [busyKey, setBusyKey] = useState('');
+  const [filter, setFilter] = useState<'all' | 'upcoming' | 'past' | 'unscheduled'>('all');
 
   async function loadCounts() {
     const { data } = await supabase.from('event_regs').select('event_id,status,checked_in_at');
@@ -146,9 +157,27 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     const { error } = await supabase.from('events').delete().eq('id', id);
     if (!error) { await alog('event_delete', { id }); if (openId === id) setOpenId(null); load(); } else setMsg('删除失败：' + adminErrorMessage(error));
   }
+  const filteredList = list.filter(e => {
+    if (filter === 'all') return true;
+    if (filter === 'unscheduled') return !e.event_at;
+    if (!e.event_at) return false;
+    const future = new Date(e.event_at).getTime() > Date.now();
+    return filter === 'upcoming' ? future : !future;
+  });
   return (
-    <div style={card}>
-      <h3 style={h3}>活动管理</h3>
+    <div>
+      <div className="rv-card">
+        <h3 style={h3}>活动管理</h3>
+        <div className="rv-event-stats" style={{ marginBottom: 10 }}>
+          <span>共 <strong>{list.length}</strong> 个活动</span>
+          <span>即将开始 <strong>{list.filter(e => e.event_at && new Date(e.event_at).getTime() > Date.now()).length}</strong></span>
+          <span>已结束 <strong>{list.filter(e => e.event_at && new Date(e.event_at).getTime() <= Date.now()).length}</strong></span>
+        </div>
+        <div className="rv-filter-row" style={{ marginBottom: 12 }}>
+          {([['all', '全部'], ['upcoming', '即将开始'], ['past', '已结束'], ['unscheduled', '时间待定']] as const).map(([v, l]) => (
+            <button key={v} className={'mini' + (filter === v ? '' : ' ghost')} aria-pressed={filter === v} onClick={() => setFilter(v)}>{l}</button>
+          ))}
+        </div>
       <input value={title} onChange={e => setTitle(e.target.value)} placeholder="活动标题，如：毕业聚餐" maxLength={60} style={{ marginBottom: 8 }} />
       <textarea value={desc} onChange={e => setDesc(e.target.value)} placeholder="活动介绍…" rows={2} maxLength={500} style={{ width: '100%', marginBottom: 8 }} />
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
@@ -158,16 +187,25 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
           aria-label="名额（可选，不填不限）" style={{ flex: 1, minWidth: 0 }} />
       </div>
       <button className="pri" style={{ width: 'auto', minHeight: 44, padding: '10px 26px' }} onClick={add}>发布活动</button>
-      <div style={{ marginTop: 12 }}>
-        {list.map(e => {
+      </div>
+      <div style={card}>
+        {filteredList.map(e => {
           const c = counts[e.id] || { registered: 0, checked_in: 0 };
           const open = openId === e.id;
           const data = signupData[e.id];
+          const st = eventStatus(e);
           return (
             <div key={e.id} style={{ padding: '8px 0', borderBottom: '1px solid #ffffff0c' }}>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
+              <div className="rv-event-head">
+                <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
+                <span className={'rv-badge ' + st.cls}>{st.label}</span>
+              </div>
               <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.location ? ` · ${e.location}` : ''}</div>
-              <div style={mut}>已报名 {c.registered} 人 · 已签到 {c.checked_in} 人{e.capacity != null ? ` · 名额 ${e.capacity} 人` : ' · 不限名额'}</div>
+              <div className="rv-event-stats" style={{ marginTop: 4 }}>
+                <span>已报名 <strong>{c.registered}</strong> 人</span>
+                <span>已签到 <strong>{c.checked_in}</strong> 人</span>
+                <span>{e.capacity != null ? `名额 ${e.capacity} 人` : '不限名额'}</span>
+              </div>
               <div className="row" style={{ gap: 8, marginTop: 6, alignItems: 'center' }}>
                 <input
                   value={capEdits[e.id] ?? (e.capacity != null ? String(e.capacity) : '')}
@@ -226,7 +264,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
             </div>
           );
         })}
-        {list.length === 0 && <p style={mut}>暂无活动</p>}
+        {filteredList.length === 0 && <p style={mut}>{list.length === 0 ? '暂无活动' : '这个筛选下没有活动'}</p>}
       </div>
     </div>
   );

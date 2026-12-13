@@ -197,4 +197,120 @@ assert.ok(separateMigration.includes("when v_attempts >= 5 then now() + interval
 assert.ok(separateMigration.includes('admin_resolve_login_identity'),
   'admin login identifiers must resolve server-side for both usernames and emails');
 
+// ============ 2026-12-13 管理员后台权限硬化（迁移 20261213190000） ============
+// 仅超管页签的前端标记（TABS_ALL 第三列）必须与后端门限一致；下面逐项锁定。
+const hardeningMigration = read('supabase/migrations/20261213190000_admin_super_only_rls_hardening.sql');
+// 回滚 SQL 写在迁移文件头的注释里：不存在断言必须只看代码行，排除注释。
+const hardeningSql = hardeningMigration.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+const settingsPage = read('src/pages/admin/Settings.tsx');
+const zhiTab = read('src/pages/admin/ZhiWorkOrdersTab.tsx');
+const broadcastTemplates = read('supabase/migrations/20261108100000_broadcast_five.sql');
+const communicationCenter = read('supabase/migrations/20261117002730_admin_communication_center.sql');
+const driftBaseline = read('supabase/migrations/20261122170000_drift_baseline.sql');
+const autoModeration = read('supabase/migrations/20261205120000_admin_auto_moderation.sql');
+
+// (1) 仅超管标记与后端门限一致性：敏感词 / 工单 / 胶囊导出三处。
+// 前端：security、zhiOrders、settings 三个页签在 TABS_ALL 里标为仅超管。
+assert.ok(admin.includes("['security', '安全防护', true]"),
+  'the security tab must stay marked super-admin-only in TABS_ALL');
+assert.ok(admin.includes("['zhiOrders', '给栀的工单', true]"),
+  'the work-orders tab must stay marked super-admin-only in TABS_ALL');
+assert.ok(admin.includes("['settings', '设置', true]"),
+  'the settings tab must stay marked super-admin-only in TABS_ALL');
+// 后端：敏感词读保持 admin+super，写仅 super_admin；旧的 sw_admin_all 只许删、不许重建。
+assert.ok(hardeningMigration.includes('create policy sw_admin_select on public.sensitive_words for select')
+  && hardeningMigration.includes("coalesce(public.my_role(), '') in ('admin', 'super_admin')"),
+  'sensitive-words reads must stay open to admin and super-admin');
+assert.ok(hardeningMigration.includes('create policy sw_super_insert on public.sensitive_words for insert')
+  && hardeningMigration.includes('create policy sw_super_update on public.sensitive_words for update')
+  && hardeningMigration.includes('create policy sw_super_delete on public.sensitive_words for delete'),
+  'sensitive-words writes must be super-admin-only');
+assert.equal(hardeningSql.includes('create policy sw_admin_all'), false,
+  'the old all-commands sensitive-words policy must not be recreated');
+// 后端：moderation_hits 更新仅 super_admin，select 不动（非超管页签要读未处理计数）。
+assert.ok(hardeningMigration.includes('create policy mh_admin_update on public.moderation_hits for update')
+  && hardeningMigration.includes("coalesce(public.my_role(), '') = 'super_admin'"),
+  'moderation-hits updates must be super-admin-only');
+assert.equal(hardeningSql.includes('mh_admin_select'), false,
+  'the hardening migration must not touch the moderation-hits select policy');
+// 后端：工单三函数门限仅 super_admin；读策略 zhi_sel 与删策略 zhi_del 不动。
+assert.equal((hardeningMigration.match(/if v_actor is null or coalesce\(public\.my_role\(\), ''\) <> 'super_admin' then/g) ?? []).length, 3,
+  'all three work-order RPCs must gate on super-admin only');
+assert.ok(hardeningMigration.includes('create or replace function public.create_zhi_work_order(')
+  && hardeningMigration.includes('create or replace function public.confirm_zhi_work_order(')
+  && hardeningMigration.includes('create or replace function public.update_zhi_work_order('),
+  'the hardening migration must redefine all three work-order RPCs');
+// 前端调用点仍在：安全防护页写敏感词/标处理、工单页调三函数、设置页调胶囊导出。
+assert.ok(securityCenter.includes("supabase.from('sensitive_words').update")
+  && securityCenter.includes("supabase.from('sensitive_words').delete")
+  && securityCenter.includes("supabase.from('moderation_hits')"),
+  'the security page must still write sensitive words and moderation hits through RLS');
+assert.ok(zhiTab.includes("rpc('create_zhi_work_order'") && zhiTab.includes("rpc('confirm_zhi_work_order'"),
+  'the work-orders tab must still call the work-order RPCs');
+assert.ok(settingsPage.includes("rpc('admin_export_time_capsules')"),
+  'the settings page must still export time capsules through the hardened RPC');
+// 后端：胶囊导出仅 super_admin。
+assert.ok(hardeningMigration.includes('create or replace function public.admin_export_time_capsules()')
+  && hardeningMigration.includes("where coalesce(public.my_role(), '') = 'super_admin'"),
+  'the time-capsule export must be super-admin-only');
+
+// (2) 广播非超管与其 RLS 一致性：广播页签不是仅超管，广播四表保持 admin+super，
+// 这是设计行为，不要收紧。
+assert.ok(admin.includes("['broadcast', '广播', false]"),
+  'the broadcast tab must stay open to ordinary admins in TABS_ALL');
+assert.ok(broadcastTemplates.includes("create policy bt_sel on public.broadcast_templates for select")
+  && broadcastTemplates.includes("create policy bt_ins on public.broadcast_templates for insert")
+  && broadcastTemplates.includes("create policy bt_upd on public.broadcast_templates for update")
+  && broadcastTemplates.includes("create policy bt_del on public.broadcast_templates for delete")
+  && broadcastTemplates.includes("my_role() = any (array['admin'::text, 'super_admin'::text])"),
+  'broadcast templates must stay admin-plus-super-admin by design');
+assert.ok(communicationCenter.includes('create policy ab_sel on public.admin_broadcasts')
+  && communicationCenter.includes("coalesce(public.my_role(), '') in ('admin','super_admin')"),
+  'admin broadcasts reads must stay admin-plus-super-admin by design');
+assert.ok(driftBaseline.includes('create policy ab_ins on public.admin_broadcasts')
+  && driftBaseline.includes("my_role() = any (array['admin'::text, 'super_admin'::text])"),
+  'admin broadcasts writes must stay admin-plus-super-admin by design');
+assert.ok(driftBaseline.includes('create policy br_sel on public.broadcast_receipts')
+  && driftBaseline.includes("my_role() = any (array['admin'::text, 'super_admin'::text])"),
+  'broadcast receipts reads must stay admin-plus-super-admin by design');
+
+// (3) 8 个函数的 NULL 角色守卫：无 profiles 行时 my_role() 返回 NULL，
+// 裸 <> / NOT IN 对 NULL 不成立，必须用 coalesce 形式。
+assert.ok(hardeningMigration.includes('create or replace function public.admin_member_risk_list()')
+  && hardeningMigration.includes("if coalesce(v_role, '') not in ('admin', 'super_admin') then"),
+  'admin_member_risk_list must reject NULL roles with a coalesce guard');
+assert.ok(hardeningMigration.includes('create or replace function public.admin_resource_usage()')
+  && hardeningMigration.includes("if coalesce(v_role, '') <> 'super_admin' then"),
+  'admin_resource_usage must reject NULL roles with a coalesce guard');
+assert.equal((hardeningMigration.match(/if coalesce\(public\.my_role\(\), ''\) <> 'super_admin' then raise exception 'forbidden'; end if;/g) ?? []).length, 6,
+  'all six recruit write RPCs must use the coalesce NULL-role guard');
+for (const fn of ['admin_upsert_recruit_position(', 'admin_review_recruit_application(',
+  'admin_review_recruit_applications_batch(', 'admin_set_recruit_interview(',
+  'admin_review_recruit_position_request(', 'admin_set_recruit_close_at(']) {
+  assert.ok(hardeningMigration.includes('create or replace function public.' + fn),
+    'the hardening migration must redefine ' + fn.slice(0, -1));
+}
+// 门限口径不动：risk_list 仍为 admin+super（是否收紧到 super-only 待用户定夺，
+// 本迁移只修 NULL 绕过）；presence_summary 不在本迁移改动。
+assert.equal(hardeningSql.includes('admin_presence_summary'), false,
+  'the hardening migration must not touch admin_presence_summary (threshold decision pending)');
+
+// (4) 已知问题（不要改成通过）：moderation_check_text 只授 service_role，
+// 但安全防护页仍在浏览器直调，调用恒失败。两条事实同时成立即标记该矛盾存在，
+// 另行定夺是否改授权或改前端，不要在这里把任一事实改掉。
+assert.ok(autoModeration.includes('revoke execute on function public.moderation_check_text(text) from public')
+  && autoModeration.includes('grant execute on function public.moderation_check_text(text) to service_role'),
+  'moderation_check_text must stay service-role-only (known issue: frontend still calls it directly)');
+assert.ok(securityCenter.includes("supabase.rpc('moderation_check_text'"),
+  'the security page still calls moderation_check_text directly (known issue: always fails under service-role-only grant)');
+console.warn('KNOWN ISSUE: moderation_check_text is service-role-only but the security page calls it directly from the browser, so word tests always fail.');
+
+// (5) switchTab 超管拦截：所有入口（侧栏、命令面板、收藏、总览药丸、系统中心按钮）
+// 的唯一切页点必须拦住不存在的 id 与当前角色无权访问的超管页签。
+assert.ok(admin.includes('function switchTab(id: string)')
+  && admin.includes("if (def[2] && !isSuper) { setMsg('需要超级管理员权限才能打开这个功能。'); return; }"),
+  'switchTab must block ordinary admins from super-admin-only tabs');
+assert.ok(admin.includes('const tabs = TABS_ALL.filter(([, , sup]) => !sup || isSuper);'),
+  'the admin tab list must hide super-admin-only tabs from ordinary admins');
+
 console.log('Admin secondary PIN and security overview regression checks passed.');

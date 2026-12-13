@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { supabase} from '../lib/supabase';
 import { adminErrorMessage} from '../lib/errorMessage';
 import {
@@ -26,6 +26,7 @@ resetAdminPreferences,
 updateAdminPreferences,
 type AdminPreferences,
 } from '../lib/adminPreferences';
+import { fuzzyMatch } from './admin-pro/pinyin';
 
 type TabDef = [string, string, boolean];
 type Member = {
@@ -133,9 +134,14 @@ const [loading, setLoading] = useState(true);
 const [busyTool, setBusyTool] = useState('');
 const [query, setQuery] = useState('');
 const [category, setCategory] = useState<string>('all');
+/* Pro 改版：自研轻量命令面板（kbar 思路，不引库）：搜 150 个工具，
+   支持中文子串 + 拼音首字母模糊匹配（见 ./admin-pro/pinyin）。 */
+const [paletteOpen, setPaletteOpen] = useState(false);
+const [paletteQuery, setPaletteQuery] = useState('');
+const [paletteIndex, setPaletteIndex] = useState(0);
 const [result, setResult] = useState<Result>({
 title: '运营指挥台已就绪',
-body: '这里把分散在 36 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 150 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
+body: '这里把分散在 37 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 150 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
 });
 const [inputText, setInputText] = useState('');
 const [namesText, setNamesText] = useState('');
@@ -358,6 +364,26 @@ const showResult = useCallback((next: Result) => {
 setResult(next);
 window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest'}), 30);
 }, []);
+
+/* 命令面板候选：标题 / 描述 / 关键词 / 分类名一起参与拼音首字母匹配，最多 8 条。 */
+const paletteTools = useMemo(() => {
+const text = paletteQuery.trim();
+if (!text) return ADMIN_OPS_TOOLS.slice(0, 8);
+return ADMIN_OPS_TOOLS.filter(tool => {
+const categoryLabel = ADMIN_OPS_CATEGORIES.find(item => item.id === tool.category)?.label ?? tool.category;
+return fuzzyMatch(text, tool.title, tool.description, tool.keywords, categoryLabel);
+}).slice(0, 8);
+}, [paletteQuery]);
+
+useEffect(() => { setPaletteIndex(0); }, [paletteQuery]);
+
+const openPalette = useCallback(() => {
+setPaletteQuery('');
+setPaletteIndex(0);
+setPaletteOpen(true);
+}, []);
+
+const closePalette = useCallback(() => setPaletteOpen(false), []);
 
 const ensureSnapshot = useCallback(async () => snapshot?? loadSnapshot(false), [loadSnapshot, snapshot]);
 
@@ -1103,8 +1129,53 @@ setBusyTool('');
 }
 }, [brief, ensureSnapshot, healthScore, inputText, isSuper, loadSnapshot, metric, namesText, dateA, dateB, preferences, queueRows, setMsg, showResult, tabs]);
 
+function runPaletteTool(tool: AdminOpsTool) {
+setPaletteOpen(false);
+setPaletteQuery('');
+setRecent(previous => [tool.id, ...previous.filter(id => id !== tool.id)].slice(0, 20));
+void runTool(tool);
+}
+
+function handlePaletteKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+if (event.key === 'ArrowDown') {
+event.preventDefault();
+setPaletteIndex(index => Math.min(index + 1, Math.max(0, paletteTools.length - 1)));
+} else if (event.key === 'ArrowUp') {
+event.preventDefault();
+setPaletteIndex(index => Math.max(index - 1, 0));
+} else if (event.key === 'Enter') {
+event.preventDefault();
+const tool = paletteTools[paletteIndex];
+if (tool) runPaletteTool(tool);
+} else if (event.key === 'Escape') {
+event.preventDefault();
+closePalette();
+}
+}
+
 const totalPending = snapshot? queueRows(snapshot).reduce((sum, row) => sum + row.count, 0): 0;
 const score = snapshot? healthScore(snapshot): 0;
+
+const toolCard = (tool: AdminOpsTool, index: number) => {
+const favorite = favorites.includes(tool.id);
+return (
+<article key={tool.id} className="admin-ops-card" style={{ '--ops-index': index} as CSSProperties}>
+<div className="admin-ops-card-top">
+<span>{ADMIN_OPS_CATEGORIES.find(item => item.id === tool.category)?.label}</span>
+<button type="button" aria-label={`${favorite? '取消收藏': '收藏'}：${tool.title}`} aria-pressed={favorite}
+className={favorite? 'is-favorite': ''}
+onClick={() => setFavorites(previous => favorite? previous.filter(id => id!== tool.id): [tool.id,...previous])}>
+{favorite? '★': '☆'}
+</button>
+</div>
+<h3>{tool.title}</h3>
+<p>{tool.description}</p>
+<button type="button" className="admin-ops-run" disabled={busyTool === tool.id} onClick={() => void runTool(tool)}>
+{busyTool === tool.id? '执行中…': '运行'}
+</button>
+</article>
+);
+};
 
 return (
 <div className="admin-ops-studio">
@@ -1135,6 +1206,15 @@ return (
 </div>
 </section>
 
+
+{/* Pro 改版：顶部搜索框常驻（手机不只靠 Ctrl+K）+ 命令面板入口；与下方工具筛选共用同一 query。 */}
+<div className="admin-pro-ops-topsearch">
+<label>
+<span aria-hidden="true">搜</span>
+<input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索 150 个工具：中文、关键词或拼音首字母" aria-label="搜索 150 个工具" />
+</label>
+<button type="button" onClick={openPalette} aria-haspopup="dialog">命令面板</button>
+</div>
 
 <section className="admin-ops-panel admin-ops-practical" aria-label="常用实用功能">
 <div className="admin-ops-practical-head">
@@ -1264,29 +1344,49 @@ className={category === item.id? 'is-active': ''} onClick={() => setCategory(ite
 <p>当前显示 {filteredTools.length} 个工具。收藏和最近使用保存在当前浏览器。</p>
 </section>
 
-<section className="admin-ops-grid" aria-label="管理员工具列表">
-{filteredTools.map((tool, index) => {
-const favorite = favorites.includes(tool.id);
+{/* Pro 改版：无搜索、无分类筛选时按分组出网格卡片（shadcn-admin 侧栏分组思路）；
+   一旦搜索或切了分类，回到扁平列表，不藏结果。 */}
+{!query.trim() && category === 'all' ? (
+<div aria-label="管理员工具列表（按分类分组）">
+{ADMIN_OPS_CATEGORIES.filter(item => !['all', 'favorites', 'recent'].includes(item.id)).map(cat => {
+const tools = filteredTools.filter(tool => tool.category === cat.id);
+if (!tools.length) return null;
 return (
-<article key={tool.id} className="admin-ops-card" style={{ '--ops-index': index} as CSSProperties}>
-<div className="admin-ops-card-top">
-<span>{ADMIN_OPS_CATEGORIES.find(item => item.id === tool.category)?.label}</span>
-<button type="button" aria-label={`${favorite? '取消收藏': '收藏'}：${tool.title}`} aria-pressed={favorite}
-className={favorite? 'is-favorite': ''}
-onClick={() => setFavorites(previous => favorite? previous.filter(id => id!== tool.id): [tool.id,...previous])}>
-{favorite? '★': '☆'}
-</button>
-</div>
-<h3>{tool.title}</h3>
-<p>{tool.description}</p>
-<button type="button" className="admin-ops-run" disabled={busyTool === tool.id} onClick={() => void runTool(tool)}>
-{busyTool === tool.id? '执行中…': '运行'}
-</button>
-</article>
+<section key={cat.id} className="admin-pro-ops-group" aria-label={`${cat.label}工具`}>
+<div className="admin-pro-ops-group-head"><h3>{cat.label}</h3><span>{tools.length} 个工具</span></div>
+<div className="admin-ops-grid">{tools.map((tool, index) => toolCard(tool, index))}</div>
+</section>
 );
 })}
+</div>
+) : (
+<section className="admin-ops-grid" aria-label="管理员工具列表">
+{filteredTools.map((tool, index) => toolCard(tool, index))}
 {!filteredTools.length? <div className="admin-ops-empty">没有匹配的工具。换一个关键词，或清除分类筛选。</div>: null}
 </section>
+)}
+
+{/* Pro 改版：自研轻量命令面板（kbar 版式思路，不引库）：↑↓ 选、Enter 运行、Esc 关闭。 */}
+{paletteOpen && (
+<div className="admin-pro-palette-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closePalette(); }}>
+<section className="admin-pro-palette" role="dialog" aria-modal="true" aria-label="命令面板：搜索 150 个工具">
+<input autoFocus value={paletteQuery} onChange={event => setPaletteQuery(event.target.value)}
+onKeyDown={handlePaletteKeyDown} placeholder="搜工具：中文、关键词或拼音首字母，例如 yyzx、db、导出…" aria-label="搜索工具" />
+<div className="admin-pro-palette-list">
+{paletteTools.map((tool, index) => (
+<button key={tool.id} type="button"
+className={['admin-pro-palette-item', index === paletteIndex ? 'is-active' : ''].join(' ')}
+onMouseEnter={() => setPaletteIndex(index)} onClick={() => runPaletteTool(tool)}>
+<span>{tool.title}</span>
+<small>{ADMIN_OPS_CATEGORIES.find(item => item.id === tool.category)?.label ?? tool.category}</small>
+</button>
+))}
+{paletteTools.length === 0 && <div className="admin-pro-palette-foot">没有匹配的工具，换一个关键词或拼音首字母试试。</div>}
+</div>
+<div className="admin-pro-palette-foot">↑ ↓ 选择 · Enter 运行 · Esc 关闭 · 支持拼音首字母</div>
+</section>
+</div>
+)}
 </div>
 );
 }

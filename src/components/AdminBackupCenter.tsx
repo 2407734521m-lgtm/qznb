@@ -137,6 +137,34 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   const objectCount = buckets.reduce((sum, item) => sum + item.object_count, 0);
   const totalBytes = buckets.reduce((sum, item) => sum + item.total_bytes, 0);
 
+  // 恢复演练（St0r 的“定时恢复演练 + checksum 校验”思路，只借版式与流程）：
+  // 本站没有一键恢复接口，演练 = 两次站内确认后，给出该恢复点的恢复手册
+  //（文件路径、sha256、行数与对账结果），由管理员在临时库用 pg_restore 验证，
+  // 绝不直接覆盖生产。
+  async function rehearseRestore(run: AutoBackupRun) {
+    const ok = await confirmDialog(
+      '对恢复点 ' + new Date(run.started_at).toLocaleString() + ' 做恢复演练？\n'
+      + '演练只在临时库验证该备份能不能恢复，不会动生产数据。'
+      + (run.sha256 ? '\n校验值 sha256：' + run.sha256.slice(0, 16) + '…' : ''),
+      { confirmText: '确认演练恢复点' },
+    );
+    if (!ok) return;
+    const ok2 = await confirmDialog(
+      '再次确认：演练恢复点 ' + new Date(run.started_at).toLocaleString() + '。\n'
+      + '恢复前请先确认临时库已就绪；生产恢复可能覆盖新数据并造成停机。',
+      { confirmText: '确认，开始演练', danger: true },
+    );
+    if (!ok2) return;
+    setMsg(
+      '恢复演练手册（恢复点 ' + new Date(run.started_at).toLocaleString() + '）：'
+      + '文件 ' + (run.file_path ?? '私有桶 db-backups 内') + '，大小 ' + formatBytes(run.file_size ?? 0)
+      + '，行数 ' + (run.total_rows == null ? '未知' : run.total_rows.toLocaleString())
+      + '，sha256 ' + (run.sha256 ?? '未记录') + '，恢复对账'
+      + (run.reconcile_ok == null ? '未记录' : run.reconcile_ok ? '通过' : '未通过')
+      + '。请先在临时库 pg_restore 验证，通过后再决定是否动生产。',
+    );
+  }
+
   return <div className="admin-backup-page" style={{ display: 'grid', gap: 12 }}>
     <section style={panel}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
@@ -156,6 +184,35 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
 
     {loading && !data ? <section style={panel}><p style={muted}>正在检查数据库与存储…</p></section> : null}
     {data && <>
+      {/* 备份任务列表（St0r 任务列表版式）：任务、执行进度、保留策略。 */}
+      <section style={panel}>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>备份任务</div>
+        <div className="opsx-task-row">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>每晚自动备份 · 03:30</div>
+            <div style={muted}>数据库导出 + 恢复对账，文件存私有桶 db-backups</div>
+          </div>
+          <span className={'opsx-badge ' + (auto?.latest?.status === 'success' ? 'opsx-badge-ok' : auto?.latest?.status === 'running' ? 'opsx-badge-warn' : auto?.latest ? 'opsx-badge-bad' : 'opsx-badge-mut')}>
+            {auto?.latest ? (autoStatusNames[auto.latest.status] ?? auto.latest.status) : '暂无记录'}
+          </span>
+        </div>
+        <div className="opsx-task-row">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>人工备份登记</div>
+            <div style={muted}>已登记 {data.manual_backup_count} 条 · 最近 {data.latest_manual_backup_at ? new Date(data.latest_manual_backup_at).toLocaleDateString() : '无记录'}</div>
+          </div>
+          <span className="opsx-badge opsx-badge-mut">人工核验</span>
+        </div>
+        {auto?.latest?.status === 'running' && <div style={{ marginTop: 10 }}>
+          <div style={{ ...muted, marginBottom: 6 }}>正在执行备份…（执行进度由服务端推进，这里只显示运行状态）</div>
+          <div className="opsx-progress" role="progressbar" aria-label="备份执行中"><i /></div>
+        </div>}
+        <div style={{ ...muted, marginTop: 10 }}>
+          保留策略：自动备份文件保留 14 天，过期由服务端清理；人工登记不设过期，只记核验凭证。
+          每次自动备份记录 sha256 校验值与恢复对账结果，见下方恢复点。
+        </div>
+      </section>
+
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 9 }}>
         {[
           ['数据库大小', formatBytes(data.database_size_bytes)],
@@ -207,6 +264,37 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
             </div>)}
           </div>}
         </>}
+      </section>
+
+      {/* 恢复点浏览（St0r 恢复点浏览版式）：每条自动备份即一个恢复点，带 checksum 与对账状态。 */}
+      <section style={panel}>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>恢复点浏览</div>
+        <p style={muted}>每条成功的自动备份就是一个恢复点。恢复演练先在临时库验证，不直接覆盖生产；演练前会两次确认。</p>
+        {!auto?.recent.length ? <p style={muted}>暂无恢复点。</p> : auto.recent.map(run => (
+          <div key={run.id} className="opsx-task-row">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700 }}>{new Date(run.started_at).toLocaleString()}</div>
+              <div style={muted}>
+                {autoStatusNames[run.status] ?? run.status}
+                {run.file_size != null ? ` · ${formatBytes(run.file_size)}` : ''}
+                {run.total_rows != null ? ` · ${run.total_rows.toLocaleString()} 行` : ''}
+                {run.reconcile_ok != null ? ` · 恢复对账${run.reconcile_ok ? '通过' : '未通过'}` : ''}
+              </div>
+              {run.sha256 && <div className="opsx-mono" style={{ marginTop: 3, color: '#64748b' }}>sha256：{run.sha256.slice(0, 32)}…</div>}
+              {run.file_path && <div className="opsx-mono" style={{ color: '#64748b' }}>{run.file_path}</div>}
+            </div>
+            <button
+              type="button"
+              className="mini ghost"
+              disabled={run.status !== 'success' || busy !== null}
+              title={run.status !== 'success' ? '只有成功的备份才能演练恢复' : undefined}
+              onClick={() => void rehearseRestore(run)}
+              style={{ flexShrink: 0 }}
+            >
+              恢复演练
+            </button>
+          </div>
+        ))}
       </section>
 
       <section style={panel}>

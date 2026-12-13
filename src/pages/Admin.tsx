@@ -29,9 +29,13 @@ import '../styles-admin-reference-mobile.css'; // 手机端清理 + 按钮统一
 import '../styles-admin-overview-grove.css';
 import '../styles-admin-grove.css'; // 总览 Grove 改版：只覆盖总览页，必须最后引入
 import '../styles-admin-ops-studio.css'; // 运营指挥台与全后台偏好
+import '../styles-admin-pro.css'; // 看板组 Pro 改版层（总览/指挥台/数据分析/点击统计/主壳）：Grove 配色，只覆盖本组 4 个功能 + 壳
 import '../styles-admin-organize.css'; // 后台导航整理与界面统一：最终覆盖层
 import '../styles-admin-konsta-batch4.css'; // 第4批统一收尾：表格/筛选/弹窗/命令面板/toast 规格，必须最后引入
+import '../styles-admin-ops-misc.css'; // 运维杂项组 10 功能共用样式（自研 CSS，Grove 浅色）
+import '../styles-admin-revamp-content.css'; // 内容组改版共用层：只覆盖 9 个内容页签，最后引入
 import AdminWorkspace, { ADMIN_EXTERNAL_LINKS } from '../components/AdminWorkspace';
+import AdminAccessDenied from '../components/admin-pro/AdminAccessDenied';
 import AdminGuestAccess from '../components/AdminGuestAccess';
 import AdminSystemCenter from '../components/AdminSystemCenter';
 import AdminAnalyticsCenter from '../components/AdminAnalyticsCenter';
@@ -49,6 +53,8 @@ import AdminSongWall from '../components/AdminSongWall';
 import AdminMusicDownloads from '../components/AdminMusicDownloads';
 import AdminMusicShared from '../components/AdminMusicShared';
 import AdminBulkEmail from '../components/AdminBulkEmail';
+import AdminBroadcast from '../components/AdminBroadcast';
+import AdminCardsEntry from '../components/AdminCardsEntry';
 import AdminAccountManagement from '../components/AdminAccountManagement';
 import AdminCommunicationCenter from '../components/AdminCommunicationCenter';
 import AdminNotificationCenter from '../components/AdminNotificationCenter';
@@ -98,6 +104,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['musicShared', '音乐共享账号', false],
   ['bulkEmail', '批量邮件', false],
   ['communication', '沟通中心', false],
+  ['broadcast', '广播', false],
   ['notifications', '通知中心', false],
   ['feedback', '反馈', false],
   ['zhiOrders', '给栀的工单', true], // 仅超管：超管的改站指令，提交后须二次确认才执行
@@ -434,6 +441,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'musicShared' && <AdminMusicShared setMsg={setMsg} />}
           {tab === 'bulkEmail' && <AdminBulkEmail setMsg={setMsg} />}
           {tab === 'communication' && <AdminCommunicationCenter me={me} isSuper={isSuper} setMsg={setMsg} />}
+          {tab === 'broadcast' && <AdminBroadcast me={me} setMsg={setMsg} />}
           {tab === 'notifications' && <AdminNotificationCenter setMsg={setMsg} />}
           {tab === 'board' && <BoardMgr me={me} setMsg={setMsg} isSuper={isSuper} />}
           {tab === 'events' && <EventTab me={me} setMsg={setMsg} />}
@@ -450,16 +458,23 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'coupleQuiz' && isSuper && <CoupleQuizTab setMsg={setMsg} />}
           {tab === 'game' && <GameTab setMsg={setMsg} />}
           {tab === 'test' && isSuper && <TestTab setMsg={setMsg} />}
-          {!activeTabUnknown && !activeTabForbidden && ADMIN_EXTERNAL_LINKS[tab] && (
+          {tab === 'cardsAdmin' && isSuper && <AdminCardsEntry />}
+          {!activeTabUnknown && !activeTabForbidden && tab !== 'cardsAdmin' && ADMIN_EXTERNAL_LINKS[tab] && (
             <div className="center" style={{ minHeight: '40vh', flexDirection: 'column', gap: 12 }}>
               <p style={{ margin: 0 }}>是外部后台，在新窗口打开，本页不显示内容。</p>
               <button type="button" className="mini" onClick={() => window.open(ADMIN_EXTERNAL_LINKS[tab], '_blank', 'noopener,noreferrer')}>在新窗口打开</button>
             </div>
           )}
           {(activeTabUnknown || activeTabForbidden) && (
-            <div className="center" style={{ minHeight: '40vh' }}>
-              {activeTabForbidden ? '需要超级管理员权限才能打开这个功能。' : '这个管理功能不存在或已被移除。'}
-            </div>
+            <AdminAccessDenied
+              title={activeTabForbidden ? '需要超级管理员权限' : '这个管理功能不存在或已被移除'}
+              description={
+                activeTabForbidden
+                  ? '这个功能只有超级管理员能打开。你可以先回总览，继续处理其他待办。'
+                  : '这个管理功能不存在或已被移除。你可以先回总览，从导航里重新进入。'
+              }
+              onBack={() => switchTab('overview')}
+            />
           )}
           </motion.div>
         </AnimatePresence>

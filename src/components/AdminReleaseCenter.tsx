@@ -51,6 +51,11 @@ export default function AdminReleaseCenter() {
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // github-release-monitor 的卡片与列表呈现思路（只借版式，不搬代码、不引后端；
+  // 该项目为 AGPL-3.0-only，与本站闭源/自研代码不兼容，故只参考交互、不复制源码）。
+  const [workflowFilter, setWorkflowFilter] = useState<'all' | 'deploy' | 'other'>('all');
+  const [sortNewest, setSortNewest] = useState(true);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const buildSha = import.meta.env.VITE_GIT_COMMIT_SHA || '';
   const buildBranch = import.meta.env.VITE_BUILD_BRANCH || '—';
   const buildRunId = import.meta.env.VITE_GITHUB_RUN_ID || '';
@@ -86,6 +91,18 @@ export default function AdminReleaseCenter() {
   const latest = deployments[0] ?? null;
   const sameVersion = Boolean(buildSha && latest?.head_sha === buildSha);
 
+  // 仓库筛选排序：按工作流筛选，按时间排序。
+  const isDeployRun = (run: WorkflowRun) => run.name === 'Deploy to GitHub Pages' || run.path?.endsWith('/deploy.yml');
+  const filteredRuns = useMemo(() => {
+    const list = workflowFilter === 'all' ? runs : workflowFilter === 'deploy' ? runs.filter(isDeployRun) : runs.filter(run => !isDeployRun(run));
+    const sorted = [...list].sort((a, b) => {
+      const ta = new Date(a.run_started_at || a.updated_at).getTime();
+      const tb = new Date(b.run_started_at || b.updated_at).getTime();
+      return sortNewest ? tb - ta : ta - tb;
+    });
+    return sorted;
+  }, [runs, workflowFilter, sortNewest]);
+
   return <div className="admin-release-page" style={{ display: 'grid', gap: 12 }}>
     <section style={panel}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
@@ -103,6 +120,16 @@ export default function AdminReleaseCenter() {
         {buildSha && <a href={repoUrl + '/commit/' + buildSha} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5, marginTop: 7 }}>查看当前构建提交 ↗</a>}
       </div>
     </section>
+
+    {/* 更新提醒横幅：当前页面构建与最新部署不一致时提醒刷新。 */}
+    {buildSha && latest && !sameVersion && (
+      <section style={{ ...panel, borderColor: '#f0b85a66', background: '#fdf6e7' }}>
+        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#7c4a03' }}>有新版本已部署，当前页面还是旧构建</div>
+        <div style={{ ...muted, marginTop: 4, color: '#8a6a32' }}>
+          最新部署提交 {shortSha(latest.head_sha)}，当前页面构建 {shortSha(buildSha)}。刷新页面即可用上新版；部署刚完成时可能仍命中缓存，可稍等再刷新。
+        </div>
+      </section>
+    )}
 
     <section style={panel}>
       <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 9 }}>最近一次部署</div>
@@ -122,17 +149,61 @@ export default function AdminReleaseCenter() {
       {error && <p style={{ color: '#b42336', fontSize: 11.5, marginBottom: 0 }}>{error}</p>}
     </section>
 
+    {/* 版本卡片：版本号/发布时间/更新说明预览 + 仓库筛选排序。 */}
     <section style={panel}>
-      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>最近部署历史</div>
-      {deployments.slice(0, 8).map(run => <div key={run.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 9, padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 750 }}>Run #{run.run_number} · {shortSha(run.head_sha)}</div>
-          <div style={muted}>{formatTime(run.run_started_at || run.updated_at)} · {run.head_branch}</div>
-          {run.head_commit?.message && <div style={{ ...muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{run.head_commit.message.split('\n')[0]}</div>}
-        </div>
-        <a href={run.html_url} target="_blank" rel="noreferrer" style={{ color: statusColor(run), fontSize: 11, fontWeight: 800, flexShrink: 0, alignSelf: 'center' }}>{statusLabel(run)} ↗</a>
-      </div>)}
-      {!loading && deployments.length === 0 && <p style={muted}>没有可显示的部署历史。</p>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <div style={{ fontSize: 14, fontWeight: 800 }}>发布历史</div>
+        <button className="mini ghost" onClick={() => setSortNewest(v => !v)}>
+          {sortNewest ? '最新在前' : '最旧在前'}
+        </button>
+      </div>
+      <div className="opsx-chips" style={{ marginBottom: 10 }}>
+        {([
+          ['all', '全部工作流'],
+          ['deploy', '仅部署'],
+          ['other', '其他工作流'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className="opsx-chip"
+            aria-pressed={workflowFilter === value}
+            onClick={() => setWorkflowFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {filteredRuns.slice(0, 8).map(run => {
+        const expanded = expandedId === run.id;
+        const message = run.head_commit?.message ?? '';
+        const firstLine = message.split('\n')[0];
+        const rest = message.split('\n').slice(1).join('\n').trim();
+        return (
+          <div key={run.id} className="opsx-ver-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0 }}>
+                <div className="opsx-ver-title">Run #{run.run_number} · {shortSha(run.head_sha)}</div>
+                <div style={muted}>{formatTime(run.run_started_at || run.updated_at)} · {run.head_branch} · {run.name}</div>
+              </div>
+              <span className={'opsx-badge ' + (run.status !== 'completed' ? 'opsx-badge-warn' : run.conclusion === 'success' ? 'opsx-badge-ok' : run.conclusion === 'failure' ? 'opsx-badge-bad' : 'opsx-badge-mut')}>
+                {statusLabel(run)}
+              </span>
+            </div>
+            {firstLine && <div style={{ fontSize: 12.5, marginTop: 7, overflowWrap: 'anywhere' }}>{firstLine}</div>}
+            {rest && (
+              <>
+                <button type="button" className="mini ghost" style={{ marginTop: 7 }} onClick={() => setExpandedId(expanded ? null : run.id)}>
+                  {expanded ? '收起更新说明' : '展开更新说明'}
+                </button>
+                {expanded && <div className="opsx-pre">{rest}</div>}
+              </>
+            )}
+            <a href={run.html_url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5, marginTop: 8 }}>查看这次运行详情 ↗</a>
+          </div>
+        );
+      })}
+      {!loading && filteredRuns.length === 0 && <p style={muted}>没有可显示的运行记录。</p>}
     </section>
 
     <section style={panel}>

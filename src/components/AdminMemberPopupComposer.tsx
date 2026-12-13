@@ -255,6 +255,11 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
             style={field}
           />
           <label htmlFor="admin-member-popup-body" style={muted}>弹窗正文 · 最多 500 字</label>
+          {/* 正文框 minHeight：它在纵向滚动的 grid 内容区里是子项，textarea 自身
+              overflow:auto 使其自动最小高度为 0，Chromium 会把它压到只剩
+              padding+边框（24px），占位字形只剩上半截；min-height 按 rows=5
+              的自然高度（5×13×1.65+22+2≈131px）顶住底线，渲染高度仍由
+              rows 决定。改 rows/字号/行高时同步改这个数。 */}
           <textarea
             id="admin-member-popup-body"
             value={body}
@@ -262,7 +267,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
             rows={5}
             onChange={event => setBody(event.target.value)}
             placeholder="输入只想让这位成员看到的内容"
-            style={{ ...field, resize: 'vertical', lineHeight: 1.65 }}
+            style={{ ...field, resize: 'vertical', lineHeight: 1.65, minHeight: 131 }}
           />
           <label htmlFor="admin-member-popup-button" style={muted}>确认按钮文字 · 最多 12 字</label>
           <input

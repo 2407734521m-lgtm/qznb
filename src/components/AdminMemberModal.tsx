@@ -1,4 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
+import { lastSeenAt } from '../lib/lastSeen';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSignedUrl } from '../lib/media';
@@ -184,6 +185,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
               </div>
               <div className="mut" style={{ marginTop: 8, fontSize: 12, lineHeight: 1.8 }}>
                 <div>邮箱状态：{memberStats.email_confirmed ? '已确认' : '未确认'}</div>
+                <div>最近上线：{(() => { const seen = lastSeenAt({ last_sign_in_at: memberStats.last_sign_in_at ?? null, presence_updated_at: memberStats.presence_updated_at ?? null }); return seen ? new Date(seen).toLocaleString() : '暂无记录'; })()}</div>
                 <div>最近登录：{memberStats.last_sign_in_at ? new Date(memberStats.last_sign_in_at).toLocaleString() : '暂无记录'}</div>
               </div>
             </section>

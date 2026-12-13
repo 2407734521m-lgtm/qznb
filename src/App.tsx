@@ -657,7 +657,10 @@ function Shell() {
     if (dockEditing) return;
     // 只认图标本身：长按 Dock 上的某个图标进抖动模式（苹果做法），
     // 长按 Dock 空白处不做任何事；快捷面板已随 2026-12-13 用户决定删掉。
-    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab')) return;
+    // glisse 透镜态的栏位是 .lg-tab（普通按钮态才是 .qz-floating-dock-tab），
+    // 两者都认；透镜拖动时手指移动超 10px 即由 moveDockLongPress 取消，
+    // 划动选页与长按进编辑不打架。
+    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab, .lg-tab')) return;
     clearDockLongPress();
     dockLongPressTriggered.current = false;
     dockLongPressOrigin.current = { x: event.clientX, y: event.clientY };
@@ -677,7 +680,7 @@ function Shell() {
   const handleDockContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
     if (dockEditing) return;
     // 右键也只认图标本身：进抖动模式；Dock 空白处不弹原生菜单也不进编辑。
-    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab')) return;
+    if (!(event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab, .lg-tab')) return;
     event.preventDefault();
     clearDockLongPress();
     dockLongPressTriggered.current = true;
@@ -701,9 +704,10 @@ function Shell() {
   // Dock 点按预热：手指按下（或桌面悬停）时就开始取目标页的分块，
   // 切页的退出动画 300ms 内分块多半已在路上，Suspense 不用从零等。
   // Dock 按钮没有路由属性，用 aria-label 对回 TABS 找目标页。
+  // glisse 透镜态的栏位没有 aria-label（只有文字），按文字兜底。
   const preloadDockTabFromEvent = (event: ReactPointerEvent<HTMLElement> | ReactMouseEvent<HTMLElement>) => {
-    const target = (event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab');
-    const label = target?.getAttribute('aria-label');
+    const target = (event.target as HTMLElement | null)?.closest?.('.qz-floating-dock-tab, .lg-tab');
+    const label = target?.getAttribute('aria-label') ?? target?.textContent?.trim();
     const tab = TABS.find((t) => t.label === label);
     if (tab) {
       preloadRoute(tab.to);

@@ -76,8 +76,10 @@ function loginFlowAnimationValues(source) {
 assert(loginFlowAnimationValues(loginBackdrop).every(v => v === 'none') && loginFlowAnimationValues(styles).every(v => v === 'none'), 'the login backdrop must stay static with no animation');
 assert(/\.login-flow\s*\{[^}]*background:\s*linear-gradient\(160deg,\s*#e9eff9/s.test(loginBackdrop), 'the default login backdrop must use the static soft gradient (2026-12-13)');
 assert(/\.login-flow\s*\{[^}]*background:\s*linear-gradient\(160deg,\s*#e9eff9/s.test(styles), 'the canonical login backdrop must use the static soft gradient (2026-12-13)');
-assert(/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*linear-gradient\(145deg,\s*rgba\(255,\s*255,\s*255,\s*\.72\)/s.test(loginStyles) && /\.login-wrap\s+\.login-card\s*\{[^}]*backdrop-filter:\s*blur\(22px\)/s.test(loginStyles), 'the login card must use the approved frosted-glass material (2026-12-13: shadcn login-01 + rdev glass)');
-assert(!/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*#ffffff/s.test(loginStyles.split('prefers-reduced-transparency')[0]), 'login layout refinements must not paint the login card opaque white (the reduced-transparency fallback excepted)');
+assert(/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*transparent\s*!important/s.test(loginStyles), 'the login surface must be a fullscreen form with a transparent background (2026-12-13: no card, PR #1045 void)');
+assert(!/backdrop-filter:\s*blur/.test(loginStyles), 'the login surface must not use frosted-glass blur (2026-12-13: no card)');
+assert(!/\.login-wrap\s+\.login-card\s*\{[^}]*background:\s*linear-gradient/s.test(loginStyles), 'the login surface must not paint a card gradient background (2026-12-13: no card)');
+assert(/\.login-wrap\s+\.login-card\s*\{[^}]*border-radius:\s*0\s*!important/s.test(loginStyles), 'the login surface must have no card radius (2026-12-13: fullscreen form)');
 assert((baseStyles.match(/\.gpick-head\s*\{/g) || []).length === 1, 'duplicate game-picker heading rules must be removed');
 assert((baseStyles.match(/\.priv-note\s*\{/g) || []).length === 1, 'duplicate privacy-note rules must be removed');
 assert(!/body:has\(\.me-hub\)[^{]*\{[^}]*background\s*:/s.test(meHubStyles), 'the personal hub must not restore a retired page background');

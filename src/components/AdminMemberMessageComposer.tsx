@@ -17,6 +17,10 @@ type Props = {
   initialBody?: string;
 };
 
+// Pro 重做（只换外皮，不改行为）：面板/字段/按钮的 var(--admin-*) 换成
+// Grove 字面色（#fffdf8 / #e9e2d5 / #2b2113），发送按钮走弹窗主按钮既定
+// 暖橙渐变；Esc 关闭、头尾固定、自动居中、说明文字 #5b6b84 一字不动。
+// 对话框壳版式借 shadcn-ui/ui 的 Dialog（约 130.5k stars，MIT）。
 const overlay: React.CSSProperties = {
   position: 'fixed',
   inset: 0,
@@ -46,9 +50,9 @@ const panel: React.CSSProperties = {
   // margin auto：flex 居中的兜底——面板高于视口时自动顶到上沿、遮罩可滚，
   // resize / 转屏后仍居中，不靠写死的 top 偏移。
   margin: 'auto',
-  background: 'var(--admin-surface, #fff)',
-  border: '1px solid var(--admin-border, #e2e8f0)',
-  color: 'var(--admin-text, #172033)',
+  background: '#fffdf8',
+  border: '1px solid #e9e2d5',
+  color: '#2b2113',
   boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
 };
 
@@ -68,17 +72,17 @@ const footer: React.CSSProperties = {
   justifyContent: 'flex-end',
   marginTop: 12,
   paddingTop: 12,
-  borderTop: '1px solid var(--admin-border, #e2e8f0)',
+  borderTop: '1px solid #e9e2d5',
 };
 
 const field: React.CSSProperties = {
   width: '100%',
   boxSizing: 'border-box',
-  border: '1px solid var(--admin-border, #dbe2ea)',
+  border: '1px solid #e2dccd',
   borderRadius: 10,
   padding: 11,
-  background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)',
+  background: '#fbf8f1',
+  color: '#2b2113',
   font: 'inherit',
   fontSize: 13,
 };
@@ -93,11 +97,11 @@ const muted: React.CSSProperties = {
 };
 
 const button: React.CSSProperties = {
-  border: '1px solid var(--admin-border, #dbe2ea)',
+  border: '1px solid #e2dccd',
   borderRadius: 10,
   padding: '9px 12px',
-  background: 'var(--admin-surface-muted, #f8fafc)',
-  color: 'var(--admin-text, #172033)',
+  background: '#fbf8f1',
+  color: '#2b2113',
   fontSize: 12,
   cursor: 'pointer',
 };
@@ -197,7 +201,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         </div>
 
         <div style={bodyScroll}>
-        <div style={{ marginTop: 14, border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 12, padding: 11, background: 'var(--admin-surface-muted, #f8fafc)' }}>
+        <div style={{ marginTop: 14, border: '1px solid #e9e2d5', borderRadius: 12, padding: 11, background: '#fbf8f1' }}>
           <div style={{ fontSize: 13, fontWeight: 750 }}>收件成员 · {uniqueRecipients.length}/100</div>
           {uniqueRecipients.length > 0 && uniqueRecipients.length <= 8
             ? <div style={{ ...muted, marginTop: 5 }}>{uniqueRecipients.map(r => r.name).join('、')}</div>
@@ -238,7 +242,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
           <button type="button" style={button} disabled={sending} onClick={onClose}>取消</button>
           <button type="button" disabled={!canSend || sending}
             onClick={() => void send()}
-            style={{ ...button, border: 0, color: '#fff', background: 'linear-gradient(135deg,#188b94,#39b9bd)', opacity: !canSend || sending ? .5 : 1 }}>
+            style={{ ...button, border: 0, color: '#fff', background: 'linear-gradient(135deg,#de8f3e,#bf671f)', opacity: !canSend || sending ? .5 : 1 }}>
             {sending ? '发送中…' : '确认发送'}
           </button>
         </div>

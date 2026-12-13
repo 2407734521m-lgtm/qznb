@@ -22,6 +22,7 @@ import { goBackOr } from '../components/BackButton';
 import { confirmDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import LinkDialog from '../components/LinkDialog';
+import GlassSearch from '../components/glass/GlassSearch';
 import { formatTodayZh, renderRichText, stripRichText, unwrapRichText, INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE } from '../lib/richText';
 import OptionSheet from '../components/OptionSheet';
 import DisappearingCustomDialog, { formatDisappearingDuration } from '../components/DisappearingCustomDialog';
@@ -3729,23 +3730,22 @@ function ChatInner() {
       {showMessageSearch && (
         <div className="im-message-search" role="dialog" aria-modal="true" aria-label="查找聊天记录">
           <div className="im-message-search-bar">
-            <span className="im-message-search-input-wrap">
-              <input
-                ref={messageSearchInputRef}
-                className="im-message-search-input"
-                value={messageSearchQuery}
-                onChange={event => {
-                  const nextQuery = event.target.value;
-                  setMessageSearchQuery(nextQuery);
-                  if (nextQuery.trim()) {
-                    setMessageSearchLoading(true);
-                    setMessageSearchError(false);
-                  }
-                }}
-                placeholder="搜索当前会话中的消息"
-                aria-label="搜索关键词"
-              />
-            </span>
+            {/* LiquidGlass 第一批：会话内搜索输入换成 GlassSearch（过滤模式，无下拉；
+                防抖 + 序号守卫的 runMessageSearch 逻辑不动，只换输入框呈现）。 */}
+            <GlassSearch
+              query={messageSearchQuery}
+              onQueryChange={nextQuery => {
+                setMessageSearchQuery(nextQuery);
+                if (nextQuery.trim()) {
+                  setMessageSearchLoading(true);
+                  setMessageSearchError(false);
+                }
+              }}
+              label="搜索关键词"
+              placeholder="搜索当前会话中的消息"
+              inputRef={messageSearchInputRef}
+              style={{ flex: 1, minWidth: 0 }}
+            />
             <button type="button" className="im-message-search-cancel" onClick={closeMessageSearch}>取消</button>
           </div>
           {!messageSearchQuery.trim() ? (

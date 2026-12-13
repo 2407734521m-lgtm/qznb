@@ -24,7 +24,7 @@ import PostMedia from './PostMedia';
 import BlurFade from './fx3/BlurFade';
 import FxLoader from './fx3/FxLoader';
 import FreeFxLoader from './fx6/loaders/FreeFxLoaders';
-import StatefulButton, { useButtonStateMachine } from './fx3/StatefulButton';
+import GlassActionButton from './glass/GlassActionButton';
 import CardStack from './fx3/CardStack';
 import type { CardStackItem } from './fx3/CardStack';
 import { blurFadeDelay } from './fx3/fx3Helpers';
@@ -237,7 +237,6 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const [upPct, setUpPct] = useState<number | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   // 发布按钮状态机（fx3 171）：状态只做呈现反馈，发布逻辑仍走 publish() 原路径。
-  const publishBtn = useButtonStateMachine();
   const [isAdmin, setIsAdmin] = useState(false);
   const [editPostId, setEditPostId] = useState<number | null>(null);
   const [editPostText, setEditPostText] = useState('');
@@ -395,33 +394,32 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     return () => { alive = false; };
   }, [me]);
 
-  async function publish() {
+  async function publish(): Promise<boolean> {
     const question = impressionQuestion.trim();
     const options = impressionOptions.map(option => option.trim());
     if (isFeed) {
-      if (!text.trim() && !img && !impressionEnabled) { publishBtn.reject(); return setErr('写点什么再发布吧'); }
+      if (!text.trim() && !img && !impressionEnabled) { setErr('写点什么再发布吧'); return false; }
     } else if (!text.trim() && !img) {
-      publishBtn.reject();
-      return toast.error('写点什么再发布吧');
+      toast.error('写点什么再发布吧');
+      return false;
     }
     if (impressionEnabled) {
-      if (question.length < 2 || question.length > 120) { publishBtn.reject(); return setErr('投票问题请填写 2–120 个字。'); }
+      if (question.length < 2 || question.length > 120) { setErr('投票问题请填写 2–120 个字。'); return false; }
       if (options.length < 2 || options.length > 8 || options.some(option => !option || option.length > 40)) {
-        publishBtn.reject();
-        return setErr('请填写 2–8 个选项，每项不超过 40 个字。');
+        setErr('请填写 2–8 个选项，每项不超过 40 个字。');
+        return false;
       }
       if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
-        publishBtn.reject();
-        return setErr('投票选项不能重复。');
+        setErr('投票选项不能重复。');
+        return false;
       }
     }
     const blockMsg = await moderationBlockMessage(text.trim() || (impressionEnabled ? '来收集一下大家对我的印象吧。' : ''), 'post');
     if (blockMsg) {
-      publishBtn.reject();
       if (isFeed) toast.error(blockMsg); else setErr(blockMsg);
-      return;
+      return false;
     }
-    setBusy(true); setErr(''); publishBtn.submit();
+    setBusy(true); setErr('');
     let uploadedPath: string | null = null;
     try {
       let image_url: string | null = null;
@@ -430,10 +428,9 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         // F3：发布前大小预检——media 桶上限 50MB，超大文件不等传一半才被拦。
         // 文案分支与上方空内容校验一致：动态走 setErr，日常走 toast。
         if (mediaFile.size > 50 * 1024 * 1024) {
-          publishBtn.reject();
           if (isFeed) setErr('单个文件不能超过 50MB');
           else toast.error('单个文件不能超过 50MB');
-          return;
+          return false;
         }
         image_url = await uploadMediaWithProgress('media', mediaFile, undefined, pct => setUpPct(pct));
         uploadedPath = image_url;
@@ -474,9 +471,8 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         void load();
       }
       toast.success('发布成功');
-      publishBtn.resolve();
+      return true;
     } catch (e) {
-      publishBtn.reject();
       const failure = errorMessage(e, '网络错误');
       if (isFeed) {
         if (uploadedPath) {
@@ -501,6 +497,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           setErr('发布失败：' + failure + (cleanupError ? '；图片清理失败：' + cleanupError : ''));
         }
       }
+      return false;
     }
     finally { setBusy(false); setUpPct(null); }
   }
@@ -1105,10 +1102,12 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           <button className="ghost" onClick={() => fref.current?.click()}>{img ? (isFeed ? '重新选图' : '已选图片 ✓') : '＋ 图片 / 视频'}</button>
           <input ref={fref} type="file" accept="image/*,video/*" hidden onChange={e => setImg(e.target.files?.[0] ?? null)} />
           <div className="sp" style={{ flex: 1 }} />
-          <StatefulButton state={publishBtn.state} style={{ width: 'auto', padding: '10px 28px' }} disabled={busy} onClick={publish}
-            loadingLabel="发布中…" successLabel="已发布" errorLabel="发布失败">
-            发布
-          </StatefulButton>
+          {/* LiquidGlass 第一批：发布按钮换成 GlassActionButton（自带 idle/pending/success 状态机，
+              publish() 按 Promise<boolean> 返回结果；原 StatefulButton 状态机随之退役）。 */}
+          <GlassActionButton
+            label="发布" pendingLabel="发布中…" successLabel="已发布" errorLabel="发布失败"
+            resetAfter={2000} disabled={busy} onAction={publish}
+          />
         </div>
         {isFeed && img && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#5b6472' }}>

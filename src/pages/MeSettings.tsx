@@ -14,7 +14,7 @@ import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '.
 import { islandPreviewSensorWidth } from '../lib/island/qianzhi-metrics';
 import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
-import DgFluidToggle from '../components/dg/DgFluidToggle';
+import GlassSwitch from '../components/glass/GlassSwitch';
 import DgSegmentedCapsule from '../components/dg/DgSegmentedCapsule';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
 import { supabase } from '../lib/supabase';
@@ -580,7 +580,7 @@ export default function MeSettings() {
                           onPreview={value => { islandValsRef.current.height = value; applyIslandPreview(); }}
                           onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, height: value } }))} />
                       </label>
-                      <label><span>触感反馈</span><DgFluidToggle checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} ariaLabel="触感反馈" /></label>
+                      <label><span>触感反馈</span><GlassSwitch checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} ariaLabel="触感反馈" /></label>
                       <div className="qz-island-perf-row">
                         <span>动画性能</span>
                         <DgSegmentedCapsule
@@ -613,8 +613,8 @@ export default function MeSettings() {
                     </>}
                     {row.panel === 'chat' && <>
                       <p>你可以决定是否向好友发送自己的已读状态，以及是否在聊天气泡下显示对方的已读状态。</p>
-                      <label><span>发送已读回执</span><DgFluidToggle checked={prefs.chat.sendReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, sendReadReceipts: e.target.checked } }))} ariaLabel="发送已读回执" /></label>
-                      <label><span>显示对方已读状态</span><DgFluidToggle checked={prefs.chat.showReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, showReadReceipts: e.target.checked } }))} ariaLabel="显示对方已读状态" /></label>
+                      <label><span>发送已读回执</span><GlassSwitch checked={prefs.chat.sendReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, sendReadReceipts: e.target.checked } }))} ariaLabel="发送已读回执" /></label>
+                      <label><span>显示对方已读状态</span><GlassSwitch checked={prefs.chat.showReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, showReadReceipts: e.target.checked } }))} ariaLabel="显示对方已读状态" /></label>
                       <p className="qz-settings-row-note">关闭发送回执不会影响收件箱未读计数；重新开启后，下一次打开聊天时恢复更新回执。</p>
                     </>}
                     {row.panel === 'font' && <>

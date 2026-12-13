@@ -1,4 +1,7 @@
-/* 液态玻璃共享材质（效果 16，批次 3）：只许 Dock 与灵动岛三处表面使用。
+/* 液态玻璃共享材质（效果 16，批次 3）：Dock、灵动岛与 LiquidGlass 第一批
+   8 个小件（GlassButton/Tabs/Switch/Toaster/Search/Input/ActionButton/Dialog，
+   src/components/glass/）共用；小件用 .glass-piece（blur 16px 档见 glass.css），
+   强面仍用本文件的 token（blur 24px）。
    数值对齐私信线已上线的浅色液态玻璃（PR #927，src/pages/Chat.polish.css）：
    - 强玻璃（输入胶囊）：linear-gradient(145deg, rgba(255,255,255,.86), rgba(244,248,254,.72))
      + 1px rgba(255,255,255,.96) 描边 + inset 0 1px 0 #fff 边缘高光

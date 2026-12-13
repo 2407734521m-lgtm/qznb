@@ -85,7 +85,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
   items: FloatingDockItem[];
   activeItem: string;
   onItemChange: (id: string) => void;
-  /** 抖动编辑模式：只在长按面板“调整顺序”点进来后为真；长按本身不开编辑。 */
+  /** 抖动编辑模式：长按 Dock 图标进来后为真（苹果做法）；点按仍切页，拖动换位走 domvybe 判定。 */
   editing: boolean;
   /** 编辑模式里落位时调一次（松手才提交顺序，不在每次 pointermove 时调）。 */
   onOrderChange: (ids: string[]) => void;

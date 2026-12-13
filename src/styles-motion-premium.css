@@ -94,7 +94,6 @@
 
 /* Floating surfaces use opacity/scale only; keep the existing custom dialog UI. */
 .qz-ios26-dialog-card,
-.qz-ios26-dock-more-glass,
 .global-search-panel {
   transform-origin: 50% 20%;
   transition:

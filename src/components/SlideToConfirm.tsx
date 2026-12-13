@@ -5,7 +5,7 @@ import './SlideToConfirm.css';
 /**
  * 滑动确认（借 Bencho 微交互的形态重写，未抄源码）：
  * 滑块拖到底才执行，滑一半松手回弹，未到底不执行，只执行一次。
- * 只用在 Dock 快捷面板的“退出登录”确认上，文案沿用站内确认框。
+ * 供 slideConfirmDialog 调用（如「我的」页退出登录、删照片等高危确认）。
  *
  * 形态来源：Bencho（bencho.dev，framer-motion 微交互库，免费块 MIT）。
  */

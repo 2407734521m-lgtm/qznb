@@ -169,7 +169,6 @@ a { color: var(--qz-accent); }
   background: var(--qz-accent) !important;
   box-shadow: none !important;
 }
-.qz-ios26-dock-more-glass,
 .qz-ios26-dialog-card,
 .global-search-panel {
   border: 1px solid rgba(231, 234, 238, .94) !important;
@@ -467,7 +466,6 @@ a { color: var(--qz-accent); }
   .qz-ios26-dock-glass,
   .qz-ios26-topnav-glass,
   .qz-ios26-dialog-card,
-  .qz-ios26-dock-more-glass,
   .global-search-panel {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;

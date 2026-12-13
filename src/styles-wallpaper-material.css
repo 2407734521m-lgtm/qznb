@@ -182,7 +182,6 @@ html[data-wallpaper-active="1"] .topnav a[aria-current="page"] {
    .tabbar 已无渲染处，其壁纸覆盖一并撤掉，免得复活时又被壁纸带偏。 */
 
 /* ---- 浮层面板 ---- */
-html[data-wallpaper-active="1"] .qz-ios26-dock-more-glass,
 html[data-wallpaper-active="1"] .qz-ios26-dialog-card,
 html[data-wallpaper-active="1"] .global-search-panel {
   background: var(--wp-surface-strong) !important;

@@ -216,9 +216,7 @@
 
 .chatcn-inbox-search input::placeholder { color: #9aa1a9; }
 
-.im-inbox.chatcn-inbox .im-primary-tabs.chatcn-hidden { display: none !important; }
 .im-inbox.chatcn-inbox .im-inbox-tabs { margin-top: -2px; }
-.im-inbox.chatcn-inbox .im-inbox-tabs.chatcn-hidden { display: none !important; }
 
 .im-inbox.chatcn-inbox .im-conversation-list {
   gap: 0;

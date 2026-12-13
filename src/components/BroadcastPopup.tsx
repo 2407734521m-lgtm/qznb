@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
 import { LocationError, resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from '../lib/location';
 import './BroadcastPopup.css';
+import FreeFxLoader from './fx6/loaders/FreeFxLoaders';
 import { useScrollLock } from '../lib/useScrollLock';
 
 type BroadcastKind = 'popup' | 'location' | 'vote' | 'form' | 'signup' | 'refresh';
@@ -513,7 +514,12 @@ export default function BroadcastPopup({ uid }: { uid: string }) {
             {error && <p className="bc-error">{error}</p>}
             <div className="bc-actions">
               <button type="button" className="bc-primary" disabled={busy} onClick={() => void shareDevice()}>
-                {busy ? busyLabel || '正在处理…' : '用设备定位分享所在地区'}
+                {busy ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {busyLabel ? <FreeFxLoader variant="pulse" size={14} decorative /> : null}
+                    {busyLabel || '正在处理…'}
+                  </span>
+                ) : '用设备定位分享所在地区'}
               </button>
               <button type="button" className="bc-ghost" disabled={busy} onClick={() => void declineLocation()}>
                 暂不分享

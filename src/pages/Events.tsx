@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import BackButton from '../components/BackButton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { useDelayedLoading } from '../components/fx/Skeleton';
-import FxLoader from '../components/fx3/FxLoader';
+import FreeFxLoader from '../components/fx6/loaders/FreeFxLoaders';
 import BoxReveal from '../components/fx3/BoxReveal';
 import ScrollFloat from '../components/fx3/ScrollFloat';
 import CountUp from '../components/fx3/CountUp';
@@ -138,7 +138,7 @@ export default function Events() {
       })}
       {showSkeleton && (
         <div role="status" aria-label="活动加载中" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '34px 0 26px', color: 'var(--mut)', fontSize: 13 }}>
-          <FxLoader variant="bars" size="lg" decorative />
+          <FreeFxLoader variant="square-flip" size="lg" decorative />
           <span aria-hidden="true">活动加载中…</span>
         </div>
       )}

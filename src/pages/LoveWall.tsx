@@ -11,6 +11,7 @@ import BlurImg from '../components/fx/BlurImg';
 import FallingText from '../components/fx3/FallingText';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import FreeFxLoader from '../components/fx6/loaders/FreeFxLoaders';
 import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
 import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
@@ -591,7 +592,13 @@ export default function LoveWall() {
     {notice && <p role="status" style={{ background: '#f2f5fb', border: '1px solid #dfe6f2', borderRadius: 12, padding: '10px 12px', color: '#333946', fontSize: 12.5, lineHeight: 1.6, margin: '0 2px 12px' }}>{notice}</p>}
 
     {/* 信息流：和班级动态一样的时间流卡片 */}
-    {showSkeleton && <FeedSkeleton count={2} />}
+    {showSkeleton && (<>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '14px 0 4px', color: 'var(--mut, #606673)', fontSize: 13 }}>
+        <FreeFxLoader variant="ecg" size="md" label="表白加载中" />
+        <span aria-hidden="true">正在加载心意…</span>
+      </div>
+      <FeedSkeleton count={2} />
+    </>)}
     {!loading && shown.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#606673', border: '1px dashed #dfe3ea', borderRadius: 18 }}>{mine ? '你还没有投稿，点右下角按钮写下第一份心意吧。' : '这里还没有内容，点右下角按钮写下第一份温柔的心意吧。'}</div>}
     {!loading && shown.length > 0 && viewMode === 'stack' ? (
       <StackCards

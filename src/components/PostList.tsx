@@ -23,6 +23,7 @@ import BlurImg from './fx/BlurImg';
 import PostMedia from './PostMedia';
 import BlurFade from './fx3/BlurFade';
 import FxLoader from './fx3/FxLoader';
+import FreeFxLoader from './fx6/loaders/FreeFxLoaders';
 import StatefulButton, { useButtonStateMachine } from './fx3/StatefulButton';
 import CardStack from './fx3/CardStack';
 import type { CardStackItem } from './fx3/CardStack';
@@ -962,7 +963,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                 <span>共 {poll.totalVotes} 票</span>
                 <span aria-live="polite">{p.author_id === me
                   ? '这是你发起的投票 · 只能查看汇总结果'
-                  : votingPostId === p.id ? '正在提交投票…'
+                  : votingPostId === p.id ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><FreeFxLoader variant="orbit" size={14} decorative />正在提交投票…</span>
                     : poll.myOptionId == null ? '选择一项表达印象'
                       : '已匿名投票 · 再次选择可修改'}</span>
               </div>
@@ -1123,6 +1124,11 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
             </div>
           </div>
         )}
+        {busy && img && upPct === null && (
+          <div style={{ marginTop: 8 }}>
+            <FreeFxLoader variant="progress" label="图片上传中" />
+          </div>
+        )}
         {err && <p className="err">{err}</p>}
       </div>
 
@@ -1184,14 +1190,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
         <div style={{ textAlign: 'center', margin: '16px 0 8px' }}>
           <button type="button" className="ghost" disabled={loadingMore} onClick={() => void loadMore()}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            {loadingMore ? <><FxLoader variant="dots" size="sm" decorative />正在加载…</> : '加载更多'}
+            {loadingMore ? <><FxLoader variant="dots-bounce" size="sm" decorative />正在加载…</> : '加载更多'}
           </button>
         </div>
       )}
       {showSkeleton && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '14px 0 4px', color: 'var(--mut)', fontSize: 13 }}>
-            <FxLoader variant="bars" size="md" label="动态加载中" />
+            <FreeFxLoader variant="wave-dots" size="md" label="动态加载中" />
             <span aria-hidden="true">正在加载动态…</span>
           </div>
           <FeedSkeleton count={2} />

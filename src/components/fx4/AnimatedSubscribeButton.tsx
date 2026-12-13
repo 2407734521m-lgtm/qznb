@@ -74,7 +74,7 @@ export default function AnimatedSubscribeButton({
       <span className="fx4-sub-content" key={phase}>
         {phase === 'busy' ? (
           <>
-            <span className="fx4-sub-icon"><FxLoader variant="ring" size={15} decorative /></span>
+            <span className="fx4-sub-icon"><FxLoader variant="ring-dual" size={15} decorative /></span>
             <span aria-live="polite">{subscribeLabel(phase)}</span>
           </>
         ) : phase === 'joined' ? (

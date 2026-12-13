@@ -1,13 +1,19 @@
 import { adminErrorMessage } from '../../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { card, h3, mut } from './shared';
+import { mut, bucket14 } from './shared';
 import OptionSheet from '../../components/OptionSheet';
+import AdminProTable from '../../components/admin-pro/AdminProTable';
+import AdminStatCard from '../../components/admin-pro/AdminStatCard';
 
 // 日志查看器（借 Weber-Development/logarithm 的审计模型思路：actor / action /
 // targets / 字段级 before-after、敏感字段打码、只追加；辅 Jerry-CodeHub/
 // umi-react-admin 的筛选 + 详情抽屉结构）。本站仍读现有 admin_audit_logs，
 // 只超管可读、前端不提供改删入口；打码与分组分页只在前端呈现层做。
+// Pro 重做：列表改共享 AdminProTable（react-admin List 版式：搜索 +
+// 操作筛选药丸 + 分页 + 行内查看；NocoBase 审计记录版式：待办式状态分区
+// 不适用日志，取其“每条变更留痕、详情抽屉对照 before/after”的呈现思路），
+// 顶部四卡汇总已加载量；查询、打码与只读口径不变。
 
 type Log = { id: number; actor: string | null; action: string; target: string | null; detail: unknown; created_at: string };
 
@@ -104,20 +110,9 @@ function detailRows(detail: unknown): [string, string][] {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_SIZE = 100;
 
-function dayLabel(dateKey: string) {
-  const today = new Date();
-  const todayKey = today.toISOString().slice(0, 10);
-  const yesterday = new Date(today.getTime() - 864e5).toISOString().slice(0, 10);
-  if (dateKey === todayKey) return '今天 ' + dateKey;
-  if (dateKey === yesterday) return '昨天 ' + dateKey;
-  return dateKey;
-}
-
 export default function Logs() {
   const [logs, setLogs] = useState<Log[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
-  const [q, setQ] = useState('');
-  const [actionFilter, setActionFilter] = useState('all');
   const [actorFilter, setActorFilter] = useState('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | '7d'>('all');
   const [loadError, setLoadError] = useState('');
@@ -188,8 +183,8 @@ export default function Logs() {
     ];
   }, [logs, names]);
 
-  const shown = useMemo(() => logs.filter(l => {
-    if (actionFilter !== 'all' && l.action !== actionFilter) return false;
+  // 操作人 / 时间筛选先作用于已加载记录，再交给表格做搜索 + 操作筛选。
+  const baseRows = useMemo(() => logs.filter(l => {
     if (actorFilter !== 'all' && l.actor !== actorFilter) return false;
     if (timeFilter !== 'all') {
       const dayStart = new Date();
@@ -197,114 +192,123 @@ export default function Logs() {
       const since = timeFilter === 'today' ? dayStart.getTime() : dayStart.getTime() - 6 * 864e5;
       if (new Date(l.created_at).getTime() < since) return false;
     }
-    if (!q) return true;
-    const needle = q.toLowerCase();
-    const hay = [l.action, actionLabel(l.action), JSON.stringify(l.detail ?? ''), l.actor ? names[l.actor] : '', l.target ? names[l.target] : '']
-      .join(' ').toLowerCase();
-    return hay.includes(needle);
-  }), [logs, actionFilter, actorFilter, timeFilter, q, names]);
-
-  // 按日分组：同一天的记录收在一个日期标题下，手机上按天翻比按百条翻快。
-  const groups = useMemo(() => {
-    const out: { day: string; items: Log[] }[] = [];
-    shown.forEach(l => {
-      const day = (l.created_at || '').slice(0, 10);
-      const last = out[out.length - 1];
-      if (last && last.day === day) last.items.push(l);
-      else out.push({ day, items: [l] });
-    });
-    return out;
-  }, [shown]);
+    return true;
+  }), [logs, actorFilter, timeFilter]);
 
   const personName = (id: string | null) => (id ? names[id] || id : '');
 
+  const todayCount = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    return logs.filter(l => (l.created_at || '').slice(0, 10) === todayKey).length;
+  }, [logs]);
+  const last7Count = useMemo(() => {
+    const since = Date.now() - 6 * 864e5;
+    return logs.filter(l => new Date(l.created_at).getTime() >= since).length;
+  }, [logs]);
+
   return (
-    <div className="admin-logs-page" style={card}>
-      <h3 style={h3}>操作日志（{shown.length}）</h3>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        <button className={'mini' + (actionFilter === 'all' ? '' : ' ghost')} onClick={() => setActionFilter('all')}>全部 {logs.length}</button>
-        {actionCounts.map(([a, n]) => (
-          <button key={a} className={'mini' + (actionFilter === a ? '' : ' ghost')} onClick={() => setActionFilter(a)}>
-            {actionLabel(a)} {n}
-          </button>
-        ))}
+    <div className="admin-logs-page">
+      <div className="admin-pro-stat-grid">
+        <AdminStatCard label="已加载日志" value={logs.length} unit="条" hint="每次加载 100 条，向后翻页继续取" />
+        <AdminStatCard label="今日" value={todayCount} unit="条" hint="今日已记录的操作" spark={bucket14(logs)} />
+        <AdminStatCard label="近 7 天" value={last7Count} unit="条" hint="近 7 天已加载记录中的操作" />
+        <AdminStatCard label="操作种类" value={actionCounts.length} unit="种" hint="已加载记录里出现过的操作代码" />
       </div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜索内容、操作人…" style={{ marginBottom: 10 }} />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {([['all', '全部时间'], ['today', '今天'], ['7d', '近 7 天']] as const).map(([value, label]) => (
-            <button key={value} className={'mini' + (timeFilter === value ? '' : ' ghost')} aria-pressed={timeFilter === value} onClick={() => setTimeFilter(value)}>{label}</button>
-          ))}
+
+      <section className="admin-pro-panel">
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">操作日志</h3>
+            <p className="admin-pro-panel-sub">日志仅管理员可见，只追加、不可删除或修改；密码、密钥类字段已打码显示。</p>
+          </div>
+          <span className="admin-pro-panel-count">共 {logs.length} 条（已加载）</span>
         </div>
-        <OptionSheet title="按操作人筛选" value={actorFilter} options={actorOptions} onChange={setActorFilter}
-          buttonText={actorFilter === 'all' ? '全部操作人' : (names[actorFilter] || actorFilter.slice(0, 8))}
-          buttonStyle={{ minWidth: 140, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5, justifyContent: 'space-between' }} />
-      </div>
-      {groups.map(group => (
-        <div key={group.day}>
-          <div style={{ fontSize: 13, fontWeight: 800, margin: '14px 0 4px', color: '#22314a' }}>{dayLabel(group.day)}（{group.items.length}）</div>
-          {group.items.map(l => (
-            <button key={l.id} type="button" onClick={() => setSelected(l)}
-              style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid #ffffff0c', padding: '7px 0', fontSize: 12.5, cursor: 'pointer', color: 'inherit', fontFamily: 'inherit' }}>
-              <span style={mut}>{(l.created_at || '').slice(11, 16)}</span>
-              <div><b>{actionLabel(l.action)}</b>{actionLabel(l.action) !== l.action && <span style={{ ...mut, marginLeft: 6 }}>{l.action}</span>}</div>
-              {(l.actor || l.target) && (
-                <div style={{ ...mut, marginTop: 2 }}>
-                  {l.actor && <>操作人：<span style={{ color: '#475569' }}>{personName(l.actor)}</span></>}
-                  {l.actor && l.target && ' · '}
-                  {l.target && <>对象：<span style={{ color: '#475569' }}>{personName(l.target)}</span></>}
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {([['all', '全部时间'], ['today', '今天'], ['7d', '近 7 天']] as const).map(([value, label]) => (
+              <button key={value} className={'mini' + (timeFilter === value ? '' : ' ghost')} aria-pressed={timeFilter === value} onClick={() => setTimeFilter(value)}>{label}</button>
+            ))}
+          </div>
+          <OptionSheet title="按操作人筛选" value={actorFilter} options={actorOptions} onChange={setActorFilter}
+            buttonText={actorFilter === 'all' ? '全部操作人' : (names[actorFilter] || actorFilter.slice(0, 8))}
+            buttonStyle={{ minWidth: 140, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5, justifyContent: 'space-between' }} />
+        </div>
+
+        {loadError && <p style={mut}>{loadError}</p>}
+        <AdminProTable<Log>
+          columns={[
+            {
+              key: 'created_at', label: '时间',
+              render: l => <span style={{ whiteSpace: 'nowrap' }}>{(l.created_at || '').slice(0, 16).replace('T', ' ')}</span>,
+            },
+            {
+              key: 'action', label: '操作',
+              render: l => (
+                <span>
+                  <strong>{actionLabel(l.action)}</strong>
+                  {actionLabel(l.action) !== l.action && <span className="admin-pro-cell-sub">{l.action}</span>}
+                </span>
+              ),
+            },
+            { key: 'actor', label: '操作人', render: l => <span>{l.actor ? personName(l.actor) : '—'}</span> },
+            { key: 'target', label: '对象', render: l => <span>{l.target ? personName(l.target) : '—'}</span> },
+            {
+              key: 'detail', label: '详情摘要',
+              render: l => (
+                <div className="admin-pro-detail-list">
+                  {detailRows(l.detail).slice(0, 2).map(([key, value], i) => (
+                    <div key={i} className="admin-pro-detail-row"><span>{key}</span><span>{value}</span></div>
+                  ))}
                 </div>
-              )}
-              <div style={{ marginTop: 6, display: 'grid', gap: 5 }}>
-                {detailRows(l.detail).slice(0, 4).map(([key, value], i) => (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(76px, 110px) minmax(0, 1fr)', gap: 8, lineHeight: 1.55 }}>
-                    <span style={mut}>{key}</span>
-                    <span style={{ color: '#475569', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{value}</span>
-                  </div>
-                ))}
-              </div>
-              <div style={{ ...mut, marginTop: 4 }}>点开看完整详情</div>
-            </button>
-          ))}
-        </div>
-      ))}
-      {loadError && <p style={mut}>{loadError}</p>}
-      {!loadError && shown.length === 0 && <p style={mut}>暂无记录</p>}
-      {hasMore && (
-        <div style={{ textAlign: 'center', marginTop: 12 }}>
-          <button className="mini" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '加载中…' : '加载更多（已加载 ' + logs.length + ' 条）'}</button>
-          <p style={{ ...mut, marginTop: 6 }}>筛选只作用于已加载的记录；点加载更多会继续向后取 100 条。</p>
-        </div>
-      )}
-      <p style={{ ...mut, marginTop: 10 }}>日志仅管理员可见，只追加、不可删除或修改；密码、密钥类字段已打码显示。</p>
+              ),
+            },
+            {
+              key: 'actions', label: '操作',
+              render: l => <button className="mini ghost" onClick={() => setSelected(l)}>查看详情</button>,
+            },
+          ]}
+          rows={baseRows}
+          rowKey={l => l.id}
+          searchKeys={l => [l.action, actionLabel(l.action), JSON.stringify(l.detail ?? ''), l.actor ? names[l.actor] ?? '' : '', l.target ? names[l.target] ?? '' : ''].join(' ')}
+          searchPlaceholder="搜索内容、操作人、操作…"
+          filters={[{
+            key: 'action', label: '操作',
+            options: actionCounts.map(([a, n]) => ({ value: a, label: `${actionLabel(a)} ${n}` })),
+          }]}
+          emptyText={logs.length === 0 ? '暂无记录' : '这个筛选下没有日志。'}
+          ariaLabel="操作日志列表"
+        />
+        {hasMore && (
+          <div style={{ textAlign: 'center', marginTop: 12 }}>
+            <button className="mini" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '加载中…' : '加载更多（已加载 ' + logs.length + ' 条）'}</button>
+            <p className="admin-pro-panel-note">筛选只作用于已加载的记录；点加载更多会继续向后取 100 条。</p>
+          </div>
+        )}
+      </section>
 
       {selected && (
-        <div role="dialog" aria-modal="true" aria-label="日志详情"
-          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 0 }}
+        <div role="dialog" aria-modal="true" aria-label="日志详情" className="admin-pro-sheet-backdrop"
           onClick={() => setSelected(null)}>
-          <div style={{ width: 'min(100vw, 560px)', maxHeight: '86vh', overflowY: 'auto', borderRadius: '18px 18px 0 0', padding: '18px 16px calc(16px + env(safe-area-inset-bottom))', background: 'var(--admin-surface, #ffffff)', border: '1px solid var(--admin-border, #e2e8f0)', boxShadow: '0 12px 34px rgba(28,39,55,.12)' }}
-            onClick={event => event.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+          <div className="admin-pro-sheet" onClick={event => event.stopPropagation()}>
+            <div className="admin-pro-sheet-head">
               <div>
-                <div style={{ fontSize: 15, fontWeight: 800 }}>{actionLabel(selected.action)}</div>
-                <div style={{ ...mut, marginTop: 2 }}>{selected.action} · #{selected.id}</div>
+                <div className="admin-pro-sheet-title">{actionLabel(selected.action)}</div>
+                <div className="admin-pro-cell-sub">{selected.action} · #{selected.id}</div>
               </div>
               <button type="button" className="mini ghost" aria-label="关闭详情" onClick={() => setSelected(null)}>关闭</button>
             </div>
-            <div style={{ ...mut, marginTop: 10 }}>
+            <div className="admin-pro-sheet-meta">
               <div>时间：{(selected.created_at || '').slice(0, 16).replace('T', ' ')}</div>
               {selected.actor && <div>操作人：{personName(selected.actor)}</div>}
               {selected.target && <div>对象：{personName(selected.target)}</div>}
             </div>
-            <div style={{ marginTop: 12, display: 'grid', gap: 6 }}>
+            <div className="admin-pro-detail-list" style={{ marginTop: 12 }}>
               {detailRows(selected.detail).map(([key, value], i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(76px, 110px) minmax(0, 1fr)', gap: 8, lineHeight: 1.55, fontSize: 12.5 }}>
-                  <span style={mut}>{key}</span>
-                  <span style={{ color: '#475569', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{value}</span>
-                </div>
+                <div key={i} className="admin-pro-detail-row"><span>{key}</span><span>{value}</span></div>
               ))}
             </div>
-            <p style={{ ...mut, marginBottom: 0 }}>这条日志只读，不可修改或删除；修改前 / 修改后字段在此对照显示。</p>
+            <p className="admin-pro-panel-note">这条日志只读，不可修改或删除；修改前 / 修改后字段在此对照显示。</p>
           </div>
         </div>
       )}

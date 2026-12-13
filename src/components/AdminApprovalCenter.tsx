@@ -1,8 +1,10 @@
 import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { card, h3, mut, timeAgo } from '../pages/admin/shared';
+import { mut, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import AdminProTable from './admin-pro/AdminProTable';
+import AdminStatCard from './admin-pro/AdminStatCard';
 
 type ApprovalRequest = {
   id: string;
@@ -32,13 +34,24 @@ const statusLabel: Record<ApprovalRequest['status'], string> = {
   expired: '已过期',
 };
 
+const STATUS_PILL: Record<ApprovalRequest['status'], string> = {
+  pending: 'is-warning',
+  approved: 'is-healthy',
+  rejected: 'is-waiting',
+  expired: 'is-waiting',
+};
+
+// Pro 重做：四态计数改共享 AdminStatCard（点卡切换），审批列表改共享
+// AdminProTable（NocoBase 约 25k stars 的审批版式：待办按到期升序、
+// 已办按提交降序、行内批准/拒绝 + 原因必填；react-admin List 的搜索 +
+// 分页照此排）。飞书式审批只借状态机与待办列表结构：待办（待审）与已办
+// （通过 / 驳回 / 已过期）分区。当前后端只有 pending / approved /
+// rejected / expired 四态，没有单独的「退回」态：需退回重改的申请用驳回
+// 并写明原因，申请人按原因改后重新发起。决定流程与 72 小时有效期不变。
 export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: string) => void; me: string }) {
   const [rows, setRows] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  // 飞书式审批只借状态机与待办列表结构：待办（待审）与已办（通过 / 驳回 / 已过期）
-  // 分区。当前后端只有 pending / approved / rejected / expired 四态，没有单独的
-  //「退回」态：需退回重改的申请用驳回并写明原因，申请人按原因改后重新发起。
   const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected' | 'expired' | 'all'>('pending');
   const [error, setError] = useState('');
 
@@ -114,71 +127,91 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     await load();
   }
 
-  return <div className="admin-approvals-page" style={{ display: 'grid', gap: 12 }}>
-    <section style={{ ...card, background: 'var(--admin-surface, #ffffff)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <div>
-          <div style={{ fontSize: 17, fontWeight: 800 }}>双人审批中心</div>
-          <div style={mut}>高风险操作必须由另一位超级管理员批准；申请人不能批准自己的申请。</div>
-        </div>
-        <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
+  return (
+    <div className="admin-approvals-page">
+      <div className="admin-pro-stat-grid">
+        <AdminStatCard label="我的待办" value={statusCounts.pending} unit="项" hint="按到期时间升序，最快过期的在最前" onClick={() => setFilter('pending')} />
+        <AdminStatCard label="已通过" value={statusCounts.approved} unit="项" hint="批准后操作已由数据库执行" onClick={() => setFilter('approved')} />
+        <AdminStatCard label="已驳回" value={statusCounts.rejected} unit="项" hint="驳回须写明原因，可重新发起" onClick={() => setFilter('rejected')} />
+        <AdminStatCard label="已过期" value={statusCounts.expired} unit="项" hint="72 小时未处理自动过期" onClick={() => setFilter('expired')} />
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-        <button className={'mini' + (filter === 'pending' ? '' : ' ghost')} aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>我的待办 {statusCounts.pending}</button>
-        <button className={'mini' + (filter === 'approved' ? '' : ' ghost')} aria-pressed={filter === 'approved'} onClick={() => setFilter('approved')}>已通过 {statusCounts.approved}</button>
-        <button className={'mini' + (filter === 'rejected' ? '' : ' ghost')} aria-pressed={filter === 'rejected'} onClick={() => setFilter('rejected')}>已驳回 {statusCounts.rejected}</button>
-        <button className={'mini' + (filter === 'expired' ? '' : ' ghost')} aria-pressed={filter === 'expired'} onClick={() => setFilter('expired')}>已过期 {statusCounts.expired}</button>
-        <button className={'mini' + (filter === 'all' ? '' : ' ghost')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部 {rows.length}</button>
-      </div>
-      <div style={{ ...mut, marginTop: 9 }}>申请有效期为 72 小时，超时未处理自动过期，不会再被执行。批准时会重新检查目标账号状态，防止过期或目标已变化的申请被执行。驳回请写明原因，申请人改后可重新发起。</div>
-      {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
-    </section>
 
-    {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : visible.length === 0
-      ? <section style={card}><p style={{ ...mut, margin: 0 }}>{filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}</p></section>
-      : visible.map(item => <article key={item.id} style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 14 }}>{actionLabel(item)}</div>
-            <div style={{ ...mut, marginTop: 4 }}>目标：{item.target_name}</div>
-            <div style={mut}>申请人：{item.requester_name}</div>
+      <section className="admin-pro-panel" style={{ marginBottom: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">双人审批中心</h3>
+            <p className="admin-pro-panel-sub">高风险操作必须由另一位超级管理员批准；申请人不能批准自己的申请。</p>
           </div>
-          <span style={{
-            flexShrink: 0, padding: '4px 8px', borderRadius: 999, fontSize: 11,
-            color: item.status === 'pending' ? '#a16207' : item.status === 'approved' ? '#16835d' : '#b9c2d8',
-            background: item.status === 'pending' ? '#f59e0b18' : item.status === 'approved' ? '#4ade8015' : '#f8fafc',
-            border: '1px solid #ffffff18',
-          }}>{statusLabel[item.status]}</span>
+          <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
         </div>
-        {expiringSoon(item) && <div role="status" style={{
-          marginTop: 10, padding: '8px 10px', borderRadius: 10, lineHeight: 1.6,
-          color: '#7c4a03', background: 'rgba(245,158,11,.09)',
-          border: '1px solid rgba(245,158,11,.22)', fontSize: 12,
-        }}>24 小时内过期，请尽快处理；超时后申请自动作废。</div>}
-        <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: '#f8fafc', border: '1px solid #e5eaf2' }}>
-          <div style={{ fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.reason}</div>
-        </div>
-        <div style={{ ...mut, marginTop: 8 }}>提交：{timeAgo(item.created_at)} · {new Date(item.created_at).toLocaleString()}</div>
-        {item.status === 'pending'
-          ? <div style={mut}>到期：{new Date(item.expires_at).toLocaleString()}</div>
-          : <div style={mut}>处理：{item.decided_by_name || '管理员'} · {item.decided_at ? new Date(item.decided_at).toLocaleString() : '—'}{item.decision_note ? ' · ' + item.decision_note : ''}</div>}
-        {item.status === 'pending' && <>
-          {item.requester_id === me && <div role="status" style={{
-            marginTop: 12, padding: 10, borderRadius: 10, lineHeight: 1.65,
-            color: '#7c4a03', background: 'rgba(245,158,11,.09)',
-            border: '1px solid rgba(245,158,11,.22)', fontSize: 12,
-          }}>这是你发起的申请，需要由另一位超级管理员处理。本人不能批准或拒绝自己的申请。</div>}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            <button className="mini" disabled={busy === item.id || item.requester_id === me} onClick={() => void decide(item, true)}>
-              {busy === item.id ? '处理中…' : '批准并执行'}
-            </button>
-            <button className="mini danger" disabled={busy === item.id || item.requester_id === me} onClick={() => void decide(item, false)}>拒绝申请</button>
-          </div>
-        </>}
-      </article>)}
-    <section style={card}>
-      <h3 style={h3}>当前审批范围</h3>
-      <div style={mut}>本阶段强制覆盖永久删除普通成员账号和成员角色调整。禁用/恢复仍按现有可逆权限流程执行；其他高风险模块会在逐项接入审批前保持原有权限边界，不会显示虚假的“已审批保护”。</div>
-    </section>
-  </div>;
+        <p className="admin-pro-panel-note" style={{ marginTop: 0 }}>
+          申请有效期为 72 小时，超时未处理自动过期，不会再被执行。批准时会重新检查目标账号状态，防止过期或目标已变化的申请被执行。驳回请写明原因，申请人改后可重新发起。
+        </p>
+        {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+      </section>
+
+      <section className="admin-pro-panel" style={{ marginBottom: 12 }}>
+        {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : (
+          <AdminProTable<ApprovalRequest>
+            columns={[
+              {
+                key: 'action', label: '申请',
+                render: item => (
+                  <span>
+                    <strong>{actionLabel(item)}</strong>
+                    {expiringSoon(item) && <span className="admin-pro-cell-sub">24 小时内过期，请尽快处理；超时后申请自动作废。</span>}
+                    {item.requester_id === me && item.status === 'pending' && <span className="admin-pro-cell-sub">这是你发起的申请，需要由另一位超级管理员处理。</span>}
+                  </span>
+                ),
+              },
+              { key: 'target', label: '目标', render: item => <span>{item.target_name}</span> },
+              { key: 'requester', label: '申请人', render: item => <span>{item.requester_name}</span> },
+              {
+                key: 'status', label: '状态',
+                render: item => <span className={['admin-pro-status-pill', STATUS_PILL[item.status]].join(' ')}>{statusLabel[item.status]}</span>,
+              },
+              {
+                key: 'reason', label: '原因',
+                render: item => <span className="admin-pro-cell-text">{item.reason}</span>,
+              },
+              {
+                key: 'time', label: '提交 / 到期',
+                render: item => (
+                  <span>
+                    <span style={{ whiteSpace: 'nowrap' }}>{timeAgo(item.created_at)}</span>
+                    <span className="admin-pro-cell-sub">{new Date(item.created_at).toLocaleString()}</span>
+                    {item.status === 'pending'
+                      ? <span className="admin-pro-cell-sub">到期：{new Date(item.expires_at).toLocaleString()}</span>
+                      : <span className="admin-pro-cell-sub">处理：{item.decided_by_name || '管理员'} · {item.decided_at ? new Date(item.decided_at).toLocaleString() : '—'}{item.decision_note ? ' · ' + item.decision_note : ''}</span>}
+                  </span>
+                ),
+              },
+              {
+                key: 'actions', label: '操作',
+                render: item => item.status === 'pending' ? (
+                  <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button className="mini" disabled={busy === item.id || item.requester_id === me} onClick={() => void decide(item, true)}>
+                      {busy === item.id ? '处理中…' : '批准并执行'}
+                    </button>
+                    <button className="mini danger" disabled={busy === item.id || item.requester_id === me} onClick={() => void decide(item, false)}>拒绝申请</button>
+                  </span>
+                ) : <span style={mut}>—</span>,
+              },
+            ]}
+            rows={visible}
+            rowKey={item => item.id}
+            searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
+            searchPlaceholder="搜索申请、目标、申请人、原因…"
+            emptyText={filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            ariaLabel="审批申请列表"
+          />
+        )}
+      </section>
+
+      <section className="admin-pro-panel">
+        <h3 className="admin-pro-panel-title">当前审批范围</h3>
+        <p className="admin-pro-panel-note">本阶段强制覆盖永久删除普通成员账号和成员角色调整。禁用/恢复仍按现有可逆权限流程执行；其他高风险模块会在逐项接入审批前保持原有权限边界，不会显示虚假的“已审批保护”。</p>
+      </section>
+    </div>
+  );
 }

@@ -1,0 +1,97 @@
+/* 免费动效站 App 转场（第 4 批，fx6/transitions）：弹簧弹窗 + 通用手风琴。
+   方向 A 清透冷色；只动 transform / opacity；不嵌套 backdrop-blur；
+   弹窗主按钮颜色由调用方定（本站规矩：浅暖橙渐变，不用近黑）。
+   路由层叠滑动（page-stack）无独立样式，变体在 FreeFxTransitions.tsx，
+   App.tsx 用 AnimatePresence mode="popLayout" 驱动。 */
+
+/* ---------- ② modal-pop：弹簧弹窗 ---------- */
+.fx6-spring-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(20, 28, 40, 0.42);
+  overscroll-behavior: contain;
+}
+
+.fx6-spring-panel {
+  width: 100%;
+  max-width: 390px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow: 0 24px 80px rgba(20, 35, 55, 0.18);
+  color: #202632;
+  outline: none;
+}
+
+.fx6-spring-panel:focus-visible {
+  outline: 2px solid rgba(36, 86, 200, 0.65);
+  outline-offset: 2px;
+}
+
+/* ---------- ③ accordion：通用手风琴 ---------- */
+.fx6-accordion {
+  background: #ffffff;
+  border: 1px solid #e5e8ea;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.fx6-acc-row + .fx6-acc-row {
+  border-top: 1px solid #eef0f2;
+}
+
+.fx6-acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 14px;
+  border: 0;
+  background: transparent;
+  color: #202632;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fx6-acc-head:focus-visible {
+  outline: 2px solid rgba(36, 86, 200, 0.65);
+  outline-offset: -2px;
+}
+
+.fx6-acc-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.fx6-acc-chevron {
+  flex: none;
+  color: #7a8894;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fx6-acc-body {
+  padding: 0 14px 14px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #5b6472;
+  overflow-wrap: anywhere;
+}
+
+/* 减弱动效：箭头不转场（展开收起本身由 Disclosure 按 reduced-motion 归零时长）。 */
+@media (prefers-reduced-motion: reduce) {
+  .fx6-acc-chevron {
+    transition: none;
+  }
+}

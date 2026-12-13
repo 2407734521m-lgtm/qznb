@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useScrollLock } from '../lib/useScrollLock';
+import { SpringModal } from './fx6/transitions/FreeFxTransitions';
 
 type Props = {
   open: boolean;
@@ -8,7 +8,6 @@ type Props = {
 };
 
 export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props) {
-  useScrollLock(open);
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
 
@@ -17,17 +16,6 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
     setNickname('');
     setError('');
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   function submit() {
     const value = nickname.trim();
@@ -46,28 +34,24 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
     onConfirm(value);
   }
 
+  // 弹簧弹出（fx6 第 4 批 modal-pop）：外观、文案、校验逻辑一字不动，
+  // 只把原来瞬间出现的蒙层 + 面板换成 SpringModal（蒙层淡入 + 面板回弹弹出；
+  // Esc / 点蒙层关闭与滚动锁改由 SpringModal 统一接管）。
   return (
-    <div
-      role="presentation"
-      onClick={onClose}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1200, padding: 18,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
+    <SpringModal
+      open={open}
+      onClose={onClose}
+      labelledBy="guest-entry-title"
+      overlayStyle={{
         background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)', overscrollBehavior: 'contain',
+        WebkitBackdropFilter: 'blur(12px)',
+      }}
+      panelStyle={{
+        width: '100%', maxWidth: 390, padding: 24, borderRadius: 24,
+        background: 'rgba(255,255,255,.96)', border: '1px solid rgba(255,255,255,.86)',
+        boxShadow: '0 24px 80px rgba(20,35,55,.18)', color: '#202632',
       }}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="guest-entry-title"
-        onClick={event => event.stopPropagation()}
-        style={{
-          width: '100%', maxWidth: 390, padding: 24, borderRadius: 24,
-          background: 'rgba(255,255,255,.96)', border: '1px solid rgba(255,255,255,.86)',
-          boxShadow: '0 24px 80px rgba(20,35,55,.18)', color: '#202632',
-        }}
-      >
         <div style={{ fontSize: 11, letterSpacing: 2, color: '#7b8492', fontWeight: 800 }}>GUEST ACCESS</div>
         <h2 id="guest-entry-title" style={{ margin: '8px 0', fontSize: 23 }}>游客登录</h2>
         <p style={{ margin: '0 0 18px', color: '#737b89', fontSize: 13, lineHeight: 1.7 }}>
@@ -108,7 +92,6 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
             color: '#5a3413', fontSize: 13, fontWeight: 800,
           }}>进入网站</button>
         </div>
-      </section>
-    </div>
+    </SpringModal>
   );
 }

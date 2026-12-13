@@ -18,6 +18,7 @@ import { isPhoneNumber } from '../lib/validate';
 import { confirmDialog } from '../lib/dialog';
 import TagInput from '../components/TagInput';
 import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
+import { GearSpinIcon, LockShackleIcon } from '../components/fx6/icons/FreeFxIcons';
 
 const PROFILE_FIELDS = [['display_name', '名字', 'show_name'], ['age', '年龄', 'show_age'],
   ['personality', '性格', 'show_personality'], ['signature', '个性签名', 'show_signature'],
@@ -52,15 +53,15 @@ function usePersistedSec(key: string, init: boolean) {
 
 // Konsta iOS 分组折叠栏：彩色图标块 + 标题 + 右侧值 + 箭头旋转，
 // 展开用 grid-template-rows 0fr→1fr（xpanel 既有机制）；sid/开关/内容全保留。
-function Collapsible({ icon, title, sub, open, onToggle, children, sid }: {
-  icon: SettingIconName; title: string; sub?: string; open: boolean; onToggle: () => void; children: React.ReactNode; sid?: string;
+function Collapsible({ icon, iconNode, title, sub, open, onToggle, children, sid }: {
+  icon: SettingIconName; iconNode?: React.ReactNode; title: string; sub?: string; open: boolean; onToggle: () => void; children: React.ReactNode; sid?: string;
 }) {
   const panelId = sid ? `${sid}-panel` : undefined;
   return (
     <div className="card me-edit-section" id={sid}>
       <button type="button" className="me-edit-head" onClick={onToggle}
         aria-expanded={open} aria-controls={panelId}>
-        <span className="me-edit-icon" style={{ background: SETTING_ICON_TONES[icon] }}><SettingIcon name={icon} /></span>
+        <span className="me-edit-icon" style={{ background: SETTING_ICON_TONES[icon] }}>{iconNode ?? <SettingIcon name={icon} />}</span>
         <span className="me-edit-title">{title}</span>
         <span style={{ flex: 1 }} />
         {sub && <span className="me-edit-sub">{sub}</span>}
@@ -375,7 +376,7 @@ export default function MyProfile() {
         <SocialPicker value={v.social ?? ''} onChange={s => setV({ ...v, social: s })} />
       </Collapsible>
 
-      <Collapsible sid="sec-priv" icon="lock" title="隐私设置"
+      <Collapsible sid="sec-priv" icon="lock" iconNode={<LockShackleIcon open={privOpen} size={20} />} title="隐私设置"
         sub={`${PRIV_ROWS.filter(([f]) => f === 'show_game_id' ? !!(priv.show_game_profile && priv.show_game_id) : priv[f]).length}/${PRIV_ROWS.length} 项公开`}
         open={privOpen} onToggle={() => setPrivOpen(o => !o)}>
         <p className="priv-note">哪些资料对其他成员公开，点一下开关就行</p>
@@ -459,7 +460,7 @@ export default function MyProfile() {
 
       {msg && <p className="card me-msg">{msg}</p>}
       <p className="autosave">
-        {saveState === 'saving' ? '● 保存中…' : saveState === 'saved' ? '✓ 已自动保存' : saveState === 'error' ? '● 保存失败，请检查网络' : '✓ 改动会自动保存'}
+        {saveState === 'saving' ? (<><GearSpinIcon spin size={13} className="fx6-gap-s" />保存中…</>) : saveState === 'saved' ? '✓ 已自动保存' : saveState === 'error' ? '● 保存失败，请检查网络' : '✓ 改动会自动保存'}
       </p>
       {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={uploadCropped} />}
       {fbOpen && <FeedbackModal kind="general" onClose={() => setFbOpen(false)} />}

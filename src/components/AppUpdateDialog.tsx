@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
 import { logAppClick, type AppClickApp } from '../lib/appClicks';
+import { DownloadArrowIcon } from './fx6/icons/FreeFxIcons';
 import './AppUpdateDialog.css';
 
 export type AppUpdateInfo = {
@@ -102,7 +103,7 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
         <div className="qz-update-download-main">
           <img className="qz-update-download-icon" src="/logo.svg" alt="" aria-hidden="true" />
           <div className="qz-update-download-card">
-            <div className="qz-update-download-title">正在更新</div>
+            <div className="qz-update-download-title"><DownloadArrowIcon downloading size={18} className="fx6-gap-m" />正在更新</div>
             <div className="qz-update-download-bar" role="progressbar" aria-label="正在下载更新包">
               <div className="qz-update-download-fill" />
             </div>

@@ -1,0 +1,176 @@
+/* fx6 动效图标（免费动效资源站第 2 批）：纯 CSS/SVG，只动 transform/opacity，
+   颜色跟随 currentColor；无毛玻璃模糊、无强制优先级声明。 */
+
+.fx6-icon {
+  display: inline-flex;
+  flex: none;
+  color: inherit;
+  vertical-align: -2px;
+}
+
+.fx6-icon svg {
+  display: block;
+}
+
+.fx6-anim {
+  display: inline-flex;
+}
+
+.fx6-gap-s { margin-right: 4px; }
+.fx6-gap-m { margin-right: 6px; }
+
+/* 铃铛摇晃：挂载晃一次；is-ringing 时每 2.4s 晃一轮、其余时间静止。 */
+.fx6-bell .fx6-anim svg {
+  animation: fx6-bell-ring-once 0.9s ease-in-out;
+  transform-origin: 50% 2%;
+}
+
+.fx6-bell.is-ringing .fx6-anim svg {
+  animation: fx6-bell-ring 2.4s ease-in-out infinite;
+}
+
+@keyframes fx6-bell-ring-once {
+  0% { transform: rotate(0deg); }
+  20% { transform: rotate(14deg); }
+  45% { transform: rotate(-11deg); }
+  65% { transform: rotate(7deg); }
+  85% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes fx6-bell-ring {
+  0% { transform: rotate(0deg); }
+  3% { transform: rotate(14deg); }
+  6% { transform: rotate(-11deg); }
+  9% { transform: rotate(8deg); }
+  12% { transform: rotate(-5deg); }
+  15% { transform: rotate(2deg); }
+  18%, 100% { transform: rotate(0deg); }
+}
+
+/* 齿轮转动：挂载转一圈；is-spinning 时持续慢转（9s/圈）。 */
+.fx6-gear .fx6-anim svg {
+  animation: fx6-gear-once 0.7s ease-in-out;
+}
+
+.fx6-gear.is-spinning .fx6-anim svg {
+  animation: fx6-gear-spin 9s linear infinite;
+}
+
+@keyframes fx6-gear-once {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fx6-gear-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 下载箭头：挂载下沉一次；is-downloading 时循环下沉（箭头沉 3px 再回位）。 */
+.fx6-download .fx6-anim svg {
+  animation: fx6-download-once 0.8s ease-in-out;
+}
+
+.fx6-download.is-downloading .fx6-anim svg {
+  animation: fx6-download-sink 1.6s ease-in-out infinite;
+}
+
+@keyframes fx6-download-once {
+  0% { transform: translateY(0); opacity: 1; }
+  45% { transform: translateY(3px); opacity: 0.55; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes fx6-download-sink {
+  0% { transform: translateY(0); opacity: 1; }
+  40% { transform: translateY(3px); opacity: 0.55; }
+  65%, 100% { transform: translateY(0); opacity: 1; }
+}
+
+/* 对勾描画：描出（0-35%）→ 停留 → 淡出（80-90%）→ 再描画，自动循环。 */
+.fx6-check-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fx6-check-draw 2.4s ease-in-out infinite;
+}
+
+@keyframes fx6-check-draw {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  35% { stroke-dashoffset: 0; opacity: 1; }
+  70% { stroke-dashoffset: 0; opacity: 1; }
+  90% { stroke-dashoffset: 0; opacity: 0; }
+  91% { stroke-dashoffset: 1; opacity: 0; }
+  100% { stroke-dashoffset: 1; opacity: 1; }
+}
+
+/* 垃圾桶盖：盖子以左铰链弹开再合上，循环（含长停顿）。 */
+.fx6-trash-lid {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: fx6-trash-lid 2.2s ease-in-out infinite;
+}
+
+@keyframes fx6-trash-lid {
+  0%, 100% { transform: rotate(0deg); }
+  12% { transform: rotate(-38deg); }
+  30% { transform: rotate(-38deg); }
+  48% { transform: rotate(0deg); }
+}
+
+/* 锁扣开合：锁扣以右铰链弹开/扣回；只在状态变化时播，不播不闪。 */
+.fx6-lock-shackle {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+}
+
+.fx6-lock.is-open .fx6-lock-shackle {
+  animation: fx6-lock-open 0.45s ease forwards;
+}
+
+.fx6-lock.is-closing .fx6-lock-shackle {
+  animation: fx6-lock-close 0.45s ease forwards;
+}
+
+@keyframes fx6-lock-open {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-38deg); }
+}
+
+@keyframes fx6-lock-close {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(0deg); }
+}
+
+/* 减动效：只减弱幅度、不整卡静止——旋转/位移改成轻淡入淡出，
+   对勾直接显示描完态、锁扣瞬间到位（状态本身不丢）。 */
+@media (prefers-reduced-motion: reduce) {
+  .fx6-bell .fx6-anim svg,
+  .fx6-bell.is-ringing .fx6-anim svg,
+  .fx6-gear .fx6-anim svg,
+  .fx6-gear.is-spinning .fx6-anim svg,
+  .fx6-download .fx6-anim svg,
+  .fx6-download.is-downloading .fx6-anim svg,
+  .fx6-trash-lid {
+    animation: fx6-soft-pulse 2s ease-in-out infinite;
+  }
+
+  .fx6-check-path {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  .fx6-lock.is-open .fx6-lock-shackle,
+  .fx6-lock.is-closing .fx6-lock-shackle {
+    animation: none;
+  }
+
+  .fx6-lock.is-open .fx6-lock-shackle {
+    transform: rotate(-38deg);
+  }
+}
+
+@keyframes fx6-soft-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}

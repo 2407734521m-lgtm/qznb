@@ -1,6 +1,7 @@
 import { haptic } from '../lib/haptics';
 import { isInApp } from '../lib/installedApp';
 import { BatteryIslandActivity } from './QianzhiIslandBatteryActivity';
+import DgIslandFusion from './dg/DgIslandFusion';
 import { smallMusicCoverUrl } from '../lib/musicCover';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -1156,6 +1157,10 @@ export const MusicIslandView = ({
               collapseDrag={collapseDragRef.current}
               style={{ top: 'var(--qz-island-anchor-top, max(env(safe-area-inset-top, 0px), 18px))', zIndex: 4001 }}
             />
+            {/* D1 Dinggao 灵动岛液态融合：展开/收起转场期间在岛面之下叠一层
+                gooey 双液滴（药丸剪影 + 拉出液滴），转场结束卸载；平时不渲染。
+                不改展开卡几何（248 上限）、不碰 EQ（5 根）、不改数据与权限。 */}
+            <DgIslandFusion presentation={presentation} reducedMotion={reduceMotion} perfTier={perfTier} />
             <IslandActivityDots cycle={cycleState} docked={docked} fullscreenSuppressed={fullscreenSuppressed} expanded={presentation === 'expanded'} />
             <IslandUnreadBadge
               count={unreadCount}

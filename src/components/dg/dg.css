@@ -213,3 +213,144 @@ html.fx-scrolling .dg-liquid-pill-wave {
   .dg-magnifier-lens { transition: none; }
   .dg-magnifier-hint { transition: none; }
 }
+
+/* Dinggao 免费 MIT 动效落地（D1 难件）：液态玻璃悬浮 Dock + 灵动岛液态融合。
+   来源：dinggao.design，MIT（署名见 THIRD_PARTY_NOTICES.md）。
+   只取效果本身，不改数据与权限逻辑；动画只动 transform / opacity；
+   不新增 WebGL 上下文（见各段注释的取舍）。
+
+   浅色铁律：本文件所有 Dock 样式固定浅色——白底渐变 + 深色文字配色，
+   不写 prefers-color-scheme: dark 覆盖、不随壁纸变色；岛融合层用岛体
+   深色 #0b0e14（岛本身就是深玻璃，与 Dock 的浅色规矩无关）。 */
+
+/* ---------------- Dock：液态放大 + 透镜 ---------------- */
+
+/* 图标放大：只动图标 span 的 transform: scale，按钮盒/文字/布局不动。
+   transform 不参与布局，四栏位置恒定；scale 原点取下沿，图标向上长，
+   不压下面的文字。平滑靠 160ms transform 过渡（JS 每帧写 --dg-mag）。 */
+.dg-dock-icon {
+  display: inline-flex;
+  transform: scale(calc(1 + 0.22 * var(--dg-mag, 0)));
+  transform-origin: 50% 100%;
+  will-change: transform;
+  transition: transform 160ms ease-out;
+}
+
+/* 液态透镜：跟随指针的圆形高光，Dinggao SDF 透镜的 CSS 近似——
+   径向高光 + 边缘色散 rim。刻意不用 backdrop-filter：Dock 本身已是
+   .fx-glass（带 blur），透镜再套 blur 即嵌套 backdrop-blur（禁）。
+   横向位置走 transform: translateX（合成器层，不触发布局；注意：这是
+   透镜自身装饰元素的位移，Dock 本体的居中仍是 left/right + margin
+   auto，不写居中 transform——2026-11-08 教训只针对 Dock 本体与栏目），
+   纵向用 top: calc 固定。 */
+.dg-dock-lens {
+  position: absolute;
+  top: calc(50% - 36px);
+  left: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--dg-lens-opacity, 0);
+  transform: translateX(var(--dg-lens-x, -100px));
+  transition: opacity 180ms ease-out;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background:
+    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 42%, rgba(214, 231, 246, 0.3) 72%, rgba(255, 255, 255, 0) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -8px 16px rgba(120, 150, 190, 0.12),
+    inset 0 0 0 1px rgba(56, 120, 190, 0.05),
+    0 6px 18px rgba(25, 43, 66, 0.1);
+}
+
+/* 无悬停设备（触屏）不显示透镜；reduced-motion 下放大与透镜全关。 */
+@media (hover: none) {
+  .dg-dock-lens { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-dock-icon { transform: none; transition: none; }
+  .dg-dock-lens { display: none; }
+}
+
+/* ---------------- 灵动岛：液态融合 ---------------- */
+
+/* 融合层：挂在 .qz-island-host 内，真实岛面之下（岛面 z 4001）。
+   位置与药丸对齐：top 取岛锚点 var，宽度取 host 的药丸宽变量，
+   margin-left 负半宽居中（margin 居中，不用 transform）。 */
+.dg-island-fusion {
+  position: absolute;
+  left: 50%;
+  top: var(--qz-island-anchor-top, max(env(safe-area-inset-top, 0px), 18px));
+  width: var(--qz-island-capsule-width, 104px);
+  height: var(--qz-island-shape-height, 31.5px);
+  margin-left: calc(var(--qz-island-capsule-width, 104px) / -2);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dg-island-fusion-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* gooey 容器：SVG 滤镜 = CSS 版 smooth-min，两个液滴重叠处拉出液态桥。 */
+.dg-island-fusion-blobs {
+  position: absolute;
+  inset: 0;
+  filter: url(#dg-gooey);
+}
+
+.dg-island-fusion-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #0b0e14;
+}
+
+/* 液滴：26px 圆，初始中心贴在药丸下沿；只动 transform / opacity。 */
+.dg-island-fusion-droplet {
+  position: absolute;
+  left: 50%;
+  top: calc(100% - 13px);
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border-radius: 50%;
+  background: #0b0e14;
+  opacity: 0;
+}
+
+/* 展开：液滴从药丸下沿拉出 52px、与药丸粘连成桥，随后淡出（真卡面
+   盖住该区域后自然隐去）；收起：反向收回合并。560ms 对齐引擎 expand
+   弹簧（~0.5s 响应）。 */
+.dg-island-fusion[data-phase="expand"] .dg-island-fusion-droplet {
+  animation: dg-droplet-expand 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dg-island-fusion[data-phase="collapse"] .dg-island-fusion-droplet {
+  animation: dg-droplet-collapse 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dg-droplet-expand {
+  /* 液滴先于卡面冲出：40% 即到全程 52px，随后悬停、淡出——卡面弹簧
+     起步缓（响应 ~0.5s），液滴在卡面追上它之前露在卡底之外。 */
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  15% { opacity: 0.95; }
+  40% { transform: translateY(52px) scale(1.15); opacity: 0.95; }
+  75% { transform: translateY(52px) scale(1.15); opacity: 0.9; }
+  100% { transform: translateY(52px) scale(1.15); opacity: 0; }
+}
+
+@keyframes dg-droplet-collapse {
+  0% { transform: translateY(52px) scale(1.1); opacity: 0; }
+  20% { opacity: 0.9; }
+  70% { transform: translateY(8px) scale(0.9); opacity: 0.95; }
+  100% { transform: translateY(0) scale(0.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-island-fusion { display: none; }
+}

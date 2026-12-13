@@ -21,6 +21,7 @@ import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import AppealButton from '../components/AppealButton';
 import DepthCarousel from '../components/fx4/DepthCarousel';
+import { TrashLidIcon } from '../components/fx6/icons/FreeFxIcons';
 import { openPhotoGallery } from '../components/photoGallery';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
 
@@ -341,7 +342,7 @@ export default function AlbumDetail() {
             )}
             {(p.uploaded_by === me || isAdmin) && (
               <button className="mini danger" style={{ position: 'absolute', top: 6, right: 6 }}
-                onClick={e => { e.stopPropagation(); del(p); }}>删除</button>
+                onClick={e => { e.stopPropagation(); del(p); }}><TrashLidIcon size={13} className="fx6-gap-s" />删除</button>
             )}
             {p.hidden_at && p.uploaded_by === me && (
               <div style={{ marginTop: 6 }}>

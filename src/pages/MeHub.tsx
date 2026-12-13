@@ -15,6 +15,7 @@ import AppealButton from '../components/AppealButton';
 import GameBadge from '../components/GameBadge';
 import BubbleMenu, { type BubbleMenuItem } from '../components/fx4/BubbleMenu';
 import MoltenMetal from '../components/fx4/MoltenMetal';
+import { BellRingIcon } from '../components/fx6/icons/FreeFxIcons';
 
 type GameProfile = { game_name: string; rank: string | null; status: string };
 type ModerationRestriction = {
@@ -326,9 +327,12 @@ export default function MeHub() {
           )}
           {pending.greetings > 0 && pending.notices > 0 && <span className="me-hub-pending-sep" aria-hidden="true">·</span>}
           {pending.notices > 0 && (
-            <button type="button" className="me-hub-pending-link" onClick={() => nav('/me/notifications')}>
-              {pending.greetings > 0 ? `还有 ${pending.notices} 条未读通知` : `你有 ${pending.notices} 条未读通知`}
-            </button>
+            <>
+              <BellRingIcon ring size={15} />
+              <button type="button" className="me-hub-pending-link" onClick={() => nav('/me/notifications')}>
+                {pending.greetings > 0 ? `还有 ${pending.notices} 条未读通知` : `你有 ${pending.notices} 条未读通知`}
+              </button>
+            </>
           )}
           <span className="me-hub-pending-arrow" aria-hidden="true">›</span>
         </div>

@@ -2,6 +2,7 @@ import './fx3-base.css';
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
 import FreeFxLoader from '../fx6/loaders/FreeFxLoaders';
+import { CheckDrawIcon } from '../fx6/icons/FreeFxIcons';
 import { buttonStateIsBusy, buttonStateResetDelay, nextButtonState } from './fx3Helpers';
 import type { ButtonState } from './fx3Helpers';
 
@@ -32,14 +33,6 @@ function SendIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 3 10.5 13.5" />
       <path d="M21 3 14 21l-3.5-7.5L3 10z" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 12.5 9.5 18 20 6.5" />
     </svg>
   );
 }
@@ -104,7 +97,7 @@ export default function StatefulButton({
       <span className="fx3-stateful-tint fx3-stateful-tint-error" aria-hidden="true" />
       <span className="fx3-stateful-icon" key={`icon-${state}`} aria-hidden="true">
         {state === 'loading' ? <FreeFxLoader variant="clock" size={15} decorative />
-          : state === 'success' ? <CheckIcon />
+          : state === 'success' ? <CheckDrawIcon size={16} />
             : state === 'error' ? <ErrorIcon />
               : (idleIcon ?? <SendIcon />)}
       </span>

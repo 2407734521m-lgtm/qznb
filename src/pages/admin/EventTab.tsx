@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { card, h3, mut, rowBtn, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
 import DateTimeField from '../../components/DateTimeField';
+import { tableHasColumn } from '../../lib/dbColumns';
 import { parseCapacityInput } from '../../components/fx5/fx5ProHelpers';
 
 type SignupRow = {
@@ -26,13 +27,26 @@ function statusLabel(r: SignupRow) {
 }
 
 // 活动状态（satwikgeddada/event-hub 的活动列表结构思路，MIT，只借页面
-// 结构、不搬代码与 Firebase 后端）：本站活动只有开始时间，无结束时间，
-// 开始时间已过视为已结束，未到视为即将开始。
+// 结构、不搬代码与 Firebase 后端）：已结束按有效结束时间判定
+//（ends_at 为空的旧活动回落到 event_at，不编造已结束状态）；未到结束
+// 时间视为即将开始，开始时间与结束时间都为空视为时间待定。
+function eventEnd(e: any): string | null {
+  return e.ends_at ?? e.event_at ?? null;
+}
 function eventStatus(e: any): { label: string; cls: string } {
-  if (!e.event_at) return { label: '时间待定', cls: 'is-muted' };
-  return new Date(e.event_at).getTime() > Date.now()
+  const end = eventEnd(e);
+  if (!end) return { label: '时间待定', cls: 'is-muted' };
+  return new Date(end).getTime() > Date.now()
     ? { label: '即将开始', cls: 'is-info' }
     : { label: '已结束', cls: 'is-muted' };
+}
+// ISO 时间转站内日期选择器的本地输入格式（YYYY-MM-DDTHH:mm）。
+function toInputValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: string) => void }) {
@@ -40,9 +54,14 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [at, setAt] = useState('');
+  const [end, setEnd] = useState('');
   const [loc, setLoc] = useState('');
   const [cap, setCap] = useState('');
   const [capEdits, setCapEdits] = useState<Record<number, string>>({});
+  const [endEdits, setEndEdits] = useState<Record<number, string>>({});
+  // 结束时间字段随迁移上线：迁移前列不存在，结束时间入口先隐藏（探测到
+  // 列才显示），避免按不存在的列写库。
+  const [endsReady, setEndsReady] = useState(false);
   const [counts, setCounts] = useState<Record<number, { registered: number; checked_in: number }>>({});
   const [openId, setOpenId] = useState<number | null>(null);
   const [signupData, setSignupData] = useState<Record<number, SignupData>>({});
@@ -65,7 +84,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     setList(data ?? []);
     loadCounts();
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); void tableHasColumn('events', 'ends_at').then(setEndsReady); }, []);
 
   async function fetchSignups(eventId: number): Promise<SignupData | null> {
     const { data, error } = await supabase.rpc('admin_event_signups', { p_event_id: eventId });
@@ -131,13 +150,29 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     if (!title.trim()) return setMsg('先写活动标题');
     const capacity = parseCapacityInput(cap);
     if (capacity === undefined) return setMsg('名额要填正整数，不填表示不限名额');
+    const startIso = at ? new Date(at).toISOString() : null;
+    const endIso = endsReady && end ? new Date(end).toISOString() : null;
+    if (startIso && endIso && new Date(endIso).getTime() < new Date(startIso).getTime()) return setMsg('结束时间不能早于开始时间');
     const { error } = await supabase.from('events').insert({
       title: title.trim().slice(0, 60), description: desc.trim().slice(0, 500) || null,
-      event_at: at ? new Date(at).toISOString() : null, location: loc.trim() || null, created_by: me,
+      event_at: startIso, ...(endsReady && endIso ? { ends_at: endIso } : {}), location: loc.trim() || null, created_by: me,
       capacity,
     });
     if (error) setMsg('发布失败：' + adminErrorMessage(error));
-    else { await alog('event_add', { title: title.trim(), capacity }); setTitle(''); setDesc(''); setAt(''); setLoc(''); setCap(''); load(); setMsg('活动已发布'); }
+    else { await alog('event_add', { title: title.trim(), capacity }); setTitle(''); setDesc(''); setAt(''); setEnd(''); setLoc(''); setCap(''); load(); setMsg('活动已发布'); }
+  }
+  async function saveEnd(e: any) {
+    const raw = endEdits[e.id] ?? toInputValue(e.ends_at);
+    const endIso = raw ? new Date(raw).toISOString() : null;
+    if (endIso && e.event_at && new Date(endIso).getTime() < new Date(e.event_at).getTime()) return setMsg('结束时间不能早于开始时间');
+    setBusyKey('end-' + e.id);
+    const { error } = await supabase.from('events').update({ ends_at: endIso }).eq('id', e.id);
+    setBusyKey('');
+    if (error) return setMsg('结束时间保存失败：' + adminErrorMessage(error));
+    await alog('event_end_update', { event_id: e.id, ends_at: endIso });
+    setEndEdits(prev => { const next = { ...prev }; delete next[e.id]; return next; });
+    load();
+    setMsg(endIso == null ? '已清除结束时间（按开始时间判定是否结束）' : '结束时间已保存');
   }
   async function saveCapacity(e: any) {
     const raw = capEdits[e.id] ?? (e.capacity != null ? String(e.capacity) : '');
@@ -159,9 +194,10 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   }
   const filteredList = list.filter(e => {
     if (filter === 'all') return true;
-    if (filter === 'unscheduled') return !e.event_at;
-    if (!e.event_at) return false;
-    const future = new Date(e.event_at).getTime() > Date.now();
+    if (filter === 'unscheduled') return !e.event_at && !e.ends_at;
+    const end = eventEnd(e);
+    if (!end) return false;
+    const future = new Date(end).getTime() > Date.now();
     return filter === 'upcoming' ? future : !future;
   });
   return (
@@ -170,8 +206,8 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
         <h3 style={h3}>活动管理</h3>
         <div className="rv-event-stats" style={{ marginBottom: 10 }}>
           <span>共 <strong>{list.length}</strong> 个活动</span>
-          <span>即将开始 <strong>{list.filter(e => e.event_at && new Date(e.event_at).getTime() > Date.now()).length}</strong></span>
-          <span>已结束 <strong>{list.filter(e => e.event_at && new Date(e.event_at).getTime() <= Date.now()).length}</strong></span>
+          <span>即将开始 <strong>{list.filter(e => { const end = eventEnd(e); return end && new Date(end).getTime() > Date.now(); }).length}</strong></span>
+          <span>已结束 <strong>{list.filter(e => { const end = eventEnd(e); return end && new Date(end).getTime() <= Date.now(); }).length}</strong></span>
         </div>
         <div className="rv-filter-row" style={{ marginBottom: 12 }}>
           {([['all', '全部'], ['upcoming', '即将开始'], ['past', '已结束'], ['unscheduled', '时间待定']] as const).map(([v, l]) => (
@@ -182,6 +218,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
       <textarea value={desc} onChange={e => setDesc(e.target.value)} placeholder="活动介绍…" rows={2} maxLength={500} style={{ width: '100%', marginBottom: 8 }} />
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
         <DateTimeField value={at} onChange={setAt} style={{ flex: 1, margin: 0 }} />
+        {endsReady && <DateTimeField value={end} onChange={setEnd} placeholder="结束时间（可选）" style={{ flex: 1, margin: 0 }} />}
         <input value={loc} onChange={e => setLoc(e.target.value)} placeholder="地点" style={{ flex: 1 }} />
         <input value={cap} onChange={e => setCap(e.target.value)} placeholder="名额（可选）" inputMode="numeric"
           aria-label="名额（可选，不填不限）" style={{ flex: 1, minWidth: 0 }} />
@@ -200,7 +237,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{e.title}</div>
                 <span className={'rv-badge ' + st.cls}>{st.label}</span>
               </div>
-              <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.location ? ` · ${e.location}` : ''}</div>
+              <div style={mut}>{e.event_at ? new Date(e.event_at).toLocaleString() : '时间待定'}{e.ends_at ? ` ～ ${new Date(e.ends_at).toLocaleString()}` : ''}{e.location ? ` · ${e.location}` : ''}</div>
               <div className="rv-event-stats" style={{ marginTop: 4 }}>
                 <span>已报名 <strong>{c.registered}</strong> 人</span>
                 <span>已签到 <strong>{c.checked_in}</strong> 人</span>
@@ -217,6 +254,18 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                   {busyKey === 'cap-' + e.id ? '保存中…' : '保存名额'}
                 </button>
               </div>
+              {endsReady && (
+                <div className="row" style={{ gap: 8, marginTop: 6, alignItems: 'center' }}>
+                  <DateTimeField
+                    value={endEdits[e.id] ?? toInputValue(e.ends_at)}
+                    onChange={v => setEndEdits(prev => ({ ...prev, [e.id]: v }))}
+                    placeholder="结束时间（可选）" style={{ flex: 1, margin: 0, minWidth: 0 }} />
+                  <button className="mini ghost" style={{ minHeight: 44, padding: '8px 16px' }}
+                    disabled={busyKey === 'end-' + e.id} onClick={() => saveEnd(e)}>
+                    {busyKey === 'end-' + e.id ? '保存中…' : '保存结束时间'}
+                  </button>
+                </div>
+              )}
               <div style={rowBtn}>
                 <button className="mini" style={{ minHeight: 44, padding: '8px 16px' }} onClick={() => toggleOpen(e.id)}>
                   {open ? '收起名单' : '报名名单'}

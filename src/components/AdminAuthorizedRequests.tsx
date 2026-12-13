@@ -2,11 +2,13 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import { isMissingFunctionError } from '../lib/dbColumns';
 import { timeAgo } from '../lib/time';
 
 type Item = {
   id: string; profile_id: string; request_date: string; request_type: string;
   description: string; contact: string | null; status: string; created_at: string;
+  resolution_note?: string | null;
 };
 const LABEL: Record<string, string> = {
   selected: '今日处理中', pending: '候选中', not_found: '未找到', completed: '已完成', closed: '今日名额已用完',
@@ -23,8 +25,10 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
   const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('todo');
 
   async function load() {
+    // select('*')：resolution_note 列随迁移上线，迁移前行里没有该字段也
+    // 能正常读（undefined 视为无备注），不因缺列整表报错。
     const { data, error: e } = await (supabase as any).from('authorized_request_queue')
-      .select('id,profile_id,request_date,request_type,description,contact,status,created_at')
+      .select('*')
       .order('created_at', { ascending: true }).limit(100);
     if (e) setError('读取队列失败：' + adminErrorMessage(e));
     else { setError(''); setItems((data || []) as Item[]); }
@@ -48,12 +52,24 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
     const prompt = found ? '确认将这项申请标记为已完成？' : '确认标记为未找到，并通知申请人、递补下一位？';
     if (!(await confirmDialog(prompt, { danger: !found, confirmText: found ? '确认完成' : '确认未找到' }))) return;
     setBusy(item.id); setError('');
-    const { data, error: e } = await (supabase as any).rpc('admin_resolve_authorized_request', {
-      p_request_id: item.id, p_found: found,
+    // 备注随新签名落库；迁移未执行时新签名不存在（PGRST202），退回旧签
+    // 名先完成处理，并如实告诉管理员备注没存上（不静默丢备注）。
+    const trimmedNote = note.trim().slice(0, 500) || null;
+    let result = await (supabase as any).rpc('admin_resolve_authorized_request', {
+      p_request_id: item.id, p_found: found, p_note: trimmedNote,
     });
+    let noteDropped = false;
+    if (result.error && isMissingFunctionError(result.error)) {
+      noteDropped = trimmedNote !== null;
+      result = await (supabase as any).rpc('admin_resolve_authorized_request', {
+        p_request_id: item.id, p_found: found,
+      });
+    }
+    const { data, error: e } = result;
     setBusy(null);
     if (e) { setError('处理失败：' + adminErrorMessage(e)); return; }
-    setMsg(data?.message || (found ? '申请已完成。' : '已标记未找到并处理递补。'));
+    setMsg((data?.message || (found ? '申请已完成。' : '已标记未找到并处理递补。'))
+      + (noteDropped ? '（备注未保存：数据库迁移尚未执行，请执行迁移后重新备注。）' : ''));
     await load();
   }
 
@@ -85,6 +101,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
         </span>
       </div>
       <div style={{ fontSize: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', marginTop: 8 }}>{item.description}</div>
+      {item.resolution_note && <div style={{ fontSize: 12, lineHeight: 1.7, marginTop: 8, padding: '8px 10px', borderRadius: 10, background: '#f4f7fb' }}>处理备注：{item.resolution_note}</div>}
       <div className="rv-muted" style={{ marginTop: 8, lineHeight: 1.6 }}>
         提交：{new Date(item.created_at).toLocaleString()} · 日期：{item.request_date}<br />
         申请人：{item.profile_id.slice(0, 8)}…{item.contact ? ' · 联系方式：' + item.contact : ''}

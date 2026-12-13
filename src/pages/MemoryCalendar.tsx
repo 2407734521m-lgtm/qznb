@@ -54,7 +54,7 @@ export default function MemoryCalendar() {
           .in('section', ['feed', 'daily']).is('deleted_at', null)
           .gte('created_at', from).lt('created_at', to)
           .order('created_at', { ascending: true }).limit(250),
-        db.from('board_messages').select('id, title, content, created_at')
+        db.from('board_messages').select('*')
           .eq('is_admin_msg', true).is('deleted_at', null).in('audience', isInApp() ? ['all', 'app'] : ['all'])
           .or(`publish_at.is.null,publish_at.lte.${new Date().toISOString()}`)
           .gte('created_at', from).lt('created_at', to)
@@ -75,7 +75,7 @@ export default function MemoryCalendar() {
           id: 'post-' + row.id, date: localDate(row.created_at), title: row.section === 'daily' ? '日常分享' : '班级动态',
           detail: row.content || '分享了一段班级记忆', kind: 'post' as const, to: row.section === 'daily' ? '/daily' : '/feed',
         })),
-        ...(notices.data ?? []).map((row: any) => ({
+        ...(notices.data ?? []).filter((row: any) => !row.is_draft).map((row: any) => ({
           id: 'notice-' + row.id, date: localDate(row.created_at), title: row.title || '班级公告',
           detail: row.content || '发布了一条班级公告', kind: 'notice' as const, to: '/board',
         })),

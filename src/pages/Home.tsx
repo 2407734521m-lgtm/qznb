@@ -253,7 +253,7 @@ export default function Home() {
         setSubtitle(nextSubtitle);
         const nowIso = new Date().toISOString();
         const [n, l, p, b] = await Promise.all([
-          supabase.from('board_messages').select('id, title, content, created_at')
+          supabase.from('board_messages').select('*')
             .eq('is_admin_msg', true).is('deleted_at', null)
             .in('audience', isInApp() ? ['all', 'app'] : ['all'])
             .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
@@ -267,7 +267,9 @@ export default function Home() {
           supabase.rpc('my_blocked_members'),
         ]);
         if (!live) return;
-        const nextNotices = n.data ?? [];
+        // 草稿由后端 bm_sel 拦住（成员直连也读不到），这里再滤一层是防管理
+        // 员本人在首页看到自己的草稿；is_draft 列随迁移上线，迁移前为 undefined。
+        const nextNotices = ((n.data ?? []) as any[]).filter(x => !x.is_draft);
         const nextLove = ((l.data ?? []) as LovePost[]).filter(x => x.status === 'published');
         const blockedIds = new Set(((b.data ?? []) as Array<{ id: string }>).map(x => x.id));
         const nextFeed = ((p.data ?? []) as FeedPost[]).filter(x => !blockedIds.has(x.author_id));

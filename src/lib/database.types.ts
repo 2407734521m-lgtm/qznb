@@ -727,17 +727,20 @@ export type Database = {
         Row: {
           id: number
           invite_code: string | null
+          invite_code_hash: string | null
           invite_nickname: string | null
         }
         ComputedFields: never
         Insert: {
           id?: number
           invite_code?: string | null
+          invite_code_hash?: string | null
           invite_nickname?: string | null
         }
         Update: {
           id?: number
           invite_code?: string | null
+          invite_code_hash?: string | null
           invite_nickname?: string | null
         }
         Relationships: []
@@ -800,6 +803,7 @@ export type Database = {
           profile_id: string
           request_date: string
           request_type: string
+          resolution_note: string | null
           status: string
           updated_at: string
         }
@@ -813,6 +817,7 @@ export type Database = {
           profile_id: string
           request_date?: string
           request_type: string
+          resolution_note?: string | null
           status?: string
           updated_at?: string
         }
@@ -825,6 +830,7 @@ export type Database = {
           profile_id?: string
           request_date?: string
           request_type?: string
+          resolution_note?: string | null
           status?: string
           updated_at?: string
         }
@@ -927,6 +933,7 @@ export type Database = {
           expires_at: string | null
           id: number
           is_admin_msg: boolean
+          is_draft: boolean
           is_pinned: boolean
           popup_on_login: boolean
           popup_times: number
@@ -943,6 +950,7 @@ export type Database = {
           expires_at?: string | null
           id?: never
           is_admin_msg?: boolean
+          is_draft?: boolean
           is_pinned?: boolean
           popup_on_login?: boolean
           popup_times?: number
@@ -958,6 +966,7 @@ export type Database = {
           expires_at?: string | null
           id?: never
           is_admin_msg?: boolean
+          is_draft?: boolean
           is_pinned?: boolean
           popup_on_login?: boolean
           popup_times?: number
@@ -1505,6 +1514,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          ends_at: string | null
           event_at: string | null
           id: number
           location: string | null
@@ -1516,6 +1526,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          ends_at?: string | null
           event_at?: string | null
           id?: never
           location?: string | null
@@ -1526,6 +1537,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          ends_at?: string | null
           event_at?: string | null
           id?: never
           location?: string | null
@@ -1800,31 +1812,40 @@ export type Database = {
       invite_codes: {
         Row: {
           active: boolean
-          code: string
+          code_hash: string
           created_at: string
           created_by: string | null
           expires_at: string | null
           id: number
+          max_uses: number | null
           nickname: string | null
+          role: string
+          use_count: number
         }
         ComputedFields: never
         Insert: {
           active?: boolean
-          code: string
+          code_hash: string
           created_at?: string
           created_by?: string | null
           expires_at?: string | null
           id?: number
+          max_uses?: number | null
           nickname?: string | null
+          role?: string
+          use_count?: number
         }
         Update: {
           active?: boolean
-          code?: string
+          code_hash?: string
           created_at?: string
           created_by?: string | null
           expires_at?: string | null
           id?: number
+          max_uses?: number | null
           nickname?: string | null
+          role?: string
+          use_count?: number
         }
         Relationships: [
           {
@@ -3858,7 +3879,7 @@ export type Database = {
         Returns: string
       }
       admin_resolve_authorized_request: {
-        Args: { p_found: boolean; p_request_id: string }
+        Args: { p_found: boolean; p_note?: string | null; p_request_id: string }
         Returns: Json
       }
       admin_resource_usage: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -4111,8 +4132,14 @@ export type Database = {
         Returns: number
       }
       create_invite_code: {
-        Args: { new_code: string; nick: string }
-        Returns: undefined
+        Args: {
+          new_code: string
+          nick: string
+          p_expires_at?: string | null
+          p_max_uses?: number | null
+          p_role?: string
+        }
+        Returns: string
       }
       create_post_impression_poll: {
         Args: { p_options: string[]; p_post_id: number; p_question: string }
@@ -4503,6 +4530,7 @@ export type Database = {
           id: string
           request_date: string
           request_type: string
+          resolution_note: string | null
           status: string
         }[]
       }

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import DgFluidToggle from './DgFluidToggle';
 import DgSegmentedCapsule, { dgSegmentIndex } from './DgSegmentedCapsule';
+import DualDropletLens from './DualDropletLens';
 
 afterEach(() => { cleanup(); });
 
@@ -107,5 +108,17 @@ describe('DgSegmentedCapsule 分段胶囊', () => {
     const pill = container.querySelector('.dg-seg-pill') as HTMLElement;
     expect(pill.style.getPropertyValue('--dg-seg-index')).toBe('2');
     expect(container.querySelector('.dg-seg-pill-glass.is-stretching')).not.toBeNull();
+  });
+});
+
+describe('DualDropletLens 双液滴光学透镜', () => {
+  it('WebGL2 不可用时回退纯文字卡，不留空白画布', () => {
+    // jsdom 没有 WebGL2 上下文，getContext('webgl2') 返回 null。
+    const { container, getByText } = render(<DualDropletLens />);
+    expect(container.querySelector('.dg-droplet-lens')).not.toBeNull();
+    expect(container.querySelector('canvas')).toBeNull();
+    expect(getByText('Class Memory')).not.toBeNull();
+    expect(getByText('OPTICAL SDF')).not.toBeNull();
+    expect(container.querySelector('.dg-droplet-lens-fallback')).not.toBeNull();
   });
 });

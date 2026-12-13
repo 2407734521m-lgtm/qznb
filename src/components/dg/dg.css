@@ -4,8 +4,10 @@
    原版：dinggao.design 单文件演示，零外链、自包含，MIT；署名见
    THIRD_PARTY_NOTICES.md 的 Dinggao 一节（D3 批次所加）。
    落站改写：原版是全屏 WebGL2/2D Canvas 演示循环；这里只取效果本身，
-   用纯 CSS + DOM 重写为轻量实现——只动 transform/opacity、
-   禁嵌套 backdrop-blur、离屏/滚动时暂停、prefers-reduced-motion 直显。
+   落站为轻量实现（CSS/DOM 或 2D Canvas；双液滴透镜是唯一例外，按原版
+   WebGL2 SDF 着色器完整移植，用户 2026-12-13 亲批破例）——只动
+   transform/opacity、禁嵌套 backdrop-blur、离屏/滚动时暂停、
+   prefers-reduced-motion 直显。
    玻璃色值对齐 src/components/fx/glass.css 的浅玻璃 token
    （rgba(255,255,255,.86) 面 + 天青 #38bdf8/#2563eb 液体），
    但不复用 .fx-glass 类（该类按 glass.css 头注只许 Dock 与灵动岛表面使用）。
@@ -450,12 +452,67 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
   .dg-seg > button { transition: none; }
 }
 
-/* ============ D5 氛围互动：陀螺仪谐振器 / 谐振微点波场 ============
-   两件都不用 backdrop-filter（陀螺是透明 canvas，波场是 canvas 自绘），
+/* ============ D5 氛围互动：双液滴透镜 / 陀螺仪谐振器 / 谐振微点波场 ============
+   三件都不用 backdrop-filter（透镜与波场是 canvas 自绘，陀螺是透明 canvas），
    不与站内已有的毛玻璃层嵌套。
-   注：双液滴透镜（motion-dual-droplet）原定落首页标题彩蛋，因首页首屏
-   已有 WebGL 的 Iridescence、再加一个 WebGL2 上下文违反“一次只跑一个
-   WebGL 效果”红线，本批跳过不落地（见计划底稿）。 */
+   破例说明：双液滴透镜与首页首屏的 Iridescence 各占一个 WebGL 上下文，
+   同一首屏双 WebGL——用户 2026-12-13 亲批破例接回；透镜 DPR 上限 1.5、
+   离屏暂停保留。 */
+
+/* ---- 0. 双液滴光学透镜（首页标题彩蛋） ---- */
+.dg-droplet-lens {
+  position: relative;
+  z-index: 1;
+  margin: 10px 14px 4px;
+  height: 168px;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--fx-glass-border);
+  box-shadow: var(--fx-glass-shadow);
+  background: #ffffff;
+  cursor: crosshair;
+}
+
+.dg-droplet-lens canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dg-droplet-lens-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #0b0c10;
+}
+
+.dg-droplet-lens-fallback strong {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dg-droplet-lens-fallback span {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(15, 23, 42, 0.4);
+}
+
+@media (min-width: 768px) {
+  .dg-droplet-lens {
+    height: 200px;
+    margin: 12px 20px 6px;
+  }
+  .dg-droplet-lens-fallback strong {
+    font-size: 44px;
+  }
+}
 
 /* ---- 1. 陀螺仪谐振器（ThinkingOrb 思考态） ---- */
 .dg-gyro-canvas {
@@ -494,6 +551,7 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dg-droplet-lens,
   .dg-wave-band {
     cursor: default;
   }

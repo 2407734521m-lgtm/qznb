@@ -15,6 +15,7 @@ import BorderBeam from '../components/fx/BorderBeam';
 import DotGrid from '../components/fx/DotGrid';
 import Meteors from '../components/fx/Meteors';
 import Iridescence from '../components/fx/Iridescence';
+import DualDropletLens from '../components/dg/DualDropletLens';
 import NumberTicker from '../components/fx/NumberTicker';
 import ShimmerButton from '../components/fx/ShimmerButton';
 import ShinyText from '../components/fx/ShinyText';
@@ -499,6 +500,10 @@ export default function Home() {
             </button>
           )} />
       </div>
+
+      {/* Dinggao 双液滴光学透镜（motion-dual-droplet）：首页标题下方彩蛋一处。
+          与首屏 Iridescence 各占一个 WebGL 上下文——用户 2026-12-13 亲批破例接回。 */}
+      <DualDropletLens />
 
       {/* fx5（455）：hero 中文标语行换动感排版——逐字随滚动/指针拉伸倾斜呼吸，
           英文标题 302 电流描边不动；文案沿用原四词口号 */}

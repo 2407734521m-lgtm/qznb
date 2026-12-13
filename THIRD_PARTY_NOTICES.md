@@ -142,6 +142,37 @@ SOFTWARE.
   - `src/components/dg/islandFusion.ts` + `src/components/dg/DgIslandFusion.tsx` + `src/components/dg/dg.css` — 灵动岛取 smin 融球机制，以 SVG gooey（feGaussianBlur + alpha 对比）在展开/收起转场期间叠一层药丸剪影 + 拉出液滴，转场结束卸载；展开卡 248 上限与 5 根 EQ 原样不动。
 - License: MIT
 
+## uibrik — Jiggle Grid（Dock 抖动换位）
+
+- Repository: https://github.com/Malay146/uibrik
+- Component: `components/jiggle-grid/jiggle-grid.tsx`（Jiggle Grid）
+- Local adaptations:
+  - 只取“抖动换位”这个交互思路（进编辑模式 → 图标摇晃 → 拖一个、其余弹簧让位 → 松手换位、顺序立即存下），按本站重写进 `src/components/dg/dockJiggle.ts` + `src/components/FloatingDock.tsx` + `src/App.tsx`；不拷整文件，不用它的网格布局（Dock 是 4 栏横排）、不要删除功能、不引 Tailwind、不引 Motion 包（换位弹簧走本站已有的 framer-motion Reorder，抖动走纯 CSS 关键帧）。
+  - 顺序只存本机 localStorage（`qz-dock-order-v1`），不走账号；面板顺序不动；选中态跟 tab id 走。
+- License: MIT
+
+MIT License
+
+Copyright (c) 2026 uibrik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## Chat liquid-glass optical filter
 
 - Repository: https://github.com/dpawlikowski/liquid-glass

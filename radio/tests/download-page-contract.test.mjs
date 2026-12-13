@@ -36,11 +36,18 @@ test('download page inline JavaScript remains syntactically valid', () => {
   scripts.forEach(source => assert.doesNotThrow(() => new vm.Script(source)));
 });
 
-test('lx-style dock shell: four tabs in app, scan tab absent on web', () => {
+test('songguo dock: four tabs 歌单/搜索/收藏/我的，扫描只在 App 内我的页出现', () => {
   assert.match(html, /lx-dock/);
   assert.match(html, /'lxView-' \+ name/);
-  assert.match(html, /appOnly: true/);
-  assert.match(html, /if \(tab\.appOnly && !inApp\) return;/);
+  assert.match(html, /{ name: 'playlists', label: '歌单'/);
+  assert.match(html, /{ name: 'search', label: '搜索'/);
+  assert.match(html, /{ name: 'favorites', label: '收藏'/);
+  assert.match(html, /{ name: 'me', label: '我的'/);
+  assert.doesNotMatch(html, /{ name: 'scan', label: '扫描'/);
+  // 历史与扫描入口在「我的」里；扫描转换只在 App 内渲染，网页版不出现、不做假按钮
+  assert.match(html, /lxGoHistory/);
+  assert.match(html, /lxGoScan/);
+  assert.match(html, /\(inApp\s*\?/);
   assert.match(html, /lx-music-mobile/);
 });
 

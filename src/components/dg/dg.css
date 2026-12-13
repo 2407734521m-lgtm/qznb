@@ -600,7 +600,8 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
   transition: opacity 180ms ease-out;
   border: 1px solid rgba(255, 255, 255, 0.75);
   background:
-    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 42%, rgba(214, 231, 246, 0.3) 72%, rgba(255, 255, 255, 0) 100%);
+    radial-gradient(120% 120% at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.55) 42%, rgba(214, 231, 246, 0.3) 72%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(90% 55% at 50% 115%, rgba(140, 200, 255, 0.28) 0%, rgba(140, 200, 255, 0) 60%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     inset 0 -8px 16px rgba(120, 150, 190, 0.12),
@@ -608,10 +609,34 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
     0 6px 18px rgba(25, 43, 66, 0.1);
 }
 
-/* 无悬停设备（触屏）不显示透镜；reduced-motion 下放大与透镜全关。 */
-@media (hover: none) {
-  .dg-dock-lens { display: none; }
+/* 折射加强（纯 CSS，不新开 WebGL、不套 backdrop-filter）：
+   ::before 是透镜内折射——左上高光月牙 + 底部聚光；::after 是边缘
+   色散环——锥形渐变的彩虹光只留在边缘一圈（mask 掏空中间），模拟
+   Dinggao 原版 SDF 透镜的 rim 折射。两层都跟透镜本体一起淡入淡出。 */
+.dg-dock-lens::before,
+.dg-dock-lens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
 }
+.dg-dock-lens::before {
+  background:
+    radial-gradient(55% 40% at 32% 18%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(70% 38% at 50% 112%, rgba(150, 205, 255, 0.5) 0%, rgba(150, 205, 255, 0) 70%);
+}
+.dg-dock-lens::after {
+  background: conic-gradient(from 200deg,
+    rgba(255, 60, 120, 0.55), rgba(255, 190, 60, 0.45), rgba(80, 230, 170, 0.45),
+    rgba(60, 150, 255, 0.55), rgba(170, 90, 255, 0.5), rgba(255, 60, 120, 0.55));
+  -webkit-mask: radial-gradient(circle, transparent 63%, #000 69%, #000 77%, transparent 83%);
+  mask: radial-gradient(circle, transparent 63%, #000 69%, #000 77%, transparent 83%);
+  opacity: 0.6;
+}
+
+/* 触屏不再整段隐藏透镜：显隐只由 --dg-lens-opacity 控制（默认 0），
+   手指划过时才出现、松手收回；reduced-motion 下放大与透镜全关。 */
 @media (prefers-reduced-motion: reduce) {
   .dg-dock-icon { transform: none; transition: none; }
   .dg-dock-lens { display: none; }

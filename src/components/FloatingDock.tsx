@@ -14,7 +14,7 @@ import {
   jigglePhaseFor,
   moveDockTab,
 } from './dg/dockJiggle';
-import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor } from './dg/dockMagnify';
+import { DG_DOCK_LENS_PX, dockDamp, dockLensCenterX, dockMagFactor, isTouchSlide } from './dg/dockMagnify';
 import FluidGlassLayer from './fx4/FluidGlassLayer';
 import { fluidHighlightState, fluidPointerPosition } from './fx4/fx4StageHelpers';
 
@@ -100,9 +100,18 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
   const pendingRef = useRef<{ x: number; y: number; pointerType: string } | null>(null);
   // D1 Dinggao Dock：液态放大 + 透镜。放大只写各按钮的 --dg-mag（图标
   // span 做 transform: scale），透镜只写 --dg-lens-x（自身 transform 位移）
-  // 与透明度；布局、居中、滑动底片一律不动。触屏与 reduced-motion 不放大、
-  // 不显示透镜。
+  // 与透明度；布局、居中、滑动底片一律不动。鼠标悬停与手指划过都驱动放大
+  // （手指要先横移成“划过”才起效，见 touchSlideRef）；reduced-motion
+  // 与编辑模式下不放大、不显示透镜。
   const lensRef = useRef<HTMLSpanElement | null>(null);
+  /** 手指划过放大：按下点与是否已成划过（只走 ref，不经过 React state）。 */
+  const touchSlideRef = useRef<{
+    pointerId: number;
+    x0: number;
+    y0: number;
+    sliding: boolean;
+  } | null>(null);
+  const clearTouchSlide = () => { touchSlideRef.current = null; };
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tabCentersRef = useRef<Array<number | undefined>>([]);
   const navGeomRef = useRef<{ left: number; width: number } | null>(null);
@@ -336,7 +345,13 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
     const nav = navRef.current;
     if (!nav) return;
     // 编辑模式下不放大、不显示透镜：拖动时图标大小要稳定，透镜会跟拖动抢视觉。
-    const isHover = (pointerType === 'mouse' || pointerType === 'pen') && !reducedMotion && !editing;
+    // 鼠标/笔是悬停驱动；手指是划过驱动——只有横移成“划过”才放大，轻点
+    // 与竖划（滚页面）不放大。sliding 在 rAF 执行时才读 ref，不读调度时的快照。
+    const isHover =
+      ((pointerType === 'mouse' || pointerType === 'pen') ||
+        (pointerType === 'touch' && touchSlideRef.current?.sliding === true)) &&
+      !reducedMotion &&
+      !editing;
     // Dock 几何取缓存（ResizeObserver 刷新）：Dock 是 fixed 定位，滚动
     // 不改 left/width；每帧不再读 getBoundingClientRect。
     let geom = navGeomRef.current;
@@ -399,23 +414,61 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
   };
   const onDockPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
+    // 手指划过判定：横移成划过才起放大；竖向主导是滚页面，取消本次划过
+    // 跟踪（手指之后再横漂也不补放大）。轻点几乎不动，永远到不了这一步。
+    // 长按 520ms 由 App.tsx 的 moveDockLongPress 另行取消（移 10px 即取消），
+    // 两边不打架：划过取消长按、长按不触发划过放大。
+    if (e.pointerType === 'touch') {
+      const slide = touchSlideRef.current;
+      if (slide && slide.pointerId === e.pointerId && !slide.sliding) {
+        const dx = e.clientX - slide.x0;
+        const dy = e.clientY - slide.y0;
+        if (isTouchSlide(dx, dy)) slide.sliding = true;
+        else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) >= 6) clearTouchSlide();
+      }
+    }
     scheduleHighlight(e.clientX, e.clientY, e.pointerType);
   };
   const onDockPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     clearFade();
+    // 手指按下只记起点、不立刻放大（按下不动是点按/长按，不是划过）。
+    // 不调 setPointerCapture：松手的 click 必须正常落到栏目按钮上
+    // （PR #1065 教训：抢捕获会把点按重定向走）。
+    if (e.pointerType === 'touch') {
+      touchSlideRef.current = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, sliding: false };
+    }
     writeHighlight(true, e.clientX, e.clientY);
   };
   const onDockPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
     // 触摸松手后没有后续 move：高光停留片刻再缓缓回中心；鼠标悬停则继续跟随。
     if (e.pointerType !== 'touch') return;
+    clearTouchSlide();
+    // 松手透镜收回：直接复位，160/180ms 的 CSS 过渡把它收得平滑。
+    resetDockMagnification();
     clearFade();
     fadeTimerRef.current = window.setTimeout(() => writeHighlight(false), 600);
   };
-  const onDockPointerLeave = () => {
+  const onDockPointerCancel = () => {
+    clearTouchSlide();
     clearFade();
     writeHighlight(false);
     resetDockMagnification();
   };
+  const onDockPointerLeave = () => {
+    clearTouchSlide();
+    clearFade();
+    writeHighlight(false);
+    resetDockMagnification();
+  };
+
+  // 进抖动模式瞬间把透镜收回（手指按住 520ms 进编辑那一刻，划过放大即停）。
+  useEffect(() => {
+    if (!editing) return;
+    clearTouchSlide();
+    resetDockMagnification();
+    // resetDockMagnification 每渲染都新建，这里只在进/出编辑时跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
 
   useEffect(() => {
     writeHighlight(false);
@@ -577,6 +630,7 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
       onPointerMove={onDockPointerMove}
       onPointerDown={onDockPointerDown}
       onPointerUp={onDockPointerUp}
+      onPointerCancel={onDockPointerCancel}
       onPointerLeave={onDockPointerLeave}
       style={{
         position: 'fixed',
@@ -593,6 +647,9 @@ export default function FloatingDock({ items, activeItem, onItemChange, editing,
         borderRadius: 28,
         userSelect: 'none',
         WebkitUserSelect: 'none',
+        // 横向划过走指针事件驱动放大，纵向仍交给浏览器滚页面
+        // （与抖动模式按钮的 pan-y 一致；不写 pan-x，不拦横划）。
+        touchAction: 'pan-y',
       }}
     >
       <style>{TAB_CSS}</style>

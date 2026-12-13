@@ -332,3 +332,28 @@ SOFTWARE.
     wave field rewritten in pure 2D Canvas as a dot-matrix wave band on the
     Discover page (`src/pages/Discover.tsx`); pointer ripples, off-screen pause.
 - License: MIT
+
+## Dinggao — 精密阻尼旋钮 / 磁力游标精密刻度尺（D4 批次）
+
+- Site: https://dinggao.design/
+- Adapted sources (free MIT pieces, single-file demos, zero external links):
+  `motion-damped-dial.html` (precision damped dial),
+  `motion-vernier-scrubber.html` (precision magnetic vernier scrubber).
+- Local adaptations:
+  - `src/components/dg/dgDial.ts` + `src/components/dg/DgDampedDial.tsx` + `src/components/dg/dg.css` — the dial
+    ported as a real 2D Canvas control (270° arc, 60 ticks, damped needle, center % readout; no auto-play
+    keyframes — the value is controlled by the caller); wired to the island expanded-card volume
+    (`src/components/QianzhiMusicIslandActivity.tsx`), replacing the expanded-state range slider only; collapsed
+    state, mute behavior, volume echo and disabled state unchanged; `data-qz-island-no-swipe` keeps island
+    gestures from stealing the drag; `role="slider"` + arrow keys keep keyboard access; 2D canvas unavailable
+    falls back to the original range input.
+  - `src/components/dg/dgScrubber.ts` + `src/components/dg/DgVernierScrubber.tsx` + `src/components/dg/dg.css` — the
+    scrubber ported as a real 2D Canvas control (49 ticks with Gaussian proximity physics, fixed needle;
+    drag-right seeks forward per progress-bar convention, tap jumps to the tapped position); wired to the
+    fullscreen player progress (`src/components/MusicFullscreenPlayer.tsx`) under the same contract as
+    ElasticSlider (onPreview writes only a ref, onCommit seeks, onCancel, labelRef direct time-label writes);
+    the small island progress range is untouched; 2D canvas unavailable falls back to ElasticSlider.
+  - Both land on dark glass surfaces (island expanded card, fullscreen player panel), so the original dark
+    palettes are kept verbatim with transparent canvas backgrounds; off-screen/scroll pause via the shared
+    dgLoop gate, reduced-motion renders a single static frame.
+- License: MIT

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { motion } from 'framer-motion';
 import ElasticSlider from './fx/ElasticSlider';
+import DgVernierScrubber from './dg/DgVernierScrubber';
 import './MusicFullscreenPlayer.css';
 import { useScrollLock } from '../lib/useScrollLock';
 
@@ -61,6 +62,8 @@ function ControlIcon({ name }: { name: 'back10' | 'previous' | 'play' | 'pause' 
 
 export default function MusicFullscreenPlayer({ track, connected, sendCommand, onMinimize, onOpenMusic }: Props) {
   useScrollLock(true);
+  // 2D canvas 不可用时回退到原来的 ElasticSlider（DgVernierScrubber 调 onUnsupported）。
+  const [scrubberUnsupported, setScrubberUnsupported] = useState(false);
   const [smoothTime, setSmoothTime] = useState(track.currentTime);
   // 拖动草稿只存 ref（ElasticSlider 预览零重渲染）；提交/取消时才动 state。
   const seekDraftRef = useRef<number | null>(null);
@@ -165,20 +168,38 @@ export default function MusicFullscreenPlayer({ track, connected, sendCommand, o
 
         <div className="qz-music-fullscreen-progress">
           <span ref={timeLabelRef}>{formatTime(shownTime)}</span>
-          <ElasticSlider
-            min={0}
-            max={Math.max(1, duration)}
-            step={1}
-            value={Math.min(duration || 0, shownTime)}
-            onPreview={updateSeekDraft}
-            onCommit={commitSeek}
-            onCancel={cancelSeek}
-            ariaLabel="歌曲播放进度"
-            valueText={value => `${formatTime(value)} / ${formatTime(duration)}`}
-            labelRef={timeLabelRef}
-            formatLabel={value => formatTime(value)}
-            disabled={!connected || duration <= 0}
-          />
+          {scrubberUnsupported ? (
+            <ElasticSlider
+              min={0}
+              max={Math.max(1, duration)}
+              step={1}
+              value={Math.min(duration || 0, shownTime)}
+              onPreview={updateSeekDraft}
+              onCommit={commitSeek}
+              onCancel={cancelSeek}
+              ariaLabel="歌曲播放进度"
+              valueText={value => `${formatTime(value)} / ${formatTime(duration)}`}
+              labelRef={timeLabelRef}
+              formatLabel={value => formatTime(value)}
+              disabled={!connected || duration <= 0}
+            />
+          ) : (
+            <DgVernierScrubber
+              min={0}
+              max={Math.max(1, duration)}
+              step={1}
+              value={Math.min(duration || 0, shownTime)}
+              onPreview={updateSeekDraft}
+              onCommit={commitSeek}
+              onCancel={cancelSeek}
+              ariaLabel="歌曲播放进度"
+              valueText={value => `${formatTime(value)} / ${formatTime(duration)}`}
+              labelRef={timeLabelRef}
+              formatLabel={value => formatTime(value)}
+              disabled={!connected || duration <= 0}
+              onUnsupported={() => setScrubberUnsupported(true)}
+            />
+          )}
           <span>{formatTime(duration)}</span>
         </div>
 

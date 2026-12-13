@@ -1,6 +1,6 @@
 @import '../fx/glass.css';
 
-/* Dinggao 免费 MIT 动效 · dg.css（D2 控件 + D3 玻璃互动 + D5 氛围互动共用，2026-12-13）。
+/* Dinggao 免费 MIT 动效 · dg.css（D2 控件 + D3 玻璃互动 + D4 精密控件 + D5 氛围互动共用，2026-12-13）。
    原版：dinggao.design 单文件演示，零外链、自包含，MIT；署名见
    THIRD_PARTY_NOTICES.md 的 Dinggao 一节（D3 批次所加）。
    落站改写：原版是全屏 WebGL2/2D Canvas 演示循环；这里只取效果本身，
@@ -13,9 +13,9 @@
    但不复用 .fx-glass 类（该类按 glass.css 头注只许 Dock 与灵动岛表面使用）。
    颜色不新造色板：天青取 Dinggao 原版，暖橙取站内主按钮渐变。
    三方合并说明：D2（流体开关 DgFluidToggle + 分段胶囊 DgSegmentedCapsule）
-   与 D3（形变胶囊 / 轨道放大镜 / 高光指令栏）共用此文件；D5（双液滴透镜 /
-   陀螺仪谐振器 / 谐振波场）追加在文件末尾，三批类名与 keyframes 无重叠，
-   底部的暂停与减动效一节为多批共用，改动时各批同查。
+   与 D3（形变胶囊 / 轨道放大镜 / 高光指令栏）共用此文件；D4（阻尼旋钮 /
+   游标刻度尺）与 D5（双液滴透镜 / 陀螺仪谐振器 / 谐振波场）追加在文件末尾，
+   各批类名与 keyframes 无重叠，底部的暂停与减动效一节为多批共用，改动时各批同查。
    D5 的透镜/波场卡片复用 fx/glass.css 的玻璃 token（边框/阴影变量），
    故文件首行 @import 玻璃 token（只取变量，不用 .fx-glass 类）。 */
 
@@ -697,3 +697,55 @@ html.fx-scrolling .dg-seg-pill-glass.is-stretching {
 @media (prefers-reduced-motion: reduce) {
   .dg-island-fusion { display: none; }
 }
+
+/* ============ D4 精密控件：阻尼旋钮 / 游标刻度尺 ============
+   原版 motion-damped-dial / motion-vernier-scrubber（Dinggao 免费 MIT）。
+   两件都落在深色玻璃面（岛展开卡、全屏播放器面板），原版深色配色照搬，
+   画布透明、不填底；只动 transform/opacity 之外，两件都是 2D Canvas 绘制，
+   离屏/滚动暂停走共用 dgLoop 门，减动效时组件内只绘一帧。 */
+
+/* ---- 阻尼旋钮 DgDampedDial（岛展开卡音量） ---- */
+/* 96px 方形画布，放在音量行可伸缩的滑杆槽内居中；收起态槽宽为 0，画布被裁掉。 */
+.qz-island-volume-slider .dg-dial-wrap {
+  justify-self: center;
+}
+.dg-dial-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex: 0 0 96px;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dg-dial-wrap:active { cursor: grabbing; }
+.dg-dial-wrap.is-disabled { opacity: .45; cursor: default; }
+.dg-dial-wrap:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, .92);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.dg-dial-canvas { display: block; width: 96px; height: 96px; }
+/* 展开态百分比已在表盘中心，行尾的百分比文案收起，避免同一数字出现两次；
+   收起态读数仍由它显示。 */
+.qz-island-volume.is-expanded .qz-island-volume-level { display: none; }
+
+/* ---- 游标刻度尺 DgVernierScrubber（全屏播放器进度） ---- */
+.dg-scrubber-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  touch-action: none;
+  cursor: ew-resize;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dg-scrubber-wrap.is-disabled { opacity: .45; cursor: default; }
+.dg-scrubber-wrap:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, .92);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.dg-scrubber-canvas { display: block; width: 100%; height: 64px; }

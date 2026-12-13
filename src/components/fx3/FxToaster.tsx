@@ -148,7 +148,15 @@ export default function FxToaster() {
           warning: <Dot kind="warning" />,
         }}
         toastOptions={{
-          style: { background: '#ffffff', color: '#1f2a3a', border: '1px solid #e5e8ea' },
+          style: {
+            background: 'linear-gradient(145deg, rgba(255,255,255,.72), rgba(244,248,254,.72))',
+            color: '#1f2a3a',
+            border: '1px solid rgba(255,255,255,.96)',
+            backdropFilter: 'blur(16px) saturate(1.48)',
+            WebkitBackdropFilter: 'blur(16px) saturate(1.48)',
+            borderRadius: 16,
+            boxShadow: '0 12px 34px rgba(25,43,66,.16), inset 0 1px 0 #ffffff',
+          },
         }}
       />
     </div>

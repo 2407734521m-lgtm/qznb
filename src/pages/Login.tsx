@@ -14,6 +14,8 @@ import ElectricBorder from '../components/fx4/ElectricBorder';
 import CRTWarp from '../components/fx4/CRTWarp';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
+import GlassInput from '../components/glass/GlassInput';
+import GlassButton from '../components/glass/GlassButton';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import './Login.polish.css';
@@ -463,9 +465,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <p className="login-switch"><button onClick={() => { setVerifyEmail(null); setCode(''); setErr(''); }}>← 返回</button></p>
           </>) : mode === 'login' ? (<>
             <FloatField label="账号" value={ident} error={terr('ident', ident.trim() ? null : '请输入登录账号')}>
-              <InputGlow error={!!terr('ident', ident.trim() ? null : '请输入登录账号')}>
-                <input value={ident} onChange={e => { setIdent(e.target.value); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" />
-              </InputGlow>
+              {/* LiquidGlass 第一批：账号框换成 GlassInput（浮动标签与报错仍由 FloatField 负责，不重复显示）。 */}
+              <GlassInput value={ident} onChange={v => { setIdent(v); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" />
             </FloatField>
             <FloatField label="密码" value={pw} error={terr('pwLogin', pw ? null : '请输入密码')}>
               <InputGlow error={!!terr('pwLogin', pw ? null : '请输入密码')}>
@@ -491,7 +492,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <p className="login-switch">忘记密码了？<button onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>点我重置</button></p>
             <p className="login-switch">还没有账号？<button onClick={() => { setMode('reg'); setErr(''); setCode(''); setForgotSent(false); }}>去注册</button></p>
             <p className="login-switch" style={{ marginTop: 2 }}>如果登录不上<button onClick={() => setFbOpen(true)}>点我反馈</button></p>
-            {onGuestLogin && <button type="button" className="ghost" style={{ width: '100%', marginTop: 10 }} onClick={onGuestLogin}>游客登录（仅浏览）</button>}
+            {onGuestLogin && <GlassButton type="button" variant="ghost" style={{ width: '100%', marginTop: 10 }} onClick={onGuestLogin}>游客登录（仅浏览）</GlassButton>}
           </>) : mode === 'forgot' ? (<>
             <h1 style={{ fontSize: 22 }}>重置密码</h1>
             <p className="sub">找 回 密 码</p>

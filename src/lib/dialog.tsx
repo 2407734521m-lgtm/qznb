@@ -9,6 +9,7 @@ import {
 } from '../components/fx5/MorphModalPro';
 import '../components/fx3/fx3-dialog.css';
 import '../components/fx3/fx3-dialog2.css';
+import '../components/glass/glass.css';
 
 // 站内弹窗：替代浏览器原生 confirm / alert / prompt（原生弹窗样式不受控、与站点风格不符）。
 // 用法：import { confirmDialog, alertDialog, promptDialog } from '.../lib/dialog';
@@ -268,7 +269,7 @@ export function DialogHost() {
             snapshot={r.morph}
             originPoint={r.origin}
             reduceMotion={reduceMotion}
-            className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card' : 'qz-ios26-dialog-card'}
+            className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card glass-dialog-host-card' : 'qz-ios26-dialog-card glass-dialog-host-card'}
             style={cardStyle}
             onClick={e => e.stopPropagation()}
           >

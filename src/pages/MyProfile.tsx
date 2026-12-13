@@ -19,6 +19,8 @@ import { confirmDialog } from '../lib/dialog';
 import TagInput from '../components/TagInput';
 import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
 import { GearSpinIcon, LockShackleIcon } from '../components/fx6/icons/FreeFxIcons';
+import GlassInput from '../components/glass/GlassInput';
+import GlassButton from '../components/glass/GlassButton';
 
 const PROFILE_FIELDS = [['display_name', '名字', 'show_name'], ['age', '年龄', 'show_age'],
   ['personality', '性格', 'show_personality'], ['signature', '个性签名', 'show_signature'],
@@ -305,10 +307,10 @@ export default function MyProfile() {
 
   const fieldInput = (k: string, label: string, ph?: string) => (
     <label key={k}>{label}{k === 'bio'
-      ? <textarea rows={3} maxLength={1000} placeholder={ph} value={v[k] ?? ''} onChange={e => setV({ ...v, [k]: e.target.value })} />
+      ? <GlassInput multiline rows={3} maxLength={1000} placeholder={ph} value={v[k] ?? ''} onChange={val => setV({ ...v, [k]: val })} />
       : k === 'hobbies'
         ? <><TagInput value={v[k] ?? ''} onChange={val => setV({ ...v, [k]: val })} placeholder="输入爱好，按回车添加，如：篮球" /><span style={{ display: 'block', fontSize: 12, opacity: .65, marginTop: 5 }}>回车生成一个标签，最多 10 个</span></>
-        : <input value={v[k] ?? ''} maxLength={100} placeholder={ph} onChange={e => setV({ ...v, [k]: e.target.value })} />}</label>
+        : <GlassInput value={v[k] ?? ''} maxLength={100} placeholder={ph} onChange={val => setV({ ...v, [k]: val })} />}</label>
   );
 
   if (loading) return <div className="page me-page me-edit-page"><DelayedPageSkeleton /></div>;
@@ -338,9 +340,9 @@ export default function MyProfile() {
             <video src={videoUrl} controls playsInline style={{ width: '100%', borderRadius: 10, background: '#000', marginTop: 6 }} />
           )}
           <div className="row" style={{ gap: 8, marginTop: 8 }}>
-            <button type="button" className="ghost" onClick={() => videoInputRef.current?.click()}>
+            <GlassButton type="button" variant="ghost" onClick={() => videoInputRef.current?.click()}>
               {videoPath ? '重新上传视频' : '上传自我介绍视频'}
-            </button>
+            </GlassButton>
           </div>
           <input ref={videoInputRef} type="file" hidden accept="video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,video/3gpp" onChange={pickVideo} />
         </div>
@@ -350,7 +352,7 @@ export default function MyProfile() {
         <label>游戏称号</label>
         {!gprof && (<>
           <div className="mut" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>状态：未添加</div>
-          <button className="ghost" style={{ width: '100%' }} onClick={openGpick}>设置游戏称号</button>
+          <GlassButton variant="ghost" style={{ width: '100%' }} onClick={openGpick}>设置游戏称号</GlassButton>
         </>)}
         {gprof && (
           <div className="gprof">
@@ -363,8 +365,8 @@ export default function MyProfile() {
               {gprof.status === 'rejected' && '状态：需要修改，修改后可以重新发布'}
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button className="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={openGpick}>更换游戏称号</button>
-              <button className="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={clearGame}>清除</button>
+              <GlassButton variant="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={openGpick}>更换游戏称号</GlassButton>
+              <GlassButton variant="ghost" style={{ width: 'auto', padding: '8px 18px' }} onClick={clearGame}>清除</GlassButton>
             </div>
           </div>
         )}

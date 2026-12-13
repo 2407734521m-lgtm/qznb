@@ -1,0 +1,261 @@
+/**
+ * LiquidGlass 第一批 · 小件玻璃皮（纯 CSS，不开 WebGL）。
+ * 材质唯一来源是 src/components/fx/glass.css 的 --fx-glass-* token；
+ * 本文件只做两件事：① 把 token 落到本批 8 个小件的尺寸/圆角上；
+ * ② 收敛一处共享暖橙主按钮 .qz-btn-warm（替代散落的内联渐变）。
+ *
+ * 参数取舍（与原库规格对照，见 liquidglass-batch1-spec.md）：
+ * - 强玻璃面（Button / Dialog / Toaster）：沿用 token blur 24px / sat 1.48；
+ * - 小件（Input / Search / Switch / Tabs 滑块）：blur 16px + 底色 55% 不透明度
+ *   （测试页起点参数），与 token 的 24px 冲突时小件取 16px、强面取 token；
+ * - 圆角统一 26px（测试页起点）；原库 Dialog 面板 38px 本批暂不取，
+ *   待 Dialog 精修批再对齐；
+ * - 真折射只留一个试点口子：GlassButton 的 refractionPilot prop 只在宿主上
+ *   写 data-glass-refraction-pilot 属性，不接线、不开 WebGL；
+ * - 列表里不嵌套 backdrop-filter：结果列表/下拉用实色白底 + 细边框。
+ * 私信相关一律冷调清透（蓝气泡），不在此文件里写暖色；Dock 不动。
+ */
+@import '../fx/glass.css';
+
+/* 共享暖橙主按钮：linear-gradient(135deg,#de8f3e,#bf671f)，不用近黑。
+   新组件（GlassDialog 确认、GlassButton variant="warm"）一律走这个类，
+   不再写内联渐变。站内既有 7 处内联渐变（App.tsx:2197 等）本批不动，
+   后续批次再逐处替换。主站 button.pri 是浅蓝玻璃渐变，与此无关，别混。 */
+.qz-btn-warm {
+  background: linear-gradient(135deg, #de8f3e, #bf671f) !important;
+  border: 1px solid rgba(191, 103, 31, .45) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(191, 103, 31, .30), inset 0 1px 0 rgba(255, 255, 255, .35) !important;
+}
+.qz-btn-warm:active { filter: brightness(.97); }
+.qz-btn-warm:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 小件玻璃底：token 背景 + 白描边 + 上高光；blur 由 --glass-piece-blur 控制。 */
+.glass-piece {
+  --glass-piece-blur: 24px;
+  background: var(--fx-glass-bg);
+  border: 1px solid var(--fx-glass-border);
+  box-shadow: var(--fx-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-piece-blur)) saturate(var(--fx-glass-sat));
+  backdrop-filter: blur(var(--glass-piece-blur)) saturate(var(--fx-glass-sat));
+  border-radius: 26px;
+}
+.glass-piece--soft {
+  --glass-piece-blur: 16px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .55), rgba(244, 248, 254, .55));
+}
+@media (prefers-color-scheme: dark) {
+  .glass-piece {
+    background: var(--fx-glass-dark-bg);
+    border-color: var(--fx-glass-dark-border);
+    box-shadow: var(--fx-glass-dark-shadow);
+  }
+  .glass-piece--soft {
+    background: linear-gradient(145deg, rgba(38, 44, 58, .55), rgba(16, 20, 30, .55));
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-piece { background: var(--fx-glass-solid); }
+  .glass-piece--soft { background: rgba(255, 255, 255, .72); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-piece, .glass-piece--soft {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(248, 251, 255, .98);
+  }
+}
+
+/* ---- GlassButton ---- */
+.glass-btn {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  color: #172744;
+  border-radius: 999px;
+}
+.glass-btn:focus-visible { outline: 2px solid #3291ff; outline-offset: 2px; }
+.glass-btn:disabled { cursor: not-allowed; opacity: .4; }
+.glass-btn--sm { height: 32px; gap: 6px; padding: 0 16px; font-size: 13px; }
+.glass-btn--md { height: 40px; gap: 8px; padding: 0 20px; font-size: 14px; }
+.glass-btn--lg { height: 48px; gap: 8px; padding: 0 24px; font-size: 15px; }
+.glass-btn--xl { height: 64px; gap: 10px; padding: 0 32px; font-size: 18px; }
+.glass-btn--sm svg { width: 14px; height: 14px; }
+.glass-btn--md svg { width: 16px; height: 16px; }
+.glass-btn--lg svg { width: 18px; height: 18px; }
+.glass-btn--xl svg { width: 20px; height: 20px; }
+/* variant=primary 复用站内 button.pri 的浅蓝玻璃渐变（styles-ios26-liquid-glass.css），
+   这里只补圆角与字色，不另造主按钮样式。 */
+.glass-btn--primary { border-radius: 15px; }
+.glass-btn--ghost { border-radius: 13px; }
+.glass-btn--mini { height: 28px; padding: 0 12px; font-size: 12.5px; border-radius: 999px; }
+.glass-btn--warm { border-radius: 999px; }
+.glass-btn__label { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
+
+/* ---- GlassTabs ---- */
+/* 复用 dg-seg 的灰槽 + 玻璃滑块（DgSegmentedCapsule），只在外层加玻璃底。 */
+.glass-tabs { border-radius: 999px; padding: 2px; }
+.glass-tabs .dg-seg { margin-top: 0; background: transparent; box-shadow: none; }
+.glass-tabs .dg-seg > button { white-space: nowrap; }
+
+/* ---- GlassSwitch ---- */
+.glass-switch { display: inline-flex; align-items: center; gap: 10px; }
+.glass-switch__label { font-size: 14px; color: var(--qz-ink, #202733); }
+.glass-switch__desc { display: block; font-size: 12px; opacity: .65; }
+.glass-switch.is-disabled { opacity: .4; }
+
+/* ---- GlassInput ---- */
+.glass-input { position: relative; display: flex; align-items: center; width: 288px; max-width: 100%; }
+.glass-input input, .glass-input textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.glass-input textarea { resize: vertical; }
+.glass-input--sm { height: 32px; padding: 0 12px; font-size: 16px; }
+.glass-input--md { height: 40px; padding: 0 16px; font-size: 16px; }
+.glass-input--lg { height: 48px; padding: 0 18px; font-size: 16px; }
+@media (min-width: 640px) {
+  .glass-input--sm { font-size: 13px; }
+  .glass-input--md { font-size: 14px; }
+}
+.glass-input--multiline { height: auto; min-height: 40px; padding-top: 9px; padding-bottom: 9px; align-items: flex-start; }
+.glass-input:focus-within { outline: 2px solid #3291ff; outline-offset: 2px; }
+.glass-input:focus-within input, .glass-input:focus-within textarea { caret-color: #176cca; }
+.glass-input.is-disabled { opacity: .4; }
+.glass-input.is-disabled input, .glass-input.is-disabled textarea { cursor: not-allowed; }
+.glass-input__slot { display: inline-flex; align-items: center; opacity: .6; flex-shrink: 0; }
+.glass-input__slot--start { margin-right: 8px; }
+.glass-input__slot--end { margin-left: 8px; }
+.glass-input__clear {
+  flex-shrink: 0;
+  width: 24px; height: 24px;
+  margin-left: 6px;
+  border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(32, 39, 51, .08);
+  color: inherit;
+  cursor: pointer;
+}
+.glass-input__clear svg { width: 12px; height: 12px; }
+.glass-input__clear:focus-visible { outline: 2px solid #3291ff; outline-offset: 1px; }
+/* 校验抖动：Lué Studio 数值 INPUT_SHAKE（x: 0,-2,2,-2,2,0，200ms）。 */
+.glass-input--shake { animation: glass-input-shake 200ms cubic-bezier(.42, 0, 1, 1); }
+@keyframes glass-input-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px); }
+  40% { transform: translateX(2px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+.glass-input__error-pill {
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  margin-top: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(180, 67, 85, .35);
+  color: #b0404f;
+  font-size: 12.5px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(31, 42, 58, .12);
+  z-index: 5;
+}
+.glass-input__label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--qz-ink, #202733); }
+.glass-input__sr-error { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- GlassSearch ---- */
+.glass-search { position: relative; width: 320px; max-width: 100%; }
+.glass-search--full { width: 100%; }
+.glass-search__box { display: flex; align-items: center; height: 48px; padding: 0 14px; border-radius: 24px; }
+.glass-search__box:focus-within { outline: 2px solid #3291ff; outline-offset: 2px; }
+.glass-search__icon { display: inline-flex; color: #176cca; flex-shrink: 0; margin-right: 8px; }
+.glass-search__icon svg { width: 18px; height: 18px; }
+.glass-search__box input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 16px;
+}
+.glass-search__box input::placeholder { color: rgba(32, 39, 51, .45); }
+.glass-search__clear {
+  flex-shrink: 0; width: 22px; height: 22px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(32, 39, 51, .08); color: inherit; cursor: pointer;
+}
+.glass-search__clear svg { width: 11px; height: 11px; }
+.glass-search__list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 8px);
+  max-height: min(20rem, 60vh);
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid #e5e8ea;
+  box-shadow: 0 16px 42px rgba(28, 39, 55, .16);
+  z-index: 50;
+}
+.glass-search__item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  width: 100%; min-height: 44px; padding: 7px 10px;
+  border: 0; border-radius: 14px; background: transparent; color: inherit; font: inherit;
+  text-align: left; cursor: pointer;
+}
+.glass-search__item.is-active { background: rgba(32, 39, 51, .08); }
+.glass-search__item:disabled { opacity: .4; cursor: not-allowed; }
+.glass-search__item-label { font-size: 14px; line-height: 1.35; }
+.glass-search__item-desc { font-size: 12px; opacity: .6; line-height: 1.35; }
+.glass-search__empty, .glass-search__loading { padding: 12px; font-size: 13.5px; opacity: .65; text-align: center; }
+
+/* ---- GlassActionButton ---- */
+.glass-action { position: relative; overflow: visible; }
+.glass-action__letters { display: inline-flex; overflow: hidden; }
+.glass-action__letter { display: inline-block; animation: glass-letter .25s ease-out both; animation-delay: calc(var(--glass-c, 0) * .01s); }
+@keyframes glass-letter { from { opacity: 0; filter: blur(10px) brightness(0); } }
+.glass-action__icon { display: inline-flex; flex-shrink: 0; }
+.glass-action__icon svg { width: 16px; height: 16px; }
+.glass-action__spinner { animation: glass-spin .8s linear infinite; }
+@keyframes glass-spin { to { transform: rotate(360deg); } }
+.glass-action__check { stroke-dasharray: 25; stroke-dashoffset: 0; animation: glass-draw .54s cubic-bezier(.65, 0, .35, 1) .12s both; }
+@keyframes glass-draw { from { stroke-dashoffset: 25; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .glass-action__letter { animation-duration: .15s; animation-delay: 0s; filter: none; }
+}
+
+/* ---- GlassDialog ---- */
+.glass-dialog-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(4, 6, 12, .3);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  overscroll-behavior: contain;
+}
+.glass-dialog-card {
+  width: min(28rem, calc(100% - 2rem));
+  border-radius: 26px;
+  padding: 23px 22px 14px;
+  color: var(--qz-ink, #202733);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, .16), var(--fx-glass-shadow);
+}
+.glass-dialog-card--alert { width: min(20rem, calc(100% - 2rem)); }
+.glass-dialog-card--inline { position: absolute; max-height: calc(100% - 2rem); overflow-y: auto; }
+.glass-dialog-title { font-size: 17px; line-height: 22px; font-weight: 600; margin: 0 0 10px; }
+.glass-dialog-desc { font-size: 15px; line-height: 20px; opacity: .7; margin: -6px 0 0; white-space: pre-wrap; word-break: break-word; }
+.glass-dialog-body { margin-top: 12px; }
+.glass-dialog-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 18px -8px 0; padding: 0 8px; }
+.glass-dialog-actions .glass-btn { height: 48px; font-size: 15px; }
+.glass-dialog-actions .glass-btn--danger {
+  background: rgba(32, 39, 51, .08); color: #ff383c;
+}
+.glass-dialog-actions .glass-btn--danger:hover { background: rgba(32, 39, 51, .12); }
+/* DialogHost（lib/dialog.tsx）换皮：只加玻璃底与圆角，队列/确认逻辑不动。 */
+.glass-dialog-host-card {
+  border-radius: 26px !important;
+  background: var(--fx-glass-bg) !important;
+  -webkit-backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat)) !important;
+  backdrop-filter: blur(var(--fx-glass-blur)) saturate(var(--fx-glass-sat)) !important;
+}

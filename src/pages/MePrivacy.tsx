@@ -6,7 +6,7 @@ import { confirmDialog } from '../lib/dialog';
 import { resolveApproximateRegion, resolveRegionByNetwork, revokeSharedRegion, saveSharedRegion } from '../lib/location';
 import SettingsShell from '../components/SettingsShell';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
-import DgFluidToggle from '../components/dg/DgFluidToggle';
+import GlassSwitch from '../components/glass/GlassSwitch';
 
 // 与编辑资料页隐私折叠栏同一批开关、同一张 profile_privacy 表（2026-11-07 从设置页拆成独立子页）。
 const ROWS: [string, string][] = [
@@ -227,14 +227,14 @@ export default function MePrivacy() {
         return (
           <label key={flag} className="qz-sub-row" style={idLocked ? { opacity: 0.55 } : undefined}>
             <span>{label}{idLocked && <small style={{ display: 'block', fontSize: 11, opacity: 0.75 }}>先开启游戏称号公开</small>}</span>
-            <DgFluidToggle checked={checked} disabled={!loaded || idLocked} onChange={() => void toggle(flag)} ariaLabel={label} />
+            <GlassSwitch checked={checked} disabled={!loaded || idLocked} onChange={() => void toggle(flag)} ariaLabel={label} />
           </label>
         );
       }) : null}
       <div className="qz-settings-subsection">
         <p>表白墙：开启后，新发布的表白默认匿名；关闭后，新帖子显示你的昵称。只影响新帖子，老帖子保持原样。</p>
         <label className="qz-sub-row"><span>表白墙隐藏姓名</span>
-          <DgFluidToggle checked={priv.hide_love_wall_name !== false} disabled={!loaded} onChange={() => void toggle('hide_love_wall_name')} ariaLabel="表白墙隐藏姓名" />
+          <GlassSwitch checked={priv.hide_love_wall_name !== false} disabled={!loaded} onChange={() => void toggle('hide_love_wall_name')} ariaLabel="表白墙隐藏姓名" />
         </label>
       </div>
 

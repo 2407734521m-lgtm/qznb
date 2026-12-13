@@ -15,6 +15,8 @@ import SwipeToDelete, { showUndoToast } from '../components/SwipeToDelete';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
 import { readCachedUserPreferences } from '../lib/userPreferences';
 import { stripRichText } from '../lib/richText';
+import GlassTabs from '../components/glass/GlassTabs';
+import GlassSearch from '../components/glass/GlassSearch';
 
 type Friend = {
   id: string;
@@ -1295,23 +1297,37 @@ export default function Friends() {
       {/* 私信 / 消息切换常显：原来私信区加了 chatcn-hidden 把整条藏掉，
           消息区只能靠 ?tab=notifications 直链进入，页内点不进去；
           2026-12-13 用户定把「消息」移到私聊页，这里就是它的入口，
-          未读红点沿用现有的 unreadNotificationCount，不新增表与字段。 */}
-      <div className="im-primary-tabs" role="tablist" aria-label="消息分类">
-        <span aria-hidden="true" className={'im-primary-thumb' + (section === 'notifications' ? ' right' : '')} />
-        <button type="button" role="tab" aria-selected={section === 'private'} className={section === 'private' ? 'on' : ''}
-          onClick={() => { setSection('private'); setQuery(''); }}>私信</button>
-        <button type="button" role="tab" aria-selected={section === 'notifications'} className={section === 'notifications' ? 'on' : ''}
-          onClick={() => { setSection('notifications'); setQuery(''); void loadNotifications(); }}>
-          消息{unreadNotificationCount > 0 && <i className="im-primary-unread" aria-label={unreadNotificationCount + ' 条未读消息'} />}
-        </button>
-      </div>
+          未读红点沿用现有的 unreadNotificationCount，不新增表与字段。
+          LiquidGlass 第一批：换成 GlassTabs（dg-seg 玻璃滑块），切换时
+          统一清搜索词的逻辑不动。 */}
+      <GlassTabs
+        options={[
+          { value: 'private', label: '私信' },
+          {
+            value: 'notifications',
+            label: '消息',
+            badge: unreadNotificationCount > 0
+              ? <i className="im-primary-unread" aria-label={unreadNotificationCount + ' 条未读消息'} />
+              : undefined,
+          },
+        ]}
+        value={section}
+        onChange={next => {
+          if (next === 'private') { setSection('private'); setQuery(''); }
+          else { setSection('notifications'); setQuery(''); void loadNotifications(); }
+        }}
+        label="消息分类"
+      />
 
-      <label className="chatcn-inbox-search">
-        <span className="chatcn-search-icon"><ChatInboxIcon name="search" /></span>
-        <input value={query} onChange={e => setQuery(e.target.value)}
-          placeholder={section === 'private' ? '搜索聊天' : '搜索消息标题或内容'}
-          aria-label={section === 'private' ? '搜索聊天' : '搜索系统消息'} />
-      </label>
+      {/* LiquidGlass 第一批：收件箱搜索换成 GlassSearch（过滤模式，无下拉；
+          过滤逻辑仍走 query/searchTerm，不动目录搜索 RPC）。 */}
+      <GlassSearch
+        query={query}
+        onQueryChange={setQuery}
+        label={section === 'private' ? '搜索聊天' : '搜索系统消息'}
+        placeholder={section === 'private' ? '搜索聊天' : '搜索消息标题或内容'}
+        className="glass-search--full"
+      />
 
       {section === 'private' ? (
         <>

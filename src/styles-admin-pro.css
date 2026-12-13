@@ -1193,3 +1193,65 @@
     max-width: none;
   }
 }
+
+/* ---------- 内容型页签 B4（feat/admin-fill-all-b4） ----------
+   版式来源（只取版式不搬代码）：
+   - TryGhost/Ghost（约 56.0k stars，MIT）：发布流程——草稿 / 定时 /
+     已发布 / 已过期四态 + 顶部汇总卡；公告页照此排。
+   - payloadcms/payload（约 46.2k stars，MIT）：内容集合管理——集合
+     切换 chips + 搜索 + 状态药丸 + 行内操作；内容管理页照此排。
+   - discourse/discourse（约 48.2k stars，GPL-2.0）：审核队列——待审
+     核优先 + 逐条处置；表白墙队列结构照此排。
+   - Refine 工单详情（约 36.1k stars，MIT）：面板 + 状态药丸 + 逐条
+     处理区；表白墙 / 歌声墙的逐条卡片照此排。
+   - Reloops-App/Reloops（AGPL-3.0）：音频审阅——左侧播放区 + 右侧
+     元数据与审核操作；歌声墙卡片照此排。
+   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+.admin-shell-v3 .admin-pro-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.admin-shell-v3 .admin-pro-media-grid img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+}
+.admin-shell-v3 .admin-pro-media-grid video {
+  width: 100%;
+  grid-column: 1 / -1;
+  border-radius: 10px;
+  background: #f2f4f7;
+  max-height: 320px;
+  display: block;
+}
+.admin-shell-v3 .admin-pro-song-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.admin-shell-v3 .admin-pro-song-media,
+.admin-shell-v3 .admin-pro-song-meta {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.admin-shell-v3 .admin-pro-song-wave audio {
+  width: 100%;
+  display: block;
+}
+.admin-shell-v3 .admin-pro-song-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .admin-shell-v3 .admin-pro-song-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

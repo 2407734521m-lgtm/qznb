@@ -1,4 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
+import { sendBroadcastWake } from '../lib/broadcastWake';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
@@ -502,6 +503,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     );
     setBusy(false);
     if (error) { setMsg('发布失败：' + adminErrorMessage(error)); return; }
+    // 立即发布的才叫醒在线成员：定时发布的 starts_at 还没到，成员现在轮询也
+    // 看不到，到点后靠 60 秒轮询领取。发信号失败不影响发布（函数内部静默）。
+    if (!startsAtIso) void sendBroadcastWake();
     await alog('broadcast_post', { kind, audience, exp_days: days, targets: audience === 'selected' ? selectedIds.length : 0, starts_at: startsAtIso });
     setTitle(''); setBody(''); setButtonLabel('知道了'); setOptionsText(''); setSelectedIds([]); setExp('0');
     setImageUrl(''); setActionUrl(''); setActionLabel('查看详情'); setVisualStyle('standard'); setMaxImpressions('1'); setRepeatIntervalHours('24');

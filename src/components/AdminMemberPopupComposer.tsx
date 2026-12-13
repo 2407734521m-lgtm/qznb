@@ -1,4 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
+import { sendBroadcastWake } from '../lib/broadcastWake';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog } from '../lib/dialog';
@@ -306,6 +307,9 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
       return;
     }
 
+    // 单独弹窗没有定时发布，insert 成功就叫醒该成员（信号不带收件人，
+    // 所有在线成员收到后都跑一次轮询，只有收件人能领到这条定向广播）。
+    void sendBroadcastWake();
     await alog('broadcast_post', {
       kind: composerKind,
       audience: 'selected',

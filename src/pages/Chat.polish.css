@@ -3639,7 +3639,6 @@
   font-size: 26px !important;
   line-height: 1 !important;
 }
-.im-page .im-timer { display: none !important; }
 .im-page .im-input-wrap {
   display: flex !important;
   flex: 1 1 0% !important;
@@ -7202,9 +7201,9 @@
 }
 .im-page.im-page .im-composer .im-plus,
 .im-page.im-page .im-composer .im-timer {
-  width: 44px !important;
-  min-width: 44px !important;
-  height: 44px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
   border-radius: 50% !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

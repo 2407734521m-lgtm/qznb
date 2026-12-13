@@ -1,6 +1,7 @@
 import './fx4-staggered.css';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
+import { BurgerXIcon } from '../fx6/micro/FreeFxMicro';
 import {
   groupMenuByCategory,
   menuGroupSequenceIndex,
@@ -41,7 +42,7 @@ export function StaggeredMenuToggle({ open, onToggle, controlsId }: {
       onClick={onToggle}
     >
       全部入口
-      <span className="fx4-staggered-chevron" aria-hidden="true">⌄</span>
+      <BurgerXIcon open={open} />
     </button>
   );
 }

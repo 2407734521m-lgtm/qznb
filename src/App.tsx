@@ -5,6 +5,15 @@ import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigati
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { LiquidGlass } from 'simple-liquid-glass';
 import FloatingDock from './components/FloatingDock';
+import {
+  clampDockOffset,
+  DOCK_HEIGHT_PX,
+  DOCK_OFFSET_STORAGE_KEY,
+  dockWidthFor,
+  hasDraggedBeyondThreshold,
+  parseDockOffset,
+} from './components/dg/dockDrag';
+import type { DockOffset } from './components/dg/dockDrag';
 import CodeInput from './components/CodeInput';
 import { LiquidGlassScene } from 'simple-liquid-glass/backdrop';
 import { EASE } from './lib/motion';
@@ -685,12 +694,69 @@ function Shell() {
     window.setTimeout(() => { dockLongPressTriggered.current = false; }, 800);
   };
   const handleDockClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
+    if (dockDraggedRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      dockDraggedRef.current = false;
+      return;
+    }
     if (!dockLongPressTriggered.current) return;
     event.preventDefault();
     event.stopPropagation();
     dockLongPressTriggered.current = false;
   };
   useEffect(() => () => clearDockLongPress(), []);
+  // Dock 拖动（2026-12-13 用户令加）：按住拖动换位置，偏移量存 localStorage，
+  // 刷新/重进保留；手势与长按/点按在 wrapper 这一处仲裁。
+  const [dockOffset, setDockOffset] = useState<DockOffset>(() => {
+    try {
+      const stored = parseDockOffset(localStorage.getItem(DOCK_OFFSET_STORAGE_KEY));
+      return clampDockOffset(stored, window.innerWidth, window.innerHeight, dockWidthFor(window.innerWidth), DOCK_HEIGHT_PX);
+    } catch {
+      return { dx: 0, dy: 0 };
+    }
+  });
+  const [dockDragging, setDockDragging] = useState(false);
+  const dockDragRef = useRef<{ pointerId: number; startX: number; startY: number; startOffset: DockOffset } | null>(null);
+  const dockDraggedRef = useRef(false);
+  const resetDockOffset = () => {
+    try { localStorage.removeItem(DOCK_OFFSET_STORAGE_KEY); } catch { /* 偏好清除失败不影响导航 */ }
+    setDockOffset({ dx: 0, dy: 0 });
+  };
+  const startDockDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (dockCollapsed || event.button !== 0) return;
+    dockDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startOffset: dockOffset };
+  };
+  const moveDockDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = dockDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!dockDragging) {
+      if (!hasDraggedBeyondThreshold(drag.startX, drag.startY, event.clientX, event.clientY)) return;
+      // 拖动开始：取消长按、捕获指针；放大/透镜由 dragging prop 关掉。
+      clearDockLongPress();
+      dockLongPressTriggered.current = false;
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* 没有捕获也照常拖 */ }
+      setDockDragging(true);
+    }
+    // safe-area 的 env() JS 读不到，夹住时按 0 保守算，上下各留 8px 边距。
+    setDockOffset(clampDockOffset(
+      { dx: drag.startOffset.dx + event.clientX - drag.startX, dy: drag.startOffset.dy + event.clientY - drag.startY },
+      window.innerWidth, window.innerHeight,
+      dockWidthFor(window.innerWidth), DOCK_HEIGHT_PX,
+    ));
+  };
+  const endDockDrag = (commit: boolean) => {
+    const wasDragging = dockDragging;
+    dockDragRef.current = null;
+    if (!wasDragging) return;
+    if (commit) {
+      try { localStorage.setItem(DOCK_OFFSET_STORAGE_KEY, JSON.stringify(dockOffset)); } catch { /* 偏好保存失败不影响导航 */ }
+    }
+    setDockDragging(false);
+    // 松手后的 click 由 handleDockClickCapture 按这个标记拦掉。
+    dockDraggedRef.current = true;
+    window.setTimeout(() => { dockDraggedRef.current = false; }, 300);
+  };
   // Dock 点按预热：手指按下（或桌面悬停）时就开始取目标页的分块，
   // 切页的退出动画 300ms 内分块多半已在路上，Suspense 不用从零等。
   // Dock 按钮没有路由属性，用 aria-label 对回 TABS 找目标页。
@@ -1947,12 +2013,12 @@ function Shell() {
       {!isAdminPage && !isChatPage && !isImmersivePage && !keyboardOpen && (
         <div
           className={`qz-ios26-dock-host dock-side-${dockSide}`}
-          onPointerDown={(event) => { preloadDockTabFromEvent(event); startDockLongPress(event); }}
+          onPointerDown={(event) => { preloadDockTabFromEvent(event); startDockLongPress(event); startDockDrag(event); }}
           onMouseOver={preloadDockTabFromEvent}
-          onPointerMove={moveDockLongPress}
-          onPointerUp={clearDockLongPress}
+          onPointerMove={(event) => { moveDockLongPress(event); moveDockDrag(event); }}
+          onPointerUp={() => { clearDockLongPress(); endDockDrag(true); }}
           onPointerLeave={clearDockLongPress}
-          onPointerCancel={clearDockLongPress}
+          onPointerCancel={() => { clearDockLongPress(); endDockDrag(true); }}
           onContextMenu={handleDockContextMenu}
           onClickCapture={handleDockClickCapture}
         >
@@ -1974,6 +2040,8 @@ function Shell() {
                 if (target && !isTabActive(target.to, loc.pathname)) nav(target.to);
               }}
               reducedMotion={reduce}
+              offset={dockOffset}
+              dragging={dockDragging}
             />
           )}
         </div>
@@ -2046,6 +2114,9 @@ function Shell() {
                   </button>
                   <button type="button" onClick={() => { setDockSide(side => side === 'left' ? 'right' : 'left'); setDockMoreOpen(false); }}>
                     切换停靠位置
+                  </button>
+                  <button type="button" onClick={() => { resetDockOffset(); setDockMoreOpen(false); }}>
+                    Dock 复位
                   </button>
                   <button type="button" onClick={() => setDockMoreOpen(false)}>关闭</button>
                 </div>

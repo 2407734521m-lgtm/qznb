@@ -138,3 +138,78 @@
   .login-card button { transition: none !important; }
   .login-card button.pri:not(:disabled):hover { transform: none !important; }
 }
+
+/* 登录改版（2026-12-13，用户点选）：
+ * 版式取 GitHub 星标最高的 shadcn/ui（130,498★，MIT）的 login-01：居中卡片、
+ * 顶部小 logo、标题 + 一行中性副标题、账号/密码、主按钮、底部切换链接。
+ * 只换样式：登录/注册/找回/验证/游客的逻辑、字段与校验一个没动；不加学校、
+ * 班级号等 13 班元素；主按钮仍走本站暖橙，不用 shadcn 的近黑按钮。
+ * 毛玻璃取 GitHub 的 rdev/liquid-glass-react（6,940★，MIT）的磨砂玻璃质感，
+ * 只用它的纯 CSS 一档（半透明白 + backdrop-filter 模糊 + 描边 + 内高光），
+ * 不引 WebGL、不装新包，手机上只有这一处 backdrop-filter。
+ * 背景是静态浅色渐变，无动画、无动态背景；用户自己上传的背景图仍可正常用。
+ * 这里的规则要压过 styles.css:604（白底 !important）与 styles-dock-rdev.css
+ *（2026-11-07 的全屏白纸片），所以用 .login-wrap .login-card + !important，
+ * 本文件随 Login 懒加载、后于全局样式注入，同权重下后加载者胜。
+ * 静态渐变底则由 styles-liquid-backdrop.css 与 styles-ios26-liquid-glass.css
+ * 的 .login-flow 提供，本文件不再重复定义。 */
+.login-wrap {
+  align-items: flex-start !important;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left)) !important;
+}
+.login-wrap .login-card {
+  width: min(400px, 100%) !important;
+  max-width: 400px !important;
+  min-height: auto !important;
+  margin-block: auto !important;
+  border: 1px solid rgba(255, 255, 255, .85) !important;
+  border-radius: 24px !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .72), rgba(240, 246, 255, .58)) !important;
+  box-shadow: 0 24px 64px rgba(39, 58, 91, .16), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
+  backdrop-filter: blur(22px) saturate(1.4) !important;
+  padding: clamp(26px, 5vw, 32px) clamp(20px, 4.4vw, 28px) !important;
+}
+.login-wrap .login-card .login-head { text-align: center; margin-bottom: 4px; }
+.login-wrap .login-card .login-mark {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3a4d6d, #22304a);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  box-shadow: 0 8px 20px rgba(34, 48, 74, .28), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.login-wrap .login-card .login-head h1 { text-align: center; }
+.login-wrap .login-card .login-head .sub {
+  text-align: center;
+  margin-bottom: 18px;
+  letter-spacing: .02em;
+}
+.login-wrap .login-card input:not([type="checkbox"]):not([type="range"]):not([type="file"]) {
+  background: rgba(255, 255, 255, .8) !important;
+  border-color: rgba(31, 42, 58, .14) !important;
+}
+@media (max-width: 520px) {
+  .login-wrap .login-card {
+    border-radius: 22px !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.3) !important;
+    backdrop-filter: blur(16px) saturate(1.3) !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .login-wrap .login-card {
+    background: #ffffff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

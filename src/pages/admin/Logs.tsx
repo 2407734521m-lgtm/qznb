@@ -1,6 +1,7 @@
 import { adminErrorMessage } from '../../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../auth';
 import { mut, bucket14 } from './shared';
 import OptionSheet from '../../components/OptionSheet';
 import AdminProTable from '../../components/admin-pro/AdminProTable';
@@ -108,17 +109,75 @@ function detailRows(detail: unknown): [string, string][] {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 100;
+// wo55-003/wo55-004：导出文件名里的当天日期（本地 YYYY-MM-DD）。
+const todayStamp = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+// wo55-008/wo55-010：剪贴板写失败时（部分 WebView 不放行）用隐藏 textarea 兜底。
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+// wo55-003/wo55-004：Blob 下载（文件名含当天日期）。
+function downloadBlob(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export default function Logs() {
+  const { session } = useAuth();
+  // wo55-002：当前登录管理员的 id（Supabase Auth 用户 id，与 actor 同口径）。
+  const myId = session?.user?.id ?? null;
   const [logs, setLogs] = useState<Log[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [actorFilter, setActorFilter] = useState('all');
-  const [timeFilter, setTimeFilter] = useState<'all' | 'today' | '7d'>('all');
+  // wo55-001：时间筛选新增 '30d'（近 30 天）。
+  const [timeFilter, setTimeFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
   const [loadError, setLoadError] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<Log | null>(null);
+  // wo55-006：排序（最新在前 / 最早在前），切换后重新取数。
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  // wo55-007：每页加载量，切换后重新取数。
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // wo55-012：操作种类 chip 选中的操作代码（null = 不筛选），再点一次取消。
+  const [actionChip, setActionChip] = useState<string | null>(null);
+  // wo55-009：详情摘要已展开全部字段的行 id 集合。
+  const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
+  // wo55-010：刚复制过编号的行 id（按钮文案短暂变“已复制”）。
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  // wo55-008：详情抽屉里刚复制过详情 JSON 的标志。
+  const [detailCopied, setDetailCopied] = useState(false);
+  // wo55-005：表格的搜索框与操作筛选药丸是 AdminProTable 内部 state，
+  // 清除全部筛选时用 key 重挂表格来清掉它们。
+  const [tableKey, setTableKey] = useState(0);
 
   const resolveNames = useCallback(async (rows: Log[]) => {
     const ids = [...new Set(rows.flatMap(l => [l.actor, l.target]).filter((x): x is string => !!x && UUID_RE.test(x)))];
@@ -129,12 +188,14 @@ export default function Logs() {
     setNames(prev => ({ ...prev, ...map }));
   }, []);
 
+  // wo55-006/wo55-007：order 与 range 都跟随排序 / 每页加载量 state；
+  // 排序或每页量一变，fetchPage 身份变化，下方 effect 重新从头取数。
   const fetchPage = useCallback(async (from: number) => {
     const { data, error } = await supabase.from('admin_audit_logs').select('id, actor, action, target, detail, created_at')
-      .order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
+      .order('created_at', { ascending: sortOrder === 'asc' }).range(from, from + pageSize - 1);
     if (error) throw new Error(adminErrorMessage(error));
     return (data ?? []) as Log[];
-  }, []);
+  }, [pageSize, sortOrder]);
 
   useEffect(() => {
     let alive = true;
@@ -144,7 +205,7 @@ export default function Logs() {
         if (!alive) return;
         setLoadError('');
         setLogs(rows);
-        setHasMore(rows.length === PAGE_SIZE);
+        setHasMore(rows.length === pageSize);
         await resolveNames(rows);
       } catch {
         // 查询失败不要显示「暂无记录」空态，那会误导管理员以为没有日志（审计 FIX-4-6）。
@@ -160,7 +221,7 @@ export default function Logs() {
     try {
       const rows = await fetchPage(logs.length);
       setLogs(prev => [...prev, ...rows]);
-      setHasMore(rows.length === PAGE_SIZE);
+      setHasMore(rows.length === pageSize);
       await resolveNames(rows);
     } catch {
       setLoadError('加载更多日志失败，请稍后重试。');
@@ -184,16 +245,20 @@ export default function Logs() {
   }, [logs, names]);
 
   // 操作人 / 时间筛选先作用于已加载记录，再交给表格做搜索 + 操作筛选。
+  // wo55-001：近 30 天按当天 0 点往前推 29 天；wo55-012：chip 选中的操作种类再筛一层。
   const baseRows = useMemo(() => logs.filter(l => {
     if (actorFilter !== 'all' && l.actor !== actorFilter) return false;
+    if (actionChip && l.action !== actionChip) return false;
     if (timeFilter !== 'all') {
       const dayStart = new Date();
       dayStart.setHours(0, 0, 0, 0);
-      const since = timeFilter === 'today' ? dayStart.getTime() : dayStart.getTime() - 6 * 864e5;
+      const since = timeFilter === 'today' ? dayStart.getTime()
+        : timeFilter === '7d' ? dayStart.getTime() - 6 * 864e5
+        : dayStart.getTime() - 29 * 864e5;
       if (new Date(l.created_at).getTime() < since) return false;
     }
     return true;
-  }), [logs, actorFilter, timeFilter]);
+  }), [logs, actorFilter, timeFilter, actionChip]);
 
   const personName = (id: string | null) => (id ? names[id] || id : '');
 
@@ -206,10 +271,75 @@ export default function Logs() {
     return logs.filter(l => new Date(l.created_at).getTime() >= since).length;
   }, [logs]);
 
+  // wo55-003：导出当前筛选结果（baseRows，即时间/操作人/操作种类筛选后的已加载记录）为 CSV。
+  // 列：时间、操作、操作人、对象、详情摘要；文件名含当天日期。
+  function exportCsv() {
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['时间', '操作', '操作人', '对象', '详情摘要'].map(csvCell).join(','),
+      ...baseRows.map(l => [
+        (l.created_at || '').slice(0, 16).replace('T', ' '),
+        actionLabel(l.action),
+        l.actor ? personName(l.actor) : '',
+        l.target ? personName(l.target) : '',
+        detailRows(l.detail).map(([k, v]) => `${k}：${v}`).join('；'),
+      ].map(csvCell).join(',')),
+    ];
+    downloadBlob(`\uFEFF${lines.join('\r\n')}`, `操作日志-${todayStamp()}.csv`, 'text/csv');
+  }
+
+  // wo55-004：导出当前筛选结果为 JSON（同口径，含原始 detail）。
+  function exportJson() {
+    const payload = baseRows.map(l => ({
+      id: l.id,
+      created_at: l.created_at,
+      action: l.action,
+      action_label: actionLabel(l.action),
+      actor: l.actor,
+      actor_name: l.actor ? personName(l.actor) : null,
+      target: l.target,
+      target_name: l.target ? personName(l.target) : null,
+      detail: l.detail,
+    }));
+    downloadBlob(JSON.stringify(payload, null, 2), `操作日志-${todayStamp()}.json`, 'application/json');
+  }
+
+  // wo55-005：一键清除全部筛选（时间、操作人、操作种类 chip、排序、每页量回到初始值；
+  // 表格内部的搜索框与操作筛选药丸通过 tableKey 重挂清掉）。
+  function clearAllFilters() {
+    setTimeFilter('all');
+    setActorFilter('all');
+    setActionChip(null);
+    setSortOrder('desc');
+    setPageSize(DEFAULT_PAGE_SIZE);
+    setTableKey(k => k + 1);
+  }
+
+  // wo55-010：复制该条日志 id，按钮文案短暂变“已复制”。
+  async function copyLogId(id: number) {
+    if (await copyText(String(id))) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(current => (current === id ? null : current)), 1500);
+    }
+  }
+
+  // wo55-009：详情摘要展开 / 收起全部字段。
+  function toggleExpandRow(id: number) {
+    setExpandedRows(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // wo55-008：换一条日志打开抽屉时，把“已复制”提示复位。
+  useEffect(() => { setDetailCopied(false); }, [selected]);
+
   return (
     <div className="admin-logs-page">
       <div className="admin-pro-stat-grid">
-        <AdminStatCard label="已加载日志" value={logs.length} unit="条" hint="每次加载 100 条，向后翻页继续取" />
+        <AdminStatCard label="已加载日志" value={logs.length} unit="条" hint={`每次加载 ${pageSize} 条，向后翻页继续取`} />
         <AdminStatCard label="今日" value={todayCount} unit="条" hint="今日已记录的操作" spark={bucket14(logs)} />
         <AdminStatCard label="近 7 天" value={last7Count} unit="条" hint="近 7 天已加载记录中的操作" />
         <AdminStatCard label="操作种类" value={actionCounts.length} unit="种" hint="已加载记录里出现过的操作代码" />
@@ -221,22 +351,67 @@ export default function Logs() {
             <h3 className="admin-pro-panel-title">操作日志</h3>
             <p className="admin-pro-panel-sub">日志仅管理员可见，只追加、不可删除或修改；密码、密钥类字段已打码显示。</p>
           </div>
-          <span className="admin-pro-panel-count">共 {logs.length} 条（已加载）</span>
+          {/* wo55-011：筛选结果计数（时间/操作人/操作种类筛选后 vs 已加载总量；
+              表格内的搜索框与操作药丸会再筛一层，表格自带“共 N 条”）。 */}
+          <span className="admin-pro-panel-count">筛选后 {baseRows.length} 条 / 已加载 {logs.length} 条</span>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {([['all', '全部时间'], ['today', '今天'], ['7d', '近 7 天']] as const).map(([value, label]) => (
+            {/* wo55-001：时间筛选加「近 30 天」。 */}
+            {([['all', '全部时间'], ['today', '今天'], ['7d', '近 7 天'], ['30d', '近 30 天']] as const).map(([value, label]) => (
               <button key={value} className={'mini' + (timeFilter === value ? '' : ' ghost')} aria-pressed={timeFilter === value} onClick={() => setTimeFilter(value)}>{label}</button>
             ))}
           </div>
           <OptionSheet title="按操作人筛选" value={actorFilter} options={actorOptions} onChange={setActorFilter}
             buttonText={actorFilter === 'all' ? '全部操作人' : (names[actorFilter] || actorFilter.slice(0, 8))}
             buttonStyle={{ minWidth: 140, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5, justifyContent: 'space-between' }} />
+          {/* wo55-002：只看我的操作（取不到当前登录用户 id 时置灰并提示，不硬编 id；再点一次取消）。 */}
+          <button
+            className={'mini' + (actorFilter !== 'all' && myId !== null && actorFilter === myId ? '' : ' ghost')}
+            aria-pressed={myId !== null && actorFilter === myId}
+            disabled={!myId}
+            title={myId ? '只看当前登录管理员的操作' : '未取到当前登录用户，无法按本人筛选'}
+            onClick={() => setActorFilter(actorFilter === myId ? 'all' : (myId ?? 'all'))}
+          >只看我的操作</button>
+          {/* wo55-006：排序切换（最新在前 / 最早在前）。 */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {([['desc', '最新在前'], ['asc', '最早在前']] as const).map(([value, label]) => (
+              <button key={value} className={'mini' + (sortOrder === value ? '' : ' ghost')} aria-pressed={sortOrder === value} onClick={() => setSortOrder(value)}>{label}</button>
+            ))}
+          </div>
+          {/* wo55-007：每页加载量（站内 OptionSheet，切换后重新加载）。 */}
+          <OptionSheet title="每页加载量" value={String(pageSize)}
+            options={[50, 100, 200].map(n => ({ value: String(n), label: `每页 ${n} 条` }))}
+            onChange={value => setPageSize(Number(value) || DEFAULT_PAGE_SIZE)}
+            buttonText={`每页 ${pageSize} 条`}
+            buttonStyle={{ minWidth: 120, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5, justifyContent: 'space-between' }} />
+          {/* wo55-003/wo55-004：导出当前筛选结果。 */}
+          <button className="mini ghost" onClick={exportCsv}>导出 CSV</button>
+          <button className="mini ghost" onClick={exportJson}>导出 JSON</button>
+          {/* wo55-005：一键清除全部筛选。 */}
+          <button className="mini ghost" onClick={clearAllFilters}>清除全部筛选</button>
         </div>
+
+        {/* wo55-012：操作种类统计 chips（操作名 + 数量），点某个种类即按该操作筛选，再点一次取消。 */}
+        {actionCounts.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+            <span style={{ fontSize: 13, color: '#555d68' }}>操作种类：</span>
+            {actionCounts.map(([action, count]) => (
+              <button
+                key={action}
+                className={'mini' + (actionChip === action ? '' : ' ghost')}
+                aria-pressed={actionChip === action}
+                onClick={() => setActionChip(actionChip === action ? null : action)}
+              >{actionLabel(action)} {count}</button>
+            ))}
+          </div>
+        )}
 
         {loadError && <p style={mut}>{loadError}</p>}
         <AdminProTable<Log>
+          key={tableKey}
+          pageSize={pageSize}
           columns={[
             {
               key: 'created_at', label: '时间',
@@ -255,17 +430,33 @@ export default function Logs() {
             { key: 'target', label: '对象', render: l => <span>{l.target ? personName(l.target) : '—'}</span> },
             {
               key: 'detail', label: '详情摘要',
-              render: l => (
-                <div className="admin-pro-detail-list">
-                  {detailRows(l.detail).slice(0, 2).map(([key, value], i) => (
-                    <div key={i} className="admin-pro-detail-row"><span>{key}</span><span>{value}</span></div>
-                  ))}
-                </div>
-              ),
+              // wo55-009：默认只显示前 2 行 detail，点展开显示全部 detail 行（上限 30 行不变）。
+              render: l => {
+                const rows = detailRows(l.detail);
+                const expanded = expandedRows.has(l.id);
+                return (
+                  <div className="admin-pro-detail-list">
+                    {(expanded ? rows : rows.slice(0, 2)).map(([key, value], i) => (
+                      <div key={i} className="admin-pro-detail-row"><span>{key}</span><span>{value}</span></div>
+                    ))}
+                    {rows.length > 2 && (
+                      <button className="mini ghost" onClick={() => toggleExpandRow(l.id)}>
+                        {expanded ? '收起' : `展开全部字段（共 ${rows.length} 行）`}
+                      </button>
+                    )}
+                  </div>
+                );
+              },
             },
             {
               key: 'actions', label: '操作',
-              render: l => <button className="mini ghost" onClick={() => setSelected(l)}>查看详情</button>,
+              // wo55-010：行操作区加「复制编号」。
+              render: l => (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button className="mini ghost" onClick={() => setSelected(l)}>查看详情</button>
+                  <button className="mini ghost" onClick={() => void copyLogId(l.id)}>{copiedId === l.id ? '已复制' : '复制编号'}</button>
+                </div>
+              ),
             },
           ]}
           rows={baseRows}
@@ -282,7 +473,7 @@ export default function Logs() {
         {hasMore && (
           <div style={{ textAlign: 'center', marginTop: 12 }}>
             <button className="mini" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '加载中…' : '加载更多（已加载 ' + logs.length + ' 条）'}</button>
-            <p className="admin-pro-panel-note">筛选只作用于已加载的记录；点加载更多会继续向后取 100 条。</p>
+            <p className="admin-pro-panel-note">筛选只作用于已加载的记录；点加载更多会继续向后取 {pageSize} 条。</p>
           </div>
         )}
       </section>
@@ -296,7 +487,21 @@ export default function Logs() {
                 <div className="admin-pro-sheet-title">{actionLabel(selected.action)}</div>
                 <div className="admin-pro-cell-sub">{selected.action} · #{selected.id}</div>
               </div>
-              <button type="button" className="mini ghost" aria-label="关闭详情" onClick={() => setSelected(null)}>关闭</button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {/* wo55-008：复制该条日志 detail 的 JSON 文本，复制后按钮文案短暂变“已复制”
+                    （本页无 setMsg/toast 口径，故用按钮文案反馈；失败时文案不变）。 */}
+                <button
+                  type="button"
+                  className="mini ghost"
+                  onClick={async () => {
+                    if (await copyText(JSON.stringify(selected.detail ?? {}, null, 2))) {
+                      setDetailCopied(true);
+                      setTimeout(() => setDetailCopied(false), 1500);
+                    }
+                  }}
+                >{detailCopied ? '已复制' : '复制详情 JSON'}</button>
+                <button type="button" className="mini ghost" aria-label="关闭详情" onClick={() => setSelected(null)}>关闭</button>
+              </div>
             </div>
             <div className="admin-pro-sheet-meta">
               <div>时间：{(selected.created_at || '').slice(0, 16).replace('T', ' ')}</div>

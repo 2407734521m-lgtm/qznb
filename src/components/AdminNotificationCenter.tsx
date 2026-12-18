@@ -21,6 +21,9 @@ const typeLabels: Record<string, string> = {
   love: '表白', love_wall: '表白墙', system: '系统', feedback: '反馈进度',
 };
 
+// wo55-023 跳转路径常用预设（站内相对路径，点选填入，仍可手动改）。
+const linkPresets = ['/me/notifications', '/discover', '/board', '/events', '/chat'];
+
 // Pro 重做：通知中心是站内通知的收件箱（发 + 查记录），版式借
 // chatwoot/chatwoot 的收件箱（约 41.4k stars）：顶部汇总卡可点切换
 // 全部 / 未读 / 已读 + 搜索 + 按日期分组的列表，未读药丸 + 归档只隐藏
@@ -43,6 +46,17 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [sending, setSending] = useState(false);
   // BoardUI 式收件箱：归档只隐藏本次查看、不删数据、不改已读状态，刷新后恢复。
   const [archivedIds, setArchivedIds] = useState<string[]>([]);
+  // wo55-013 按通知类型筛选：'all' 或 typeLabels 的键，未分类用 '__unknown__'。
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  // wo55-014 按日期范围筛选。
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'yesterday' | 'last7'>('all');
+  // wo55-015 排序：最新在前 / 最早在前。
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  // wo55-016 分页：第 1 页起，每页 20 / 50 / 全部。
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<20 | 50 | 'all'>(20);
+  // wo55-019 正文展开状态：逐条受控，展开/收起全部按钮批量改写本页条目。
+  const [bodyExpanded, setBodyExpanded] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +103,25 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     read: rows.filter(n => n.is_read).length,
   }), [rows]);
 
+  // wo55-013 各类型数量（从现有 typeLabels 派生，未分类单计）。
+  const typeCounts = useMemo(() => {
+    const next: Record<string, number> = Object.fromEntries(Object.keys(typeLabels).map(k => [k, 0]));
+    let unknown = 0;
+    rows.forEach(n => {
+      const key = n.type || '';
+      if (key && key in next) next[key] += 1;
+      else unknown += 1;
+    });
+    return { byType: next, unknown };
+  }, [rows]);
+
+  // wo55-026 今日新增数（按本地日期零点起算，与日期筛选同一口径）。
+  const todayCount = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    return rows.filter(n => n.created_at && new Date(n.created_at).getTime() >= start.getTime()).length;
+  }, [rows]);
+
   const filteredPeople = useMemo(() => {
     const q = recipientQuery.trim().toLocaleLowerCase();
     return people.filter(p => !q || [p.username, p.display_name, p.real_name, p.id]
@@ -105,6 +138,17 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return;
     }
     setSelectedRecipients(current => [...current, id]);
+  }
+
+  // wo55-024 收件人全选 / 清空已选：全选受 100 人上限约束，超限按现有口径提示。
+  function selectAllRecipients() {
+    if (!people.length) return setMsg('成员名单尚未成功加载，或目前没有已加入成员，暂不能发送。');
+    if (people.length > 100) {
+      setSelectedRecipients(people.slice(0, 100).map(p => p.id));
+      setMsg('指定收件人最多 100 个，已选前 100 位成员。');
+      return;
+    }
+    setSelectedRecipients(people.map(p => p.id));
   }
 
   async function sendNotification() {
@@ -143,20 +187,122 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     await load();
   }
 
+  // wo55-013/014/015 筛选 + 排序（分页前）：类型、日期范围、已读状态、搜索、排序。
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    return rows.filter(n => {
+    const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
+    const today = startOf(new Date());
+    const list = rows.filter(n => {
       if (archivedIds.includes(String(n.id))) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
+      if (typeFilter !== 'all') {
+        if (typeFilter === '__unknown__') {
+          if (n.type && n.type in typeLabels) return false;
+        } else if (n.type !== typeFilter) return false;
+      }
+      if (dateFilter !== 'all') {
+        const t = n.created_at ? startOf(new Date(n.created_at)) : 0;
+        if (dateFilter === 'today' && t < today) return false;
+        if (dateFilter === 'yesterday' && (t < today - 864e5 || t >= today)) return false;
+        if (dateFilter === 'last7' && t < today - 6 * 864e5) return false;
+      }
       if (!q) return true;
       const p = profiles[n.profile_id];
       return [n.title, n.body, n.type, n.profile_id, p?.username, p?.display_name, p?.real_name]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(q);
     });
-  }, [rows, profiles, filter, query, archivedIds]);
+    list.sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return sortOrder === 'desc' ? tb - ta : ta - tb;
+    });
+    return list;
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder]);
 
-  // 按日期分组（今天 / 昨天 / 更早），组内仍按时间倒序；未读角标沿用现有 is_read 口径。
+  // wo55-016 切换筛选或排序后回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize]);
+
+  // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
+  const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paged = useMemo(() => {
+    if (pageSize === 'all') return shown;
+    return shown.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  }, [shown, pageSize, currentPage]);
+
+  // wo55-017 导出当前筛选结果为 CSV：时间、类型、标题、接收成员、已读状态。
+  function exportCsv() {
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const lines = [['时间', '类型', '标题', '接收成员', '已读状态'].map(escapeCell).join(',')];
+    shown.forEach(n => {
+      const p = profiles[n.profile_id];
+      lines.push([
+        n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知',
+        typeLabels[n.type || ''] || n.type || '未分类',
+        n.title || '（无标题）',
+        p?.display_name || p?.real_name || p?.username || n.profile_id || '未知',
+        n.is_read ? '已读' : '未读',
+      ].map(escapeCell).join(','));
+    });
+    const today = new Date();
+    const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '通知中心-' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg('已导出当前筛选的 ' + shown.length + ' 条通知为 CSV。');
+  }
+
+  // wo55-018 单条通知复制标题 + 正文（剪贴板不可用时用临时文本域兜底）。
+  async function copyNotice(n: Notice) {
+    const text = (n.title || '（无标题）') + (n.body ? '\n' + n.body : '');
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('已复制该条通知的标题与正文。');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制该条通知的标题与正文。');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
+  // wo55-020 批量归档：归档当前筛选结果里的全部已读通知，只进 archivedIds。
+  function archiveAllRead() {
+    const readIds = shown.filter(n => n.is_read).map(n => String(n.id));
+    if (!readIds.length) return setMsg('当前筛选结果里没有已读通知可归档。');
+    setArchivedIds(prev => [...new Set([...prev, ...readIds])]);
+    setMsg('已归档当前筛选结果里的 ' + readIds.length + ' 条已读通知（仅本次查看隐藏，不删数据、不改已读状态）。');
+  }
+
+  // wo55-019 展开全部正文 / 收起全部：批量改写当前页有正文条目的展开状态。
+  const pagedBodyIds = paged.filter(n => n.body).map(n => String(n.id));
+  const allBodyExpanded = pagedBodyIds.length > 0 && pagedBodyIds.every(id => bodyExpanded[id]);
+  function toggleExpandAll() {
+    const next = !allBodyExpanded;
+    setBodyExpanded(prev => {
+      const copy = { ...prev };
+      pagedBodyIds.forEach(id => { copy[id] = next; });
+      return copy;
+    });
+  }
+
+  // 按日期分组（今天 / 昨天 / 更早），只对当前页条目分组；组内顺序沿用当前排序。
   const grouped = useMemo(() => {
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
@@ -165,14 +311,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       { label: '昨天', items: [] },
       { label: '更早', items: [] },
     ];
-    shown.forEach(n => {
+    paged.forEach(n => {
       const t = n.created_at ? startOf(new Date(n.created_at)) : 0;
       if (t >= today) groups[0].items.push(n);
       else if (t >= today - 864e5) groups[1].items.push(n);
       else groups[2].items.push(n);
     });
     return groups.filter(g => g.items.length > 0);
-  }, [shown]);
+  }, [paged]);
 
   return <section className="admin-notifications-page">
     <div className="admin-pro-panel">
@@ -193,7 +339,23 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             <label htmlFor="admin-notice-recipient-query">搜索收件成员</label>
             <input id="admin-notice-recipient-query" value={recipientQuery} onChange={e => setRecipientQuery(e.target.value)} placeholder="搜索昵称、用户名…" />
           </div>
-          <div style={{ color: '#7a6a55', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</div>
+          {/* wo55-024 全选 / 清空已选（全选受 100 人上限约束）。 */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="mini ghost" onClick={selectAllRecipients}>全选</button>
+            <button type="button" className="mini ghost" onClick={() => setSelectedRecipients([])}>清空已选</button>
+            <span style={{ color: '#7a6a55', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</span>
+          </div>
+          {/* wo55-025 已选收件人 chips：点 × 逐个移除，不用重进列表取消。 */}
+          {selectedRecipients.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {selectedRecipients.map(id => {
+              const person = people.find(p => p.id === id);
+              const name = person?.display_name || person?.real_name || person?.username || id.slice(0, 8);
+              return <span key={id} className="admin-pro-chip is-active" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {name}
+                <button type="button" aria-label={'移除收件人 ' + name} onClick={() => setSelectedRecipients(current => current.filter(value => value !== id))} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, lineHeight: 1, fontSize: 13 }}>×</button>
+              </span>;
+            })}
+          </div>}
           <div className="admin-pro-list" style={{ maxHeight: 150, overflowY: 'auto' }}>
             {filteredPeople.map(person => <label key={person.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={selectedRecipients.includes(person.id)} onChange={() => toggleRecipient(person.id)} />
@@ -204,16 +366,24 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           </div>
         </>}
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
-          <label htmlFor="admin-notice-title">通知标题 · 最多 120 字</label>
+          {/* wo55-022 标题实时字数 x/120。 */}
+          <label htmlFor="admin-notice-title">通知标题 · 最多 120 字 <span style={{ color: '#7a6a55', fontWeight: 400 }}>{noticeTitle.length}/120</span></label>
           <input id="admin-notice-title" value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} maxLength={120} placeholder="通知标题（最多 120 字）" />
         </div>
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
-          <label htmlFor="admin-notice-body">通知正文 · 最多 2000 字</label>
+          {/* wo55-022 正文实时字数 x/2000。 */}
+          <label htmlFor="admin-notice-body">通知正文 · 最多 2000 字 <span style={{ color: '#7a6a55', fontWeight: 400 }}>{noticeBody.length}/2000</span></label>
           <textarea id="admin-notice-body" value={noticeBody} onChange={e => setNoticeBody(e.target.value)} maxLength={2000} rows={4} placeholder="通知正文（最多 2000 字）" style={{ width: '100%', resize: 'vertical' }} />
         </div>
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
           <label htmlFor="admin-notice-link">站内跳转路径</label>
           <input id="admin-notice-link" value={noticeLink} onChange={e => setNoticeLink(e.target.value)} maxLength={300} placeholder="站内跳转路径，例如 /me/notifications" />
+          {/* wo55-023 跳转路径常用预设 chips：点选填入输入框，仍可手动改。 */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            {linkPresets.map(preset => <button key={preset} type="button"
+              className={['admin-pro-chip', noticeLink === preset ? 'is-active' : ''].join(' ')}
+              aria-pressed={noticeLink === preset} onClick={() => setNoticeLink(preset)}>{preset}</button>)}
+          </div>
         </div>
         <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
           <button className="pri" style={{ width: 'auto', padding: '10px 22px', opacity: sending ? .6 : 1 }} disabled={sending} onClick={() => void sendNotification()}>{sending ? '发送中…' : '确认发送站内通知'}</button>
@@ -225,6 +395,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       <AdminStatCard label="最近记录" value={counts.all} unit="条" hint="最近最多 200 条" onClick={() => setFilter('all')} />
       <AdminStatCard label="未读" value={counts.unread} unit="条" hint="点卡只看未读" onClick={() => setFilter('unread')} />
       <AdminStatCard label="已读" value={counts.read} unit="条" hint="点卡只看已读" onClick={() => setFilter('read')} />
+      {/* wo55-026 今日新增卡：点卡按今天筛选（与 wo55-014 联动）。 */}
+      <AdminStatCard label="今日新增" value={todayCount} unit="条" hint="点卡只看今天" onClick={() => { setDateFilter('today'); setPage(1); }} />
     </div>
 
     <div className="admin-pro-panel">
@@ -249,6 +421,46 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         ] as const).map(([v, label, count]) => <button key={v} type="button"
           className={['admin-pro-chip', filter === v ? 'is-active' : ''].join(' ')}
           aria-pressed={filter === v} onClick={() => setFilter(v)}>{label} {count}</button>)}
+      </div>
+      {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">
+        <button type="button" className={['admin-pro-chip', typeFilter === 'all' ? 'is-active' : ''].join(' ')}
+          aria-pressed={typeFilter === 'all'} onClick={() => setTypeFilter('all')}>全部类型 {counts.all}</button>
+        {Object.entries(typeLabels).map(([key, label]) => <button key={key} type="button"
+          className={['admin-pro-chip', typeFilter === key ? 'is-active' : ''].join(' ')}
+          aria-pressed={typeFilter === key} onClick={() => setTypeFilter(key)}>{label} {typeCounts.byType[key] || 0}</button>)}
+        {typeCounts.unknown > 0 && <button type="button"
+          className={['admin-pro-chip', typeFilter === '__unknown__' ? 'is-active' : ''].join(' ')}
+          aria-pressed={typeFilter === '__unknown__'} onClick={() => setTypeFilter('__unknown__')}>未分类 {typeCounts.unknown}</button>}
+      </div>
+      {/* wo55-014 按日期范围筛选 chips：全部 / 今天 / 昨天 / 近 7 天。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }} role="group" aria-label="按日期范围筛选">
+        {([
+          ['all', '全部日期'],
+          ['today', '今天'],
+          ['yesterday', '昨天'],
+          ['last7', '近 7 天'],
+        ] as const).map(([v, label]) => <button key={v} type="button"
+          className={['admin-pro-chip', dateFilter === v ? 'is-active' : ''].join(' ')}
+          aria-pressed={dateFilter === v} onClick={() => setDateFilter(v)}>{label}</button>)}
+        {/* wo55-015 排序切换：最新在前 / 最早在前。 */}
+        <button type="button" className="admin-pro-chip is-active" aria-pressed={sortOrder === 'desc'}
+          onClick={() => setSortOrder(value => value === 'desc' ? 'asc' : 'desc')}
+          title="点击切换排序">{sortOrder === 'desc' ? '最新在前 ↓' : '最早在前 ↑'}</button>
+      </div>
+      {/* wo55-016 每页条数选择（按钮 chips，不用原生 select）+ wo55-017 导出 + wo55-019 展开全部 + wo55-020 批量归档已读。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+        <span style={{ color: '#7a6a55', fontSize: 12 }}>每页</span>
+        {([
+          [20, '20'],
+          [50, '50'],
+          ['all', '全部'],
+        ] as const).map(([v, label]) => <button key={String(v)} type="button"
+          className={['admin-pro-chip', pageSize === v ? 'is-active' : ''].join(' ')}
+          aria-pressed={pageSize === v} onClick={() => setPageSize(v)}>{label}</button>)}
+        <button type="button" className="mini ghost" onClick={exportCsv} disabled={!shown.length}>导出 CSV（{shown.length} 条）</button>
+        <button type="button" className="mini ghost" onClick={toggleExpandAll} disabled={!pagedBodyIds.length}>{allBodyExpanded ? '收起全部' : '展开全部正文'}</button>
+        <button type="button" className="mini ghost" onClick={archiveAllRead} disabled={!shown.some(n => n.is_read)}>批量归档已读</button>
       </div>
       <p className="admin-pro-panel-note">最近最多 200 条记录；发送操作只新增站内通知，不修改或删除历史通知。</p>
     </div>
@@ -276,7 +488,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
               <button type="button" className="mini ghost" onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
             </div>
           </div>
-          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
+          {/* wo55-018 复制标题 + 正文；wo55-021 有 link 时新页签打开站内路径。 */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+            <button type="button" className="mini ghost" onClick={() => void copyNotice(n)}>复制</button>
+            {n.link && <button type="button" className="mini ghost" onClick={() => window.open(n.link as string, '_blank', 'noopener,noreferrer')}>打开链接</button>}
+          </div>
+          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}
+            open={bodyExpanded[String(n.id)] ?? false}
+            onToggle={e => setBodyExpanded(prev => ({ ...prev, [String(n.id)]: e.currentTarget.open }))}>
             <summary style={{ cursor: 'pointer', color: '#1677ff', fontSize: 12 }}>展开通知内容</summary>
             <p className="admin-pro-cell-text" style={{ marginTop: 6 }}>{n.body}</p>
           </details>}
@@ -295,5 +514,11 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         </div>
       </div>
     ))}
+    {/* wo55-016 分页：上一页 / 下一页 + 页码「第 X 页 / 共 Y 页」。 */}
+    {loaded && shown.length > 0 && <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 16 }}>
+      <button type="button" className="mini ghost" disabled={currentPage <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>上一页</button>
+      <span style={{ color: '#7a6a55', fontSize: 12 }}>第 {currentPage} 页 / 共 {totalPages} 页（共 {shown.length} 条）</span>
+      <button type="button" className="mini ghost" disabled={currentPage >= totalPages} onClick={() => setPage(value => Math.min(totalPages, value + 1))}>下一页</button>
+    </div>}
   </section>;
 }

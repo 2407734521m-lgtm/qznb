@@ -3,21 +3,28 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DUST_REMOVE,
   disintegrateElement,
   isWebGL2Available,
   prefersReducedMotion,
 } from './disintegrate';
 
-/**
- * 粒子库桩：remove() 一律抛错，模拟 SnapDOM 快照失败。
- * 只有快照失败那条测试会走到这里（其余测试在 WebGL2 不可用时
- * 就走淡出降级，根本不加载粒子库）。
- */
+/** 粒子库桩的状态：默认 remove() 成功（调 detach、返回已完成的 finished），
+ * 快照失败那条测试把 throwOnRemove 打开。 */
+const mockState = vi.hoisted(() => ({
+  throwOnRemove: false,
+  removeCalls: [] as Array<{ target: unknown; options: { effect?: unknown; detach?: (el: unknown) => void } }>,
+}));
+
 vi.mock('vanilla-disintegrate/snapdom', () => ({
   default: class MockDisintegrator {
     constructor(_options: unknown) {}
-    remove(): never {
-      throw new Error('snapshot failed (mock)');
+    remove(target: unknown, options: { effect?: unknown; detach?: (el: unknown) => void }) {
+      mockState.removeCalls.push({ target, options });
+      if (mockState.throwOnRemove) throw new Error('snapshot failed (mock)');
+      // 真库在布局释放时调 detach 提交；桩里同步调，等价可观测。
+      options.detach?.(target);
+      return { finished: Promise.resolve() };
     }
   },
   configureParticleContexts: vi.fn(),
@@ -27,15 +34,22 @@ vi.mock('vanilla-disintegrate/snapdom', () => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  mockState.throwOnRemove = false;
+  mockState.removeCalls = [];
   document.body.innerHTML = '';
 });
 
-/** jsdom 的 matchMedia 桩：默认不减弱动效。 */
-function stubMatchMedia(reducedMotion: boolean) {
+/** jsdom 的 matchMedia 桩：默认不减弱动效、不粗指针。 */
+function stubMatchMedia(reducedMotion: boolean, coarse = false) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: query === '(prefers-reduced-motion: reduce)' ? reducedMotion : false,
+      matches:
+        query === '(prefers-reduced-motion: reduce)'
+          ? reducedMotion
+          : query === '(pointer: coarse)'
+            ? coarse
+            : false,
       media: query,
       onchange: null,
       addListener: () => {},
@@ -135,6 +149,7 @@ describe('disintegrateElement 快照失败', () => {
     stubMatchMedia(false);
     stubRect(200, 80);
     stubWebGL2Available();
+    mockState.throwOnRemove = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = document.createElement('div');
     document.body.appendChild(el);
@@ -143,5 +158,62 @@ describe('disintegrateElement 快照失败', () => {
     await expect(disintegrateElement(el, { onCommit })).resolves.toBeUndefined();
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+/** 上游 dust 原文：DUST_REMOVE 与 vanilla-disintegrate@1.6.1 的
+ * src/presets.ts dust 条目逐字一致（17 个字段）；改了任何一个值，
+ * 这条就失败，逼着抄原文、不许自创数值。 */
+describe('DUST_REMOVE 与上游 dust 预设一致', () => {
+  it('17 个字段逐字等于上游原文', () => {
+    expect(DUST_REMOVE).toEqual({
+      particleSize: 'auto',
+      alphaThreshold: 0,
+      curve: 'settle',
+      duration: 850,
+      stagger: 130,
+      horizontalDrift: 70,
+      horizontalTravel: [40, 190],
+      verticalTravel: [-210, -30],
+      convergence: 0,
+      swirl: 34,
+      endScale: 0.55,
+      rotation: [0, 0],
+      release: 'left',
+      releaseRandomness: 0.22,
+      fadeStart: 0.3,
+      waveTurns: 1,
+      layoutRelease: 0.6,
+    });
+  });
+});
+
+/** 手机粗指针不再走 particleSize 6 的大粒子分支：粗指针也调同一个
+ * 上游 dust effect（桩里 createParticleEffect 返回的那个对象），
+ * 提交恰好一次。 */
+describe('disintegrateElement 粗指针也走上游细尘', () => {
+  function stubWebGL2Available() {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          getExtension: () => ({ loseContext: () => {} }),
+        }) as any,
+    );
+    expect(isWebGL2Available()).toBe(true);
+  }
+
+  it('粗指针照样传 effect、不再按指针改参数，提交恰好一次', async () => {
+    stubMatchMedia(false, true);
+    stubRect(200, 80);
+    stubWebGL2Available();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const onCommit = vi.fn();
+    await expect(disintegrateElement(el, { onCommit })).resolves.toBeUndefined();
+    expect(mockState.removeCalls).toHaveLength(1);
+    // 传了 effect（之前细指针分支根本不传 effect，粗指针分支传的是
+    // particleSize 6 的现拼 effect）；现在两边都是同一个上游 dust effect。
+    expect(mockState.removeCalls[0].options.effect).toEqual({});
+    expect(onCommit).toHaveBeenCalledTimes(1);
   });
 });

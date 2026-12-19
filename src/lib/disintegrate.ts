@@ -14,14 +14,49 @@
  * 5. 动画收尾超时（2.5s）→ 不再等它，先放行后续流程。
  *
  * 批量：同时跑的动画按 40ms 错开起播（9 条一起删也不一次全爆），
- * WebGL2 上下文池上限 2 个；手机（粗指针）用放宽的取样步长与更紧的
- * 渲染预算，粒子数自然封顶。无声音、无 Tailwind、无新增动画引擎。
+ * WebGL2 上下文池上限 2 个。手机与桌面走同一份上游 dust 细尘，
+ * 不再按指针粗细改粒子大小。无声音、无 Tailwind、无新增动画引擎。
  *
  * 体积：粒子库（vanilla-disintegrate + SnapDOM，约 428KB / gzip 146KB）
  * 用动态 import 懒加载，只在第一次点删时才下载，不进三个页面的首屏分块。
  */
 import type Disintegrator from 'vanilla-disintegrate/snapdom';
-import type { FallbackEffectDefinition } from 'vanilla-disintegrate/snapdom';
+import type {
+  EffectDefinition,
+  FallbackEffectDefinition,
+  ParticleOptions,
+} from 'vanilla-disintegrate/snapdom';
+
+/**
+ * 上游 dust 预设原文照抄（vanilla-disintegrate@1.6.1，MIT）：
+ * node_modules/vanilla-disintegrate/dist/particles.js 的 particlePresets.dust，
+ * 上游仓库：https://github.com/uvarov-frontend/vanilla-disintegrate
+ * （src/presets.ts，dust 条目，17 个字段逐字一致）。
+ *
+ * 手机也不再覆盖：particleSize 按上游默认 'auto'（库内自适应取样），
+ * renderQuality 不写、走库默认的资源受限 auto 档。之前手机分支把
+ * particleSize 强行改成 6 + 收紧渲染预算，粒子变大变稀，蓝色气泡
+ * 碎成大块蓝方块往上飘，就是录屏里那个效果。
+ */
+export const DUST_REMOVE: ParticleOptions = {
+  particleSize: 'auto',
+  alphaThreshold: 0,
+  curve: 'settle',
+  duration: 850,
+  stagger: 130,
+  horizontalDrift: 70,
+  horizontalTravel: [40, 190],
+  verticalTravel: [-210, -30],
+  convergence: 0,
+  swirl: 34,
+  endScale: 0.55,
+  rotation: [0, 0],
+  release: 'left',
+  releaseRandomness: 0.22,
+  fadeStart: 0.3,
+  waveTurns: 1,
+  layoutRelease: 0.6,
+};
 
 /** dust 预设标称时长 850ms；任务要求 700–900ms，直接用预设值。 */
 export const DISINTEGRATE_DURATION_MS = 850;
@@ -61,6 +96,8 @@ type DisintegratorModule = typeof import('vanilla-disintegrate/snapdom');
 
 let sharedDisintegrator: Disintegrator | null = null;
 let sharedModule: DisintegratorModule | null = null;
+/** 上游 dust 原文建成的一次性 effect：所有指针共用，建一次、复用到底。 */
+let sharedEffect: EffectDefinition | null = null;
 let loadPromise: Promise<Disintegrator | null> | null = null;
 
 /** 懒加载粒子库：失败返回 null，调用方走淡出降级；失败不缓存，下次可重试。 */
@@ -71,6 +108,7 @@ async function loadDisintegrator(): Promise<Disintegrator | null> {
       .then((mod) => {
         mod.configureParticleContexts({ maxContexts: 2, maxIdleContexts: 1 });
         sharedModule = mod;
+        sharedEffect = mod.createParticleEffect({ remove: DUST_REMOVE });
         sharedDisintegrator = new mod.default({
           preset: 'dust',
           // 无声：不拉音频、不做音频预备。
@@ -89,15 +127,6 @@ async function loadDisintegrator(): Promise<Disintegrator | null> {
       });
   }
   return loadPromise;
-}
-
-/** 粗指针（手机/平板）用更大的粒子、更紧的渲染预算，粒子数自然封顶。 */
-function isCoarsePointer(): boolean {
-  try {
-    return window.matchMedia('(pointer: coarse)').matches;
-  } catch {
-    return false;
-  }
 }
 
 /** 是否要求减弱动效：是则跳过粒子，直接提交。 */
@@ -207,30 +236,18 @@ export async function disintegrateElement(
     }
     try {
       const disintegrator = await loadDisintegrator();
-      if (!disintegrator || !sharedModule) {
+      if (!disintegrator || !sharedModule || !sharedEffect) {
         // 分块加载失败：记一条可观测的警告，退回淡出，提交仍执行。
         console.warn('[disintegrate] particle chunk failed to load, falling back to fade');
         await fadeOut(element);
         commitOnce();
         return;
       }
-      const operation = isCoarsePointer()
-        ? disintegrator.remove(element, {
-            effect: sharedModule.createParticleEffect({
-              remove: {
-                ...sharedModule.particlePresets.dust,
-                // 手机取样步长放宽：粒子更大、更少。
-                particleSize: 6,
-                renderQuality: {
-                  maxSourcePixels: 1_000_000,
-                  maxSourceDimension: 1024,
-                  maxRenderPixels: 2_000_000,
-                },
-              },
-            }),
-            detach: commitOnce,
-          })
-        : disintegrator.remove(element, { detach: commitOnce });
+      // 手机与桌面同一份上游 dust 细尘，不再按指针粗细改参数。
+      const operation = disintegrator.remove(element, {
+        effect: sharedEffect,
+        detach: commitOnce,
+      });
       const timeout = new Promise<void>((resolve) => {
         setTimeout(resolve, FINISH_TIMEOUT_MS);
       });

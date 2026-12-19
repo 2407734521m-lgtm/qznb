@@ -212,4 +212,18 @@ describe('裸链接缩短显示（2026-12-19 录屏 B4）', () => {
     expect(out).toContain('>官网</a>');
     expect(out).not.toContain('qianzhi.pw/signature/</a>');
   });
+
+  it('录屏原样粘贴：抖音分享全文（含【】标题 + 两段拼接 + 超长链接）也只显示缩短版', () => {
+    // 2026-12-19 22:26 录屏里的原样粘贴：两段分享文案拼在一起，第一段
+    // 以 NWZ:/ 口令收尾，第二段是 3.02 复制打开抖音 + 超长链接。之前
+    // 整段以原文塞进蓝气泡，气泡几十行高、盖住日期小牌。
+    const paste =
+      'NWZ:/ @C.Uy 03/26 3.02 复制打开抖音，看看【善策-UI设计的图文作品】毛玻璃后台三页，甲 方看完不说话直接打款。工作台、看 … https://www.iesdouyin.com/share/note/7712434763935668883/?region=CN&mid=764150211721153418&u_code=f3habmeml23k47&did=MS4wLjABAAAAkDk-p_NS6gYpEu0Hb-q4PrIFYQY2dhcPv4gvw1DQGOKIW2vVV0n3dP6Tz7ds2ar&lid=MS4wLjABAAAAAp4ngnPMk1eO5xoNyOdzckbiYWLwiPshgAJbklF1Vo-3LuzN0DiHIFWIKpIt2CbI&with_sec_did=1&video_share_track_ver=&titleType=title&schema_type=37&share_sign=0dMdnZoaINjDiSw126B8r8FxOZlafm9dxyzRuI_4xP-7c-';
+    const out = html(paste);
+    expect(out).toContain('href="https://www.iesdouyin.com/share/note/7712434763935668883/?region=CN');
+    expect(out).toContain('www.iesdouyin.com/sh');
+    expect(out).toContain('…');
+    expect(out).not.toContain('>https://www.iesdouyin.com/share/note/7712434763935668883/');
+    expect(out).not.toContain('share_sign=0dMdnZoaINjDiSw126B8r8FxOZlafm9dxyzRuI_4xP-7c-</a>');
+  });
 });

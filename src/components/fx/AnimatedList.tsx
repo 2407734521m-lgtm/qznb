@@ -6,6 +6,12 @@ import type { CSSProperties, KeyboardEventHandler, MouseEventHandler, ReactNode 
  * 列表逐条入场（AnimatedList）：Magic UI AnimatedList 思路的 framer-motion 版。
  * 容器进视口后条目依次浮现，stagger 只给前 12 条（之后同时出现，避免长列表等太久）；
  * prefers-reduced-motion 时无位移直接显示。条目按 key 挂载动画，列表追加新条目时旧条目不重播。
+ *
+ * 注意：默认 whileInView + once 只触发一次，之后追加的条目挂载时父级不会再触发，
+ * 新条目会一直卡在 hidden（opacity: 0）——首页帖子墙哨兵自动加载就是这么变空白的
+ * （2026-12-20 实测：首批可见，追加的 12→40 条全是透明空白）。会追加条目的列表
+ * 请传 reveal="onMount"：容器用 animate="show"，条目挂载即按当前状态显示，
+ * 首批仍有入场动画，追加的条目也不再等那次用完的触发。
  */
 const MAX_STAGGER = 12;
 const STAGGER_STEP = 0.045;
@@ -15,15 +21,30 @@ export function animatedListDelay(index: number): number {
   return Math.min(Math.max(0, index), MAX_STAGGER - 1) * STAGGER_STEP;
 }
 
-export function AnimatedList({ children, className, style, 'aria-live': ariaLive }: {
+export function AnimatedList({ children, className, style, 'aria-live': ariaLive, reveal = 'inView' }: {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
   'aria-live'?: 'off' | 'assertive' | 'polite';
+  /** 'inView'：容器进视口触发一次（默认，适合一次性列表）；'onMount'：挂载即显示，适合会追加条目的列表。 */
+  reveal?: 'inView' | 'onMount';
 }) {
   const reduce = useReducedMotion();
   if (reduce) {
     return <div className={className} style={style} aria-live={ariaLive}>{children}</div>;
+  }
+  if (reveal === 'onMount') {
+    return (
+      <motion.div
+        className={className}
+        style={style}
+        aria-live={ariaLive}
+        initial="hidden"
+        animate="show"
+      >
+        {children}
+      </motion.div>
+    );
   }
   return (
     <motion.div

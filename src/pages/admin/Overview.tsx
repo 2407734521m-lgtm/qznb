@@ -227,7 +227,7 @@ type ClientStats = {
 const CLIENT_SEGMENTS: [string, string][] = [
   ['用户端应用', '#ec4899'],
   ['网页版', '#2dbe96'],
-  ['管理端应用', '#13c2c2'],
+  ['管理端应用', '#a78bfa'],
   ['未识别客户端', '#d9d9d9'],
 ];
 function ClientStatsCard() {

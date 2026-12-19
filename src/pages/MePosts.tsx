@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MotionConfig, motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { showUndoToast } from '../components/SwipeToDelete';
+import { disintegrateElement } from '../lib/disintegrate';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { confirmDialog, alertDialog } from '../lib/dialog';
 import { useThumbSignedUrls } from '../lib/media';
@@ -27,6 +28,8 @@ export default function MePosts() {
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedLoading(loading);
   const imageUrls = useThumbSignedUrls('media', posts.map(post => post.image_url), '480');
+  // 每行外层 motion.div 的节点：粒子动画要抓整行的快照。
+  const rowRefs = useRef(new Map<number, HTMLDivElement>());
 
   async function load() {
     setLoading(true);
@@ -41,6 +44,8 @@ export default function MePosts() {
 
   async function del(p: any) {
     if (!(await confirmDialog('删除这条动态？评论和点赞会一起删除。', { danger: true, confirmText: '确认删除' }))) return;
+    // 先播粒子再真删：动画播完（或降级/失败）才走原来的删除逻辑。
+    await disintegrateElement(rowRefs.current.get(p.id));
     const { data, error } = await supabase.from('posts').delete()
       .eq('id', p.id).eq('author_id', me).select('id').maybeSingle();
     if (error) { alertDialog('删除失败：' + error.message); return; }
@@ -80,20 +85,24 @@ export default function MePosts() {
   }
 
   /**
-   * 左滑删除（延迟提交）：先只在界面上拿掉，帖子数据留在内存里；
-   * 5 秒内点 toast 上的“撤销”就放回原位，不点才真正删库 + 清图片。
+   * 左滑删除（延迟提交）：先播粒子，库在动画开始时调 onCommit 把条目
+   * 从界面拿掉并弹出 5 秒撤销 toast；5 秒内点“撤销”就放回原位，
+   * 不点才真正删库 + 清图片。数据删除时机与原来完全一致。
    */
   function swipeDeletePost(p: any, index: number) {
-    setPosts(prev => prev.filter(item => item.id !== p.id));
-    showUndoToast({
-      message: '动态已删除',
-      onUndo: () => {
-        setPosts(prev => insertAt(prev, p, index));
-      },
-      onCommit: () => {
-        void commitDeletePost(p, index);
-      },
-    });
+    const commit = () => {
+      setPosts(prev => prev.filter(item => item.id !== p.id));
+      showUndoToast({
+        message: '动态已删除',
+        onUndo: () => {
+          setPosts(prev => insertAt(prev, p, index));
+        },
+        onCommit: () => {
+          void commitDeletePost(p, index);
+        },
+      });
+    };
+    void disintegrateElement(rowRefs.current.get(p.id), { onCommit: commit });
   }
 
   return (
@@ -105,7 +114,8 @@ export default function MePosts() {
       {!loading && posts.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--mut)', padding: '36px 14px' }}>还没有发布过动态</div>}
       <MotionConfig reducedMotion="user">
         {posts.map((p, index) => (
-          <motion.div key={p.id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}>
+          <motion.div key={p.id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}
+            ref={node => { if (node) rowRefs.current.set(p.id, node); else rowRefs.current.delete(p.id); }}>
             {/* LiquidGlass 第二批：左滑由“滑过即删”改成“左滑露操作、点删除才执行”，
                 提交仍走 swipeDeletePost 的 5 秒撤销窗口（先拿掉、可撤销、超时才删库）。 */}
             <GlassSwipeListRow

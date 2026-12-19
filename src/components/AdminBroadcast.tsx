@@ -604,6 +604,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setMsg(`已恢复草稿「${d.name}」到编辑区`);
   }
 
+  // wo55-141 公告复制为新草稿：把该条的标题/正文/类型填回上方编辑器
+  // （与 wo55-121 草稿箱同一份编辑状态：类型/标题/正文/按钮文字/可见范围/
+  // 样式/投票选项）；不自动发布、不写库。软件版更新行与模板同口径，
+  // 版本仍要在编辑器里重新选。
+  function copyAsDraft(row: BroadcastRow) {
+    if (KIND_LABEL[row.kind]) setKind(row.kind);
+    if (AUDIENCE_LABEL[row.audience]) setAudience(row.audience);
+    if (row.kind === 'app_update') { setAudience('app'); setVisualStyle('update'); }
+    else if (VISUAL_STYLE_LABEL[row.visual_style]) setVisualStyle(row.visual_style);
+    setTitle(row.title ?? '');
+    setBody(row.body ?? '');
+    setButtonLabel(row.button_label || '知道了');
+    setOptionsText(rowOptions(row).join('\n'));
+    setMsg('已复制为草稿，改好后可重新发送');
+  }
+
   // wo55-121 删除草稿：站内确认，只删本机草稿，不动已发布公告。
   async function deleteDraft(id: string) {
     const d = drafts.find(x => x.id === id);
@@ -1064,6 +1080,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return counts;
   }, [list]);
   const nowDate = new Date();
+  // wo55-140 待发送队列：starts_at 在未来且未撤回的公告（与 wo55-086 的
+  // isScheduled 同一判定），按发布时间升序排；每分钟跟 nowMs 刷新。
+  const scheduledQueue = useMemo(() => list
+    .filter(row => isScheduled(row))
+    .sort((a, b) => new Date(a.starts_at as string).getTime() - new Date(b.starts_at as string).getTime()),
+    [list, nowMs]);
+  // wo55-142 广播阅读率汇总：复用已有的 deliveryStats 聚合全部历史，
+  // 不新查表；无送达时平均阅读率显示「暂无数据」，不编造数字。
+  const deliveryTotals = useMemo(() => {
+    let received = 0, viewed = 0, clicks = 0;
+    Object.values(deliveryStats).forEach(s => { received += s.received; viewed += s.viewed; clicks += s.clicks; });
+    return { received, viewed, clicks };
+  }, [deliveryStats]);
+  const readRateText = deliveryTotals.received > 0
+    ? `${Math.round((deliveryTotals.viewed / deliveryTotals.received) * 100)}%`
+    : '暂无数据';
   const pad2 = (n: number) => String(n).padStart(2, '0');
   const nowLocalMin = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}T${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`;
 
@@ -1304,6 +1336,35 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         </div>
       </div>
 
+      {/* wo55-140 定时发送队列：只列 starts_at 在未来且未撤回的公告，
+          按发布时间升序；每行显示标题、发布时间与倒计时（wo55-087 口径），
+          保留「立即发布」快捷按钮（复用 wo55-086 的 publishNow 逻辑）。 */}
+      <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">待发送队列</h3>
+            <p className="admin-pro-panel-sub">已预约但还没到发布时间的公告，到点自动生效；也可以点「立即发布」提前发出。</p>
+          </div>
+          <span className="admin-pro-panel-count">共 {scheduledQueue.length} 条</span>
+        </div>
+        {scheduledQueue.length === 0 ? (
+          <p className="admin-pro-empty" style={{ margin: 0 }}>暂无待发送的定时公告</p>
+        ) : (
+          scheduledQueue.map(row => (
+            <div key={row.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
+              <strong>{row.title || '（无标题）'}</strong>
+              <span style={{ color: '#7a6a55' }}>{KIND_LABEL[row.kind] ?? row.kind}</span>
+              <span style={{ color: '#7a6a55' }}>{row.starts_at ? `${fmtStart(row.starts_at)}发布` : ''}</span>
+              {countdownText(row) && <span style={{ color: '#7a6a55' }}>{countdownText(row)}</span>}
+              <span style={{ flex: 1 }} />
+              <button type="button" className="mini ghost" disabled={nowPublishing === row.id} onClick={() => void publishNow(row)}>
+                {nowPublishing === row.id ? '发布中…' : '立即发布'}
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
       <div className="admin-pro-panel" style={{ marginTop: 12 }}>
         <div className="admin-pro-panel-head">
           <div>
@@ -1311,6 +1372,14 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <p className="admin-pro-panel-sub">点「看回执名单」展开投票票数、触达记录与逐人回执；撤回后还没看到的成员就不会再收到。</p>
           </div>
           <span className="admin-pro-panel-count">共 {filteredHistoryList.length} 条{filteredHistoryList.length !== list.length ? `（全部 ${list.length} 条）` : ''}</span>
+        </div>
+        {/* wo55-142 广播阅读率汇总卡：汇总全部历史的送达/已读/点击与平均
+            阅读率（已读/送达），复用已有的 deliveryStats 聚合，不新查表。 */}
+        <div className="admin-pro-stat-grid">
+          <AdminStatCard label="总送达" value={deliveryTotals.received} unit="条" hint="全部历史公告的送达总数" />
+          <AdminStatCard label="总已读" value={deliveryTotals.viewed} unit="条" hint="全部历史公告的已读总数" />
+          <AdminStatCard label="总点击" value={deliveryTotals.clicks} unit="次" hint="全部历史公告的点击总数" />
+          <AdminStatCard label="平均阅读率" value={readRateText} hint={deliveryTotals.received > 0 ? '已读 / 总送达' : '暂无送达数据'} />
         </div>
         <div className="admin-pro-stat-grid">
           <AdminStatCard label="进行中" value={stateCounts.active} unit="条" hint="成员下一轮同步时看到" />
@@ -1426,6 +1495,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                   {nowPublishing === row.id ? '发布中…' : '立即发布'}
                 </button>
               )}
+              {/* wo55-141 复制为草稿：标题/正文/类型填回上方编辑器，不自动发布、不写库。 */}
+              <button type="button" className="mini ghost" onClick={() => copyAsDraft(row)}>复制为草稿</button>
               {!row.revoked && row.kind !== 'refresh' && (
                 <button type="button" className="mini ghost" onClick={() => void poke(row, null)}>催办</button>
               )}

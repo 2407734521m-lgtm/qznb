@@ -179,6 +179,19 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     return out;
   }, [series, totals]);
 
+  // wo55-144 审核量异常波动提醒：最近 1 天举报+反馈数，对比前 7 天日均
+  // （不含今天）；超过 2 倍才提醒，低于平时无需提醒。series 不足 8 天或
+  // 取不到数时返回 null、不显示、不编造。
+  const reviewSpike = useMemo(() => {
+    if (series.length < 8) return null;
+    const today = series[series.length - 1];
+    const todayCount = (today.reports ?? 0) + (today.feedbacks ?? 0);
+    const prevTotal = series.slice(-8, -1).reduce((sum, item) => sum + (item.reports ?? 0) + (item.feedbacks ?? 0), 0);
+    const avg = prevTotal / 7;
+    if (!(todayCount > avg * 2)) return null;
+    return { today: todayCount, avg };
+  }, [series]);
+
   // wo55-088/089/090：由最后活跃时间推导活跃/沉寂统计。窗口按自然日历时间算；
   // last_seen_at 为 null（从未活跃）按不活跃计，沉寂榜里排最前。
   const activityStats = useMemo(() => {
@@ -361,6 +374,37 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // wo55-143 成员增长导出 CSV（浏览器本地生成，照 wo55-064 的写法）：
+  // 日期、当日新增注册、当日累计注册（复用 wo55-063 的累计曲线口径，区间末日
+  // 对得上 totals 注册总数）、当日举报、反馈。无 series 数据时不导出并提示。
+  function exportMemberGrowthCsv() {
+    if (!series.length || !totals) {
+      setMsg('暂无成员增长数据可导出。');
+      return;
+    }
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['日期', '当日新增注册', '当日累计注册', '当日举报', '当日反馈'].map(csvCell).join(','),
+      ...series.map((item, index) => [
+        item.day.slice(0, 10),
+        String(item.signups),
+        String(cumulativeMembers[index] ?? 0),
+        String(item.reports ?? 0),
+        String(item.feedbacks ?? 0),
+      ].map(csvCell).join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `成员增长-${series[0].day.slice(0, 10)}_${series[series.length - 1].day.slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg(`已导出成员增长 CSV（近 ${data?.days ?? series.length} 天，共 ${series.length} 天明细）。`);
+  }
+
   // wo55-127 数据看板导出 JSON：只导出前端已加载的统计数据（totals + series +
   // 活跃度汇总），不新调 RPC。weeklyReport 不在这里导出，它有自己的 .md 下载。
   function exportDashboardJson() {
@@ -425,6 +469,8 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
           <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportDailyCsv}>导出每日明细 CSV</button>
+          {/* wo55-143 成员增长导出 CSV：无 series 数据时禁用并提示。 */}
+          <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportMemberGrowthCsv} title={series.length ? '导出成员增长为 CSV' : '暂无成员增长数据可导出'}>导出成员增长 CSV</button>
           {/* wo55-127 数据看板导出 JSON：导出当前已加载的看板统计数据，不新查。 */}
           <button className="mini ghost" type="button" disabled={loading || !data} onClick={exportDashboardJson}>导出看板 JSON</button>
         </div>
@@ -438,6 +484,14 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
         {data && <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>统计区间：近 {data.days} 天 · 更新于 {new Date(data.generated_at).toLocaleString()}</p>}
         {error && <p style={{ color: '#be123c', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       </section>
+
+      {/* wo55-144 审核量异常波动提醒：今日举报与反馈量超过前 7 天日均 2 倍时在看板顶部显示；数据不足 8 天或取不到数时不显示。 */}
+      {reviewSpike && (
+        <section className="admin-pro-panel" role="alert" style={{ border: '1px solid #e8c87a', background: '#fffaf0' }}>
+          <p style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#7a5a12' }}>今日举报与反馈量明显高于平时，请留意审核队列</p>
+          <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>今日 {reviewSpike.today} 条 · 前 7 天日均 {reviewSpike.avg.toFixed(1)} 条</p>
+        </section>
+      )}
 
       {loading && !data ? (
         <section className="admin-pro-panel"><p className="admin-pro-panel-sub">正在汇总数据…</p></section>

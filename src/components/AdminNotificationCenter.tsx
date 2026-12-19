@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { ProfileAdminIdentity as Profile } from '../types/profile';
 import { confirmDialog } from '../lib/dialog';
 import AdminStatCard from './admin-pro/AdminStatCard';
+import OptionSheet from './OptionSheet';
 
 type Notice = {
   id: string | number;
@@ -23,6 +24,23 @@ const typeLabels: Record<string, string> = {
 
 // wo55-023 跳转路径常用预设（站内相对路径，点选填入，仍可手动改）。
 const linkPresets = ['/me/notifications', '/discover', '/board', '/events', '/chat'];
+
+// wo55-147/149：收件人显示名（profiles 映射优先，取不到时用 people 列表兜底，再取不到用 ID 前 8 位）。
+function recipientDisplayName(id: string, profiles: Record<string, Profile>, people: Profile[]) {
+  const p = profiles[id];
+  if (p) return p.display_name || p.real_name || p.username || id.slice(0, 8);
+  const person = people.find(item => item.id === id);
+  return person?.display_name || person?.real_name || person?.username || id.slice(0, 8);
+}
+
+// wo55-148 通知模板快捷回复：点选填入标题 + 正文，链接保持用户已填的不动，仍可手动改。
+// 文案写清是给管理员群发的通用提醒。
+const noticeTemplates = [
+  { key: 'announcement', label: '公告提醒', title: '公告提醒', body: '管理员群发提醒：站内发布了新的公告，请大家留意查看最新公告内容。' },
+  { key: 'event', label: '活动提醒', title: '活动提醒', body: '管理员群发提醒：近期有新的社区活动，欢迎大家查看活动详情并参与。' },
+  { key: 'discipline', label: '纪律提醒', title: '纪律提醒', body: '管理员群发提醒：请大家遵守社区规范，文明发言，共同维护良好的社区氛围。' },
+  { key: 'welcome', label: '欢迎新人', title: '欢迎新人', body: '管理员群发提醒：欢迎新成员加入社区，请查看站内公告与活动，尽快熟悉社区。' },
+];
 
 // Pro 重做：通知中心是站内通知的收件箱（发 + 查记录），版式借
 // chatwoot/chatwoot 的收件箱（约 41.4k stars）：顶部汇总卡可点切换
@@ -67,6 +85,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [unreadOnly, setUnreadOnly] = useState(false);
   // wo55-131 一键全部标记已读进行中。
   const [markAllReadBusy, setMarkAllReadBusy] = useState(false);
+  // wo55-147 按收件人筛选：'all' 或收件人 profile_id，选后只显示该收件人的通知。
+  const [recipientFilter, setRecipientFilter] = useState<string>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +111,25 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       .order('created_at', { ascending: false })
       .limit(1000);
     if (!peopleListError) setPeople((joinedPeople || []) as Profile[]);
+    // wo55-133 成员管理页「给已选成员发通知」的 handoff：读到即预填收件人
+    // 并打开发送表单；只认已加入成员 id，用后清除该键，避免刷新后重复带入。
+    try {
+      const raw = localStorage.getItem('qznb-admin-notify-recipients');
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          const joinedIds = new Set(((joinedPeople || []) as Profile[]).map(p => p.id));
+          const ids = parsed.filter((id): id is string => typeof id === 'string' && joinedIds.has(id)).slice(0, 100);
+          if (ids.length) {
+            setSelectedRecipients(ids);
+            setAllRecipients(false);
+            setComposeOpen(true);
+            setMsg(`已从成员管理带入 ${ids.length} 位收件人，请填写标题与正文后发送。`);
+          }
+        }
+        localStorage.removeItem('qznb-admin-notify-recipients');
+      }
+    } catch { /* handoff 读失败不打断列表展示 */ }
     const ids = [...new Set(next.map(n => n.profile_id).filter(Boolean))];
     if (ids.length) {
       const { data: people, error: peopleError } = await supabase
@@ -200,12 +239,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   }
 
   // wo55-013/014/015 筛选 + 排序（分页前）：类型、日期范围、已读状态、搜索、排序。
+  // wo55-147：再按收件人筛选（recipientFilter 为 'all' 时不过滤）。
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
     const list = rows.filter(n => {
       if (archivedIds.includes(String(n.id))) return false;
+      if (recipientFilter !== 'all' && n.profile_id !== recipientFilter) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
       // wo55-132 只看未读开关打开时只显示未读（与上面 filter 的未读筛选叠加；
@@ -235,10 +276,30 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter]);
+
+  // wo55-147 收件人选项：已加入成员（people）与当前通知里出现过的收件人取并集，显示姓名，按姓名排序。
+  const recipientOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    people.forEach(person => byId.set(person.id, person.display_name || person.real_name || person.username || person.id.slice(0, 8)));
+    rows.forEach(n => {
+      if (n.profile_id && !byId.has(n.profile_id)) byId.set(n.profile_id, recipientDisplayName(n.profile_id, profiles, people));
+    });
+    return [...byId.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  }, [people, rows, profiles]);
+
+  // wo55-149 收件人通知量 Top 榜：取当前筛选结果（shown）按 profile_id 分组取前 5 名。
+  const topRecipients = useMemo(() => {
+    const counts = new Map<string, number>();
+    shown.forEach(n => { if (n.profile_id) counts.set(n.profile_id, (counts.get(n.profile_id) ?? 0) + 1); });
+    return [...counts.entries()]
+      .map(([id, count]) => ({ id, count, name: recipientDisplayName(id, profiles, people) }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  }, [shown, profiles, people]);
 
   // wo55-016 切换筛选或排序后回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly]);
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -375,6 +436,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         <button type="button" className="mini ghost" onClick={() => setComposeOpen(value => !value)}>{composeOpen ? '收起' : '新建通知'}</button>
       </div>
       {composeOpen && <div style={{ display: 'grid', gap: 10 }}>
+        {/* wo55-148 通知模板快捷回复：点选填入标题与正文，链接保持用户已填的不动，仍可手动改。 */}
+        <div>
+          <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.88)', marginBottom: 6 }}>模板快捷回复（管理员群发的通用提醒，点选填入后仍可手动改）</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {noticeTemplates.map(template => <button key={template.key} type="button"
+              className="admin-pro-chip" onClick={() => { setNoticeTitle(template.title); setNoticeBody(template.body); }}>{template.label}</button>)}
+          </div>
+        </div>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)' }}>
           <input type="checkbox" checked={allRecipients} onChange={e => setAllRecipients(e.target.checked)} />
           发送给全部已加入成员（最多 1000 人）
@@ -514,6 +583,18 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           onClick={() => setSortOrder(value => value === 'desc' ? 'asc' : 'desc')}
           title="点击切换排序">{sortOrder === 'desc' ? '最新在前 ↓' : '最早在前 ↑'}</button>
       </div>
+      {/* wo55-147 按收件人筛选：站内 OptionSheet，选项为已加入成员与当前通知里出现过的收件人，显示姓名；按钮文案显示当前所选人名，另有清除按钮恢复全部。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }} role="group" aria-label="按收件人筛选">
+        <OptionSheet
+          value={recipientFilter}
+          title="按收件人筛选"
+          buttonText={recipientFilter === 'all' ? '按收件人筛选' : `收件人：${recipientDisplayName(recipientFilter, profiles, people)}`}
+          buttonClassName="admin-pro-chip"
+          options={[{ value: 'all', label: '全部收件人' }, ...recipientOptions.map(person => ({ value: person.id, label: person.name }))]}
+          onChange={value => setRecipientFilter(value)}
+        />
+        {recipientFilter !== 'all' && <button type="button" className="mini ghost" onClick={() => setRecipientFilter('all')}>清除收件人筛选</button>}
+      </div>
       {/* wo55-016 每页条数选择（按钮 chips，不用原生 select）+ wo55-017 导出 + wo55-019 展开全部 + wo55-020 批量归档已读。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
         <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>每页</span>
@@ -534,6 +615,24 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       </div>
       <p className="admin-pro-panel-note">最近最多 200 条记录；发送操作只新增站内通知，不修改或删除历史通知。</p>
     </div>
+
+    {/* wo55-149 收件人通知量 Top 榜：取当前筛选结果前 5 名，点人名即按该人筛选（复用 wo55-147 的筛选状态）；无数据时不显示该行。 */}
+    {topRecipients.length > 0 && (
+      <div className="admin-pro-panel">
+        <div style={{ fontSize: 13, fontWeight: 700 }}>通知最多的收件人</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+          {topRecipients.map(item => (
+            <button key={item.id} type="button"
+              className={['admin-pro-chip', recipientFilter === item.id ? 'is-active' : ''].join(' ')}
+              aria-pressed={recipientFilter === item.id}
+              onClick={() => setRecipientFilter(item.id)}
+              title={`只看 ${item.name} 的通知`}>
+              {item.name} {item.count} 条
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
 
     {loading && <p className="admin-pro-empty">正在读取通知记录…</p>}
     {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}

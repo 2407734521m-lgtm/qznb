@@ -176,6 +176,31 @@ export default function AdminAccountManagement({
   const [batchMuteDuration, setBatchMuteDuration] = useState('24');
   const [batchMuteReason, setBatchMuteReason] = useState('');
   const [batchModResult, setBatchModResult] = useState<BatchModResult | null>(null);
+  // wo55-133 批量给已选成员发通知：把已选成员 id 写进本机 handoff
+  //（键 qznb-admin-notify-recipients），跳到通知中心页签；通知中心
+  // 挂载时读到即预填收件人并打开发送表单。原方案「批量提交改角色
+  // 申请」已撤回：生产库 admin_request_sensitive_action 只允许
+  // role='admin' 调用、超管调用必被 42501 拒绝，且库里现在没有
+  // admin 角色账号，超管入口调它必失败；改角色仍走审批中心。
+  // wo55-134 成员备注：纯本机 localStorage（键 qznb-admin-member-notes，
+  // 对象 id→备注），不写库；editingNoteId 为正在编辑备注的成员 id。
+  const [memberNotes, setMemberNotes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('qznb-admin-member-notes');
+      const parsed = raw ? JSON.parse(raw) as unknown : null;
+      return parsed && typeof parsed === 'object' ? parsed as Record<string, string> : {};
+    } catch {
+      return {};
+    }
+  });
+  const [onlyNoted, setOnlyNoted] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  // wo55-135 只看重复 QQ 开关：只显示 QQ 号对应 2 个及以上成员的成员。
+  const [onlyDupQq, setOnlyDupQq] = useState(false);
+  // wo55-136 按禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径，
+  // 只含禁言期内）；未禁言 = 其余成员。
+  const [muteFilter, setMuteFilter] = useState<'all' | 'muted' | 'unmuted'>('all');
   // wo55-067 导入校验预览：只做前端校验与预览，不写库、不调写入 RPC。
   const [importResult, setImportResult] = useState<ImportValidation | null>(null);
   // wo55-081 导入写入模式开关：dry 干跑只校验预览；real 正式导入逐行生成邀请码。
@@ -199,6 +224,40 @@ export default function AdminAccountManagement({
 
   useEffect(() => { void load(); }, [load]);
 
+  // wo55-134 备注改动即写回本机 localStorage，不写库。
+  useEffect(() => {
+    try {
+      localStorage.setItem('qznb-admin-member-notes', JSON.stringify(memberNotes));
+    } catch {
+      // 本机存储写失败不打断列表展示。
+    }
+  }, [memberNotes]);
+
+  // wo55-135 重复 QQ 分组：按 qqFromEmail(email) 分组，同一 QQ 号对应
+  // 2 个及以上成员的才算重复；dupQqIds 是这些成员的 id 集合。
+  const dupQqGroups = useMemo(() => {
+    const byQq = new Map<string, Account[]>();
+    rows.forEach(r => {
+      const qq = qqFromEmail(r.email);
+      if (!qq) return;
+      const list = byQq.get(qq) ?? [];
+      list.push(r);
+      byQq.set(qq, list);
+    });
+    return [...byQq.entries()]
+      .filter(([, list]) => list.length >= 2)
+      .map(([qq, members]) => ({ qq, members }));
+  }, [rows]);
+  const dupQqIds = useMemo(() => {
+    const ids = new Set<string>();
+    dupQqGroups.forEach(g => g.members.forEach(m => ids.add(m.id)));
+    return ids;
+  }, [dupQqGroups]);
+
+  // wo55-136 禁言状态人数：只按 mutedById（wo55-120 口径）计数；该映射
+  // 只覆盖已查过的当前页成员，未查过的成员暂计入未禁言。
+  const mutedCount = useMemo(() => rows.filter(r => mutedById[r.id]).length, [rows, mutedById]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     // wo55-116 起止日期按 created_at 比较（只比较日期部分，含起止当天）。
@@ -208,6 +267,13 @@ export default function AdminAccountManagement({
       if (status === 'active' && !r.joined) return false;
       if (status === 'disabled' && r.joined) return false;
       if (roleFilter !== 'all' && r.role !== roleFilter) return false;
+      // wo55-136 禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径）。
+      if (muteFilter === 'muted' && !mutedById[r.id]) return false;
+      if (muteFilter === 'unmuted' && mutedById[r.id]) return false;
+      // wo55-134 只看有备注：备注按成员 id 存本机，空备注不算有备注。
+      if (onlyNoted && !(memberNotes[r.id] ?? '').trim()) return false;
+      // wo55-135 只看重复 QQ：只留 QQ 号对应 2 个及以上成员的成员。
+      if (onlyDupQq && !dupQqIds.has(r.id)) return false;
       const created = Date.parse(r.created_at);
       if (Number.isFinite(fromTime) && (!Number.isFinite(created) || created < fromTime)) return false;
       if (Number.isFinite(toTime) && (!Number.isFinite(created) || created > toTime)) return false;
@@ -226,9 +292,9 @@ export default function AdminAccountManagement({
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, sortBy, joinedFrom, joinedTo]);
+  }, [rows, query, status, roleFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, sortBy, joinedFrom, joinedTo]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -429,6 +495,43 @@ export default function AdminAccountManagement({
     setBatchModResult({ kind: 'unmute', success, fails });
     setSelected(new Set());
     setMsg(`批量解禁完成：成功 ${success} 个，失败 ${fails.length} 个。${batchModFailDetail(fails)}`);
+  }
+
+  // wo55-133 批量给已选成员发通知：仅超管；已选成员（不含本人）写进
+  // 本机 handoff 后跳到通知中心页签，收件人由通知中心挂载时预填。
+  // 切页沿用 wo55-090 的「页签进 URL + popstate」机制，不改 Admin.tsx。
+  function notifySelectedMembers() {
+    if (!isSuper) return setMsg('批量发通知仅限超级管理员操作。');
+    const targets = filtered.filter(account => selected.has(account.id) && account.id !== me);
+    if (!targets.length) return setMsg('没有可发通知的选中成员。');
+    try {
+      localStorage.setItem('qznb-admin-notify-recipients', JSON.stringify(targets.map(account => account.id)));
+    } catch {
+      return setMsg('本机存储不可用，无法把收件人带到通知中心。');
+    }
+    setSelected(new Set());
+    setMsg(`已选 ${targets.length} 位成员，正在打开通知中心填写通知。`);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'notifications');
+      window.history.pushState(null, '', url.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } catch {
+      setMsg(`已选 ${targets.length} 位成员收件人，请手动打开通知中心发送。`);
+    }
+  }
+
+  // wo55-134 保存成员备注：纯本机 localStorage；备注留空即清除该成员备注。
+  function saveMemberNote(id: string) {
+    const text = noteDraft.trim();
+    setMemberNotes(current => {
+      const next = { ...current };
+      if (text) next[id] = text;
+      else delete next[id];
+      return next;
+    });
+    setEditingNoteId(null);
+    setMsg(text ? '已保存成员备注（仅保存在本机浏览器）。' : '已清除该成员备注。');
   }
 
   // wo55-119 注册时间升序/降序一键切换：只在 最新注册 / 最早注册 之间翻转；
@@ -880,6 +983,22 @@ export default function AdminAccountManagement({
           <button key={value} type="button" className={['admin-pro-chip', roleFilter === value ? 'is-active' : ''].join(' ')}
             aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}（{value === 'all' ? rows.length : roleCounts[value]}）</button>)}
       </div>
+      {/* wo55-136 按禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径，
+          只含禁言期内）；人数按 mutedById 计数，未查过的成员暂计入未禁言。 */}
+      <div className="admin-pro-table-filter" role="group" aria-label="禁言状态">
+        <span className="admin-pro-table-filter-label">禁言状态</span>
+        {([['all', '全部成员'], ['muted', '禁言中'], ['unmuted', '未禁言']] as const).map(([value, label]) =>
+          <button key={value} type="button" className={['admin-pro-chip', muteFilter === value ? 'is-active' : ''].join(' ')}
+            aria-pressed={muteFilter === value} onClick={() => setMuteFilter(value)}>{label}（{value === 'all' ? rows.length : value === 'muted' ? mutedCount : rows.length - mutedCount}）</button>)}
+      </div>
+      {/* wo55-134/135 更多筛选开关：只看有备注（本机备注）、只看重复 QQ。 */}
+      <div className="admin-pro-table-filter" role="group" aria-label="更多筛选">
+        <span className="admin-pro-table-filter-label">更多筛选</span>
+        <button type="button" className={['admin-pro-chip', onlyNoted ? 'is-active' : ''].join(' ')}
+          aria-pressed={onlyNoted} onClick={() => setOnlyNoted(v => !v)}>只看有备注{onlyNoted ? '（已开启）' : ''}</button>
+        <button type="button" className={['admin-pro-chip', onlyDupQq ? 'is-active' : ''].join(' ')}
+          aria-pressed={onlyDupQq} onClick={() => setOnlyDupQq(v => !v)}>只看重复 QQ{onlyDupQq ? '（已开启）' : ''}</button>
+      </div>
       {/* wo55-116 入班日期范围筛选：起止用站内 DateTimeField（滚轮弹层），
           按注册时间前端过滤；只填一边时另一边不限。 */}
       <div className="admin-pro-table-filter" role="group" aria-label="入班日期范围">
@@ -954,6 +1073,14 @@ export default function AdminAccountManagement({
             <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchUnmute()}>批量解禁</button>
             <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>{batchMuteReason.trim().length}/500 字</span>
           </div>
+        </div>}
+        {/* wo55-133 批量给已选成员发通知：仅超管；点后跳到通知中心，收件人已填好，填标题与正文就能发。 */}
+        {isSuper && <div style={{ flexBasis: '100%', borderTop: '1px solid rgba(43,33,19,.12)', paddingTop: 10, marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>批量给已选成员发通知</div>
+          <div className="admin-pro-actions-row" style={{ marginTop: 0 }}>
+            <button type="button" className="mini" onClick={() => notifySelectedMembers()}>给已选成员发通知（{filtered.filter(account => selected.has(account.id) && account.id !== me).length} 位）</button>
+          </div>
+          <p className="admin-pro-panel-note" style={{ margin: '4px 0 0' }}>点后跳到通知中心，收件人已填好，填标题与正文就能发；只发给已选成员，不含本人。</p>
         </div>}
       </div>}
       {/* wo55-099 批量禁言/解禁结果汇总：成功/失败数 + 失败名单（成员名 + 原因）。 */}
@@ -1045,6 +1172,26 @@ export default function AdminAccountManagement({
       </div>}
     </div>
 
+    {/* wo55-135 重复 QQ 提醒：同一 QQ 号对应 2 个及以上成员时列出 QQ 号与
+        对应成员名；点成员名填入搜索框、定位到该成员。 */}
+    {dupQqGroups.length > 0 && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 750 }}>发现重复 QQ 号（{dupQqGroups.length} 个）</div>
+      <p className="admin-pro-panel-note" style={{ margin: '6px 0 0' }}>同一 QQ 号对应多个成员账号，请核对是否为同一人重复注册；点成员名可填入搜索框定位。</p>
+      <div style={{ maxHeight: 200, overflow: 'auto', marginTop: 6 }}>
+        {dupQqGroups.map(group => (
+          <div key={group.qq} className="admin-pro-detail-row">
+            <span>QQ 号 {group.qq}</span>
+            <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {group.members.map(member => (
+                <button key={member.id} type="button" className="mini ghost"
+                  onClick={() => setQuery(member.username)}>{member.display_name || member.username}</button>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>}
+
     {loading && rows.length === 0 && <p className="admin-pro-empty">正在读取账号信息…</p>}
     {!loading && filtered.length === 0 && <p className="admin-pro-empty">没有找到符合条件的账号。</p>}
 
@@ -1073,6 +1220,19 @@ export default function AdminAccountManagement({
           </div>
           <div className="admin-pro-cell-sub">@{r.username} · {r.real_name || '未填写真实姓名'}</div>
           <div className="admin-pro-cell-sub">{r.email || '未取得邮箱记录'}</div>
+          {/* wo55-134 成员备注：按成员 id 存本机 localStorage，不写库；
+              行下显示备注文字，点「写备注 / 改备注」站内编辑。 */}
+          {memberNotes[r.id] && editingNoteId !== r.id && <div className="admin-pro-cell-sub">备注：{memberNotes[r.id]}</div>}
+          {editingNoteId === r.id && <div style={{ marginTop: 6 }}>
+            <textarea value={noteDraft} onChange={e => setNoteDraft(e.target.value.slice(0, 200))} rows={2} maxLength={200}
+              placeholder="写备注（仅保存在本机浏览器，不写数据库；留空保存即清除备注）"
+              style={{ width: '100%', boxSizing: 'border-box' }} aria-label={'给 ' + (r.display_name || r.username) + ' 写备注'} />
+            <div className="admin-pro-actions-row" style={{ marginTop: 6 }}>
+              <button type="button" className="mini" onClick={() => saveMemberNote(r.id)}>保存备注</button>
+              <button type="button" className="mini ghost" onClick={() => setEditingNoteId(null)}>取消</button>
+              <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>{noteDraft.trim().length}/200 字</span>
+            </div>
+          </div>}
         </div>
         {r.client && <span className="admin-pro-status-pill is-waiting">
           {r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版'}
@@ -1121,6 +1281,11 @@ export default function AdminAccountManagement({
           onClick={() => setModerationId(current => current === r.id ? null : r.id)}>纪律管理</button>}
         <button type="button" className="mini ghost" onClick={() => setDetailId(r.id)}>成员档案 / 活动记录</button>
         <button type="button" className="mini ghost" onClick={() => void copyAccountId(r)}>复制账号 ID</button>
+        {/* wo55-134 写备注 / 改备注：打开行内站内输入框，备注只存本机。 */}
+        <button type="button" className="mini ghost" onClick={() => {
+          if (editingNoteId === r.id) setEditingNoteId(null);
+          else { setEditingNoteId(r.id); setNoteDraft(memberNotes[r.id] ?? ''); }
+        }}>{memberNotes[r.id] ? '改备注' : '写备注'}</button>
         <button type="button" className={r.joined ? 'mini danger' : 'mini'}
           disabled={!isSuper || r.id === me || busy === r.id}
           onClick={() => void toggleAccount(r)}>

@@ -104,6 +104,7 @@ const SongWall = lazyWithRetry(() => import('./pages/SongWall'));
 const Daily = lazyWithRetry(() => import('./pages/Daily'));
 const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
+const LiquidGlassPage = lazyWithRetry(() => import('./pages/LiquidGlass'));
 import { alertDialog } from './lib/dialog';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
@@ -184,7 +185,7 @@ function isTabActive(tab: string, path: string) {
   if (tab === '/board') return path.startsWith('/board');
   // 注意：/feed 不属于发现栏——动态页是独立的一级内容页，之前把它算进发现，
   // 导致在动态页 Dock 还高亮「发现」，误导当前所在页面。
-  if (tab === '/explore') return ['/explore','/albums','/hot','/greetings','/events','/capsule','/wishes','/particle-flower','/air-ink','/calendar','/love-wall','/fate-notebook'].some(p => path.startsWith(p));
+  if (tab === '/explore') return ['/explore','/albums','/hot','/greetings','/events','/capsule','/wishes','/particle-flower','/air-ink','/liquid-glass','/calendar','/love-wall','/fate-notebook'].some(p => path.startsWith(p));
   if (tab === '/friends') return ['/friends','/chat'].some(p => path.startsWith(p));
   if (tab === '/me') return path.startsWith('/me') && !path.startsWith('/me/notifications');
   return path === tab;
@@ -1912,6 +1913,7 @@ function Shell() {
               <Route path="/fate-notebook" element={<ErrorBoundary><FateNotebook /></ErrorBoundary>} />
               <Route path="/particle-flower" element={<ErrorBoundary><ParticleFlower /></ErrorBoundary>} />
               <Route path="/air-ink" element={<ErrorBoundary><AirInk /></ErrorBoundary>} />
+              <Route path="/liquid-glass" element={<ErrorBoundary><LiquidGlassPage /></ErrorBoundary>} />
               <Route path="/love-wall" element={<LoveWall />} />
               <Route path="/questions" element={<QuestionBox />} />
               <Route path="/questions/:id" element={<QuestionBox />} />

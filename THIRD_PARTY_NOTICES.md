@@ -133,6 +133,41 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+## Liquid Glass — bilalgursen/liquid-glass（22 个组件，演示页 /liquid-glass）
+
+- Source: https://github.com/bilalgursen/liquid-glass — MIT. 演示视频里的 LeiBox（leishifu666/LeiBox，Custom license）只是转载/集成的壳，本站没有抄 LeiBox 的代码，抄的是上游 liquid-glass 本身。
+- Copied verbatim into `src/components/liquid-glass/`（40 个文件，字节与上游 main 分支一致，文件头署名保留）：`index.ts`、`engine.ts`、`glass-layer.tsx`、`glass-gather.ts`、`glass-sweep.ts`、`glass-wave-model.ts`、`glass-wave-renderer.ts`、`dom-snapshot.ts`；`glass-accordion.tsx`、`glass-action-button.tsx`、`glass-badge.tsx`、`glass-button-group.tsx`、`glass-button.tsx`、`glass-card.tsx`、`glass-carousel.tsx`、`glass-counter.tsx`、`glass-date-reel.tsx`、`glass-dialog.tsx`、`glass-dropdown-menu.tsx`、`glass-input.tsx`、`glass-lens.tsx`、`glass-menu.tsx`、`glass-popover.tsx`、`glass-popup.tsx`、`glass-search.tsx`、`glass-select.tsx`、`glass-slide-to-confirm.tsx`、`glass-tabs.tsx`、`glass-toast.tsx`；`controls/Checkbox.tsx`、`controls/Icon.tsx`、`controls/RangeSlider.tsx`、`controls/Switch.tsx`、`controls/shared.ts`、`controls/glass/draw.ts`、`controls/glass/physics.ts`、`controls/glass/refractionMap.ts`、`controls/glass/runtime.ts`、`controls/glass/tokens.ts`、`controls/glass/useGlassCanvas.ts`。
+- Documented components (22, per upstream `src/docs/content.ts` ITEMS — 与视频说的 22 个一致，不多不少）：GlassButton、GlassActionButton、GlassTabs、GlassBadge、GlassSlideToConfirm、GlassCard、GlassButtonGroup、RangeSlider、Switch、Checkbox、GlassSelect、GlassDropdownMenu、GlassPopover、GlassMenu、GlassSearch、GlassInput、GlassDialog、GlassAccordion、GlassToaster、GlassDateReel、GlassCarousel、sweepPage。另有 building blocks GlassLens、GlassPopup、GlassCounter、GlassLayer（随同一批文件一起抄进来了）。注意：上游把 GlassCarousel 列为 HELD/PARKED（官网暂不上架），文件本身在仓库里，本站照用户要求 22 个全抄，演示页里也有它。
+- Adaptations（只在对不上本站的地方做最小适配，外观不动）：
+  - 本站无 Tailwind：组件里的 Tailwind v4 工具类由 `scripts/generate-liquid-glass-utils.py` 翻译成等价自研 CSS，生成 `src/components/liquid-glass/liquid-glass-utils.css`；无全局 preflight/复位。`dark:` 变体已丢弃（本站用户端白色主题为最终设计，浅色唯一；浅色系统下 dark: 本来也不生效）。
+  - 依赖按上游同款 npm 安装，不改源码：`@ui-sdk/core` 0.1.0-beta.13 与 `@ui-sdk/react` 0.1.0-beta.13（Apache-2.0，组件的行为层：按钮/菜单/弹窗/选择等 primitives）；`@hugeicons/react` 1.1.10 与 `@hugeicons/core-free-icons` 4.4.0（MIT，仅演示页图标用）。
+  - 演示页 `src/pages/LiquidGlass.tsx`（路由 `/liquid-glass`，懒加载；发现页加真实入口卡片）是本站自己写的演示用法与本地静态数据，不是上游演示代码的复制；上游演示里的土耳其语/宗教内容未采用。每组演示只在滚动进入视口附近时挂载，离开即卸载，22 个 WebGL 面不同时全开。
+  - 网页版 only：React + WebGL2 组件，原生 Compose 软件版做不了也不上。
+- License: MIT
+
+MIT License
+
+Copyright (c) 2026 Bilal Abdullah Gürşen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
 ## Dinggao — 液态玻璃悬浮 Dock / 灵动岛液态融合（D1）
 
 - Site: https://dinggao.design/

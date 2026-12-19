@@ -53,6 +53,14 @@ const discoverCards: DiscoverSwipeCardData[] = [
     photo: inkPhoto,
   },
   {
+    id: 'liquid-glass',
+    to: '/liquid-glass',
+    category: '互动',
+    title: '液态玻璃',
+    description: '22 个 WebGL 液态玻璃组件，按钮、开关、菜单都能点着玩。',
+    photo: hotPhoto,
+  },
+  {
     id: 'web-effects',
     to: '/hot',
     category: '互动',
@@ -204,6 +212,15 @@ const sections: {
         title: '空中书写',
         description: '不需要触屏，在空中写下简单的笔画。',
         action: '开始创作',
+      },
+      {
+        to: '/liquid-glass',
+        className: 'discover-card--hot',
+        photo: hotPhoto,
+        eyebrow: '互动体验',
+        title: '液态玻璃',
+        description: '22 个 WebGL 液态玻璃组件，按钮、开关、菜单都能点着玩。',
+        action: '打开看看',
       },
       {
         to: '/hot',

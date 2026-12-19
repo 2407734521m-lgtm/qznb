@@ -16,6 +16,7 @@ import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
 import GlassInput from '../components/glass/GlassInput';
 import GlassButton from '../components/glass/GlassButton';
+import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import { reportLoginDevice } from '../lib/deviceFingerprint';
@@ -493,7 +494,9 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               {!emailRecoveryEnabled && <span>邮箱链接兜底尚未启用；未绑定真实邮箱请联系管理员核验。</span>}
             </div>}
             {recoveryMessage && <p role="status" className="priv-note">{recoveryMessage}</p>}
-            <button className="pri" disabled={busy} onClick={doLogin}>{busy ? <><Spin />登录中…</> : '登录'}</button>
+            {/* 液态玻璃第一批：登录主按钮换 GlassButton（tinted 取站内主色 #526b8c，
+                宽 100% + 6px 上边距沿用原来 button.pri 的尺寸；登录逻辑、busy 态不变） */}
+            <LiquidGlassButton size="lg" material="tinted" className="lg-tint-accent lg-login-btn" disabled={busy} onClick={doLogin}>{busy ? <><Spin />登录中…</> : '登录'}</LiquidGlassButton>
             <p className="login-switch">忘记密码了？<button onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>点我重置</button></p>
             <p className="login-switch">还没有账号？<button onClick={() => { setMode('reg'); setErr(''); setCode(''); setForgotSent(false); }}>去注册</button></p>
             <p className="login-switch" style={{ marginTop: 2 }}>如果登录不上<button onClick={() => setFbOpen(true)}>点我反馈</button></p>

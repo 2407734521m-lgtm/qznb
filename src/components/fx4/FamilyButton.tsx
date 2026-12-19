@@ -1,5 +1,5 @@
 import './fx4-family.css';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { familyCollapseTotalMs, familyExitDelayMs, familyMotion, familyStaggerDelayMs } from './fx4HomeHelpers';
@@ -20,7 +20,7 @@ export interface FamilyAction {
   onSelect: () => void;
 }
 
-export default function FamilyButton({ main, actions, toggleLabel = '更多', className }: {
+export default function FamilyButton({ main, actions, toggleLabel = '更多', className, renderAction }: {
   /** 主按钮本体（调用方渲染，点按走自己的导航） */
   main: ReactNode;
   /** 家族子动作：展开后错落弹入的一排按钮 */
@@ -28,6 +28,12 @@ export default function FamilyButton({ main, actions, toggleLabel = '更多', cl
   /** 展开钮文案，默认「更多」 */
   toggleLabel?: string;
   className?: string;
+  /**
+   * 子动作自定义渲染（可选）。不传时保持原来的普通按钮（含错落入场动画）。
+   * 传了时由调用方渲染每个动作，第三个参数是点选该动作的回调（先执行
+   * onSelect 再收起，与默认按钮一致）。首页用它把子动作换成液态玻璃按钮。
+   */
+  renderAction?: (action: FamilyAction, index: number, onSelect: () => void) => ReactNode;
 }) {
   const reduce = useReducedMotion();
   const reduced = Boolean(reduce);
@@ -109,18 +115,22 @@ export default function FamilyButton({ main, actions, toggleLabel = '更多', cl
           aria-label="更多动作"
         >
           {actions.map((action, index) => (
-            <button
-              key={action.id}
-              type="button"
-              className="fx4-family-action"
-              style={{
-                '--fx4-fam-delay': `${familyStaggerDelayMs(index, reduced)}ms`,
-                '--fx4-fam-exit-delay': `${familyExitDelayMs(index, actions.length, reduced)}ms`,
-              } as CSSProperties}
-              onClick={() => handleAction(action)}
-            >
-              {action.label}
-            </button>
+            renderAction ? (
+              <Fragment key={action.id}>{renderAction(action, index, () => handleAction(action))}</Fragment>
+            ) : (
+              <button
+                key={action.id}
+                type="button"
+                className="fx4-family-action"
+                style={{
+                  '--fx4-fam-delay': `${familyStaggerDelayMs(index, reduced)}ms`,
+                  '--fx4-fam-exit-delay': `${familyExitDelayMs(index, actions.length, reduced)}ms`,
+                } as CSSProperties}
+                onClick={() => handleAction(action)}
+              >
+                {action.label}
+              </button>
+            )
           ))}
         </div>
       )}

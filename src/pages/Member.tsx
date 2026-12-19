@@ -8,6 +8,8 @@ import AvatarCropper from '../components/AvatarCropper';
 import Photo from '../components/Photo';
 import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
+import { GlassBadge } from '../components/liquid-glass';
+import { gameBadgeText } from '../data/games';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { hasPendingReport } from '../lib/moderation';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
@@ -444,7 +446,11 @@ export default function Member() {
         <h1 className="mp-name">{name || '…'}</h1>
         {sig && <p className="mp-sig">{sig}</p>}
         {m?.profile_title && <div className="mp-title-chip"><span aria-hidden="true">✦</span><span>{m.profile_title}</span></div>}
-        {effBadge && <div className="mp-badge-row"><GameBadge gameName={effBadge.game_name} rank={effBadge.rank} effect="full" onClick={() => setGx(gx === 'game' ? null : 'game')} ariaLabel="查看游戏称号详情" />{ownPrivate && <span className="mp-private-note">仅自己可见</span>}</div>}
+        {/* 液态玻璃第一批：身份区游戏称号徽章换 GlassBadge（文案仍是 gameBadgeText 的「游戏名 · 段位」；
+            GlassBadge 自身 pointer-events-none 且无 onClick，所以包一层 button 保留点按查看详情；
+            段位档位色与游戏图标随旧 GameBadge 一起换掉——玻璃徽章只按自身蓝色绘制。
+            同页下方「同玩此游戏」列表里的 GameBadge（size sm）本次不动） */}
+        {effBadge && <div className="mp-badge-row"><button type="button" className="mp-badge-glass-btn" onClick={() => setGx(gx === 'game' ? null : 'game')} aria-label="查看游戏称号详情"><GlassBadge>{gameBadgeText(effBadge.game_name, effBadge.rank)}</GlassBadge></button>{ownPrivate && <span className="mp-private-note">仅自己可见</span>}</div>}
         {ownStatusNote && <div className="mp-game-status-note">{ownStatusNote}</div>}
         {typeof locState?.no === 'number' && <div className="mp-stamp" aria-hidden="true">NO. {String(locState.no).padStart(2, '0')}</div>}
           </div>

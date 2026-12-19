@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 import GlassButton from '../components/glass/GlassButton';
 import BrandMark from '../components/BrandMark';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
@@ -10,6 +12,12 @@ import { useScrollLock } from '../lib/useScrollLock';
 import GuestPosts from './GuestPosts';
 import './GuestBrowse.css';
 import './Guest.cruip.css';
+
+// 液态玻璃演示页：纯本地静态演示，不接后端、不读用户数据，游客可进。
+// 与 App.tsx 里的 import 表达式指向同一模块，共用同一个分块；
+// 游客壳自己的路由白名单（本文件下方 <Routes>）没有这条时，
+// /liquid-glass 会落进 * 兜底，显示“需要登录后查看”。
+const LiquidGlassPage = lazyWithRetry(() => import('./LiquidGlass'));
 
 type Notice = { id?: number | string; title?: string | null; content?: string | null; created_at?: string | null };
 type Props = {
@@ -252,6 +260,7 @@ export default function GuestBrowse({
         <Route path="/calendar" element={<GuestLoginPrompt title="日历" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/me" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/me/*" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        <Route path="/liquid-glass" element={<Suspense fallback={<div style={{ padding: '36px 18px', textAlign: 'center', color: '#697386' }}>正在打开液态玻璃…</div>}><LiquidGlassPage /></Suspense>} />
         <Route path="*" element={<GuestLoginPrompt title="这一页" message="这一页需要登录后查看，或页面不存在。先回首页看看公开内容吧。" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
       </Routes>
 

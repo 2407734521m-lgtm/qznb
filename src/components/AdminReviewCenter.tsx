@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { getSignedUrls, useSignedUrl } from '../lib/media';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import OptionSheet from './OptionSheet';
 import { isMissingFunctionError } from '../lib/dbColumns';
 import type { Database } from '../lib/database.types';
 
@@ -123,6 +124,48 @@ function loadCustomReplyTemplates(): ReviewReplyTemplate[] {
   } catch { return []; }
 }
 const HIT_ACTION_LABEL: Record<string, string> = { hidden: '已隐藏', blocked: '已拒绝', rate_limited: '限流隐藏' };
+// wo55-100 已处理历史：六类已处理记录统一取自各原表（不新增 RPC、不新增
+// 迁移）。表白/歌声取 status published/rejected、处理时间取 updated_at，
+// 这两张表没有 handled_by，执行人显示「未记录」；段位取 approved/rejected
+// 与 reviewed_by；举报取 done/rejected；反馈取 done；申诉取 approved/rejected，
+// 后四类有 handled_at 与 handled_by。六类都能取到，没有编造的类。
+type HistoryKind = 'love' | 'song' | 'game' | 'report' | 'feedback' | 'appeal';
+type HistoryResult = 'approved' | 'rejected' | 'done';
+type HistoryRow = {
+  key: string;
+  kind: HistoryKind;
+  at: string;
+  result: HistoryResult;
+  summary: string;
+  actorId: string | null;
+  actorName: string;
+};
+const HISTORY_KIND_META: Record<HistoryKind, { label: string; color: string; bg: string }> = {
+  love: { label: '表白', color: '#c2437e', bg: '#fdeef4' },
+  song: { label: '歌声', color: '#6a4bc4', bg: '#efeafd' },
+  game: { label: '段位', color: '#9a6d0d', bg: '#fdf3d8' },
+  report: { label: '举报', color: '#c23a3a', bg: '#fdeeee' },
+  feedback: { label: '反馈', color: '#1f66b3', bg: '#e8f1fd' },
+  appeal: { label: '申诉', color: '#8a5a12', bg: '#fdf3e7' },
+};
+const HISTORY_RESULT_LABEL: Record<HistoryResult, string> = { approved: '通过', rejected: '驳回', done: '已处理' };
+const HISTORY_KIND_FILTERS: ['all' | HistoryKind, string][] = [
+  ['all', '全部类型'], ['love', '表白'], ['song', '歌声'], ['game', '段位'], ['report', '举报'], ['feedback', '反馈'], ['appeal', '申诉'],
+];
+const HISTORY_RESULT_FILTERS: ['all' | HistoryResult, string][] = [
+  ['all', '全部结果'], ['approved', '通过'], ['rejected', '驳回'], ['done', '已处理'],
+];
+// wo55-100 每类最多取最近 100 条，列表默认只显示前 50 条（导出为全部筛选结果）。
+const HISTORY_LIMIT = 100;
+const HISTORY_SHOW_LIMIT = 50;
+// wo55-100 历史查询的选取行类型：只含 select 里实际取的列，避免子集
+// 转全量 Row 类型的 TS2352。
+type HistoryLoveRow = { id: string; author_id: string; recipient_name: string | null; content: string; status: string; updated_at: string };
+type HistorySongRow = { id: string; author_id: string; title: string; status: string; updated_at: string };
+type HistoryGameRow = { id: number; profile_id: string; game_name: string; rank: string | null; status: string; reviewed_by: string | null; updated_at: string };
+type HistoryReportRow = { id: number; target_type: string; target_id: string; reason: string; status: string; handled_at: string | null; handled_by: string | null; created_at: string };
+type HistoryFeedbackRow = { id: number; content: string; kind: string; status: string; handled_at: string | null; handled_by: string | null; created_at: string };
+type HistoryAppealRow = { id: number; profile_id: string; target_type: string; target_id: string; reason: string; status: string; handled_at: string | null; handled_by: string | null; created_at: string };
 const CONTACT_STATUS_LABEL: Record<string, string> = {
   selected: '今日处理中', pending: '候选中', not_found: '未找到', completed: '已完成', closed: '今日名额已用完',
 };
@@ -197,6 +240,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [appealTargets, setAppealTargets] = useState<Record<number, AppealTarget>>({});
   const [recentOps, setRecentOps] = useState<RecentOp[]>([]);
   const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
+  // wo55-100 已处理历史：默认不加载，点「加载已处理历史」后按需取六类已处理记录。
+  const [historyRows, setHistoryRows] = useState<HistoryRow[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyKind, setHistoryKind] = useState<'all' | HistoryKind>('all');
+  const [historyResult, setHistoryResult] = useState<'all' | HistoryResult>('all');
+  // wo55-102 已处理历史按执行人筛选：站内 OptionSheet 下拉，选项来自已加载
+  // 历史里真实出现过的执行人；表白/歌声无执行人字段，不进下拉。
+  const [historyActor, setHistoryActor] = useState<string>('all');
   // 批量操作（refine 跨来源待审列表 + 批量通过/驳回的交互思路，MIT，
   // 只借交互、不引框架）：表白/歌声/段位/举报批量通过/驳回；反馈批量标记
   // 已处理（统一处理说明）、申诉批量通过/驳回（统一回复）。审批/开盒/
@@ -286,6 +338,128 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   async function loadOps() {
     const { data, error } = await supabase.rpc('admin_recent_moderation_ops', { p_limit: 20 });
     if (!error) setRecentOps(((data ?? []) as unknown) as RecentOp[]);
+  }
+
+  // wo55-100 已处理历史取数：六类各取最近 HISTORY_LIMIT 条已处理记录，
+  // 统一拼成 HistoryRow；执行人与作者名复用 member_directory（与待办
+  // 列表同口径），查不到的执行人显示「未知执行人」，不编造名字。
+  async function loadHistory() {
+    if (historyLoading) return;
+    setHistoryLoading(true);
+    const [lv, sg, gm, rp, fb, ap] = await Promise.all([
+      supabase.from('love_wall_posts').select('id, author_id, recipient_name, content, status, updated_at').in('status', ['published', 'rejected']).order('updated_at', { ascending: false }).limit(HISTORY_LIMIT),
+      supabase.from('song_posts').select('id, author_id, title, status, updated_at').in('status', ['published', 'rejected']).order('updated_at', { ascending: false }).limit(HISTORY_LIMIT),
+      supabase.from('game_profiles').select('id, profile_id, game_name, rank, status, reviewed_by, updated_at').in('status', ['approved', 'rejected']).order('updated_at', { ascending: false }).limit(HISTORY_LIMIT),
+      supabase.from('reports').select('id, target_type, target_id, reason, status, handled_at, handled_by, created_at').in('status', ['done', 'rejected']).order('handled_at', { ascending: false }).limit(HISTORY_LIMIT),
+      supabase.from('feedbacks').select('id, content, kind, status, handled_at, handled_by, created_at').eq('status', 'done').order('handled_at', { ascending: false }).limit(HISTORY_LIMIT),
+      supabase.from('appeals').select('id, profile_id, target_type, target_id, reason, status, handled_at, handled_by, created_at').in('status', ['approved', 'rejected']).order('handled_at', { ascending: false }).limit(HISTORY_LIMIT),
+    ]);
+    const loveRows = (lv.data ?? []) as HistoryLoveRow[];
+    const songRows = (sg.data ?? []) as HistorySongRow[];
+    const gameRows = (gm.data ?? []) as HistoryGameRow[];
+    const reportRows = (rp.data ?? []) as HistoryReportRow[];
+    const feedbackRows = (fb.data ?? []) as HistoryFeedbackRow[];
+    const appealRows = (ap.data ?? []) as HistoryAppealRow[];
+    const personIds = new Set<string>();
+    loveRows.forEach(x => personIds.add(x.author_id));
+    songRows.forEach(x => personIds.add(x.author_id));
+    gameRows.forEach(x => { personIds.add(x.profile_id); if (x.reviewed_by) personIds.add(x.reviewed_by); });
+    reportRows.forEach(x => { if (x.handled_by) personIds.add(x.handled_by); });
+    feedbackRows.forEach(x => { if (x.handled_by) personIds.add(x.handled_by); });
+    appealRows.forEach(x => { personIds.add(x.profile_id); if (x.handled_by) personIds.add(x.handled_by); });
+    const personNames: Record<string, string> = {};
+    if (personIds.size) {
+      const { data: dir } = await supabase.rpc('member_directory', { q: '', lim: 200, skip: 0 });
+      ((dir ?? []) as { id: string; display_name: string; username: string }[]).forEach(x => {
+        if (personIds.has(x.id)) personNames[x.id] = x.display_name ?? x.username;
+      });
+    }
+    const personName = (id: string | null | undefined) => (id ? personNames[id] ?? names[id] ?? '…' : '…');
+    const actorNameOf = (id: string | null | undefined) => (id ? personNames[id] ?? names[id] ?? '未知执行人' : '未知执行人');
+    const rows: HistoryRow[] = [
+      ...loveRows.map(row => ({
+        key: 'love-' + row.id, kind: 'love' as const, at: row.updated_at,
+        result: (row.status === 'published' ? 'approved' : 'rejected') as HistoryResult,
+        summary: `投稿人 ${personName(row.author_id)} · 写给 ${row.recipient_name || '（未填）'}：${(row.content || '').slice(0, 60)}`,
+        actorId: null, actorName: '未记录',
+      })),
+      ...songRows.map(row => ({
+        key: 'song-' + row.id, kind: 'song' as const, at: row.updated_at,
+        result: (row.status === 'published' ? 'approved' : 'rejected') as HistoryResult,
+        summary: `「${row.title || '（无标题）'}」· 投稿人 ${personName(row.author_id)}`,
+        actorId: null, actorName: '未记录',
+      })),
+      ...gameRows.map(row => ({
+        key: 'game-' + row.id, kind: 'game' as const, at: row.updated_at,
+        result: (row.status === 'approved' ? 'approved' : 'rejected') as HistoryResult,
+        summary: `${personName(row.profile_id)} · ${row.game_name}${row.rank ? ' · ' + row.rank : ''}`,
+        actorId: row.reviewed_by, actorName: actorNameOf(row.reviewed_by),
+      })),
+      ...reportRows.map(row => ({
+        key: 'report-' + row.id, kind: 'report' as const, at: row.handled_at ?? row.created_at,
+        result: (row.status === 'done' ? 'done' : 'rejected') as HistoryResult,
+        summary: `${row.target_type}#${row.target_id} · ${(row.reason || '').slice(0, 40)}`,
+        actorId: row.handled_by, actorName: actorNameOf(row.handled_by),
+      })),
+      ...feedbackRows.map(row => ({
+        key: 'fb-' + row.id, kind: 'feedback' as const, at: row.handled_at ?? row.created_at,
+        result: 'done' as HistoryResult,
+        summary: `${row.kind === 'login' ? '登录反馈' : '意见反馈'}：${(row.content || '').slice(0, 60)}`,
+        actorId: row.handled_by, actorName: actorNameOf(row.handled_by),
+      })),
+      ...appealRows.map(row => ({
+        key: 'appeal-' + row.id, kind: 'appeal' as const, at: row.handled_at ?? row.created_at,
+        result: (row.status === 'approved' ? 'approved' : 'rejected') as HistoryResult,
+        summary: `${personName(row.profile_id)} 申诉 ${APPEAL_TARGET_LABELS[row.target_type] ?? row.target_type}#${row.target_id}`,
+        actorId: row.handled_by, actorName: actorNameOf(row.handled_by),
+      })),
+    ];
+    rows.sort((a, b) => b.at.localeCompare(a.at));
+    setHistoryRows(rows);
+    setHistoryLoaded(true);
+    setHistoryLoading(false);
+    setHistoryActor('all');
+    if (!rows.length) setMsg('已处理历史为空：六类都还没有已处理记录。');
+  }
+
+  const filteredHistory = useMemo(() => historyRows.filter(row =>
+    (historyKind === 'all' || row.kind === historyKind)
+    && (historyResult === 'all' || row.result === historyResult)
+    && (historyActor === 'all' || row.actorId === historyActor)
+  ), [historyRows, historyKind, historyResult, historyActor]);
+
+  // wo55-102 执行人下拉选项：只含历史里真实出现过的执行人（有 handled_by /
+  // reviewed_by 的四类），表白/歌声因无执行人字段不进下拉。
+  const historyActors = useMemo(() => {
+    const map = new Map<string, string>();
+    historyRows.forEach(row => { if (row.actorId) map.set(row.actorId, row.actorName); });
+    return [...map.entries()].map(([id, name]) => ({ value: id, label: name }));
+  }, [historyRows]);
+
+  // wo55-101 导出当前筛选的已处理历史：时间、类型、对象摘要、结果、执行人。
+  function exportHistoryCsv() {
+    if (!filteredHistory.length) {
+      setMsg('当前筛选没有可导出的已处理历史。');
+      return;
+    }
+    const exportRows = [
+      ['处理时间', '类型', '对象摘要', '处理结果', '执行人'],
+      ...filteredHistory.map(row => [
+        row.at,
+        HISTORY_KIND_META[row.kind].label,
+        row.summary,
+        HISTORY_RESULT_LABEL[row.result],
+        row.actorName,
+      ]),
+    ];
+    const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-review-history-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出 ${filteredHistory.length} 条已处理历史记录。`);
   }
 
   async function load(quiet = false) {
@@ -756,7 +930,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         <p style={{ ...mut, margin: '6px 0 0' }}>
           表白、歌声、段位、举报、反馈、申诉、审批、开盒、防护命中、被藏动态的待办都在这里，按提交时间从早到晚排，在一处审完。
           {counts.all > 0 ? ` 当前共 ${counts.all} 件待办。` : ' 当前没有待办。'}
-          已处理的历史仍在各原栏目里查看。
+          已处理的历史仍在各原栏目里查看，下方「已处理历史」区也可按类型、结果与执行人筛选查看，还能导出 CSV。
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
@@ -1136,6 +1310,68 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </div>
         );
       })}
+
+      {/* wo55-100/101/102 已处理历史：按类型、处理结果、执行人筛选，可导出 CSV。 */}
+      <div style={card}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <h3 style={{ ...h3, margin: 0 }}>已处理历史</h3>
+          {historyLoaded && <button className="mini ghost" disabled={historyLoading} onClick={() => void loadHistory()}>{historyLoading ? '加载中…' : '刷新历史'}</button>}
+        </div>
+        <p style={{ ...mut, margin: '6px 0 0' }}>
+          表白、歌声、段位、举报、反馈、申诉六类的已处理记录（各取最近 {HISTORY_LIMIT} 条）。
+          表白与歌声表没有记录执行人的字段，执行人显示「未记录」。
+        </p>
+        {!historyLoaded ? (
+          <div style={{ marginTop: 10 }}>
+            <button className="mini" disabled={historyLoading} onClick={() => void loadHistory()}>
+              {historyLoading ? '加载中…' : '加载已处理历史'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+              {HISTORY_KIND_FILTERS.map(([k, label]) => (
+                <button key={k} className={'mini' + (historyKind === k ? '' : ' ghost')} onClick={() => setHistoryKind(k)}>{label}</button>
+              ))}
+            </div>
+            <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+              {HISTORY_RESULT_FILTERS.map(([k, label]) => (
+                <button key={k} className={'mini' + (historyResult === k ? '' : ' ghost')} onClick={() => setHistoryResult(k)}>{label}</button>
+              ))}
+            </div>
+            <div className="admin-pro-actions-row" style={{ marginTop: 8 }}>
+              <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>执行人</span>
+              <OptionSheet title="执行人" value={historyActor}
+                options={[{ value: 'all', label: '全部执行人' }, ...historyActors]}
+                onChange={setHistoryActor}
+                buttonText={historyActor === 'all' ? '全部执行人' : historyActors.find(a => a.value === historyActor)?.label ?? '全部执行人'}
+                buttonStyle={{ minHeight: 36 }} />
+              <button type="button" className="mini" disabled={!filteredHistory.length} onClick={() => exportHistoryCsv()}>导出历史 CSV</button>
+            </div>
+            <p style={{ ...mut, margin: '8px 0 0' }}>
+              共 {historyRows.length} 条历史 · 当前筛选 {filteredHistory.length} 条
+              {filteredHistory.length > HISTORY_SHOW_LIMIT ? `（仅显示前 ${HISTORY_SHOW_LIMIT} 条，导出为全部筛选结果）` : ''}。
+            </p>
+            {filteredHistory.length === 0 ? (
+              <p style={{ ...mut, marginTop: 10 }}>当前筛选没有已处理历史。</p>
+            ) : filteredHistory.slice(0, HISTORY_SHOW_LIMIT).map(row => {
+              const meta = HISTORY_KIND_META[row.kind];
+              return (
+                <div key={row.key} className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', padding: '9px 0', borderTop: '1px solid #edf1f3' }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 13 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg, borderRadius: 999, padding: '2px 9px', marginRight: 6 }}>{meta.label}</span>
+                      <b>{HISTORY_RESULT_LABEL[row.result]}</b>
+                    </div>
+                    <div style={{ fontSize: 13, marginTop: 3, overflowWrap: 'anywhere' }}>{row.summary}</div>
+                    <div style={mut}>{new Date(row.at).toLocaleString()} · 执行人：{row.actorName}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
 
       <div style={card}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

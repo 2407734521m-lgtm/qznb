@@ -115,6 +115,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   // wo55-088/089/090：成员活跃度数据（与趋势数据相互独立，失败不影响趋势图）。
   const [activity, setActivity] = useState<MemberActivity[] | null>(null);
   const [activityError, setActivityError] = useState('');
+  // wo55-109/110/111：本周周报文本（只读展示；由下方 buildWeeklyReport 按已有
+  // series 生成，不新增 RPC、不编造数字，取不到的项写「未统计」）。
+  const [weeklyReport, setWeeklyReport] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -217,6 +220,110 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       window.dispatchEvent(new PopStateEvent('popstate'));
       window.scrollTo({ top: 0 });
     } catch { /* URL 写入失败不影响当前页 */ }
+  }
+
+  // wo55-109/111：本周周报。口径：本周 = series 最后 7 天求和；上周 =
+  // 再往前 7 天求和（复用同一份 series，不再调 RPC）。RPC 只返回举报与
+  // 反馈的每日提交数，没有「已处理审核数」，该项写「未统计」不编造；
+  // 内容活跃成员是去重人数，不能按日求和，取 totals.content_active_7d，
+  // 上周对比同样无法从日明细还原，写「未统计」。series 不足 14 天时
+  // （如当前选了 7 天区间）上周对比整体写「未统计」。
+  function buildWeeklyReport() {
+    if (!series.length || !totals) return;
+    const last7 = series.slice(-7);
+    const prev7 = series.length >= 14 ? series.slice(-14, -7) : null;
+    const sum = (items: DailyPoint[], get: (item: DailyPoint) => number) =>
+      items.reduce((acc, item) => acc + get(item), 0);
+    const fmtDate = (day: string) => day.slice(0, 10);
+    const compareLine = (label: string, thisWeek: number, prevWeek: number | null) => {
+      if (prevWeek === null) return `- ${label}：本周 ${thisWeek} · 上周对比未统计`;
+      const diff = thisWeek - prevWeek;
+      const pctText = prevWeek === 0
+        ? '上周为 0，无法计算百分比'
+        : `${((diff / prevWeek) * 100) >= 0 ? '+' : ''}${((diff / prevWeek) * 100).toFixed(1)}%`;
+      return `- ${label}：本周 ${thisWeek} · 上周 ${prevWeek} · 变化 ${diff >= 0 ? '+' : ''}${diff}（${pctText}）`;
+    };
+    const newMembers = sum(last7, item => item.signups);
+    const newPosts = sum(last7, item => item.posts);
+    const newReports = sum(last7, item => item.reports ?? 0);
+    const newFeedbacks = sum(last7, item => item.feedbacks ?? 0);
+    const prev = prev7
+      ? {
+          members: sum(prev7, item => item.signups),
+          posts: sum(prev7, item => item.posts),
+          reports: sum(prev7, item => item.reports ?? 0),
+          feedbacks: sum(prev7, item => item.feedbacks ?? 0),
+        }
+      : null;
+    const lines = [
+      '# 本周周报（Class Memory 数据分析）',
+      '',
+      `统计区间：${fmtDate(last7[0].day)} 至 ${fmtDate(last7[last7.length - 1].day)}（近 7 天）`,
+      `生成时间：${new Date().toLocaleString()}`,
+      '',
+      '## 本周关键数',
+      `- 新增成员：${newMembers} 人`,
+      `- 新增动态：${newPosts} 条`,
+      `- 新增举报：${newReports} 条`,
+      `- 新增反馈：${newFeedbacks} 条`,
+      `- 本周内容活跃成员：${totals.content_active_7d} 人（去重人数）`,
+      '- 已处理审核数：未统计（数据分析接口只返回举报与反馈的提交数，未提供已处理审核数）',
+      '',
+      '## 本周 vs 上周',
+    ];
+    if (!prev) {
+      lines.push('上周对比未统计：当前统计区间不足 14 天，请切换到 14 天及以上区间后重新生成。');
+    } else {
+      lines.push(
+        compareLine('新增成员', newMembers, prev.members),
+        compareLine('新增动态', newPosts, prev.posts),
+        compareLine('新增举报', newReports, prev.reports),
+        compareLine('新增反馈', newFeedbacks, prev.feedbacks),
+        '- 内容活跃成员：上周对比未统计（去重人数无法从每日明细还原）',
+        '- 已处理审核数：未统计（数据分析接口未提供已处理审核数）',
+      );
+    }
+    lines.push('', '口径：新增成员/动态/举报/反馈按每日创建时间求和；内容活跃成员按当日有发布、评论、上传或发送消息的不同账号去重，不是登录人数。');
+    setWeeklyReport(lines.join('\n'));
+  }
+
+  // wo55-110：复制周报（剪贴板不可用时用临时文本域兜底，照 AdminNotificationCenter 的 wo55-018 写法）。
+  async function copyWeeklyReport() {
+    if (!weeklyReport) return;
+    try {
+      await navigator.clipboard.writeText(weeklyReport);
+      setMsg('已复制本周周报。');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = weeklyReport;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制本周周报。');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
+  // wo55-110：下载周报 .md（浏览器本地生成，照 wo55-064 的 CSV 导出写法）。
+  function downloadWeeklyReport() {
+    if (!weeklyReport || !series.length) return;
+    const last7 = series.slice(-7);
+    const stamp = (day: string) => day.slice(0, 10);
+    const blob = new Blob([weeklyReport], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `本周周报-${stamp(last7[0].day)}_${stamp(last7[last7.length - 1].day)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // wo55-064：每日明细导出 CSV（浏览器本地生成，照 Logs.tsx 的导出写法）。
@@ -340,6 +447,26 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
               spark={contentTotals}
               sparkColor={CHART_COLORS[2]}
             />
+          </section>
+
+          {/* wo55-109/110/111：本周周报。只读展示区，可滚动；复制与下载只在已生成周报后可用。 */}
+          <section className="admin-pro-panel" aria-label="本周周报">
+            <div className="admin-pro-panel-head">
+              <div>
+                <h3 className="admin-pro-panel-title">本周周报</h3>
+                <p className="admin-pro-panel-sub">按已有趋势数据汇总近 7 天关键数；取不到的项写「未统计」，不编造。</p>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button className="mini" type="button" disabled={loading || !series.length} onClick={buildWeeklyReport}>生成本周周报</button>
+                <button className="mini ghost" type="button" disabled={!weeklyReport} onClick={() => void copyWeeklyReport()}>复制周报</button>
+                <button className="mini ghost" type="button" disabled={!weeklyReport} onClick={downloadWeeklyReport}>下载周报 .md</button>
+              </div>
+            </div>
+            {weeklyReport ? (
+              <pre style={{ margin: '10px 0 0', maxHeight: 320, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 13, lineHeight: 1.7, fontFamily: 'inherit' }}>{weeklyReport}</pre>
+            ) : (
+              <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>点「生成本周周报」后在这里查看本周汇总与上周对比。</p>
+            )}
           </section>
 
           {/* wo55-088：成员活跃度统计卡。口径：按最后活跃时间统计（登录时间与在线心跳两者较晚者；无记录按不活跃计）。 */}

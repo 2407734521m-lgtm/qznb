@@ -46,6 +46,7 @@ import AdminApprovalCenter from '../components/AdminApprovalCenter';
 import AdminLoveWall from '../components/AdminLoveWall';
 import AdminReviewCenter from '../components/AdminReviewCenter';
 import AdminAppCenter from '../components/AdminAppCenter';
+import AdminNativeAppCenter from '../components/AdminNativeAppCenter';
 import AdminAppClickStats from '../components/AdminAppClickStats';
 import AdminRecruit from '../components/AdminRecruit';
 import AdminAuthorizedRequests from '../components/AdminAuthorizedRequests';
@@ -90,6 +91,7 @@ const TABS_ALL: [string, string, boolean][] = [
   ['backups', '备份与恢复', true],
   ['release', '版本发布', true],
   ['appCenter', '应用管理', false],
+  ['nativeAppCenter', '原生版发布管理', false],
   ['appClickStats', '软件点击统计', false],
   ['recruit', '招聘管理', true],
   ['accounts', '账号管理', true],
@@ -427,6 +429,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           {tab === 'backups' && isSuper && <AdminBackupCenter setMsg={setMsg} />}
           {tab === 'release' && isSuper && <AdminReleaseCenter />}
           {tab === 'appCenter' && <AdminAppCenter setMsg={setMsg} />}
+          {tab === 'nativeAppCenter' && <AdminNativeAppCenter setMsg={setMsg} />}
           {tab === 'appClickStats' && <AdminAppClickStats setMsg={setMsg} />}
           {tab === 'recruit' && isSuper && <AdminRecruit setMsg={setMsg} />}
           {tab === 'accounts' && isSuper && <AdminAccountManagement me={me} isSuper={isSuper} setMsg={setMsg} extQ={q0} />}

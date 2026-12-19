@@ -5,7 +5,7 @@ export interface AdminNavGroup {
 }
 
 /**
- * 后台唯一导航分组表：37 个页签各出现一次。
+ * 后台唯一导航分组表：38 个页签各出现一次。
  * 整理原则：先按“现在要处理什么”找入口，再按业务对象细分；
  * 审核中心是统一待办入口，专项页只做细查；沟通中心负责发送，
  * 通知中心负责查记录，避免同名功能不知道去哪一页。
@@ -43,7 +43,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     label: '系统与发布',
     description: '应用、版本、备份、安全与设置',
     ids: [
-      'appCenter', 'appClickStats', 'release', 'backups', 'logs',
+      'appCenter', 'nativeAppCenter', 'appClickStats', 'release', 'backups', 'logs',
       'security', 'system', 'guestAccess', 'settings', 'test',
     ],
   },
@@ -78,6 +78,7 @@ export const ADMIN_TAB_SHORT_LABELS: Record<string, string> = {
   zhiOrders: '工单',
   coupleQuiz: '问答',
   appCenter: '应用',
+  nativeAppCenter: '原生',
   appClickStats: '点击',
   release: '版本',
   backups: '备份',

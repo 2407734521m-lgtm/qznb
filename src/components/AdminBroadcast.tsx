@@ -52,6 +52,49 @@ const WHEN_OPTIONS = [
   { value: 'now', label: '立即发布' },
   { value: 'later', label: '定时发布' },
 ];
+// wo55-084/085 本地模板：只存这台设备的浏览器（localStorage），不占服务器。
+// 存当前表单的 kind/title/body/button_label/audience，含 name 与创建时间。
+const LOCAL_TEMPLATE_KEY = 'qz-broadcast-templates';
+type LocalBroadcastTemplate = {
+  id: string; name: string; kind: string; title: string; body: string;
+  button_label: string; audience: string; createdAt: string; builtin?: boolean;
+};
+// wo55-085 内置模板：通用措辞，不编造具体活动/放假日期。
+const BUILTIN_LOCAL_TEMPLATES: LocalBroadcastTemplate[] = [
+  {
+    id: 'builtin-activity', name: '活动通知', kind: 'popup',
+    title: '活动通知',
+    body: '班级将组织一次活动，具体时间、地点与安排请留意后续通知，欢迎大家积极参加。',
+    button_label: '知道了', audience: 'all', createdAt: '', builtin: true,
+  },
+  {
+    id: 'builtin-holiday', name: '放假通知', kind: 'popup',
+    title: '放假通知',
+    body: '根据安排，近期将放假，具体放假与返校时间请以学校正式通知为准，假期请注意安全。',
+    button_label: '知道了', audience: 'all', createdAt: '', builtin: true,
+  },
+];
+function loadLocalTemplatesFromStorage(): LocalBroadcastTemplate[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_TEMPLATE_KEY);
+    if (!raw) {
+      // 首次使用：只种一次内置模板；以后删了内置模板也不会自动长回来。
+      const seeded = BUILTIN_LOCAL_TEMPLATES.map(t => ({ ...t, createdAt: new Date().toISOString() }));
+      localStorage.setItem(LOCAL_TEMPLATE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return BUILTIN_LOCAL_TEMPLATES.map(t => ({ ...t, createdAt: new Date().toISOString() }));
+    return parsed.filter((t): t is LocalBroadcastTemplate =>
+      !!t && typeof t === 'object' && typeof (t as LocalBroadcastTemplate).id === 'string'
+      && typeof (t as LocalBroadcastTemplate).name === 'string');
+  } catch {
+    return BUILTIN_LOCAL_TEMPLATES.map(t => ({ ...t, createdAt: new Date().toISOString() }));
+  }
+}
+function persistLocalTemplates(next: LocalBroadcastTemplate[]) {
+  try { localStorage.setItem(LOCAL_TEMPLATE_KEY, JSON.stringify(next)); } catch { /* 存不下只影响本地模板，不拦发布 */ }
+}
 // Pro 重做：广播是发布流（模板 → 发布表单 → 记录与回执），版式借
 // novuhq/novu 的广播模板与发送记录（约 40.5k stars）+ refinedev/refine
 // 的详情展开（约 36.1k stars）：模板面板 + 发布表单面板 + 顶部四卡汇总
@@ -199,6 +242,11 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const [pvForm, setPvForm] = useState('');
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [templatePick, setTemplatePick] = useState('');
+  // wo55-084/085 本地模板（localStorage）与 wo55-086/087 定时管理共用这些状态。
+  const [localTemplates, setLocalTemplates] = useState<LocalBroadcastTemplate[]>(() => loadLocalTemplatesFromStorage());
+  const [localTemplatePick, setLocalTemplatePick] = useState('');
+  const [nowPublishing, setNowPublishing] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [releases, setReleases] = useState<Release[]>([]);
   const [releaseId, setReleaseId] = useState('');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
@@ -320,6 +368,12 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
 
+  // wo55-087 倒计时按分钟取整：每分钟刷新一次当前时间，行里的倒计时文案跟着变。
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // 软件版更新的版本列表：只在选了该类型时才拉一次。
   useEffect(() => {
     if (kind !== 'app_update' || releasesLoaded) return;
@@ -394,6 +448,74 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setTemplatePick('');
     setMsg('模板已删除');
     void loadTemplates();
+  }
+
+  // wo55-084 公告模板保存（本地模板）：把当前表单的 kind/title/body/
+  // button_label/audience 存进 localStorage；起名用站内输入框，重名覆盖前站内确认。
+  async function saveLocalTemplate() {
+    const name = await promptDialog('给这个模板起个名字', { placeholder: '例如：周末活动通知', confirmText: '保存模板' });
+    if (!name?.trim()) return;
+    const trimmed = name.trim();
+    const existing = localTemplates.find(t => t.name === trimmed);
+    if (existing) {
+      const ok = await confirmDialog(`已有同名本地模板「${trimmed}」，保存会覆盖它，确定覆盖吗？`, { confirmText: '覆盖保存', danger: true });
+      if (!ok) return;
+      const next = localTemplates.map(t => t.name === trimmed
+        ? { ...t, kind, title: title.trim(), body: body.trim(), button_label: buttonLabel.trim() || '知道了', audience, createdAt: new Date().toISOString() }
+        : t);
+      setLocalTemplates(next);
+      persistLocalTemplates(next);
+      setLocalTemplatePick(existing.id);
+      setMsg(`本地模板「${trimmed}」已覆盖保存`);
+      return;
+    }
+    const tpl: LocalBroadcastTemplate = {
+      id: `local-${Date.now()}`, name: trimmed, kind, title: title.trim(), body: body.trim(),
+      button_label: buttonLabel.trim() || '知道了', audience, createdAt: new Date().toISOString(),
+    };
+    const next = [tpl, ...localTemplates];
+    setLocalTemplates(next);
+    persistLocalTemplates(next);
+    setLocalTemplatePick(tpl.id);
+    setMsg(`本地模板「${trimmed}」已保存，下次在上方选一下就能套用`);
+  }
+
+  // wo55-085 选用本地模板：一键把 kind/title/body/button_label/audience 填回表单。
+  function applyLocalTemplate(idStr: string) {
+    setLocalTemplatePick(idStr);
+    const t = localTemplates.find(x => x.id === idStr);
+    if (!t) return;
+    if (KIND_LABEL[t.kind]) setKind(t.kind);
+    if (AUDIENCE_LABEL[t.audience]) setAudience(t.audience);
+    if (t.kind === 'app_update') { setAudience('app'); setVisualStyle('update'); }
+    setTitle(t.title ?? '');
+    setBody(t.body ?? '');
+    setButtonLabel(t.button_label || '知道了');
+    setMsg(`已套用本地模板「${t.name}」`);
+  }
+
+  // wo55-085 删除本地模板：站内确认，删掉后不能恢复（内置模板可用「恢复内置模板」找回来）。
+  async function deleteLocalTemplate(id: string) {
+    const t = localTemplates.find(x => x.id === id);
+    if (!t) return;
+    const ok = await confirmDialog(`删除本地模板「${t.name}」？删掉后不能恢复。`, { confirmText: '删除', danger: true });
+    if (!ok) return;
+    const next = localTemplates.filter(x => x.id !== id);
+    setLocalTemplates(next);
+    persistLocalTemplates(next);
+    if (localTemplatePick === id) setLocalTemplatePick('');
+    setMsg('本地模板已删除');
+  }
+
+  // wo55-085 恢复内置模板：只补回被删掉的内置模板，不动用户自己存的模板。
+  function restoreBuiltinTemplates() {
+    const next = [...localTemplates];
+    BUILTIN_LOCAL_TEMPLATES.forEach(b => {
+      if (!next.some(t => t.id === b.id)) next.push({ ...b, createdAt: new Date().toISOString() });
+    });
+    setLocalTemplates(next);
+    persistLocalTemplates(next);
+    setMsg('已恢复内置模板');
   }
 
   const load = useCallback(async () => {
@@ -560,6 +682,19 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     void load();
   }
 
+  // wo55-086 定时公告一键提前发布：把 starts_at 清空为 null，行状态即变为生效中。
+  async function publishNow(row: BroadcastRow) {
+    setNowPublishing(row.id);
+    const { error } = await supabase.from('admin_broadcasts').update({ starts_at: null }).eq('id', row.id);
+    setNowPublishing(null);
+    if (error) { setMsg('立即发布失败：' + adminErrorMessage(error)); return; }
+    // 和立即发布一样叫醒在线成员；失败不影响发布（函数内部静默）。
+    void sendBroadcastWake();
+    await alog('broadcast_publish_now', { id: row.id, kind: row.kind });
+    setMsg('已立即发布，成员下一轮页面同步时会看到');
+    void load();
+  }
+
   async function toggleDetail(row: BroadcastRow) {
     if (expanded === row.id) { setExpanded(null); return; }
     setExpanded(row.id);
@@ -655,6 +790,26 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return '进行中';
   }
 
+  // wo55-087 定时倒计时显示：按分钟取整；已过发布时间但未生效的显示「已到发布时间」。
+  function countdownText(row: BroadcastRow): string | null {
+    if (!row.starts_at || row.revoked) return null;
+    const diffMs = new Date(row.starts_at).getTime() - nowMs;
+    if (diffMs <= 0) return '已到发布时间';
+    const mins = Math.floor(diffMs / 60000);
+    if (mins <= 0) return '将于 1 分钟内发布';
+    const days = Math.floor(mins / 1440);
+    const hours = Math.floor((mins % 1440) / 60);
+    const rem = mins % 60;
+    if (days > 0) return hours > 0 ? `将于 ${days} 天 ${hours} 小时后发布` : `将于 ${days} 天后发布`;
+    if (hours > 0) return rem > 0 ? `将于 ${hours} 小时 ${rem} 分钟后发布` : `将于 ${hours} 小时后发布`;
+    return `将于 ${mins} 分钟后发布`;
+  }
+
+  // wo55-086 待发布判定：starts_at 在未来且未撤回。
+  function isScheduled(row: BroadcastRow): boolean {
+    return !row.revoked && !!row.starts_at && new Date(row.starts_at).getTime() > nowMs;
+  }
+
   function countText(row: BroadcastRow): string {
     const delivery = deliveryStats[row.id];
     if (delivery) return `送达 ${delivery.received} · 已查看 ${delivery.viewed} · 待查看 ${delivery.pending} · 点击 ${delivery.clicks}`;
@@ -676,6 +831,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const pvOptions = [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6);
   const selectedRelease = releases.find(r => String(r.id) === releaseId);
   const pickedTemplate = templates.find(t => String(t.id) === templatePick);
+  // wo55-085 本地模板下拉当前选中项与被删掉的内置模板（用来决定是否显示「恢复内置模板」）。
+  const pickedLocalTemplate = localTemplates.find(t => t.id === localTemplatePick);
+  const missingBuiltins = BUILTIN_LOCAL_TEMPLATES.filter(b => !localTemplates.some(t => t.id === b.id));
   // 更新日志式汇总（featuredrop ChangelogWidget 思路）：只按现有字段统计，不改数据。
   const stateCounts = useMemo(() => {
     const now = Date.now();
@@ -720,6 +878,49 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <button type="button" className="mini ghost" onClick={() => void deleteTemplate()}>删除所选模板</button>
           )}
         </div>
+      </div>
+
+      {/* wo55-084/085 本地模板：存在这台设备的浏览器里，不占服务器；与上面
+          的服务器模板互不干扰。选用后把类型/标题/正文/按钮文字/可见范围填进下面表单。 */}
+      <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">本地模板</h3>
+            <p className="admin-pro-panel-sub">
+              存在这台设备的浏览器里，不占服务器。选一个模板会把类型、标题、正文、按钮文字和可见范围填进下面的发布表单（指定成员名单和发布时间不入模板）。
+            </p>
+          </div>
+          <span className="admin-pro-panel-count">共 {localTemplates.length} 个模板</span>
+        </div>
+        <div className="admin-pro-actions-row" style={{ marginBottom: 0 }}>
+          <OptionSheet
+            value={localTemplatePick}
+            options={[{ value: '', label: '不使用模板' }, ...localTemplates.map(t => ({ value: t.id, label: `${t.name}（${KIND_LABEL[t.kind] ?? t.kind}）${t.builtin ? ' · 内置' : ''}` }))]}
+            onChange={applyLocalTemplate}
+            buttonText={pickedLocalTemplate ? `模板：${pickedLocalTemplate.name}` : '选择本地模板'}
+            title="本地模板"
+            buttonStyle={SHEET_BTN}
+          />
+          <button type="button" className="mini ghost" onClick={() => void saveLocalTemplate()}>存为模板</button>
+          {missingBuiltins.length > 0 && (
+            <button type="button" className="mini ghost" onClick={restoreBuiltinTemplates}>恢复内置模板</button>
+          )}
+        </div>
+        {localTemplates.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            {localTemplates.map(t => (
+              <div key={t.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
+                <strong>{t.name}</strong>
+                {t.builtin && <span style={{ fontSize: 11.5, color: '#7a6a55' }}>内置</span>}
+                <span style={{ color: '#7a6a55' }}>{KIND_LABEL[t.kind] ?? t.kind} · {AUDIENCE_LABEL[t.audience] ?? t.audience}</span>
+                {!t.builtin && t.createdAt && <span style={{ color: '#7a6a55' }}>{new Date(t.createdAt).toLocaleDateString()} 保存</span>}
+                <span style={{ flex: 1 }} />
+                <button type="button" className="mini ghost" onClick={() => applyLocalTemplate(t.id)}>选用</button>
+                <button type="button" className="mini ghost" onClick={() => void deleteLocalTemplate(t.id)}>删除</button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="admin-pro-panel" style={{ marginTop: 12 }}>
@@ -869,7 +1070,11 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
         </div>
         {list.length === 0 && <p className="admin-pro-empty">还没有发过广播弹窗。</p>}
-        {list.map(row => (
+        {list.map(row => {
+          // wo55-086/087 每行现算一次：待发布才有「立即发布」按钮；有 starts_at 就显示倒计时。
+          const scheduled = isScheduled(row);
+          const cd = countdownText(row);
+          return (
           <div key={row.id} className="admin-pro-feedback-item">
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)' }}>{row.title || '（无标题）'}</strong>
@@ -881,6 +1086,12 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               <button type="button" className="mini ghost" onClick={() => void toggleDetail(row)}>
                 {expanded === row.id ? '收起名单' : '看回执名单'}
               </button>
+              {/* wo55-086 待发布行一键提前发布：starts_at 清空后即变为生效中。 */}
+              {scheduled && (
+                <button type="button" className="mini ghost" disabled={nowPublishing === row.id} onClick={() => void publishNow(row)}>
+                  {nowPublishing === row.id ? '发布中…' : '立即发布'}
+                </button>
+              )}
               {!row.revoked && row.kind !== 'refresh' && (
                 <button type="button" className="mini ghost" onClick={() => void poke(row, null)}>催办</button>
               )}
@@ -899,6 +1110,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {row.action_url && <p style={{ ...mut, margin: '4px 0 0' }}>按钮跳转：{row.action_url}</p>}
             {row.release_id != null && <p style={{ ...mut, margin: '4px 0 0' }}>关联软件版本：{releaseName(row.release_id)}</p>}
             <p style={{ ...mut, margin: '4px 0 0' }}>{countText(row)}</p>
+            {/* wo55-087 定时倒计时：待发布显示距发布时间，过了时间未生效显示「已到发布时间」。 */}
+            {cd && <p style={{ ...mut, margin: '4px 0 0' }}>{cd}</p>}
             {row.poke_count > 0 && (
               <p style={{ ...mut, margin: '4px 0 0' }}>已催办 {row.poke_count} 次{pokeTargets(row).length > 0 ? ` · 上次只催了 ${pokeTargets(row).length} 人` : ''}</p>
             )}
@@ -991,7 +1204,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
         <div className="admin-pro-actions-row" style={{ marginTop: 10, marginBottom: 0 }}>
           <button type="button" className="mini ghost" onClick={() => void load()}>刷新</button>
         </div>

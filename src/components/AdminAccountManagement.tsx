@@ -54,6 +54,25 @@ type ImportValidation = {
   errors: ImportError[];
 };
 
+// wo55-082 逐行导入结果：成功带生成的邀请码、失败带原因、重复行跳过并写明原因。
+type ImportRunRow = {
+  line: number;
+  displayName: string;
+  username: string;
+  role: string;
+  status: 'success' | 'failed' | 'skipped';
+  code?: string;
+  reason?: string;
+};
+type ImportRun = {
+  fileName: string;
+  rows: ImportRunRow[];
+  success: number;
+  failed: number;
+  skipped: number;
+  auditFailed: boolean;
+};
+
 // wo55-067 简易 CSV 解析器：处理引号包裹字段与 "" 转义引号、逗号分隔、
 // CRLF / LF 换行；不引新依赖。
 function parseCsvText(text: string): string[][] {
@@ -110,6 +129,11 @@ export default function AdminAccountManagement({
   const [batchBusy, setBatchBusy] = useState(false);
   // wo55-067 导入校验预览：只做前端校验与预览，不写库、不调写入 RPC。
   const [importResult, setImportResult] = useState<ImportValidation | null>(null);
+  // wo55-081 导入写入模式开关：dry 干跑只校验预览；real 正式导入逐行生成邀请码。
+  const [importMode, setImportMode] = useState<'dry' | 'real'>('dry');
+  // wo55-082 正式导入的逐行结果与汇总。
+  const [importRun, setImportRun] = useState<ImportRun | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const pageSize = 25;
 
@@ -340,6 +364,8 @@ export default function AdminAccountManagement({
       else validRows.push({ line, displayName, username, role });
     }
     setImportResult({ fileName, total, validRows, errors });
+    // wo55-082 新文件重新校验时清掉上一批的正式导入结果，避免新旧混淆。
+    setImportRun(null);
     setMsg(`导入校验完成：共 ${total} 行，有效 ${validRows.length} 行，无效 ${errors.length} 行。本批只做校验预览，不写入数据库。`);
   }
 
@@ -351,6 +377,92 @@ export default function AdminAccountManagement({
     };
     reader.onerror = () => setMsg('读取导入文件失败，请重试。');
     reader.readAsText(file, 'utf-8');
+  }
+
+  // wo55-081 正式导入用的邀请码：8 位大小写字母 + 数字，同一批内去重防撞。
+  function generateInviteCode(used: Set<string>): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const bytes = new Uint32Array(8);
+    crypto.getRandomValues(bytes);
+    let code = '';
+    for (let i = 0; i < 8; i++) code += alphabet[bytes[i] % alphabet.length];
+    if (used.has(code)) return generateInviteCode(used);
+    used.add(code);
+    return code;
+  }
+
+  async function copyInviteCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setMsg('已复制邀请码 ' + code + '，请发给对应成员注册使用。');
+    } catch {
+      setMsg('复制失败，请手动复制邀请码 ' + code + '。');
+    }
+  }
+
+  // wo55-081 正式导入：逐行调 create_invite_code 生成注册邀请码（nickname=显示
+  // 名称、role=导入角色）。浏览器端没有创建 auth 账号的权限，这里不直接建号，
+  // 成员凭邀请码自行注册入班；导入前二次确认，写明将生成 N 个邀请码。
+  // wo55-082 导入前先查 invite_codes.nickname 与当前成员用户名去重，重复行跳过。
+  // wo55-083 完成后调一次 log_admin_action 记 member_import，失败界面上明示。
+  async function runFormalImport() {
+    if (!importResult || importResult.validRows.length === 0 || importBusy) return;
+    const count = importResult.validRows.length;
+    const confirmed = await confirmDialog(
+      `正式导入将为 ${count} 位成员各生成一个注册邀请码（显示名称作为邀请备注、角色按导入角色），成员凭邀请码自行注册入班；浏览器端无法直接创建账号。确认开始导入吗？`,
+      { confirmText: '确认正式导入' },
+    );
+    if (!confirmed) return;
+    setImportBusy(true);
+    setImportRun(null);
+    // 去重：现有邀请码的 nickname（显示名称）与当前成员列表的用户名。
+    const { data: codeRows, error: codeError } = await supabase.from('invite_codes').select('nickname');
+    if (codeError) {
+      setImportBusy(false);
+      setMsg(`正式导入已取消：读取现有邀请码失败（${adminErrorMessage(codeError)}），未生成任何邀请码。`);
+      return;
+    }
+    const existingNicknames = new Set((codeRows ?? []).map(row => (row.nickname ?? '').trim().toLocaleLowerCase()).filter(Boolean));
+    const existingUsernames = new Set(rows.map(r => r.username.toLocaleLowerCase()));
+    const usedCodes = new Set<string>();
+    const runRows: ImportRunRow[] = [];
+    let success = 0;
+    let failed = 0;
+    let skipped = 0;
+    for (const row of importResult.validRows) {
+      const nickKey = row.displayName.trim().toLocaleLowerCase();
+      if (existingNicknames.has(nickKey) || existingUsernames.has(row.username.toLocaleLowerCase())) {
+        skipped++;
+        runRows.push({ ...row, status: 'skipped', reason: '已存在，跳过' });
+        continue;
+      }
+      const code = generateInviteCode(usedCodes);
+      const { error } = await supabase.rpc('create_invite_code', {
+        new_code: code,
+        nick: row.displayName,
+        p_role: row.role,
+      });
+      if (error) {
+        failed++;
+        runRows.push({ ...row, status: 'failed', reason: adminErrorMessage(error, '生成邀请码失败') });
+      } else {
+        success++;
+        existingNicknames.add(nickKey);
+        runRows.push({ ...row, status: 'success', code });
+      }
+    }
+    let auditFailed = false;
+    const { error: auditError } = await supabase.rpc('log_admin_action', {
+      p_action: 'member_import',
+      p_detail: JSON.stringify({ file: importResult.fileName, mode: 'formal', success, failed, skipped }),
+    });
+    if (auditError) auditFailed = true;
+    setImportRun({ fileName: importResult.fileName, rows: runRows, success, failed, skipped, auditFailed });
+    setImportBusy(false);
+    setMsg(
+      `正式导入完成：成功 ${success} 个、失败 ${failed} 个、跳过 ${skipped} 个。` +
+      (auditFailed ? '注意：导入审计记录写入失败，请在操作日志中核对本次导入。' : '已写入导入审计记录。'),
+    );
   }
 
   async function copyAccountId(account: Account) {
@@ -581,10 +693,45 @@ export default function AdminAccountManagement({
       </div>}
       {importResult && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
         <div style={{ fontSize: 13, fontWeight: 750 }}>导入校验预览：{importResult.fileName}</div>
+        {/* wo55-081 导入写入模式开关：站内分段按钮，干跑只校验、正式导入生成邀请码。 */}
+        <div className="admin-pro-actions-row" style={{ marginTop: 8 }} role="group" aria-label="导入写入模式">
+          <button type="button" className={importMode === 'dry' ? 'mini' : 'mini ghost'} aria-pressed={importMode === 'dry'}
+            onClick={() => setImportMode('dry')}>干跑校验</button>
+          <button type="button" className={importMode === 'real' ? 'mini' : 'mini ghost'} aria-pressed={importMode === 'real'}
+            onClick={() => setImportMode('real')}>正式导入</button>
+        </div>
         <p className="admin-pro-panel-note" style={{ margin: '6px 0 0' }}>
           共 {importResult.total} 行 · 有效 {importResult.validRows.length} 行 · 无效 {importResult.errors.length} 行。
-          本批只做校验预览，实际导入写入走现有安全函数、未在本批落地；未写入任何数据。
+          {importMode === 'dry'
+            ? '干跑校验模式：只校验预览，不写入任何数据。'
+            : '正式导入模式：逐行调用 create_invite_code 生成注册邀请码（显示名称为邀请备注、角色按导入角色）；浏览器端无法直接创建账号，成员凭邀请码自行注册入班。'}
         </p>
+        {importMode === 'real' && importResult.validRows.length > 0 && <div style={{ marginTop: 9 }}>
+          <button type="button" className="mini" disabled={importBusy} onClick={() => void runFormalImport()}>
+            {importBusy ? '正在生成邀请码…' : `开始正式导入（${importResult.validRows.length} 行）`}
+          </button>
+        </div>}
+        {importRun && <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+            正式导入结果：{importRun.fileName} · 成功 {importRun.success} 个 · 失败 {importRun.failed} 个 · 跳过 {importRun.skipped} 个
+          </div>
+          {importRun.auditFailed && <p className="admin-pro-panel-note" style={{ margin: '0 0 6px', color: '#b0404f' }}>
+            导入审计记录写入失败，请在操作日志中核对本次导入。
+          </p>}
+          <div style={{ maxHeight: 220, overflow: 'auto' }}>
+            {importRun.rows.map(row => (
+              <div key={row.line} className="admin-pro-detail-row">
+                <span>第 {row.line} 行 · {row.displayName}（@{row.username} · {row.role}）</span>
+                {row.status === 'success' && <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <span>邀请码 {row.code}</span>
+                  <button type="button" className="mini ghost" onClick={() => void copyInviteCode(row.code ?? '')}>复制</button>
+                </span>}
+                {row.status === 'skipped' && <span>已存在，跳过</span>}
+                {row.status === 'failed' && <span style={{ color: '#b0404f' }}>失败：{row.reason}</span>}
+              </div>
+            ))}
+          </div>
+        </div>}
         {importResult.errors.length > 0 && <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>无效行（{importResult.errors.length}）</div>
           <div style={{ maxHeight: 160, overflow: 'auto' }}>
@@ -610,7 +757,7 @@ export default function AdminAccountManagement({
             ))}
           </div>
         </div>}
-        <button type="button" className="mini ghost" style={{ marginTop: 9 }} onClick={() => setImportResult(null)}>清除校验结果</button>
+        <button type="button" className="mini ghost" style={{ marginTop: 9 }} onClick={() => { setImportResult(null); setImportRun(null); }}>清除校验结果</button>
       </div>}
     </div>
 

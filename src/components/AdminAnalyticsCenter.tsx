@@ -1,4 +1,6 @@
 import { adminErrorMessage } from '../lib/errorMessage';
+import { lastSeenAt } from '../lib/lastSeen';
+import { timeAgo } from '../lib/time';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import DotDigits from './admin/DotDigits';
@@ -48,6 +50,35 @@ type AnalyticsData = {
   series: DailyPoint[];
 };
 
+// wo55-088/089/090：成员活跃度取自已有超管 RPC admin_member_accounts（011 迁移），
+// 它返回每人的 last_sign_in_at 与 member_presence 心跳 presence_updated_at，
+// 两者较晚者即最后活跃时间（见 src/lib/lastSeen.ts）。
+// 注意：profiles 表没有 last_seen_at 列（仓库迁移与生产库 information_schema 均已
+// 核对），直接 select profiles.last_seen_at 会报 42703；member_presence /
+// board_reads 的直读策略又只允许读自己的一行，所以走这个已有 RPC，不放宽权限、
+// 不新增迁移。无最后活跃记录的成员 last_seen_at 为 null，按不活跃计。
+type MemberAccountRow = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  role: string;
+  last_sign_in_at: string | null;
+  presence_updated_at: string | null;
+};
+
+type MemberActivity = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  role: string;
+  last_seen_at: string | null;
+};
+
+/** 角色中文名，沿用 AdminAccountManagement 的口径。 */
+function roleLabel(role: string) {
+  return role === 'super_admin' ? '超级管理员' : role === 'admin' ? '内容管理员' : '成员';
+}
+
 /** 近 7 天合计 vs 再往前 7 天合计的环比；上期为 0 时不编造，返回 null。 */
 function deltaPctFor(values: number[]): number | null {
   if (values.length < 14) return null;
@@ -81,6 +112,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // wo55-088/089/090：成员活跃度数据（与趋势数据相互独立，失败不影响趋势图）。
+  const [activity, setActivity] = useState<MemberActivity[] | null>(null);
+  const [activityError, setActivityError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +126,22 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       setMsg('数据分析读取失败：' + adminErrorMessage(rpcError));
     } else {
       setData(result as AnalyticsData);
+    }
+    // wo55-088/089/090：成员活跃度走已有超管 RPC admin_member_accounts，
+    // 用 lib/lastSeen.ts 的 lastSeenAt 取登录时间与心跳两者较晚者。
+    const { data: accounts, error: accountsError } = await supabase.rpc('admin_member_accounts');
+    if (accountsError) {
+      setActivityError(adminErrorMessage(accountsError));
+      setActivity(null);
+    } else {
+      setActivityError('');
+      setActivity(((accounts ?? []) as MemberAccountRow[]).map(row => ({
+        id: row.id,
+        username: row.username,
+        display_name: row.display_name,
+        role: row.role,
+        last_seen_at: lastSeenAt(row),
+      })));
     }
     setLoading(false);
   }, [days, setMsg]);
@@ -125,6 +175,49 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     }
     return out;
   }, [series, totals]);
+
+  // wo55-088/089/090：由最后活跃时间推导活跃/沉寂统计。窗口按自然日历时间算；
+  // last_seen_at 为 null（从未活跃）按不活跃计，沉寂榜里排最前。
+  const activityStats = useMemo(() => {
+    if (!activity) return null;
+    const now = Date.now();
+    const seen = activity.map(member => ({
+      ...member,
+      seenMs: member.last_seen_at ? Date.parse(member.last_seen_at) : NaN,
+    }));
+    const isActiveWithin = (member: (typeof seen)[number], days: number) =>
+      Number.isFinite(member.seenMs) && now - member.seenMs <= days * 86400 * 1000;
+    const topActive = seen
+      .filter(member => Number.isFinite(member.seenMs))
+      .sort((a, b) => b.seenMs - a.seenMs)
+      .slice(0, 10)
+      .map((member, index) => ({ ...member, rank: index + 1 }));
+    const dormant = seen
+      .filter(member => !isActiveWithin(member, 30))
+      .sort((a, b) => (Number.isFinite(a.seenMs) ? a.seenMs : 0) - (Number.isFinite(b.seenMs) ? b.seenMs : 0));
+    return {
+      total: activity.length,
+      active7d: seen.filter(member => isActiveWithin(member, 7)).length,
+      active30d: seen.filter(member => isActiveWithin(member, 30)).length,
+      dormantCount: dormant.length,
+      dormantTop: dormant.slice(0, 10),
+      topActive,
+    };
+  }, [activity]);
+
+  // wo55-090：跳到成员管理（accounts）页签。Admin.tsx 的 switchTab 是唯一切页点，
+  // 但它只作为 go prop 传给部分中心页，本组件没收到；这里沿用站内已有的“页签进 URL”
+  // 机制（Admin.tsx 初次读 ?tab=、监听 popstate 切页），写 URL 后派发 popstate
+  // 触发切页，不改 Admin.tsx、不新增路由。
+  function goToMembers() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'accounts');
+      window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0 });
+    } catch { /* URL 写入失败不影响当前页 */ }
+  }
 
   // wo55-064：每日明细导出 CSV（浏览器本地生成，照 Logs.tsx 的导出写法）。
   // 列与任务口径一致；「公告留言」即 board_messages（留言板消息）。
@@ -189,7 +282,8 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
         <div className="admin-pro-panel-head">
           <div>
             <h2 className="admin-pro-panel-title">数据分析中心</h2>
-            <p className="admin-pro-panel-sub">全站运营数据汇总 · 不展示成员身份和内容正文</p>
+            {/* wo55-088/089/090：活跃榜单展示成员姓名/用户名，仅超管可见，不展示内容正文。 */}
+            <p className="admin-pro-panel-sub">全站运营数据汇总 · 成员活跃榜单仅超管可见，不展示内容正文</p>
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
           <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportDailyCsv}>导出每日明细 CSV</button>
@@ -247,6 +341,75 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
               sparkColor={CHART_COLORS[2]}
             />
           </section>
+
+          {/* wo55-088：成员活跃度统计卡。口径：按最后活跃时间统计（登录时间与在线心跳两者较晚者；无记录按不活跃计）。 */}
+          {activityStats ? (
+            <section className="admin-pro-stat-grid" aria-label="成员活跃度">
+              <AdminStatCard
+                label="近 7 天活跃成员"
+                value={<DotDigits value={activityStats.active7d.toLocaleString()} size="md" />}
+                hint="按最后活跃时间统计"
+              />
+              <AdminStatCard
+                label="近 30 天活跃成员"
+                value={<DotDigits value={activityStats.active30d.toLocaleString()} size="md" />}
+                hint="按最后活跃时间统计"
+              />
+              <AdminStatCard
+                label="总成员数"
+                value={<DotDigits value={activityStats.total.toLocaleString()} size="md" />}
+                hint="按最后活跃时间统计 · 含从未活跃成员"
+              />
+            </section>
+          ) : (
+            <section className="admin-pro-panel">
+              {activityError
+                ? <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>活跃数据读取失败：{activityError}</p>
+                : <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>正在汇总成员活跃数据…</p>}
+            </section>
+          )}
+
+          {/* wo55-089/090：活跃 Top 榜与沉寂提醒并排，复用内容排行那套 AdminProTable。 */}
+          {activityStats ? (
+            <div className="admin-pro-panel-grid">
+              <section className="admin-pro-panel">
+                <h3 className="admin-pro-panel-title">活跃成员 Top 榜</h3>
+                <p className="admin-pro-panel-sub">按最后活跃时间倒序，取最近活跃的前 10 名。</p>
+                <AdminProTable
+                  ariaLabel="活跃成员 Top 榜"
+                  columns={[
+                    { key: 'rank', label: '排名', numeric: true, text: row => String(row.rank) },
+                    { key: 'display_name', label: '成员', text: row => row.display_name || row.username },
+                    { key: 'username', label: '用户名', text: row => row.username },
+                    { key: 'role', label: '角色', text: row => roleLabel(row.role) },
+                    { key: 'last_seen_at', label: '最后活跃', text: row => row.last_seen_at ? timeAgo(row.last_seen_at) : '从未活跃' },
+                  ]}
+                  rows={activityStats.topActive}
+                  rowKey={row => row.id}
+                  pageSize={10}
+                  emptyText="暂无活跃记录"
+                />
+              </section>
+
+              <section className="admin-pro-panel">
+                <h3 className="admin-pro-panel-title">沉寂成员提醒</h3>
+                <p className="admin-pro-panel-sub">超过 30 天未活跃的成员共 {activityStats.dormantCount} 人（含从未活跃），下面列出最久未活跃的前 10 名。</p>
+                <AdminProTable
+                  ariaLabel="沉寂成员提醒"
+                  columns={[
+                    { key: 'display_name', label: '成员', text: row => row.display_name || row.username },
+                    { key: 'username', label: '用户名', text: row => row.username },
+                    { key: 'last_seen_at', label: '最后活跃', text: row => row.last_seen_at ? timeAgo(row.last_seen_at) : '从未活跃' },
+                    { key: 'action', label: '操作', render: () => <button type="button" className="mini ghost" onClick={goToMembers}>去成员管理</button> },
+                  ]}
+                  rows={activityStats.dormantTop}
+                  rowKey={row => row.id}
+                  pageSize={10}
+                  emptyText="暂无沉寂成员"
+                />
+              </section>
+            </div>
+          ) : null}
 
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">每日内容活动趋势</h3>
@@ -342,7 +505,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       <section className="admin-pro-panel">
         <h3 className="admin-pro-panel-title" style={{ fontSize: 13 }}>统计口径</h3>
         <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
-          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。举报与反馈趋势只计每日提交数量，不展示内容与提交人；累计注册曲线按区间末日注册总数往前按每日新增倒推。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。
+          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。举报与反馈趋势只计每日提交数量，不展示内容与提交人；累计注册曲线按区间末日注册总数往前按每日新增倒推。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。成员活跃度另取自超管专用的 admin_member_accounts，按最后活跃时间（登录时间与在线心跳两者较晚者）统计，仅超管可见，不展示邮箱与内容。
         </p>
       </section>
     </div>

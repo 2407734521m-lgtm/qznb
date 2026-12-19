@@ -63,6 +63,15 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
   const [newUses, setNewUses] = useState('0');
   const [newRole, setNewRole] = useState('member');
   const [batchBusy, setBatchBusy] = useState(false);
+  // wo55-095 批量生成（带参数版）：数量 1~20、统一角色、有效天数（空=不过期）、每码使用次数上限（默认 1）。
+  const [woBatchCount, setWoBatchCount] = useState('5');
+  const [woBatchRole, setWoBatchRole] = useState('member');
+  const [woBatchExpDays, setWoBatchExpDays] = useState('');
+  const [woBatchUses, setWoBatchUses] = useState('1');
+  const [woBatchBusy, setWoBatchBusy] = useState(false);
+  const [woBatchResults, setWoBatchResults] = useState<Array<{ code: string; nick: string; ok: boolean; reason?: string }>>([]);
+  // wo55-096 清理过期未用邀请码。
+  const [cleanupBusy, setCleanupBusy] = useState(false);
   // 哈希存储随迁移上线：迁移前按旧模式（列表展示明文码、无次数/角色），
   // 迁移后按新模式（列表不展示明文码，新码只在创建成功后展示一次）。
   const [inviteV2, setInviteV2] = useState<boolean | null>(null);
@@ -122,6 +131,73 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
     load();
     await alog('invite_batch', { n: ok });
   }
+  // wo55-095 批量生成（带参数版）：8 位大小写字母+数字，批内去重；单码失败记原因并继续生成其余码。
+  const WO_BATCH_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  function randomWoBatchCode(seen: Set<string>): string {
+    let code = '';
+    do {
+      code = '';
+      for (let i = 0; i < 8; i++) code += WO_BATCH_CODE_CHARS[Math.floor(Math.random() * WO_BATCH_CODE_CHARS.length)];
+    } while (seen.has(code));
+    seen.add(code);
+    return code;
+  }
+  // 与 createOne 同一套 RPC 调用（新签名优先、缺函数退回旧签名），但失败时返回原因而不弹全局提示，供批量逐个收集。
+  async function createOneQuiet(code: string, nick: string, uses: number, role: string, expDays: number): Promise<{ code: string; legacy: boolean } | { error: string }> {
+    const maxUses = uses > 0 ? uses : null;
+    let legacy = false;
+    let result = await supabase.rpc('create_invite_code', {
+      new_code: code, nick, p_max_uses: maxUses, p_role: role, p_expires_at: expiryIso(expDays),
+    });
+    if (result.error && isMissingFunctionError(result.error)) {
+      legacy = true;
+      result = await supabase.rpc('create_invite_code', { new_code: code, nick });
+      if (!result.error && expDays > 0) {
+        await (supabase as any).from('invite_codes').update({ expires_at: expiryIso(expDays) }).eq('code', code);
+      }
+    }
+    if (result.error) return { error: adminErrorMessage(result.error) };
+    return { code: typeof result.data === 'string' && result.data ? result.data : code, legacy };
+  }
+  async function runWoBatch() {
+    const n = parseInt(woBatchCount, 10);
+    if (!Number.isInteger(n) || n < 1 || n > 20) { setMsg('批量数量请填写 1–20 的整数。'); return; }
+    const uses = Math.max(1, parseInt(woBatchUses, 10) || 1);
+    const expDays = woBatchExpDays.trim() === '' ? 0 : Math.max(0, parseInt(woBatchExpDays, 10) || 0);
+    setWoBatchBusy(true);
+    const seen = new Set<string>();
+    const results: Array<{ code: string; nick: string; ok: boolean; reason?: string }> = [];
+    let okCount = 0;
+    let legacy = false;
+    for (let i = 1; i <= n; i++) {
+      const code = randomWoBatchCode(seen);
+      const nick = `批量-${i}`;
+      const made = await createOneQuiet(code, nick, uses, woBatchRole, expDays);
+      if ('error' in made) results.push({ code, nick, ok: false, reason: made.error });
+      else { okCount++; if (made.legacy) legacy = true; results.push({ code: made.code, nick, ok: true }); }
+    }
+    setWoBatchBusy(false);
+    setWoBatchResults(results);
+    setMsg(`批量生成完成：成功 ${okCount} 个，失败 ${n - okCount} 个${legacy ? '（次数/角色待数据库迁移执行后才生效）' : ''}。`);
+    load();
+    await alog('invite_batch_params', { n, ok: okCount, role: woBatchRole, expDays, uses });
+  }
+  // wo55-096 清理过期未用邀请码：只删已过期且 use_count=0 的码，执行前站内确认写明数量。
+  async function cleanupExpiredUnused() {
+    const targets = ics.filter(ic => ic.expires_at && new Date(ic.expires_at).getTime() < Date.now() && (ic.use_count ?? 0) === 0);
+    if (targets.length === 0) { setMsg('没有已过期且未使用的邀请码需要清理。'); return; }
+    if (!(await confirmDialog(`将删除 ${targets.length} 个已过期且未使用的邀请码，已使用过的和未过期的不受影响。删除后无法恢复。`, { danger: true, confirmText: '确认清理' }))) return;
+    setCleanupBusy(true);
+    let deleted = 0;
+    for (const ic of targets) {
+      const { error } = await supabase.rpc('delete_invite_code', { cid: ic.id });
+      if (!error) deleted++;
+    }
+    setCleanupBusy(false);
+    await alog('invite_cleanup_expired', { requested: targets.length, deleted });
+    setMsg(deleted === targets.length ? `已清理 ${deleted} 个过期未用邀请码。` : `已清理 ${deleted} 个过期未用邀请码，${targets.length - deleted} 个删除失败。`);
+    load();
+  }
   async function addIc() {
     const c = newCode.trim(); if (!c) return setMsg('请填写邀请码');
     const made = await createOne(c, newNick.trim(), parseInt(newUses, 10), newRole, parseInt(newExp, 10));
@@ -148,6 +224,8 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
       setMsg('复制失败，请长按邀请码手动复制。');
     }
   }
+  // wo55-096 过期未用邀请码数量（已过期且 use_count=0），供清理按钮展示与确认。
+  const expiredUnusedCount = ics.filter(ic => ic.expires_at && new Date(ic.expires_at).getTime() < Date.now() && (ic.use_count ?? 0) === 0).length;
   const statusCounts = ics.reduce((acc, ic) => {
     acc[inviteStatus(ic)]++;
     return acc;
@@ -199,7 +277,20 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
               },
               {
                 key: 'expires', label: '有效期',
-                render: ic => <span>{remainingDays(ic)}{ic.expires_at ? ` · ${ic.expires_at.slice(0, 16).replace('T', ' ')}` : ''}</span>,
+                // wo55-096 过期提醒：7 天内到期标「即将过期」黄标、已过期标「已过期」红标、不过期显示「永不过期」。
+                render: ic => {
+                  if (!ic.expires_at) return <span>永不过期</span>;
+                  const msLeft = new Date(ic.expires_at).getTime() - Date.now();
+                  const expired = msLeft < 0;
+                  const soon = !expired && msLeft <= 7 * 864e5;
+                  return (
+                    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span>{remainingDays(ic)}{` · ${ic.expires_at.slice(0, 16).replace('T', ' ')}`}</span>
+                      {expired && <span className="admin-pro-status-pill is-error">已过期</span>}
+                      {soon && <span className="admin-pro-status-pill is-warning">即将过期</span>}
+                    </span>
+                  );
+                },
               },
               {
                 key: 'usage', label: '使用',
@@ -242,6 +333,57 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
           <p className="admin-pro-panel-note" style={{ marginTop: 12 }}>未接通项（需后端迁移，本页不伪装）：当前 invite_codes 表没有使用次数、剩余次数与绑定角色字段，邀请码以明文存 code 列；单次 / 限次使用、哈希存储与按角色发码需权限审计线出迁移后才能启用。生成与核销现走服务端函数 create_invite_code / 注册校验。</p>
         )}
       </section>
+
+      {/* wo55-095 批量生成邀请码（带参数版）+ wo55-096 清理过期未用邀请码：仅超管。 */}
+      {isSuper && (
+        <section className="admin-pro-panel" aria-label="批量生成邀请码">
+          <div className="admin-pro-panel-head">
+            <div><h3 className="admin-pro-panel-title">批量生成邀请码</h3><p className="admin-pro-panel-sub">一次生成 1–20 个 8 位随机邀请码（大小写字母+数字），昵称按「批量-序号」自动编号；生成后当场复制保存，关掉后无法找回。</p></div>
+          </div>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div className="admin-pro-field">
+              <label htmlFor="invite-batch-count">数量（1–20）</label>
+              <input id="invite-batch-count" value={woBatchCount} onChange={e => setWoBatchCount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={2} style={{ minHeight: 44 }} />
+            </div>
+            <div className="admin-pro-field">
+              <label>统一角色（用这个码入班后得到的角色）</label>
+              <OptionSheet title="批量邀请码绑定角色" value={woBatchRole} options={INVITE_ROLE_OPTIONS} onChange={setWoBatchRole}
+                buttonText={INVITE_ROLE_OPTIONS.find(o => o.value === woBatchRole)?.label ?? '成员'}
+                buttonStyle={{ minWidth: 160, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(34,49,74,.25)', background: '#fff', color: '#22314a', fontSize: 13.5, justifyContent: 'space-between' }} />
+            </div>
+            <div className="admin-pro-field">
+              <label htmlFor="invite-batch-exp">有效天数（留空=不过期）</label>
+              <input id="invite-batch-exp" value={woBatchExpDays} onChange={e => setWoBatchExpDays(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} placeholder="留空=不过期" style={{ minHeight: 44 }} />
+            </div>
+            <div className="admin-pro-field">
+              <label htmlFor="invite-batch-uses">每码使用次数上限</label>
+              <input id="invite-batch-uses" value={woBatchUses} onChange={e => setWoBatchUses(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={3} style={{ minHeight: 44 }} />
+            </div>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <button className="pri" style={{ width: 'auto', padding: '10px 24px' }} disabled={woBatchBusy} onClick={() => void runWoBatch()}>{woBatchBusy ? '生成中…' : '批量生成'}</button>
+          </div>
+          {woBatchResults.length > 0 && (
+            <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+              <div className="admin-pro-panel-sub" style={{ margin: 0 }}>本次生成 {woBatchResults.length} 个，成功 {woBatchResults.filter(r => r.ok).length} 个，失败 {woBatchResults.filter(r => !r.ok).length} 个。成功的码只显示一次，请当场复制保存。</div>
+              {woBatchResults.map(result => (
+                <div key={result.nick} className="admin-pro-callout-row" style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
+                  <span style={{ fontSize: 13.5 }}>{result.nick}：</span>
+                  {result.ok
+                    ? <><span className="admin-pro-callout-code">{result.code}</span><button className="mini ghost" onClick={() => void copyIc(result.code)}>复制</button></>
+                    : <span style={{ color: '#b42336', fontSize: 13 }}>生成失败：{result.reason ?? '未知原因'}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ marginTop: 16, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 12 }}>
+            <div className="admin-pro-panel-sub" style={{ marginTop: 0 }}>只清理已过期且一次都没用过的邀请码，已使用过的和未过期的不受影响。</div>
+            <button className="mini danger" style={{ minHeight: 44, padding: '10px 16px' }} disabled={cleanupBusy || expiredUnusedCount === 0} onClick={() => void cleanupExpiredUnused()}>
+              {cleanupBusy ? '清理中…' : `清理过期未用邀请码${expiredUnusedCount > 0 ? `（${expiredUnusedCount} 个）` : ''}`}
+            </button>
+          </div>
+        </section>
+      )}
 
       {isSuper && (
         <section className="admin-pro-panel" aria-label="新建邀请码">

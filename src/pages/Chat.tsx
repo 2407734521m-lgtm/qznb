@@ -1711,15 +1711,25 @@ function ChatInner() {
     prevMsgsLenRef.current = msgs.length;
   }, [msgs, me]);
 
-  // 滚动监听挂在 MessageList 的滚动容器上：贴底判定（≤96px）、回底钮、
-  // 顶栏收缩滞回、上翻加载更早消息。内容高度变化时的贴底补位由
-  // MessageList 自身的 sticky 补偿负责，上翻读历史不拽底。
+  // 滚动监听挂在消息列表外壳（listWrap）上、捕获阶段收消息区内任何
+  // 后代的 scroll 事件：贴底判定（≤96px）、回底钮、顶栏收缩滞回、
+  // 上翻加载更早消息。内容高度变化时的贴底补位由 MessageList 自身
+  // 的 sticky 补偿负责，上翻读历史不拽底。
+  // 2026-12-19 缺陷 5：旧版只在 effect 跑的那一刻 query 一次
+  // [data-cs-message-list] 就绑死在那个节点上；Telegram 两栏布局下
+  // 一旦该容器节点被替换（或挂载时机错过），监听就悄悄失效、顶栏
+  // 永不收缩。外壳节点是 ChatInner 自己渲染的、不会被替换，捕获监听
+  // 不依赖容器节点的身份；滚动元素从事件 target 取，滞回逻辑一字不动。
   useEffect(() => {
-    const feed = listWrapRef.current?.querySelector<HTMLElement>('[data-cs-message-list]');
-    if (!feed) return;
-    feedRef.current = feed;
-    const onScroll = () => {
-      const distanceFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+    const wrap = listWrapRef.current;
+    if (!wrap) return;
+    const feed = wrap.querySelector<HTMLElement>('[data-cs-message-list]');
+    if (feed) feedRef.current = feed;
+    const onScroll = (event: Event) => {
+      const el = (event.target instanceof HTMLElement ? event.target : null) ?? feedRef.current;
+      if (!el) return;
+      feedRef.current = el;
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       stickToBottomRef.current = distanceFromBottom <= 96;
       setShowScrollBottom(distanceFromBottom > 240);
       if (stickToBottomRef.current) {
@@ -1772,10 +1782,10 @@ function ChatInner() {
         window.clearTimeout(headerExpandTimerRef.current);
         headerExpandTimerRef.current = null;
       }
-      if (feed.scrollTop < 240) void loadOlder();
+      if (el.scrollTop < 240) void loadOlder();
     };
-    feed.addEventListener('scroll', onScroll, { passive: true });
-    return () => feed.removeEventListener('scroll', onScroll);
+    wrap.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => wrap.removeEventListener('scroll', onScroll, { capture: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyboardOpen, inputFocused]);
 
@@ -3644,6 +3654,29 @@ function ChatInner() {
     </>
   );
 
+  // 通话先站内确认再拨出（2026-12-19 缺陷 2）：顶栏电话图标一点就直接
+  // 呼叫，改成 confirmDialog（站内弹窗，绝不用浏览器原生 confirm）
+  // 确认后才拨。返回 true 表示已拨出（调用方据此决定是否关资料页）。
+  // 已在本次群语音里时点按是“回到通话”，不是新拨出，不弹确认。
+  const requestVoiceCall = useCallback(async (): Promise<boolean> => {
+    if (!cid) return false;
+    if (isGroup) {
+      if (groupCallBusy && currentConversationId === Number(cid)) {
+        void joinGroupCall(Number(cid), name);
+        return true;
+      }
+      const ok = await confirmDialog(`加入「${name}」的群语音吗？`, { confirmText: '加入' });
+      if (!ok) return false;
+      void joinGroupCall(Number(cid), name);
+      return true;
+    }
+    if (!peer) return false;
+    const ok = await confirmDialog(`给「${name}」打语音电话吗？`, { confirmText: '拨打' });
+    if (!ok) return false;
+    startCall({ id: peer.id, name, avatarUrl: peerAvatarUrl }, Number(cid));
+    return true;
+  }, [cid, isGroup, name, peer, peerAvatarUrl, startCall, joinGroupCall, groupCallBusy, currentConversationId]);
+
   // Telegram 布局：麦克风/发送键不在输入框里，独立放在输入条右侧；
   // 有文字时显示蓝圆发送键（纸飞机），无文字时显示麦克风。逻辑与原来一致。
   const composerTrailing = (
@@ -3725,11 +3758,7 @@ function ChatInner() {
         </button>
         <button type="button" className="im-icon im-video-call im-voice-call" aria-label={isGroup ? '加入群语音' : '语音通话'} title={isGroup ? '加入群语音' : '语音通话'}
           disabled={isGroup ? (groupCallBusy && currentConversationId !== Number(cid)) : (!peer || callBusy)}
-          onClick={() => {
-            if (!cid) return;
-            if (isGroup) void joinGroupCall(Number(cid), name);
-            else if (peer) startCall({ id: peer.id, name }, Number(cid));
-          }}>
+          onClick={() => { void requestVoiceCall(); }}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z" />
           </svg>
@@ -3837,8 +3866,10 @@ function ChatInner() {
               {!isGroup && <div className="im-profile-actions" role="group" aria-label="联系人快捷操作">
                 <button type="button" className="im-profile-action" disabled={!peer || callBusy}
                   onClick={() => {
-                    setShowDetails(false);
-                    if (peer && cid) startCall({ id: peer.id, name, avatarUrl: peerAvatarUrl }, Number(cid));
+                    void (async () => {
+                      // 先确认、确认后才关资料页拨出；取消则资料页保持打开。
+                      if (await requestVoiceCall()) setShowDetails(false);
+                    })();
                   }}>
                   <span className="im-profile-action-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3869,8 +3900,10 @@ function ChatInner() {
               {isGroup && <div className="im-profile-actions" role="group" aria-label="群语音">
                 <button type="button" className="im-profile-action" disabled={groupCallBusy && currentConversationId !== Number(cid)}
                   onClick={() => {
-                    setShowDetails(false);
-                    if (cid) void joinGroupCall(Number(cid), name);
+                    void (async () => {
+                      // 先确认、确认后才关资料页加入；取消则资料页保持打开。
+                      if (await requestVoiceCall()) setShowDetails(false);
+                    })();
                   }}>
                   <span className="im-profile-action-icon">
                     <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

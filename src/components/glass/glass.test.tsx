@@ -378,3 +378,78 @@ describe('第二批导出与落点件（2026-12-14）', () => {
     expect(screen.getByRole('button', { name: '更多' })).not.toBeNull();
   });
 });
+
+describe('GlassSwipeListRow 鼠标拖拽左滑（2026-12-19 缺陷 3）', () => {
+  // 会话行本身就是一个 <button>：旧版 pointerdown 守卫一刀切拦掉所有
+  // 交互元素，整行是按钮时手势起不来，桌面鼠标左滑 180px 无位移。
+  function renderButtonRow() {
+    const onAction = vi.fn();
+    const onRowClick = vi.fn();
+    const utils = render(
+      <GlassSwipeListRow
+        mode="wrap" showToggle={false}
+        actions={[{ id: 'hide', label: '隐藏', destructive: true }]}
+        onAction={onAction}
+      >
+        <button type="button" onClick={onRowClick}>会话行</button>
+      </GlassSwipeListRow>,
+    );
+    // jsdom 里 offsetWidth 恒为 0，reveal 会算成 0、手势直接拒掉；
+    // 按真实行宽 360px 打桩（1 个操作：reveal = min(108, 304) = 108）。
+    const row = utils.container.querySelector('.glass-swipe-row') as HTMLElement;
+    Object.defineProperty(row, 'offsetWidth', { configurable: true, value: 360 });
+    return { ...utils, onAction, onRowClick };
+  }
+
+  function dragLeft(target: HTMLElement, fromX = 300, toX = 120) {
+    // 从行按钮上按下（真实落点在按钮内的文字上），左滑 180px 松手。
+    fireEvent.pointerDown(target, { pointerId: 1, clientX: fromX, clientY: 10, pointerType: 'mouse', button: 0, isPrimary: true });
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: 250, clientY: 10, pointerType: 'mouse', isPrimary: true });
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: toX, clientY: 10, pointerType: 'mouse', isPrimary: true });
+    fireEvent.pointerUp(target, { pointerId: 1, clientX: toX, clientY: 10, pointerType: 'mouse', isPrimary: true });
+  }
+
+  it('行根是 <button> 时鼠标左滑 180px 也能打开操作区', () => {
+    const { container } = renderButtonRow();
+    dragLeft(screen.getByRole('button', { name: '会话行' }));
+    expect(container.querySelector('.glass-swipe-track')?.className).toContain('is-open');
+    expect(screen.getByRole('button', { name: '隐藏' })).not.toBeNull();
+  });
+
+  it('点“隐藏”走 onAction；拖拽后跟随的 click 不会把会话点开', () => {
+    const { onAction, onRowClick } = renderButtonRow();
+    dragLeft(screen.getByRole('button', { name: '会话行' }));
+    fireEvent.click(screen.getByRole('button', { name: '隐藏' }));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'hide' }));
+    // 拖拽后紧跟的 click 被抑制（否则左滑开操作区的同时会点开会话）。
+    fireEvent.click(screen.getByRole('button', { name: '会话行' }));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it('普通点按（无拖拽）仍能点开行', () => {
+    const { onRowClick } = renderButtonRow();
+    fireEvent.click(screen.getByRole('button', { name: '会话行' }));
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('从行内嵌的按钮起拖不接管，行不打开', () => {
+    const onAction = vi.fn();
+    const { container } = render(
+      <GlassSwipeListRow
+        mode="wrap" showToggle={false}
+        actions={[{ id: 'delete', label: '删除', destructive: true }]}
+        onAction={onAction}
+      >
+        <div className="card">
+          <span>一条动态</span>
+          <button type="button">删除</button>
+        </div>
+      </GlassSwipeListRow>,
+    );
+    const row = container.querySelector('.glass-swipe-row') as HTMLElement;
+    Object.defineProperty(row, 'offsetWidth', { configurable: true, value: 360 });
+    dragLeft(screen.getByRole('button', { name: '删除' }));
+    expect(container.querySelector('.glass-swipe-track')?.className).not.toContain('is-open');
+    expect(onAction).not.toHaveBeenCalled();
+  });
+});

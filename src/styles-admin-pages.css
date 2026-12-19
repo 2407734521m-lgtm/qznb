@@ -71,7 +71,7 @@
   border: 1px solid #2563eb;
 }
 .admin-shell-v3 .admin-content button.danger {
-  color: #cf1322 !important;
+  color: #be123c !important;
   background: #fff1f0 !important;
   border: 1px solid #ffccc7 !important;
 }
@@ -127,17 +127,17 @@
 .admin-shell-v3 .admin-content .admin-overview-online-metrics small,
 .admin-shell-v3 .admin-content .admin-overview-privacy-note { color: #748196 !important; }
 .admin-shell-v3 .admin-content .admin-overview-online-metrics strong { color: #1d4ed8 !important; }
-.admin-shell-v3 .admin-content .admin-overview-online-metrics > div:first-child strong { color: #16835d !important; }
+.admin-shell-v3 .admin-content .admin-overview-online-metrics > div:first-child strong { color: #178a68 !important; }
 .admin-shell-v3 .admin-content .admin-overview-system-row,
 .admin-shell-v3 .admin-content .admin-overview-list-row { border-bottom-color: #edf1f6 !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-healthy { color: #16835d !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #cf1322 !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-warning { color: #a16207 !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-healthy { color: #178a68 !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #be123c !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-warning { color: #d97706 !important; }
 .admin-shell-v3 .admin-content .admin-overview-live-status {
-  border-color: #dcefe5 !important; background: #f0faf4 !important; color: #16835d !important;
+  border-color: #dcefe5 !important; background: #f0faf4 !important; color: #178a68 !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-live-status.is-error {
-  color: #cf1322 !important; border-color: #ffccc7 !important; background: #fff1f0 !important;
+  color: #be123c !important; border-color: #fda4af !important; background: #fff1f2 !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-todo h3 { color: #172033 !important; }
 .admin-shell-v3 .admin-content .admin-overview-todo button {
@@ -158,7 +158,7 @@
   color: #3268bd !important; background: #eff5ff !important; border-color: #dce8ff !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-shortcuts > button:nth-child(2) > svg {
-  color: #16835d !important; background: #effaf4 !important; border-color: #d9f0e2 !important;
+  color: #178a68 !important; background: #effaf4 !important; border-color: #d9f0e2 !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-shortcuts > button:nth-child(3) > svg {
   color: #7651bd !important; background: #f5f1ff !important; border-color: #e8defd !important;
@@ -241,8 +241,8 @@
 .admin-shell-v3 .admin-content .admin-notifications-page label,
 .admin-shell-v3 .admin-content .admin-email-page label { color: #526176 !important; }
 .admin-shell-v3 .admin-content .admin-email-page .admin-email-send-button {
-  color: #fff !important; background: #1677ff !important;
-  border: 0 !important; box-shadow: 0 8px 18px rgba(37,99,235,.18) !important;
+  color: #fff !important; background: linear-gradient(135deg,#f472b6,#a78bfa) !important;
+  border: 0 !important; box-shadow: 0 10px 26px rgba(219,39,119,.35) !important;
 }
 .admin-shell-v3 .admin-content .admin-email-page .admin-email-send-button.is-confirming {
   color: #7c4a03 !important; background: #fff4d7 !important;
@@ -462,7 +462,7 @@
 }
 .admin-shell-v3 .admin-content .admin-announcements-page button.danger,
 .admin-shell-v3 .admin-content .admin-approvals-page button.danger {
-  color: #cf1322 !important;
+  color: #be123c !important;
   background: #fff1f0 !important;
   border-color: #ffccc7 !important;
 }
@@ -572,7 +572,7 @@
 .admin-setting-copy span { color: #64748b; font-size: 11.5px; line-height: 1.6; }
 .admin-setting-copy small { color: #64748b; font-size: 10.5px; }
 .admin-setting-copy small.is-warning { color: #b45309; }
-.admin-setting-copy small.is-success { color: #16835d; }
+.admin-setting-copy small.is-success { color: #178a68; }
 .admin-setting-switch { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 38px; padding: 5px 9px; border: 1px solid #dbe3ed; border-radius: 999px; color: #475569; background: #fff; font-size: 11px; font-weight: 650; cursor: pointer; }
 .admin-setting-switch:disabled { opacity: .62; cursor: wait; }
 .admin-setting-switch-track { display: inline-flex; align-items: center; width: 34px; height: 20px; padding: 2px; box-sizing: border-box; border-radius: 999px; background: #cbd5e1; transition: background .18s ease; }

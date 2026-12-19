@@ -19,7 +19,7 @@ const DURATION_OPTIONS = [
   { value: '168', label: '7 天' },
   { value: 'unlimited', label: '长期，直到手动解除' },
 ];
-const FIELD_STYLE = { width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, color: 'rgba(0,0,0,0.88)', background: '#ffffff', border: '1px solid #d9d9d9' } as const;
+const FIELD_STYLE = { width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 18, color: 'rgba(0,0,0,0.88)', background: '#ffffff', border: '1px solid #d9d9d9' } as const;
 
 type ActionType = 'warning' | 'community_mute' | 'chat_mute' | 'interaction_suspend';
 
@@ -60,12 +60,12 @@ const panel: React.CSSProperties = {
   maxWidth: 600,
   maxHeight: 'calc(100dvh - 24px)',
   overflowY: 'auto',
-  borderRadius: 8,
+  borderRadius: 28,
   margin: 0,
   padding: 16,
   color: 'rgba(0,0,0,0.88)',
   background: '#ffffff',
-  border: '1px solid #f0f0f0',
+  border: '1px solid rgba(236,72,153,.12)',
   boxShadow: '0 24px 70px #0009',
 };
 
@@ -77,7 +77,7 @@ const muted: React.CSSProperties = {
 
 const button: React.CSSProperties = {
   border: '1px solid #d9d9d9',
-  borderRadius: 6,
+  borderRadius: 999,
   padding: '8px 11px',
   background: '#ffffff',
   color: 'rgba(0,0,0,0.88)',
@@ -208,7 +208,7 @@ export default function AdminMemberModeration({
           <button type="button" style={button} onClick={onClose}>关闭</button>
         </div>
 
-        <div style={{ marginTop: 14, border: '1px solid #f0f0f0', borderRadius: 8, padding: 12, background: '#fafafa' }}>
+        <div style={{ marginTop: 14, border: '1px solid rgba(236,72,153,.12)', borderRadius: 28, padding: 12, background: '#fdf2f8' }}>
           <div style={{ fontWeight: 750, fontSize: 13, marginBottom: 8 }}>新增处理</div>
           <label style={{ ...muted, display: 'block', marginBottom: 5 }}>处理类型</label>
           <OptionSheet title="处理类型" value={actionType} options={ACTION_TYPE_OPTIONS}
@@ -233,7 +233,7 @@ export default function AdminMemberModeration({
             onChange={event => setReason(event.target.value)}
             maxLength={500}
             placeholder="记录具体情况和处理依据，便于后续复核"
-            style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 6, color: 'rgba(0,0,0,0.88)', background: '#ffffff', border: '1px solid #d9d9d9' }}
+            style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 18, color: 'rgba(0,0,0,0.88)', background: '#ffffff', border: '1px solid #d9d9d9' }}
           />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 }}>
             <span style={muted}>{reason.trim().length}/500</span>
@@ -241,7 +241,7 @@ export default function AdminMemberModeration({
               type="button"
               disabled={busy === 'apply' || reason.trim().length < 8}
               onClick={() => void applyAction()}
-              style={{ ...button, border: 0, background: '#1677ff', color: '#fff', opacity: busy === 'apply' || reason.trim().length < 8 ? .55 : 1 }}
+              style={{ ...button, border: 0, background: '#ec4899', color: '#fff', opacity: busy === 'apply' || reason.trim().length < 8 ? .55 : 1 }}
             >
               {busy === 'apply' ? '提交中…' : actionType === 'warning' ? '记录警告' : '确认执行'}
             </button>
@@ -256,11 +256,11 @@ export default function AdminMemberModeration({
             </button>
           </div>
           {loading ? <p style={muted}>正在读取纪律记录…</p>
-            : loadError ? <p style={{ ...muted, color: '#cf1322' }}>读取失败：{loadError}</p>
+            : loadError ? <p style={{ ...muted, color: '#be123c' }}>读取失败：{loadError}</p>
               : activeActions.length === 0 ? <p style={muted}>当前没有生效中的限制。</p>
                 : <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
                   {activeActions.map(action => (
-                    <div key={action.id} style={{ border: '1px solid #ffe58f', borderRadius: 8, padding: 10, background: '#fffbe6' }}>
+                    <div key={action.id} style={{ border: '1px solid #fcd34d', borderRadius: 28, padding: 10, background: '#fef3c7' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <strong style={{ fontSize: 12.5 }}>{actionLabels[action.action_type]}</strong>
                         <button
@@ -280,7 +280,7 @@ export default function AdminMemberModeration({
                 </div>}
         </div>
 
-        <div style={{ marginTop: 14, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+        <div style={{ marginTop: 14, borderTop: '1px solid rgba(236,72,153,.12)', paddingTop: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 750, marginBottom: 7 }}>处理历史（{actions.length}）</div>
           {actions.length === 0 && !loading ? <p style={muted}>暂无处理记录。</p>
             : <div style={{ display: 'grid', gap: 8 }}>
@@ -291,10 +291,10 @@ export default function AdminMemberModeration({
                   : action.revoked_at ? '已解除'
                     : active ? '生效中' : '已到期';
                 return (
-                  <div key={action.id} style={{ borderTop: '1px solid #f0f0f0', paddingTop: 8 }}>
+                  <div key={action.id} style={{ borderTop: '1px solid rgba(236,72,153,.12)', paddingTop: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                       <strong style={{ fontSize: 12 }}>{actionLabels[action.action_type]}</strong>
-                      <span style={{ ...muted, color: active ? '#d48806' : 'rgba(0,0,0,0.65)' }}>{status}</span>
+                      <span style={{ ...muted, color: active ? '#d97706' : 'rgba(67,48,77,0.68)' }}>{status}</span>
                     </div>
                     <div style={{ ...muted, marginTop: 3 }}>{stamp(action.created_at)} · {action.actor_name || '管理员'}</div>
                     <div style={{ fontSize: 12, marginTop: 3, overflowWrap: 'anywhere' }}>{action.reason}</div>

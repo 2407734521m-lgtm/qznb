@@ -101,7 +101,7 @@ function persistLocalTemplates(next: LocalBroadcastTemplate[]) {
 // 的详情展开（约 36.1k stars）：模板面板 + 发布表单面板 + 顶部四卡汇总
 // + 每条记录一块面板内展开回执；预览（bc-* 成员端弹窗样式）不动。
 // 查询、发布/撤回/催办/分组/定时与回执口径一字不动。
-const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid #f0f0f0', background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5 } as const;
+const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(236,72,153,.12)', background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5 } as const;
 
 // 预览弹窗与成员端 BroadcastPopup 共用文案口径。
 const PREVIEW_KICKER: Record<string, string> = {
@@ -126,7 +126,7 @@ function StatBar({ label, n, total, unit }: { label: string; n: number; total: n
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0', fontSize: 12.5, color: 'rgba(0,0,0,0.88)' }}>
       <span style={{ flex: '0 0 88px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
       <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(0,0,0,.1)', overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#1677ff', borderRadius: 4 }} />
+        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#ec4899', borderRadius: 4 }} />
       </span>
       <span style={{ flex: '0 0 auto', color: 'rgba(0,0,0,0.65)' }}>{n} {unit} · {pct}%</span>
     </div>
@@ -1373,7 +1373,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               {([['modal', '弹窗预览'], ['banner', '横幅预览']] as const).map(([mode, label]) => (
                 <button key={mode} type="button" role="tab" aria-selected={previewMode === mode}
                   onClick={() => setPreviewMode(mode)}
-                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#1677ff' : '#fff', color: previewMode === mode ? '#fff' : 'rgba(0,0,0,0.88)', borderColor: previewMode === mode ? '#1677ff' : 'rgba(0,0,0,.25)' }}>
+                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#ec4899' : '#fff', color: previewMode === mode ? '#fff' : 'rgba(0,0,0,0.88)', borderColor: previewMode === mode ? '#ec4899' : 'rgba(0,0,0,.25)' }}>
                   {label}
                 </button>
               ))}
@@ -1385,7 +1385,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                   <div style={{ fontSize: 14.5, fontWeight: 750, color: 'rgba(0,0,0,0.88)', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
                   {body.trim() && <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.88)', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
                 </div>
-                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#1677ff', color: '#fff', borderColor: '#1677ff', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
+                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#ec4899', color: '#fff', borderColor: '#ec4899', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
                 <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览，仅预览效果，不会真的发送、不会记录任何回执。</p>
               </div>
             ) : (

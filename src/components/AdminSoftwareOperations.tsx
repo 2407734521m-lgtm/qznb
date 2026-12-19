@@ -87,7 +87,7 @@ function platformName(value: ClientMember['client_platform']) {
 }
 function platformStyle(value: ClientMember['client_platform']) {
   return value === 'mobile'
-    ? { color: '#16835d', background: '#16835d12', border: '#16835d35' }
+    ? { color: '#178a68', background: '#178a6812', border: '#178a6835' }
     : value === 'web'
       ? { color: '#4567a9', background: '#4567a912', border: '#4567a935' }
       : { color: '#8b6b35', background: '#8b6b3512', border: '#8b6b3535' };
@@ -234,7 +234,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 7, marginTop: 12 }}>
         {([
-          ['移动端软件', counts.mobile, '#16835d'],
+          ['移动端软件', counts.mobile, '#178a68'],
           ['网页版', counts.web, '#4567a9'],
           ['待识别', counts.unknown, '#8b6b35'],
         ] as const).map(([name, count, color]) => <div key={name} style={{ background: '#f8fafc', border: '1px solid #e5eaf2', borderRadius: 11, padding: 9 }}>
@@ -317,7 +317,7 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
       {announcements.length ? announcements.map(item => <article key={item.id} style={{ borderTop: '1px solid #eef2f7', padding: '10px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <strong style={{ fontSize: 13.5 }}>{item.title}</strong>
-          <span style={{ color: item.is_published ? '#16835d' : '#8a6470', fontSize: 10.5 }}>{item.is_published ? '已发布' : '已撤下'}</span>
+          <span style={{ color: item.is_published ? '#178a68' : '#8a6470', fontSize: 10.5 }}>{item.is_published ? '已发布' : '已撤下'}</span>
         </div>
         <div style={small}>{when(item.published_at || item.created_at)} · {item.show_popup ? '弹窗公告' : '普通消息'}{item.visual_style ? ` · ${VISUAL_STYLE_LABEL[item.visual_style] ?? item.visual_style}` : ''}{item.starts_at ? ` · 定时 ${when(item.starts_at)}` : ''}</div>
         {item.image_url && <div style={small}>含图片</div>}

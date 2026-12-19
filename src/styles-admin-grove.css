@@ -1,30 +1,28 @@
-/* 管理后台 Ant Design Pro 官方原版令牌 · 共用层
+/* 管理后台青春马卡龙令牌 · 共用层
    ---------------------------------------------------------------
-   本层现为 Ant Design Pro 官方原版视觉（工单 #56「更改」）：
-   seed token 与 defaultSettings 来源见
-   ~/workspace/goals/class-memorial-site-github-pages-deployment/hidden_files/wo56-token-spec.md
-   （antd seed：colorPrimary #1677ff、colorSuccess #52c41a、
-   colorWarning #faad14、colorError #ff4d4f、borderRadius 6；
-   Pro defaultSettings：navTheme light、layout mix）。
-   旧 Grove 令牌（米白底、弥散渐变、毛玻璃、琥珀强调色）已按该
-   规范的映射表全部替换为 antd 原版值；只换颜色/圆角/模糊/阴影/
-   渐变，不动数据/入口/权限/导航（见 Admin.tsx 与各页签组件）。
+   本层现为青春马卡龙视觉（挑选台 Space「后台视觉挑选台」实测值）：
+   Ant Design Pro 原版字面值已按映射规范全部替换为马卡龙值
+   （见 ~/workspace/goals/class-memorial-site-github-pages-deployment/hidden_files/macaron-token-spec.md）。
+   只换颜色/圆角/模糊/阴影/渐变，不动数据/入口/权限/导航
+   （见 Admin.tsx 与各页签组件）。
    本文件由 Admin.tsx 最后引入，赢过之前的全部图层；每条规则都落在
    .admin-shell-v3 内，不向主站泄漏。
    令牌块（文件顶部 .admin-shell-v3 内）已按规范末尾的变量表重映射；
    总览页继承同一份。
-   - 画布 flat #f5f5f5，无弥散渐变
-   - 卡片/面板：白底 #ffffff、1px #f0f0f0 描边、圆角 8px、antd 默认阴影
-   - 文字 rgba(0, 0, 0, 0.88)，次要文字 rgba(0, 0, 0, 0.65)；
-     强调色 #1677ff（hover #4096ff、深色 #0958d9）
-   - 主键按钮：#1677ff 底白字、圆角 6px、阴影 0 2px 0 rgba(0, 0, 0, 0.02)；
+   - 画布：马卡龙渐变（粉 → 紫 → 薄荷），侧栏/卡片半透明叠在渐变上
+   - 卡片/面板：半透明白底 rgba(255,255,255,.82)、白描边、圆角 28px、
+     马卡龙阴影、blur(16px)
+   - 文字 #43304d，次要文字 rgba(67,48,77,.68)；
+     强调色 #ec4899（hover #f472b6、深色 #db2777）
+   - 主键按钮：粉紫渐变底白字、圆角 999px、
+     阴影 0 10px 26px rgba(219,39,119,.35)；
      高度/内边距不动；卡片 hover 不抬升，按钮按压不回缩
    - 动效：只动 transform/opacity，180ms 以内；卡片悬停只换阴影，
      prefers-reduced-motion 下动画全关
    有意保留、不动的东西：
    - 用户自设壁纸：data-has-admin-wallpaper="true" 时画布仍归壁纸，
      本层不盖（壁纸是用户自己的选择）。
-   - 危险操作仍是红色；主键高度/内边距不动。
+   - 危险操作仍是玫瑰红；主键高度/内边距不动。
    - 验证码 dark 面板（MaintenanceAccessManager 的 #202632 码块）
      是有意深色，白字不动；本层不玻璃化它、不改它的字色。
    - DateTimeField 的深色滚轮弹窗是自成一体的组件，主站也在用，
@@ -37,378 +35,379 @@
 
 /* ---- 令牌（整个后台共用；总览页继承同一份） ---- */
 .admin-shell-v3 {
-  --grove-canvas: #f5f5f5;
-  --grove-ink: rgba(0, 0, 0, 0.88);
-  --grove-ink-2: rgba(0, 0, 0, 0.65);
-  --grove-amber: #1677ff;
-  --grove-amber-deep: #0958d9;
-  --grove-orange: #1677ff;
-  --grove-green: #52c41a;
-  --grove-green-deep: #389e0d;
-  --grove-pink: #eb2f96;
-  --grove-blue: #1677ff;
-  --grove-track: #f0f0f0;
-  --grove-glass: #ffffff;
-  --grove-glass-strong: #ffffff;
-  --grove-glass-border: 1px solid #f0f0f0;
-  --grove-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  --grove-blur: none;
+  --grove-canvas: linear-gradient(150deg, #ffe4ef 0%, #efe6ff 48%, #dcf7ee 100%);
+  --grove-ink: #43304d;
+  --grove-ink-2: rgba(67, 48, 77, 0.68);
+  --grove-amber: #ec4899;
+  --grove-amber-deep: #db2777;
+  --grove-orange: #ec4899;
+  --grove-green: #2dbe96;
+  --grove-green-deep: #178a68;
+  --grove-pink: #ec4899;
+  --grove-blue: #ec4899;
+  --grove-track: rgba(67, 48, 77, 0.08);
+  --grove-glass: rgba(255, 255, 255, .82);
+  --grove-glass-strong: rgba(255, 255, 255, .9);
+  --grove-glass-border: 1px solid rgba(255, 255, 255, .9);
+  --grove-glass-shadow: 0 16px 38px rgba(190, 120, 200, .22);
+  --grove-blur: blur(16px);
   /* 共用 admin 令牌重映射：tokens.css 的字面值不动（部署检查只认那份
      文件），这里只改运行时的变量值，所有用 var(--admin-*) 的规则
-     （侧栏、顶栏、面板、输入框）自动跟到 antd 原版。 */
-  --admin-bg-0: #f5f5f5;
-  --admin-bg-1: #ffffff;
-  --admin-bg-2: #fafafa;
-  --admin-surface: #ffffff;
-  --admin-surface-muted: #fafafa;
-  --admin-field-bg: #ffffff;
-  --admin-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
-  --admin-line: #f0f0f0;
-  --admin-border: #d9d9d9;
-  --admin-text: rgba(0, 0, 0, 0.88);
-  --admin-ink: rgba(0, 0, 0, 0.88);
-  --admin-muted: rgba(0, 0, 0, 0.65);
-  --admin-muted-ink: rgba(0, 0, 0, 0.65);
-  --admin-accent: #1677ff;
-  --admin-accent-soft: #e6f4ff;
-  --admin-teal: #1677ff;
-  /* #808 的主键变量：按 antd 原版（圆角 6px，见按钮一节），主色
-     #1677ff，白字。 */
-  --admin-amber: #1677ff;
+     （侧栏、顶栏、面板、输入框）自动跟到马卡龙。 */
+  --admin-bg-0: linear-gradient(150deg, #ffe4ef 0%, #efe6ff 48%, #dcf7ee 100%);
+  --admin-bg-1: rgba(255, 255, 255, .82);
+  --admin-bg-2: #fdf2f8;
+  --admin-surface: rgba(255, 255, 255, .82);
+  --admin-surface-muted: #fdf2f8;
+  --admin-field-bg: rgba(255, 255, 255, .75);
+  --admin-shadow-card: 0 16px 38px rgba(190, 120, 200, .22);
+  --admin-line: rgba(236, 72, 153, .12);
+  --admin-border: rgba(67, 48, 77, .18);
+  --admin-text: #43304d;
+  --admin-ink: #43304d;
+  --admin-muted: rgba(67, 48, 77, 0.68);
+  --admin-muted-ink: rgba(67, 48, 77, 0.68);
+  --admin-accent: #ec4899;
+  --admin-accent-soft: #fce7f3;
+  --admin-teal: #2dbe96;
+  /* #808 的主键变量：按马卡龙（圆角 999px，见按钮一节），主色
+     #ec4899，白字。 */
+  --admin-amber: #ec4899;
   --admin-amber-ink: #ffffff;
-  --admin-amber-border: #91caff;
-  --admin-amber-hover: #4096ff;
-  --admin-amber-shadow: 0 2px 0 rgba(0, 0, 0, 0.02);
+  --admin-amber-border: #f9a8d4;
+  --admin-amber-hover: #f472b6;
+  --admin-amber-shadow: 0 10px 26px rgba(219, 39, 119, .35);
 }
 
-/* ---- 画布：flat #f5f5f5，原版无弥散渐变；用户自设壁纸时不盖。 ---- */
+/* ---- 画布：马卡龙渐变；用户自设壁纸时不盖。 ---- */
 .admin-shell-v3:not([data-has-admin-wallpaper="true"]) .admin-workspace.is-reference-dashboard .admin-workspace-main {
-  background: #f5f5f5 !important;
+  background: linear-gradient(150deg, #ffe4ef 0%, #efe6ff 48%, #dcf7ee 100%) !important;
 }
 
 /* ---- 壳层：侧栏 ---- */
 .admin-shell-v3 .admin-sidebar {
-  background: #ffffff !important;
-  border-right: 1px solid #f0f0f0 !important;
+  background: rgba(255, 255, 255, .5) !important;
+  border-right: 1px solid rgba(255, 255, 255, .7) !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  backdrop-filter: blur(18px) !important;
 }
 
 .admin-shell-v3 .admin-sidebar-brand,
 .admin-shell-v3 .admin-sidebar-footer {
-  border-color: #f0f0f0 !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-brand-mark {
   color: #fff !important;
-  background: #1677ff !important;
-  border-color: #1677ff !important;
+  background: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  border-color: #f472b6 !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-brand-copy strong,
 .admin-shell-v3 .admin-sidebar-account-copy strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-brand-copy span,
 .admin-shell-v3 .admin-sidebar-caption,
 .admin-shell-v3 .admin-sidebar-account-copy small {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-nav-group-title {
-  color: rgba(0, 0, 0, 0.45) !important;
+  color: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-nav-group-title:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-nav-group-title > svg {
-  color: rgba(0, 0, 0, 0.45) !important;
+  color: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-nav-item {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
   border-color: transparent !important;
 }
 
 .admin-shell-v3 .admin-nav-item:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #fafafa !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
 }
 
 .admin-shell-v3 .admin-nav-item.is-active {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
+  color: #db2777 !important;
+  background: #ffffff !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-nav-item.is-active:before {
-  background: #1677ff !important;
-  box-shadow: 0 0 10px rgba(22, 119, 255, 0.30) !important;
+  background: #ec4899 !important;
+  box-shadow: 0 0 10px rgba(236, 72, 153, 0.30) !important;
 }
 
 .admin-shell-v3 .admin-nav-icon {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-nav-item.is-active .admin-nav-icon {
-  color: #1677ff !important;
+  color: #db2777 !important;
 }
 
 .admin-shell-v3 .admin-nav-active-dot {
-  background: #1677ff !important;
-  box-shadow: 0 0 8px rgba(22, 119, 255, 0.30) !important;
+  background: #ec4899 !important;
+  box-shadow: 0 0 8px rgba(236, 72, 153, 0.30) !important;
 }
 
 .admin-shell-v3 .admin-nav-pin:hover,
 .admin-shell-v3 .admin-nav-pin.is-pinned {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-nav-pin:focus-visible {
-  outline-color: #1677ff !important;
+  outline-color: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-sidebar-avatar {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-sidebar-logout {
-  color: #ff4d4f !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  color: #f43f5e !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-sidebar-logout:hover {
-  color: #ff4d4f !important;
-  background: #fff1f0 !important;
-  border-color: #ffa39e !important;
+  color: #f43f5e !important;
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
 }
 
 /* ---- 壳层：顶栏、页脚、命令面板、手机快捷栏 ---- */
 .admin-shell-v3 .admin-console-topbar {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border-bottom: 1px solid #f0f0f0 !important;
+  color: #43304d !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .7) !important;
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
 .admin-shell-v3 .admin-console-icon-button {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
-  border-color: #d9d9d9 !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
+  box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-console-icon-button:hover {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #ffffff !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-console-breadcrumb {
-  color: rgba(0, 0, 0, 0.45) !important;
+  color: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-console-breadcrumb > strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-reference-topnav-item {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-reference-topnav-item:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #fafafa !important;
+  color: #43304d !important;
+  background: #fdf2f8 !important;
 }
 
 .admin-shell-v3 .admin-reference-topnav-item.is-active {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-command-trigger {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
-  border-color: #d9d9d9 !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: rgba(255, 255, 255, .75) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
+  box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-command-trigger:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  border-color: #91caff !important;
+  color: #43304d !important;
+  border-color: #f9a8d4 !important;
   background: #ffffff !important;
 }
 
 .admin-shell-v3 .admin-command-trigger kbd {
-  color: rgba(0, 0, 0, 0.45) !important;
-  background: #fafafa !important;
-  border-color: #f0f0f0 !important;
+  color: #9a84a8 !important;
+  background: #fdf2f8 !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-console-role {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-console-logout {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-console-logout:hover {
-  color: #ff4d4f !important;
-  background: #fff1f0 !important;
+  color: #f43f5e !important;
+  background: #fff1f2 !important;
 }
 
 .admin-shell-v3 .admin-console-footer {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
-  border-top: 1px solid #f0f0f0 !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: transparent !important;
+  border-top: 1px solid rgba(255, 255, 255, .7) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
 .admin-shell-v3 .admin-mobile-quickbar {
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12) !important;
+  background: rgba(255, 255, 255, .82) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
+  box-shadow: 0 16px 38px rgba(190, 120, 200, .22) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
 .admin-shell-v3 .admin-mobile-quick-item {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-mobile-quick-item.is-active {
-  color: #1677ff !important;
+  color: #db2777 !important;
 }
 
 .admin-shell-v3 .admin-mobile-quick-item.is-active .admin-mobile-quick-icon {
-  background: #e6f4ff !important;
+  background: #fce7f3 !important;
 }
 
 .admin-shell-v3 .admin-sidebar-scrim {
-  background: rgba(0, 0, 0, 0.45) !important;
+  background: rgba(67, 48, 77, 0.45) !important;
 }
 
 .admin-shell-v3 .admin-command-overlay {
-  background: rgba(0, 0, 0, 0.45) !important;
+  background: rgba(67, 48, 77, 0.45) !important;
 }
 
 .admin-shell-v3 .admin-command-palette {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
-  box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05) !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .9) !important;
+  border-radius: 28px !important;
+  border-color: rgba(255, 255, 255, .9) !important;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .35) !important;
 }
 
 .admin-shell-v3 .admin-command-input-wrap {
-  border-bottom-color: #f0f0f0 !important;
+  border-bottom-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-command-input-wrap > svg {
-  color: rgba(0, 0, 0, 0.45) !important;
+  color: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-command-input-wrap input {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-command-result {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-command-result:hover,
 .admin-shell-v3 .admin-command-result.is-active {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
 }
 
 .admin-shell-v3 .admin-command-result-icon {
-  color: #1677ff !important;
-  background: #f5f5f5 !important;
+  color: #db2777 !important;
+  background: #fdf2f8 !important;
 }
 
 .admin-shell-v3 .admin-command-result-copy strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-command-result-copy small,
 .admin-shell-v3 .admin-command-foot {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-command-empty {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-command-palette kbd {
-  color: rgba(0, 0, 0, 0.45) !important;
-  background: #fafafa !important;
-  border-color: #f0f0f0 !important;
+  color: #9a84a8 !important;
+  background: #fdf2f8 !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-command-palette button:focus-visible,
 .admin-shell-v3 .admin-command-palette input:focus-visible {
-  outline-color: #1677ff !important;
+  outline-color: #ec4899 !important;
 }
 
 /* ---- 页头与成员搜索 ---- */
 .admin-shell-v3 .admin-page-heading h1 {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-page-heading p {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-page-eyebrow {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-page-heading-copy .admin-page-greeting {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-member-search label {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-member-search-control {
-  background: #ffffff !important;
-  border-color: #d9d9d9 !important;
+  background: rgba(255, 255, 255, .75) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-member-search-control > svg {
-  color: rgba(0, 0, 0, 0.45) !important;
+  color: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-member-search-control input {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
   background: transparent !important;
 }
 
 .admin-shell-v3 .admin-member-search-control input::placeholder {
-  color: rgba(0, 0, 0, 0.25) !important;
+  color: #9a84a8 !important;
 }
 
-/* ---- 卡片：antd 原版（白底 + #f0f0f0 描边 + 8px 圆角 + 默认阴影）。
+/* ---- 卡片：马卡龙玻璃（半透明白底 + 白描边 + 28px 圆角 + 马卡龙阴影，blur 16px）。
    第一组是 pages.css 里各页签的卡片选择器；第二组是内联样式面板的
    钩子（React 序列化无空格，见文件头说明）；第三组是旧深色面板。 ---- */
 .admin-shell-v3 .admin-content .admin-accounts-page > div[style*="var(--admin-surface"],
@@ -450,119 +449,119 @@
 .admin-shell-v3 .admin-content :is(div, section, article)[style*="rgba(29,43,65"],
 .admin-shell-v3 .admin-content :is(div, section, article)[style*="rgba(18, 29, 47"],
 .admin-shell-v3 .admin-content :is(div, section, article)[style*="rgba(18,29,47"] {
-  background: #ffffff !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border: 1px solid #f0f0f0 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02) !important;
+  background: rgba(255, 255, 255, .82) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 28px !important;
+  box-shadow: 0 16px 38px rgba(190, 120, 200, .22) !important;
 }
 
-/* 设置行、提示条：同款卡片，圆角 8px。 */
+/* 设置行、提示条：同款卡片，圆角 28px。 */
 .admin-shell-v3 .admin-setting-row {
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
-  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .82) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 28px !important;
 }
 
 .admin-shell-v3 .admin-content .priv-note {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #e6f4ff !important;
-  border: 1px solid #91caff !important;
+  color: #43304d !important;
+  background: #fce7f3 !important;
+  border: 1px solid #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-live-status {
-  border-color: #b7eb8f !important;
-  background: #f6ffed !important;
-  color: #389e0d !important;
+  border-color: rgba(45, 190, 150, .35) !important;
+  background: rgba(45, 190, 150, .16) !important;
+  color: #178a68 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-live-status.is-error {
-  color: #cf1322 !important;
-  border-color: #ffa39e !important;
-  background: #fff1f0 !important;
+  color: #be123c !important;
+  border-color: #fda4af !important;
+  background: #fff1f2 !important;
 }
 
 /* ---- 文字：主文字与次要文字两档。:not([style*="color"]) 守住两处
    有意内联字色的地方：验证码码块的白字（深色码块不动）、
    状态色 strong（语义色不动）。 ---- */
 .admin-shell-v3 .admin-content :is(h1, h2, h3, h4):not([style*="color"]) {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-content :is(p, small, label):not([style*="color"]) {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content :is(strong, b):not([style*="color"]) {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-content td:not([style*="color"]) {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-content th:not([style*="color"]) {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content a:not([style*="color"]) {
-  color: #1677ff !important;
+  color: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content select option {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
   background: #ffffff !important;
 }
 
 .admin-shell-v3 .admin-content :is(.is-success, .is-healthy, .status-success, .text-success) {
-  color: #389e0d !important;
+  color: #178a68 !important;
 }
 
 .admin-shell-v3 .admin-content :is(.is-warning, .status-warning, .text-warning) {
-  color: #d48806 !important;
+  color: #d97706 !important;
 }
 
 .admin-shell-v3 .admin-content :is(.is-error, .is-unhealthy, .status-error, .text-danger) {
-  color: #cf1322 !important;
+  color: #be123c !important;
 }
 
 .admin-shell-v3 .admin-content .admin-email-glass :is(label, p, small) {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-email-glass :is(h1, h2, h3, h4, strong, b) {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-member-avatar {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-header > div:first-child > div:first-child {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-header > span {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-content svg text {
-  fill: rgba(0, 0, 0, 0.45) !important;
+  fill: #9a84a8 !important;
 }
 
 .admin-shell-v3 .admin-content svg circle[stroke="#232b45"] {
-  stroke: #f0f0f0 !important;
+  stroke: rgba(236, 72, 153, .12) !important;
 }
 
-/* ---- 按钮：主键走 --admin-amber 变量（antd 原版 #1677ff；
+/* ---- 按钮：主键走 --admin-amber 变量（马卡龙 #ec4899；
    reference-mobile.css 的规则已按变量渲染，本层只换变量值）。
    下面只补变量够不到的地方：次要按钮、渐变内联按钮、危险、开关。 ---- */
 .admin-shell-v3 .admin-content button {
@@ -570,124 +569,124 @@
 }
 
 .admin-shell-v3 .admin-content button:not(.pri):not(.danger):not([aria-pressed="true"]) {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 /* 内联白底的按钮（歌声墙操作、招聘筛选等）：白底 + 墨字。 */
 .admin-shell-v3 .admin-content button[style*="#ffffff"] {
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
-/* 内联渐变主按钮（旧蓝紫/青绿渐变发送键）：一律 antd 主键
-   （#1677ff 底白字、圆角 6px）。写在 #fff 钩子之后，同等优先级下后者赢。 */
+/* 内联渐变主按钮（旧蓝紫/青绿渐变发送键）：一律马卡龙主键
+   （粉紫渐变底白字、圆角 999px）。写在 #fff 钩子之后，同等优先级下后者赢。 */
 .admin-shell-v3 .admin-content button[style*="linear-gradient"] {
   color: #fff !important;
-  background: #1677ff !important;
-  background-image: none !important;
-  border: 1px solid #1677ff !important;
-  border-radius: 6px !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.02) !important;
+  background: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  background-image: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  border: 1px solid #f472b6 !important;
+  border-radius: 999px !important;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, .35) !important;
 }
 
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content button.mini:not(.danger),
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content button.ghost:not(.danger) {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
   background-image: none !important;
-  border: 1px solid #d9d9d9 !important;
-  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 999px !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content button.mini:not(.danger):hover:not(:disabled),
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content button.ghost:not(.danger):hover:not(:disabled) {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #ffffff !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-content button.danger,
 .admin-shell-v3 .admin-content button[class*="danger"] {
-  color: #ff4d4f !important;
+  color: #f43f5e !important;
   background: #ffffff !important;
-  border: 1px solid #ff4d4f !important;
+  border: 1px solid #f43f5e !important;
 }
 
 .admin-shell-v3 .admin-content .admin-email-send-button {
   color: #fff !important;
-  background: #1677ff !important;
-  background-image: none !important;
-  border: 1px solid #1677ff !important;
-  border-radius: 6px !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.02) !important;
+  background: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  background-image: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  border: 1px solid #f472b6 !important;
+  border-radius: 999px !important;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, .35) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-email-send-button.is-confirming {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: rgba(22, 119, 255, 0.35) !important;
-  border-color: #1677ff !important;
+  color: #43304d !important;
+  background: rgba(236, 72, 153, 0.35) !important;
+  border-color: #ec4899 !important;
   box-shadow: none !important;
 }
 
-/* 开关：轨道未开 rgba(0, 0, 0, 0.25)，开态 #1677ff。 */
+/* 开关：轨道未开 rgba(67, 48, 77, 0.25)，开态 #ec4899。 */
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content .admin-settings-page button.admin-setting-switch {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: rgba(255, 255, 255, .7) !important;
   background-image: none !important;
-  border: 1px solid #d9d9d9 !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content .admin-settings-page button.admin-setting-switch.is-on {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-setting-switch {
-  color: rgba(0, 0, 0, 0.65) !important;
-  background: #ffffff !important;
-  border-color: #d9d9d9 !important;
+  color: rgba(67, 48, 77, 0.68) !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
 }
 
 .admin-shell-v3 .admin-setting-switch.is-on {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-setting-switch-track {
-  background: rgba(0, 0, 0, 0.25) !important;
+  background: rgba(67, 48, 77, 0.25) !important;
 }
 
 .admin-shell-v3 .admin-setting-switch.is-on .admin-setting-switch-track {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 /* ---- 输入框与选择器 ---- */
 .admin-shell-v3 .admin-content input:not([type="checkbox"]):not([type="radio"]),
 .admin-shell-v3 .admin-content textarea,
 .admin-shell-v3 .admin-content select {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-  border: 1px solid #d9d9d9 !important;
-  border-radius: 6px !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .75) !important;
+  background-color: rgba(255, 255, 255, .75) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 18px !important;
   box-shadow: none !important;
 }
 
 .admin-shell-v3 .admin-content input::placeholder,
 .admin-shell-v3 .admin-content textarea::placeholder {
-  color: rgba(0, 0, 0, 0.25) !important;
+  color: #9a84a8 !important;
   opacity: 1;
 }
 
 .admin-shell-v3 .admin-content input:focus,
 .admin-shell-v3 .admin-content textarea:focus,
 .admin-shell-v3 .admin-content select:focus {
-  border-color: #1677ff !important;
-  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.2) !important;
+  border-color: #ec4899 !important;
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.2) !important;
   outline: none;
 }
 
@@ -695,13 +694,13 @@
 .admin-shell-v3 .admin-content input:focus-visible,
 .admin-shell-v3 .admin-content textarea:focus-visible,
 .admin-shell-v3 .admin-content select:focus-visible {
-  outline: 2px solid #1677ff !important;
+  outline: 2px solid #ec4899 !important;
   outline-offset: 2px;
 }
 
 .admin-shell-v3 .admin-content input[type="checkbox"],
 .admin-shell-v3 .admin-content input[type="radio"] {
-  accent-color: #1677ff !important;
+  accent-color: #ec4899 !important;
 }
 
 /* ---- 表格与分页 ---- */
@@ -711,311 +710,316 @@
 
 .admin-shell-v3 .admin-content th,
 .admin-shell-v3 .admin-content td {
-  border-color: #f0f0f0 !important;
+  border-color: rgba(236, 72, 153, .1) !important;
 }
 
 .admin-shell-v3 .admin-content thead th {
-  background: #fafafa !important;
+  background: rgba(255, 255, 255, .65) !important;
 }
 
 .admin-shell-v3 .admin-content tbody tr {
-  border-color: #f0f0f0 !important;
+  border-color: rgba(236, 72, 153, .1) !important;
 }
 
 .admin-shell-v3 .admin-content tbody tr:hover {
-  background: #fafafa !important;
+  background: #fdf2f8 !important;
 }
 
 /* ---- 分段切换与筛选（数据分析周期、招聘筛选等） ---- */
 .admin-shell-v3 .admin-content .admin-segmented {
-  background: rgba(0, 0, 0, 0.04) !important;
+  background: rgba(255, 255, 255, .5) !important;
   border: none !important;
-  border-radius: 6px !important;
+  border-radius: 999px !important;
 }
 
 .admin-shell-v3 .admin-content .admin-segmented-item {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-segmented-item:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-segmented-item.is-active {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #db2777 !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, .2) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-segmented-item:focus-visible {
-  outline: 2px solid #1677ff !important;
+  outline: 2px solid #ec4899 !important;
   outline-offset: 2px;
 }
 
 .admin-shell-v3 .admin-content button[aria-pressed="true"] {
   color: #fff !important;
-  background: #1677ff !important;
-  border-color: #1677ff !important;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.02) !important;
+  background: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  border-color: #f472b6 !important;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, .35) !important;
 }
 
 .admin-shell-v3 .admin-content button[aria-pressed="false"] {
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 /* ---- 状态药丸、徽标、计数 ---- */
 .admin-shell-v3 .admin-content .admin-status-pill,
 .admin-shell-v3 .admin-content .admin-badge {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-status-pill.is-ok,
 .admin-shell-v3 .admin-content .admin-badge.is-ok {
-  color: #389e0d !important;
-  background: #f6ffed !important;
-  border-color: #b7eb8f !important;
+  color: #178a68 !important;
+  background: rgba(45, 190, 150, .16) !important;
+  border-color: rgba(45, 190, 150, .35) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-status-pill.is-pending,
 .admin-shell-v3 .admin-content .admin-badge.is-pending,
 .admin-shell-v3 .admin-content .admin-status-pill.is-waiting,
 .admin-shell-v3 .admin-content .admin-badge.is-waiting {
-  color: #d48806 !important;
-  background: #fffbe6 !important;
-  border-color: #ffe58f !important;
+  color: #d97706 !important;
+  background: #fef3c7 !important;
+  border-color: #fcd34d !important;
 }
 
 .admin-shell-v3 .admin-content .admin-status-pill.is-error,
 .admin-shell-v3 .admin-content .admin-badge.is-error,
 .admin-shell-v3 .admin-content .admin-status-pill.is-danger,
 .admin-shell-v3 .admin-content .admin-badge.is-danger {
-  color: #cf1322 !important;
-  background: #fff1f0 !important;
-  border-color: #ffa39e !important;
+  color: #be123c !important;
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
 }
 
 .admin-shell-v3 .admin-content .admin-account-role-pill {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-account-role-pill.is-super-admin {
-  color: #1677ff !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-account-role-pill.is-admin {
-  color: #389e0d !important;
-  background: #f6ffed !important;
-  border-color: #b7eb8f !important;
+  color: #178a68 !important;
+  background: rgba(45, 190, 150, .16) !important;
+  border-color: rgba(45, 190, 150, .35) !important;
 }
 
-/* ---- 进度条与分布条（轨道 rgba(0, 0, 0, 0.06)；分布条标签已单行，#850 已修） ---- */
+/* ---- 进度条与分布条（轨道 rgba(67, 48, 77, 0.08)；分布条标签已单行，#850 已修） ---- */
 .admin-shell-v3 .admin-content .admin-overview-bar-track,
 .admin-shell-v3 .admin-content .admin-bar-track,
 .admin-shell-v3 .admin-content .admin-progress-track,
 .admin-shell-v3 .admin-content .admin-progress {
-  background: rgba(0, 0, 0, 0.06) !important;
+  background: rgba(67, 48, 77, 0.08) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-bar-fill {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-progress-fill {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-trend-bar-fill {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-trend-bar-fill.positive {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-trend-bar-fill.negative {
-  background: #ff4d4f !important;
+  background: #f43f5e !important;
 }
 
 .admin-shell-v3 .admin-content .admin-analytics-bar {
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
+  background: rgba(255, 255, 255, .82) !important;
+  border: 1px solid rgba(236, 72, 153, .12) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-analytics-bar.is-top {
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-legend-dot {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-release-meta code {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(236, 72, 153, .12) !important;
 }
 
 /* ---- 弹窗：站内弹窗卡片、确认框、底部 OptionSheet（后台用时） ---- */
 .admin-shell-v3 .admin-content .admin-modal-overlay,
 .admin-shell-v3 .admin-content .admin-modal-backdrop {
-  background: rgba(0, 0, 0, 0.45) !important;
+  background: rgba(67, 48, 77, 0.45) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-modal-card {
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05) !important;
+  background: rgba(255, 255, 255, .82) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 32px !important;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .35) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-modal-close {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-modal-close:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-modal-actions {
-  border-top-color: #f0f0f0 !important;
+  border-top-color: rgba(236, 72, 153, .1) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-dialog-card {
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05) !important;
+  background: rgba(255, 255, 255, .82) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  border-radius: 32px !important;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .35) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-dialog-title {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-content .admin-dialog-body {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-dialog-actions button:not(.danger):not(.pri) {
-  background: #ffffff !important;
-  border: 1px solid #d9d9d9 !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
 }
 
 /* OptionSheet：底部选择弹窗挂在 body 外的 portal，.admin-shell-v3 的
    选择器够不到；OptionSheet.tsx 会在后台打开时给弹窗加
-   qz-sheet--admin 标记类，只在后台换 antd 原版，白底 + 印泥红选中态
+   qz-sheet--admin 标记类，只在后台换马卡龙，白底 + 印泥红选中态
    只在主站保留。 */
 .qz-optionsheet.qz-sheet--admin {
-  background: #ffffff !important;
-  color: rgba(0, 0, 0, 0.88) !important;
-  border: 1px solid #f0f0f0 !important;
+  background: rgba(255, 255, 255, .9) !important;
+  color: #43304d !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
   border-bottom: 0 !important;
-  border-radius: 8px 8px 0 0 !important;
-  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.18) !important;
+  border-radius: 28px 28px 0 0 !important;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .35) !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-opt {
-  color: rgba(0, 0, 0, 0.88) !important;
-  border-bottom-color: #f0f0f0 !important;
+  color: #43304d !important;
+  border-bottom-color: rgba(236, 72, 153, .1) !important;
   background: transparent !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-opt--active {
-  background: #e6f4ff !important;
+  background: #fce7f3 !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-opt--on {
-  background: #e6f4ff !important;
+  background: #fce7f3 !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-check {
-  color: #1677ff !important;
+  color: #ec4899 !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-group,
 .qz-optionsheet.qz-sheet--admin .qz-sheet-empty {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-search {
-  background: #ffffff !important;
-  border-color: #d9d9d9 !important;
+  background: rgba(255, 255, 255, .75) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-search:focus-within {
-  border-color: #1677ff !important;
+  border-color: #ec4899 !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-search-input {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .qz-optionsheet.qz-sheet--admin .qz-sheet-search-input::placeholder {
-  color: rgba(0, 0, 0, 0.25) !important;
+  color: #9a84a8 !important;
 }
 
 /* ---- 提示条与浮层 ---- */
 .admin-shell-v3 .admin-toast {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border: 1px solid #f0f0f0 !important;
-  box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05) !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .9) !important;
+  border-radius: 18px !important;
+  border: 1px solid rgba(255, 255, 255, .9) !important;
+  box-shadow: 0 16px 38px rgba(190, 120, 200, .22) !important;
 }
 
 .admin-shell-v3 .admin-toast-copy strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-toast-copy span {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-toast-icon {
-  border-color: #b7eb8f !important;
-  background: #f6ffed !important;
-  color: #389e0d !important;
+  border-color: rgba(45, 190, 150, .35) !important;
+  background: rgba(45, 190, 150, .16) !important;
+  color: #178a68 !important;
 }
 
 .admin-shell-v3 .admin-toast.is-error .admin-toast-icon {
-  border-color: #ffa39e !important;
-  background: #fff1f0 !important;
-  color: #cf1322 !important;
+  border-color: #fda4af !important;
+  background: #fff1f2 !important;
+  color: #be123c !important;
 }
 
 .admin-shell-v3 .admin-toast-close {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-toast-close:hover {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
+  color: #43304d !important;
+  background: rgba(255, 255, 255, .7) !important;
 }
 
 .admin-shell-v3 .admin-toast-undo {
-  color: #0958d9 !important;
-  background: #e6f4ff !important;
-  border-color: #91caff !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-toast-undo:hover {
-  background: rgba(22, 119, 255, 0.20) !important;
+  background: rgba(236, 72, 153, 0.20) !important;
 }
 
-/* ---- 图表：网格线 #f0f0f0、坐标文字 rgba(0, 0, 0, 0.45)
+/* ---- 图表：网格线 rgba(236, 72, 153, .12)、坐标文字 #9a84a8
    （线色在 TSX 里改，图例圆点跟随 line.color 自动变）。 ---- */
 .admin-shell-v3 .admin-content svg :is(line, path)[stroke="#e5e8ea"],
 .admin-shell-v3 .admin-content svg :is(line, path)[stroke="#eef1f6"],
 .admin-shell-v3 .admin-content svg :is(line, path)[stroke="#e9edf3"] {
-  stroke: #f0f0f0 !important;
+  stroke: rgba(236, 72, 153, .12) !important;
 }
 
 /* ---- 动效：只动 transform/opacity，180ms 以内；卡片 hover 不抬升，
@@ -1047,7 +1051,7 @@
 .admin-shell-v3 .admin-content .admin-announcements-page:hover,
 .admin-shell-v3 .admin-content .admin-logs-page:hover,
 .admin-shell-v3 .admin-content .admin-moderation-page > div[style*="var(--admin-surface"]:hover {
-  box-shadow: 0 1px 2px -2px rgba(0, 0, 0, 0.16), 0 3px 6px 0 rgba(0, 0, 0, 0.12), 0 5px 12px 4px rgba(0, 0, 0, 0.09) !important;
+  box-shadow: 0 16px 38px rgba(190, 120, 200, .22) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -95,7 +95,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
           <button className="mini ghost" onClick={() => void load()}>刷新</button>
         </div>
 
-        {error && <p role="alert" style={{ color: '#cf1322', fontSize: 12 }}>{error}</p>}
+        {error && <p role="alert" style={{ color: '#be123c', fontSize: 12 }}>{error}</p>}
         <AdminProTable<Item>
           columns={[
             { key: 'request_type', label: '类型', render: item => <strong>{item.request_type}</strong> },

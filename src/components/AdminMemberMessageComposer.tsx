@@ -18,8 +18,8 @@ type Props = {
 };
 
 // Pro 重做（只换外皮，不改行为）：面板/字段/按钮的 var(--admin-*) 换成
-// Ant Design Pro 原版令牌色（#ffffff / #f0f0f0 / rgba(0,0,0,0.88)），发送按钮走
-// Ant Design Pro 原版主色 #1677ff；Esc 关闭、头尾固定、自动居中、说明文字 #5b6b84 一字不动。
+// Ant Design Pro 原版令牌色（#ffffff / rgba(236,72,153,.12) / rgba(0,0,0,0.88)），发送按钮走
+// 马卡龙主色 #ec4899；Esc 关闭、头尾固定、自动居中、说明文字 #5b6b84 一字不动。
 // 对话框壳版式借 shadcn-ui/ui 的 Dialog（约 130.5k stars，MIT）。
 const overlay: React.CSSProperties = {
   position: 'fixed',
@@ -51,7 +51,7 @@ const panel: React.CSSProperties = {
   // resize / 转屏后仍居中，不靠写死的 top 偏移。
   margin: 'auto',
   background: '#ffffff',
-  border: '1px solid #f0f0f0',
+  border: '1px solid rgba(236,72,153,.12)',
   color: 'rgba(0,0,0,0.88)',
   boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
 };
@@ -72,7 +72,7 @@ const footer: React.CSSProperties = {
   justifyContent: 'flex-end',
   marginTop: 12,
   paddingTop: 12,
-  borderTop: '1px solid #f0f0f0',
+  borderTop: '1px solid rgba(236,72,153,.12)',
 };
 
 const field: React.CSSProperties = {
@@ -201,7 +201,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
         </div>
 
         <div style={bodyScroll}>
-        <div style={{ marginTop: 14, border: '1px solid #f0f0f0', borderRadius: 12, padding: 11, background: '#ffffff' }}>
+        <div style={{ marginTop: 14, border: '1px solid rgba(236,72,153,.12)', borderRadius: 12, padding: 11, background: '#ffffff' }}>
           <div style={{ fontSize: 13, fontWeight: 750 }}>收件成员 · {uniqueRecipients.length}/100</div>
           {uniqueRecipients.length > 0 && uniqueRecipients.length <= 8
             ? <div style={{ ...muted, marginTop: 5 }}>{uniqueRecipients.map(r => r.name).join('、')}</div>
@@ -242,7 +242,7 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
           <button type="button" style={button} disabled={sending} onClick={onClose}>取消</button>
           <button type="button" disabled={!canSend || sending}
             onClick={() => void send()}
-            style={{ ...button, border: 0, color: '#fff', background: '#1677ff', opacity: !canSend || sending ? .5 : 1 }}>
+            style={{ ...button, border: 0, color: '#fff', background: '#ec4899', opacity: !canSend || sending ? .5 : 1 }}>
             {sending ? '发送中…' : '确认发送'}
           </button>
         </div>

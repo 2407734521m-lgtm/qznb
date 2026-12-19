@@ -160,10 +160,10 @@ function parseMaintenance(settings: Map<string, string>) {
 function StatCard({ label, value, detail, tone = 'neutral' }: {
   label: string; value: string; detail: string; tone?: 'good' | 'warn' | 'bad' | 'neutral';
 }) {
-  const color = tone === 'good' ? '#16835d' : tone === 'warn' ? '#a16207' : tone === 'bad' ? '#cf1322' : '#334155';
+  const color = tone === 'good' ? '#178a68' : tone === 'warn' ? '#d97706' : tone === 'bad' ? '#be123c' : '#334155';
   return <div style={{
     minWidth: 0, padding: 13, borderRadius: 16,
-    background: '#ffffff', border: '1px solid #f0f0f0',
+    background: '#ffffff', border: '1px solid rgba(236,72,153,.12)',
   }}>
     <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11.5 }}>{label}</div>
     <div style={{ color, fontSize: 21, fontWeight: 800, letterSpacing: '-.4px', margin: '5px 0 2px', overflowWrap: 'anywhere' }}>{value}</div>
@@ -172,7 +172,7 @@ function StatCard({ label, value, detail, tone = 'neutral' }: {
 }
 
 function StatusPill({ status }: { status: CheckStatus }) {
-  const color = status === 'ok' ? '#16835d' : status === 'warn' ? '#a16207' : '#cf1322';
+  const color = status === 'ok' ? '#178a68' : status === 'warn' ? '#d97706' : '#be123c';
   const bg = status === 'ok' ? 'rgba(42,180,111,.12)' : status === 'warn' ? 'rgba(240,170,55,.12)' : 'rgba(240,85,105,.12)';
   return <span style={{ color, background: bg, border: '1px solid ' + color + '35', borderRadius: 999, padding: '3px 8px', fontSize: 10.5, fontWeight: 750, whiteSpace: 'nowrap' }}>
     {statusNames[status]}
@@ -643,7 +643,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
                 <span className="admin-pro-panel-sub">{formatBytes(used)} / 免费版参考上限 {formatBytes(limit)}（{Math.min(100, Math.round(used / limit * 100))}%）</span>
               </div>
               <div style={{ height: 8, borderRadius: 999, background: 'rgba(0,0,0,.08)', marginTop: 5, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#ff4d4f' : '#1677ff', borderRadius: 999 }} />
+                <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#f43f5e' : '#ec4899', borderRadius: 999 }} />
               </div>
             </div>
           ))}
@@ -677,7 +677,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
     <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <h3 className="admin-pro-panel-title">高风险操作审计</h3>
-        <span style={{ color: '#a16207', fontSize: 11, fontWeight: 750 }}>
+        <span style={{ color: '#d97706', fontSize: 11, fontWeight: 750 }}>
           近 24 小时：{dashboard?.criticalCount === null || dashboard?.criticalCount === undefined ? '暂不可用' : dashboard.criticalCount + ' 次'}
         </span>
       </div>
@@ -688,7 +688,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
             <div style={{ fontSize: 12.5, fontWeight: 750 }}>{actionNames[entry.action] || entry.action}</div>
             <div className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>{formatTime(entry.created_at)} · 管理员操作</div>
           </div>
-          {highRiskActions.includes(entry.action) && <span style={{ color: '#a16207', fontSize: 10, whiteSpace: 'nowrap' }}>重点关注</span>}
+          {highRiskActions.includes(entry.action) && <span style={{ color: '#d97706', fontSize: 10, whiteSpace: 'nowrap' }}>重点关注</span>}
         </div>
       ))}
       {dashboard && dashboard.audit.length === 0 && <p className="admin-pro-panel-sub">暂时没有审计记录。</p>}
@@ -731,7 +731,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
     </section>
 
     <div className="admin-pro-callout">
-      <div style={{ fontSize: 13, fontWeight: 800, color: '#a16207' }}>监控范围说明</div>
+      <div style={{ fontSize: 13, fontWeight: 800, color: '#d97706' }}>监控范围说明</div>
       <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
         此面板可验证当前管理员会话、角色 RPC、数据库只读请求、审计表、维护配置和 Presence 连接。浏览器端无法证明全部 RLS 隔离正确，也不能直接读取服务器 CPU、内存、磁盘、登录失败明细或 Supabase 自动备份快照；这些项目不会被伪装成“正常”。
       </p>

@@ -117,8 +117,8 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
           {s.status === 'completed' ? '她填的答案（已答完）' : `她填的答案（还没答完，已答 ${answers.length} 题）`}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--admin-surface-muted, #fafafa)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: 'var(--admin-accent, #1677ff)' }} />
+          <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--admin-surface-muted, #fdf2f8)', overflow: 'hidden' }}>
+            <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: 'var(--admin-accent, #ec4899)' }} />
           </div>
           <span style={{ ...mut, whiteSpace: 'nowrap' }}>已答 {progress.answered}/{progress.total} 题 · {progress.pct}%</span>
         </div>
@@ -139,15 +139,15 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
               <div style={{ fontSize: 14, margin: '4px 0 7px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                 {a.answer || '（未答）'}
               </div>
-              <div style={{ height: 6, borderRadius: 99, background: 'var(--admin-surface-muted, #fafafa)', overflow: 'hidden' }}>
+              <div style={{ height: 6, borderRadius: 99, background: 'var(--admin-surface-muted, #fdf2f8)', overflow: 'hidden' }}>
                 <div style={{
                   height: '100%', borderRadius: 99,
                   width: `${Math.max(3, (dwell / maxDwell) * 100)}%`,
-                  background: isMax ? 'var(--admin-accent, #1677ff)' : '#91caff',
+                  background: isMax ? 'var(--admin-accent, #ec4899)' : '#f9a8d4',
                 }} />
               </div>
               <div style={{ ...mut, marginTop: 4 }}>
-                本题停留 <strong style={{ color: isMax ? 'var(--admin-accent, #1677ff)' : 'inherit' }}>{fmtDur(dwell)}</strong>
+                本题停留 <strong style={{ color: isMax ? 'var(--admin-accent, #ec4899)' : 'inherit' }}>{fmtDur(dwell)}</strong>
                 {isMax ? '（停留最久，可能想了很久）' : ''}
               </div>
             </div>
@@ -185,13 +185,13 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
             key={s.id}
             style={{
               padding: '10px 12px', marginBottom: 8, borderRadius: 12,
-              border: '1px solid ' + (expanded ? 'var(--admin-accent, #1677ff)' : 'var(--admin-border, #e2e8f0)'),
-              background: expanded ? 'var(--admin-surface-muted, #fafafa)' : 'transparent',
+              border: '1px solid ' + (expanded ? 'var(--admin-accent, #ec4899)' : 'var(--admin-border, #e2e8f0)'),
+              background: expanded ? 'var(--admin-surface-muted, #fdf2f8)' : 'transparent',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
-              <div style={{ flex: 1, height: 5, borderRadius: 99, background: 'var(--admin-surface-muted, #fafafa)', overflow: 'hidden' }}>
-                <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: s.status === 'completed' ? '#3d9d6e' : 'var(--admin-accent, #1677ff)' }} />
+              <div style={{ flex: 1, height: 5, borderRadius: 99, background: 'var(--admin-surface-muted, #fdf2f8)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', borderRadius: 99, width: `${progress.pct}%`, background: s.status === 'completed' ? '#2dbe96' : 'var(--admin-accent, #ec4899)' }} />
               </div>
               <span style={{ ...mut, whiteSpace: 'nowrap' }}>{progress.answered}/{progress.total} 题</span>
             </div>
@@ -200,13 +200,13 @@ export default function CoupleQuizTab({ setMsg }: { setMsg: (s: string) => void 
               style={{ cursor: 'pointer', fontSize: 12, display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}
             >
               <span style={mut}>开始 {fmtTime(s.started_at ?? s.created_at)}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: s.status === 'completed' ? '#3d9d6e' : 'var(--admin-accent, #1677ff)' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: s.status === 'completed' ? '#2dbe96' : 'var(--admin-accent, #ec4899)' }}>
                 {statusLabel(s)}
               </span>
               <span style={mut}>总用时 {fmtDur(Number(s.total_seconds) || 0)}</span>
               <span style={mut}>喜欢值 {likeScore(s)}</span>
               {(s.to_name || s.from_name) && <span style={mut}>{s.from_name || '小陈'} 问 {s.to_name || '对方'}</span>}
-              <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: 'var(--admin-accent, #1677ff)', whiteSpace: 'nowrap' }}>
+              <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: 'var(--admin-accent, #ec4899)', whiteSpace: 'nowrap' }}>
                 {expanded ? '收起 ▴' : '点开看答案 ▾'}
               </span>
             </div>

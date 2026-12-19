@@ -27,7 +27,7 @@ interface TotpFactorInfo {
 }
 
 const labelStyle: React.CSSProperties = { fontSize: 13, fontWeight: 700 };
-const errStyle: React.CSSProperties = { color: '#cf1322', fontSize: 13, margin: 0 };
+const errStyle: React.CSSProperties = { color: '#be123c', fontSize: 13, margin: 0 };
 const okStyle: React.CSSProperties = { color: '#166534', fontSize: 13, margin: 0 };
 
 function roleLabel(role: string) {
@@ -46,7 +46,7 @@ function TotpCountdown() {
     <div style={{ display: 'grid', gap: 5 }}>
       <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
       <div style={{ height: 6, borderRadius: 999, background: 'rgba(0,0,0,.08)', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#ff4d4f' : '#1677ff', borderRadius: 999 }} />
+        <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#f43f5e' : '#ec4899', borderRadius: 999 }} />
       </div>
     </div>
   );
@@ -728,7 +728,7 @@ export default function AdminSecondaryPassword() {
       <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>状态：未启用（需后端支持，权限审计线出方案后接）。</p>
     </section>
 
-    <section className="admin-pro-panel" style={separateSet === false ? { border: '1px solid #ffe58f', background: '#fffbe6' } : undefined}>
+    <section className="admin-pro-panel" style={separateSet === false ? { border: '1px solid #fcd34d', background: '#fef3c7' } : undefined}>
       <h3 className="admin-pro-panel-title">后台独立密码</h3>
       <p className="admin-pro-panel-sub">
         后台独立密码与主站密码分开：设置后登录后台只认后台密码，主站密码不能登录后台；主站登录仍用主站密码。
@@ -775,7 +775,7 @@ export default function AdminSecondaryPassword() {
         每个管理员账号分别设置 6 位数字二级密码。密码仅以慢速哈希保存；连续验证失败会暂时锁定验证。
       </p>
       {loading && <p className="admin-pro-panel-sub">正在读取状态…</p>}
-      {configured === false && <p role="alert" style={{ color: '#cf1322', fontSize: 13 }}>
+      {configured === false && <p role="alert" style={{ color: '#be123c', fontSize: 13 }}>
         当前账号尚未完成二级密码设置。请退出后台后重新登录，按照登录页提示完成首次设置。
       </p>}
       {configured === true && <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>

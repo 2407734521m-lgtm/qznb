@@ -68,9 +68,9 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
-.opsx-badge-ok { color: #16835d; background: rgba(22, 131, 93, 0.1); }
-.opsx-badge-bad { color: #cf1322; background: rgba(255, 77, 79, 0.1); }
-.opsx-badge-warn { color: #a16207; background: rgba(240, 184, 90, 0.14); }
+.opsx-badge-ok { color: #178a68; background: rgba(22, 131, 93, 0.1); }
+.opsx-badge-bad { color: #be123c; background: rgba(244, 63, 94, 0.1); }
+.opsx-badge-warn { color: #d97706; background: rgba(240, 184, 90, 0.14); }
 .opsx-badge-mut { color: #64748b; background: rgba(100, 116, 139, 0.12); }
 
 .opsx-progress {
@@ -84,7 +84,7 @@
   height: 100%;
   width: 40%;
   border-radius: 999px;
-  background: #1677ff;
+  background: #ec4899;
   animation: opsx-progress-slide 1.4s ease-in-out infinite;
 }
 @keyframes opsx-progress-slide {
@@ -166,7 +166,7 @@
   border-radius: 5px 5px 0 0;
   background: #dbe2ec;
 }
-.opsx-bar-col.is-current > i { background: #1677ff; }
+.opsx-bar-col.is-current > i { background: #ec4899; }
 .opsx-bar-col > span {
   font-size: 10px;
   color: var(--admin-muted, #64748b);

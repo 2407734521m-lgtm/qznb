@@ -1,19 +1,19 @@
 /* 管理后台总览页 · Ant Design Pro 官方原版层
    ---------------------------------------------------------------
    视觉来源：Ant Design Pro 官方原版（ant-design/ant-design-pro
-   defaultSettings：navTheme light、colorPrimary #1677ff；
-   antd v5 seed token：colorBgLayout #f5f5f5、colorBgContainer #ffffff、
-   colorText rgba(0,0,0,0.88)、borderRadiusLG 8）。Grove 已替换。
+   defaultSettings：navTheme light、colorPrimary #ec4899（马卡龙）；
+   马卡龙令牌：画布为马卡龙渐变、卡片为半透明白玻璃、
+   主文字 #43304d、圆角 28px）。Grove 已替换。
    只换总览页视觉，不动其他页签、不动主站、不动数据/入口/权限
    （见 Overview.tsx）。
    共用令牌已抽到 src/styles-admin-grove.css（由 Admin.tsx 最后引入，
    铺到全部页签）；本文件只留总览页自己的规则，令牌继承共用层。
    每条规则都落在 .admin-shell-v3 .admin-content 内，不向公共页泄漏。
    设计令牌（Ant Design Pro 官方原版）：
-   - 画布 #f5f5f5，平铺无弥散渐变、无毛玻璃
-   - 卡片：白色不透明底、1px #f0f0f0 描边、圆角 8px、轻阴影
-   - 文字 rgba(0,0,0,0.88)，次要文字 rgba(0,0,0,0.65)；色彩只留给
-     重点数据（关键数字主色 #1677ff，运行正常用绿 #52c41a）
+   - 画布为马卡龙渐变（粉→紫→薄荷），半透明层叠在其上
+   - 卡片：半透明白玻璃底、1px 白描边、圆角 28px、马卡龙阴影
+   - 文字 #43304d，次要文字 rgba(67,48,77,0.68)；色彩只留给
+     重点数据（关键数字主色 #ec4899，运行正常用绿 #2dbe96）
    - 关键数字用 5x7 点阵数字（DotDigits 组件）；环形图与分布条按
      antd 原版配色；入门指南时间轴保留
    - 动效：入场依次浮现（Overview.tsx 的 riseProps，0.28s + 30–80ms
@@ -27,16 +27,16 @@
 /* ---- 令牌已抽到共用层 styles-admin-grove.css（.admin-shell-v3 上
    定义），总览页继承同一份；这里不再重复定义。 ---- */
 
-/* ---- 画布：#f5f5f5 平铺底由共用层铺到全部页签（见
+/* ---- 画布：马卡龙渐变底由共用层铺到全部页签（见
    styles-admin-grove.css），总览页不再单独画。 ---- */
 
 .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout {
-  border: 1px solid #f0f0f0 !important;
-  border-radius: 8px !important;
-  background: #f5f5f5 !important;
+  border: 1px solid rgba(236, 72, 153, .12) !important;
+  border-radius: 28px !important;
+  background: linear-gradient(150deg, #ffe4ef 0%, #efe6ff 48%, #dcf7ee 100%) !important;
 }
 
-/* ---- 卡片：Ant Design Pro 原版（白底 + #f0f0f0 描边 + 8px 圆角 + 轻阴影）。 ---- */
+/* ---- 卡片：马卡龙玻璃（半透明白底 + 白描边 + 28px 圆角 + 马卡龙阴影）。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-panel,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-card,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-panel,
@@ -47,7 +47,7 @@
   -webkit-backdrop-filter: var(--grove-blur) !important;
   backdrop-filter: var(--grove-blur) !important;
   border: var(--grove-glass-border) !important;
-  border-radius: 8px !important;
+  border-radius: 28px !important;
   box-shadow: var(--grove-glass-shadow) !important;
 }
 
@@ -69,13 +69,13 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   border: var(--grove-glass-border) !important;
-  border-radius: 8px !important;
+  border-radius: 28px !important;
   box-shadow: var(--grove-glass-shadow) !important;
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout .admin-overview-status-strip strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-strip {
@@ -83,7 +83,7 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   border: var(--grove-glass-border) !important;
-  border-radius: 8px !important;
+  border-radius: 28px !important;
   box-shadow: var(--grove-glass-shadow) !important;
   padding: 16px 20px !important;
   margin-bottom: 16px !important;
@@ -96,12 +96,12 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-head strong {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
   font-size: 17px;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-head span {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
   font-size: 13px;
 }
 
@@ -116,9 +116,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(22, 119, 255, 0.35) !important;
-  background: rgba(255, 255, 255, 0.55) !important;
-  color: rgba(0, 0, 0, 0.88) !important;
+  border: 1px solid rgba(236, 72, 153, 0.35) !important;
+  background: rgba(255, 255, 255, .7) !important;
+  color: #43304d !important;
   border-radius: 999px !important;
   padding: 7px 13px !important;
   font-size: 13px;
@@ -126,25 +126,25 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo-chips button strong {
-  color: #1677ff !important;
+  color: #db2777 !important;
   font-size: 14px;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-status-strip small {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 /* ---- 标题行与药丸：墨色标题，药丸文字改墨色（填充不动）。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-title-copy h2 {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-title-copy > p {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-welcome-actions button {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 /* ---- 主文字与次要文字（antd 两档）。 ---- */
@@ -159,7 +159,7 @@
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-logs-heading strong,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-list-row strong,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo h3 {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-heading > span:last-child,
@@ -186,19 +186,19 @@
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-progress > span,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-range-label,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-count {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-range-label,
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-count {
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
 }
 
 /* 指标卡数值行：点阵数字 30px 高，单位小字与之居中对齐。 */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-metric-value {
   align-items: center !important;
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-trend-hero {
@@ -207,45 +207,45 @@
 
 /* ---- 入门指南：进度条用主色实色填充，完成圈用成功绿；行内按钮圆角 6px。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-progress-track {
-  background: rgba(0, 0, 0, .10) !important;
+  background: rgba(67, 48, 77, 0.08) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-progress-track i {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-check.is-done {
-  background: #52c41a !important;
-  border-color: #52c41a !important;
+  background: #2dbe96 !important;
+  border-color: #2dbe96 !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-guide-list > button {
-  border-radius: 6px !important;
+  border-radius: 18px !important;
 }
 
-/* ---- 客户端分布：环形主色 + #f0f0f0 轨道，图例圆点按 antd 配色。 ---- */
+/* ---- 客户端分布：环形主色 + 马卡龙轨道，图例圆点按马卡龙配色。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-gauge {
-  background: conic-gradient(#1677ff 0 var(--client-ratio), #f0f0f0 var(--client-ratio) 100%) !important;
+  background: conic-gradient(#ec4899 0 var(--client-ratio), rgba(67, 48, 77, .08) var(--client-ratio) 100%) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-gauge::before {
-  background: #ffffff !important;
+  background: rgba(255, 255, 255, .82) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-legend-row i {
-  background: #1677ff !important;
+  background: #ec4899 !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-legend-row i.tone-1 {
-  background: #52c41a !important;
+  background: #2dbe96 !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-legend-row i.tone-2 {
-  background: #91caff !important;
+  background: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-legend-row i.tone-3 {
-  background: #f0f0f0 !important;
+  background: rgba(67, 48, 77, .08) !important;
 }
 
 /* ---- 分布条：细线圆点刻度。标签一行排开、强制单行（修效果图
@@ -260,7 +260,7 @@
   height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  background: #f0f0f0;
+  background: rgba(67, 48, 77, .08);
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-dist-bar i {
@@ -282,7 +282,7 @@
   margin-left: -2.5px;
   border-radius: 50%;
   background: #fff;
-  border: 1px solid rgba(0, 0, 0, .35);
+  border: 1px solid rgba(67, 48, 77, .35);
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-client-dist-labels {
@@ -299,7 +299,7 @@
   gap: 4px;
   min-width: 0;
   white-space: nowrap !important;
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
   font-size: 9px;
 }
 
@@ -310,62 +310,63 @@
   border-radius: 50%;
 }
 
-/* ---- 待办与最近加入：主色标题、#f0f0f0 分隔线。 ---- */
+/* ---- 待办与最近加入：主色标题、马卡龙粉分隔线。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-todo button {
-  border-bottom-color: rgba(0, 0, 0, .10) !important;
+  border-bottom-color: rgba(236, 72, 153, .1) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-list-row {
-  border-bottom-color: rgba(0, 0, 0, .10) !important;
+  border-bottom-color: rgba(236, 72, 153, .1) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-member-avatar {
-  color: rgba(0, 0, 0, 0.88) !important;
-  background: #ffffff !important;
-  border-color: #f0f0f0 !important;
+  color: #db2777 !important;
+  background: #fce7f3 !important;
+  border-color: #f9a8d4 !important;
 }
 
 .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout .admin-overview-todo-done {
-  color: #389e0d !important;
+  color: #178a68 !important;
 }
 
 /* ---- 刷新 ghost 按钮：与卡片同款白底。 ---- */
 .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout .mini.ghost {
-  background: #ffffff !important;
+  background: rgba(255, 255, 255, .7) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  border-color: #f0f0f0 !important;
-  color: rgba(0, 0, 0, 0.88) !important;
+  border-color: rgba(255, 255, 255, .9) !important;
+  color: #43304d !important;
 }
 
 /* ---- 加载与超时态：同款白底，超时按钮用主色。 ---- */
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-loading {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-timeout {
-  color: rgba(0, 0, 0, 0.88) !important;
+  color: #43304d !important;
   background: var(--grove-glass) !important;
   border: var(--grove-glass-border) !important;
-  border-radius: 8px !important;
+  border-radius: 28px !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-timeout p {
-  color: rgba(0, 0, 0, 0.65) !important;
+  color: rgba(67, 48, 77, 0.68) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-timeout button {
   color: #ffffff !important;
-  background: #1677ff !important;
-  border-color: #1677ff !important;
+  background: linear-gradient(135deg, #f472b6, #a78bfa) !important;
+  border-color: #f472b6 !important;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, .35) !important;
 }
 
-/* ---- 5x7 点阵数字（DotDigits 组件）。亮点主色 #1677ff，暗点同色 12%
+/* ---- 5x7 点阵数字（DotDigits 组件）。亮点主色 #ec4899，暗点同色 12%
    透明度，保留点阵网格感；换值时字形淡入 180ms。 ---- */
 .admin-shell-v3 .dot-digits {
   --dot-size: 3px;
   --dot-gap: 1.5px;
-  --dot-color: #1677ff;
+  --dot-color: #ec4899;
   display: inline-flex;
   align-items: flex-start;
   gap: calc(var(--dot-size) + var(--dot-gap));
@@ -453,6 +454,6 @@
   .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout {
     --grove-blur: none;
     padding: 12px !important;
-    border-radius: 8px !important;
+    border-radius: 28px !important;
   }
 }

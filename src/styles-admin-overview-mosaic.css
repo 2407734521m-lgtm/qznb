@@ -11,7 +11,7 @@
    图表继续复用 src/pages/admin/charts.tsx 的 Spark / TrendChart；
    数据逻辑一律不动（见 src/pages/admin/Overview.tsx）。
    配色：冷白纸面——底 #f7f8f8、卡片 #ffffff、墨色 #1f2a3a、
-   灰字 #7a8894、描边 #e5e8ea、错误红 #cf1322（只用于待办计数与异常态）。
+   灰字 #7a8894、描边 #e5e8ea、错误红 #be123c（只用于待办计数与异常态）。
    作用域：只在 .admin-shell-v3 .admin-content 内生效，不动其他 26 个
    Tab、不动主站。本文件由 Admin.tsx 最后引入，专用于覆盖
    styles-admin-scaffold / -pages / -paper 里总览相关的旧规则。
@@ -168,14 +168,14 @@
   border-color: #e5e8ea !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-shortcuts > button:nth-child(2) > svg {
-  color: #16835d !important;
+  color: #178a68 !important;
   background: rgba(22, 131, 93, .08) !important;
   border-color: rgba(22, 131, 93, .16) !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-shortcuts > button:nth-child(3) > svg {
-  color: #cf1322 !important;
-  background: rgba(255, 77, 79, .08) !important;
-  border-color: rgba(255, 77, 79, .16) !important;
+  color: #be123c !important;
+  background: rgba(244, 63, 94, .08) !important;
+  border-color: rgba(244, 63, 94, .16) !important;
 }
 
 /* 列表与分类：行分隔线与小块底统一换冷色。 */
@@ -199,12 +199,12 @@
 
 /* 在线数字：第一格保持绿色，第二格改墨色（数字不是链接，不用蓝色）。 */
 .admin-shell-v3 .admin-content .admin-overview-online-metrics strong { color: #1f2a3a !important; }
-.admin-shell-v3 .admin-content .admin-overview-online-metrics > div:first-child strong { color: #16835d !important; }
+.admin-shell-v3 .admin-content .admin-overview-online-metrics > div:first-child strong { color: #178a68 !important; }
 
 /* 状态语义色：健康绿保留、异常用错误红、警告保持琥珀。 */
-.admin-shell-v3 .admin-content .admin-overview-panel .is-healthy { color: #16835d !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #cf1322 !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-warning { color: #a16207 !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-healthy { color: #178a68 !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #be123c !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-warning { color: #d97706 !important; }
 
 /* 实时状态徽章：等待灰、实时绿、异常红。 */
 .admin-shell-v3 .admin-content .admin-overview-live-status {
@@ -213,14 +213,14 @@
   background: #f7f8f8 !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-live-status.is-live {
-  color: #16835d !important;
+  color: #178a68 !important;
   border-color: rgba(22, 131, 93, .20) !important;
   background: rgba(22, 131, 93, .08) !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-live-status.is-error {
-  color: #cf1322 !important;
-  border-color: rgba(255, 77, 79, .20) !important;
-  background: rgba(255, 77, 79, .08) !important;
+  color: #be123c !important;
+  border-color: rgba(244, 63, 94, .20) !important;
+  background: rgba(244, 63, 94, .08) !important;
 }
 
 /* 加载与超时态：同样换冷白（超时按钮用墨色，不用蓝色）。 */

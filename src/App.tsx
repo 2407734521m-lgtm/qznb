@@ -23,6 +23,7 @@ import { detectInstalledApp, detectInstalledAdminApp, isBelowMinCode, isInApp, i
 import { CallProvider } from './lib/call';
 import { GroupCallProvider } from './lib/groupCall';
 import { startSitePresence } from './lib/sitePresence';
+import { startGuestPresence } from './lib/guestPresence';
 import { useAuth } from './auth';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, isDefaultWhiteWallpaper, readCachedTokens, storeCachedTokens } from './lib/wallpaperTheme';
@@ -1457,6 +1458,15 @@ function Shell() {
     if (!session?.user.id) return;
     return startSitePresence();
   }, [session?.user.id]);
+
+  // 未登录访客（游客模式与登录页访客）单独记一条匿名 Presence 连接，与登录
+  // 人数区分开：只发 { online: true }，不含任何账号或个人信息。登录会话一到
+  // 就停用，避免同一个人同时计入两边；会话还在加载时先不启动，避免刚恢复
+  // 登录的会话被短暂计为游客。
+  useEffect(() => {
+    if (loading || session?.user.id) return;
+    return startGuestPresence();
+  }, [loading, session?.user.id]);
 
 
   // 浏览器标签/阅读模式标题跟随后台「网站标题/副标题」设置（site_settings）：

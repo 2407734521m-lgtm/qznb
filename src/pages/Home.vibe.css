@@ -1146,6 +1146,12 @@ body:has(.vibe-home), body:has(.vibe-home) #root, body:has(.vibe-home) .qz-ios26
   margin-top: 16px;
 }
 
+/* 首页自动加载哨兵：帖子列表末尾 1px 占位，供 IntersectionObserver 监听；无内容、无视觉。 */
+.vh-wall-sentinel {
+  height: 1px;
+  margin-top: 16px;
+}
+
 .vh-wall-more-btn {
   min-height: 40px;
   padding: 0 24px;

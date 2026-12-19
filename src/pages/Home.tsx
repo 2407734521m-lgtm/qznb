@@ -22,18 +22,13 @@ import ShinyText from '../components/fx/ShinyText';
 import DecryptedText from '../components/fx/DecryptedText';
 import KineticTypography from '../components/fx5/KineticTypography';
 import TextMorphPro from '../components/fx5/TextMorphPro';
-import StickyScrollReveal, { type StickyScrollItem } from '../components/fx3/StickyScrollReveal';
 import Marquee3D from '../components/fx3/Marquee3D';
 import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import FamilyButton from '../components/fx4/FamilyButton';
-import MacbookScroll from '../components/fx4/MacbookScroll';
-import InView from '../components/fx4/InView';
 import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
 import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
-import ScrollVelocity from '../components/fx/ScrollVelocity';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
-import MagicBentoGrid from '../components/fx/MagicBentoGrid';
 import Magnet from '../components/fx/Magnet';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { InlineLoading, useDelayedLoading } from '../components/fx/Skeleton';
@@ -75,37 +70,6 @@ type FeedPost = {
 type WallItem =
   | { kind: 'love'; id: string; created_at: string; love: LovePost }
   | { kind: 'feed'; id: number; created_at: string; feed: FeedPost };
-
-type ExploreIconName = 'album' | 'music' | 'event' | 'capsule' | 'question' | 'discover';
-
-function ExploreIcon({ name }: { name: ExploreIconName }) {
-  const paths: Record<ExploreIconName, React.ReactNode> = {
-    album: (<><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 16-5-5-9 9" /></>),
-    music: (<><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>),
-    event: (<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>),
-    capsule: (<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    question: (<><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.8.3-.9.8-.9 1.7" /><path d="M12 17h.01" /></>),
-    discover: (<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>),
-  };
-  return (
-    <span className="vh-explore-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        {paths[name]}
-      </svg>
-    </span>
-  );
-}
-
-// fx3 批次3（155）：粘性介绍段的表白墙视觉图标，与 ExploreIcon 同规格。
-function HeartIcon() {
-  return (
-    <span className="vh-explore-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 20.5C7 16.5 3.5 13.3 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.7-3.5 6.9-8.5 10.9Z" />
-      </svg>
-    </span>
-  );
-}
 
 const FILTERS = [
   ['all', '全部'],
@@ -403,45 +367,6 @@ export default function Home() {
       : lovePosts.length > loveVisible || feedPosts.length > feedVisible;
   const bothEmpty = !loading && lovePosts.length === 0 && feedPosts.length === 0;
 
-  // fx3 批次3（155）：班级介绍粘性滚动段。文案全部复用本站已有介绍语（欢迎卡 / 口号 / 入口区），统计数复用本页 stats，不新增查询。
-  const stickyItems: StickyScrollItem[] = [
-    {
-      id: 'daily',
-      title: '记录日常',
-      kicker: stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片',
-      visual: <ExploreIcon name="album" />,
-      body: '发动态记录日常，相册里看大家的照片。班级的故事从第一条开始。',
-    },
-    {
-      id: 'heart',
-      title: '写下心意',
-      kicker: '表白墙',
-      visual: <HeartIcon />,
-      body: '去表白墙写心里话，或者到匿名提问问问大家。',
-    },
-    {
-      id: 'songs',
-      title: '听见歌声',
-      kicker: stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '歌声墙',
-      visual: <ExploreIcon name="music" />,
-      body: '歌声墙里听听大家唱的。',
-    },
-    {
-      id: 'future',
-      title: '留住青春',
-      kicker: stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '时光胶囊',
-      visual: <ExploreIcon name="capsule" />,
-      body: '时光胶囊写给未来的自己。',
-      action: (
-        <div className="vh-welcome-actions">
-          {/* fx3 批次4（173）：粘性介绍末段主行动换互动按钮，导航逻辑不变 */}
-          <InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发第一条动态</InteractiveHoverButton>
-          <button type="button" className="vh-wall-compose" onClick={() => nav('/love-wall?compose=1')}>写表白</button>
-        </div>
-      ),
-    },
-  ];
-
   const saveHomeScroll = () => {
     try {
       sessionStorage.setItem('qz_home_restore', JSON.stringify({
@@ -467,14 +392,33 @@ export default function Home() {
     } catch { /* ignore */ }
   }, [loading]);
 
-  function loadMore() {
+  const loadMore = useCallback(() => {
     if (filter === 'love') setLoveVisible(value => value + PAGE_SIZE);
     else if (filter === 'feed') setFeedVisible(value => value + PAGE_SIZE);
     else {
       setLoveVisible(value => value + PAGE_SIZE);
       setFeedVisible(value => value + PAGE_SIZE);
     }
-  }
+  }, [filter]);
+
+  // 首页只显示帖子：向下翻自动加载。哨兵放在帖子列表末尾，进入视口就调
+  // 现有 loadMore()，逻辑不变。每次只触发一页：触发后立即断开观察，
+  // 可见数变化后 effect 重建观察器，才会监听下一页，避免一次触发重复加页。
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const ioSupported = typeof window !== 'undefined' && 'IntersectionObserver' in window;
+  useEffect(() => {
+    if (!hasMore || loading || !ioSupported) return;
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        loadMore();
+      }
+    }, { rootMargin: '0px 0px 240px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loveVisible, feedVisible, loadMore, ioSupported]);
 
   return (
     <PullToRefresh onRefresh={handleHomeRefresh}>
@@ -682,80 +626,15 @@ export default function Home() {
           </AnimatedList>
         )}
 
-        {hasMore && (
+        {hasMore && ioSupported && (
+          <div ref={sentinelRef} className="vh-wall-sentinel" aria-hidden="true" />
+        )}
+        {hasMore && !ioSupported && (
           <div className="vh-wall-more">
             <button type="button" className="vh-wall-more-btn" onClick={loadMore}>加载更多</button>
           </div>
         )}
       </motion.section>
-
-      {/* 效果第二轮批次1：滚动速度字分隔带（速度随滚动变化，离屏暂停） */}
-      <ScrollVelocity className="vh-velocity-band" text="CLASS MEMORY · 我们的青春档案" />
-
-      {/* fx3 批次3（155）：班级介绍粘性滚动——视觉卡粘住，文案逐段滚过时交叉淡化切换 */}
-      <section aria-label="认识 Class Memory">
-        <div className="vh-section-head">
-          <div><h2>认识 Class Memory</h2><p>记录日常 · 写下心意 · 听见歌声 · 留住青春</p></div>
-        </div>
-        <StickyScrollReveal items={stickyItems} />
-      </section>
-
-      {/* fx4 批次2（371）InView 入场触发 + fx2 MagicBento 聚光便当格：段头与网格分别入场，格子保留聚光/边框辉光 */}
-      <section>
-        <InView>
-          <div className="vh-section-head">
-            <div><h2>去逛逛</h2><p>班级里的其他角落</p></div>
-          </div>
-        </InView>
-        <InView>
-        <MagicBentoGrid items={[
-          {
-            to: '/music', tileClass: 'vh-explore-music-space', icon: <ExploreIcon name="music" />,
-            title: '音乐空间',
-            subtitle: '搜歌听歌，自己的播放体验',
-          },
-          {
-            to: 'https://radio.qianzhi.pw/download.html', external: true, tileClass: 'vh-explore-musicdl', icon: <ExploreIcon name="music" />,
-            title: '千栀音乐下载',
-            subtitle: '五平台搜歌标来源，试听下载',
-          },
-          {
-            to: '/albums', tileClass: 'vh-explore-album', icon: <ExploreIcon name="album" />,
-            title: '相册',
-            subtitle: stats && stats.photos_total > 0 ? `${stats.photos_total} 张照片` : '大家的照片',
-          },
-          {
-            to: '/songs', tileClass: 'vh-explore-music', icon: <ExploreIcon name="music" />,
-            title: '歌声墙',
-            subtitle: stats && stats.songs_total > 0 ? `${stats.songs_total} 首歌` : '听听大家唱的',
-          },
-          ...(stats && stats.events_upcoming > 0 ? [{
-            to: '/events', tileClass: 'vh-explore-event', icon: <ExploreIcon name="event" />,
-            title: '活动',
-            subtitle: `${stats.events_upcoming} 个活动报名中`,
-          }] : []),
-          {
-            to: '/capsule', tileClass: 'vh-explore-capsule', icon: <ExploreIcon name="capsule" />,
-            title: '时光胶囊',
-            subtitle: stats && stats.capsules_total > 0 ? `${stats.capsules_total} 封寄给未来` : '写给未来的自己',
-          },
-          {
-            to: '/questions', tileClass: 'vh-explore-question', icon: <ExploreIcon name="question" />,
-            title: '匿名提问',
-            subtitle: '问问大家',
-          },
-          {
-            to: '/explore', tileClass: 'vh-explore-discover', icon: <ExploreIcon name="discover" />,
-            title: '发现更多',
-            subtitle: '全部功能',
-          },
-        ]} />
-        </InView>
-      </section>
-
-      {/* fx4 批次5（357）：首页底部笔记本滚动展示——粘性段内样机随滚动展开，
-          屏幕界面为纯 CSS 的 Class Memory 示意；只加新段落，既有结构与逻辑不动 */}
-      <MacbookScroll />
 
       {annPop && (
         <div className="vh-modal-backdrop" onClick={() => setAnnPop(null)}>

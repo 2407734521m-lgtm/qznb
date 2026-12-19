@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { lastSeenAt } from '../lib/lastSeen';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -44,6 +44,48 @@ function stamp(value: string | null) {
   return Number.isNaN(date.getTime()) ? '暂无记录' : date.toLocaleString();
 }
 
+// wo55-067 导入校验预览的类型：只校验、不写库。
+type ImportRow = { line: number; displayName: string; username: string; role: string };
+type ImportError = { line: number; reason: string };
+type ImportValidation = {
+  fileName: string;
+  total: number;
+  validRows: ImportRow[];
+  errors: ImportError[];
+};
+
+// wo55-067 简易 CSV 解析器：处理引号包裹字段与 "" 转义引号、逗号分隔、
+// CRLF / LF 换行；不引新依赖。
+function parseCsvText(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field); field = '';
+    } else if (ch === '\r') {
+      // 忽略回车，由换行符断行。
+    } else if (ch === '\n') {
+      row.push(field); field = '';
+      rows.push(row); row = [];
+    } else field += ch;
+  }
+  if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+// wo55-068 导出超过该条数时先用站内 confirmDialog 确认一次。
+const EXPORT_COUNT_CONFIRM_LIMIT = 200;
+
 export default function AdminAccountManagement({
   me, isSuper, setMsg, extQ = '',
 }: { me: string; isSuper: boolean; setMsg: (message: string) => void; extQ?: string }) {
@@ -66,6 +108,9 @@ export default function AdminAccountManagement({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [batchBusy, setBatchBusy] = useState(false);
+  // wo55-067 导入校验预览：只做前端校验与预览，不写库、不调写入 RPC。
+  const [importResult, setImportResult] = useState<ImportValidation | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const pageSize = 25;
 
   const load = useCallback(async () => {
@@ -180,6 +225,132 @@ export default function AdminAccountManagement({
 
   function exportSelected() {
     exportAccounts(filtered.filter(account => selected.has(account.id)), 'selected');
+  }
+
+  // wo55-065 成员导出 JSON：与现有 CSV 同范围（当前筛选 / 已选）、同字段口径，
+  // 不含邮箱与账号 ID；导出后提示条数并写 member_export 审计。
+  function exportAccountsJson(accounts: Account[], scope: 'filtered' | 'selected') {
+    if (!accounts.length) {
+      setMsg(scope === 'selected' ? '当前筛选中没有已选成员。' : '当前筛选没有可导出的账号。');
+      return;
+    }
+    const records = accounts.map(account => ({
+      '显示名称': account.display_name || account.username,
+      '用户名': account.username,
+      '角色': account.role,
+      '账号状态': account.joined ? '权限正常' : '班级权限已暂停',
+      '最近使用平台': account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
+      '注册时间': account.created_at,
+      '最近上线': lastSeenAt(account) || '',
+    }));
+    const json = JSON.stringify(records, null, 2);
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg('已导出 ' + accounts.length + ' 条成员记录（JSON 格式），不包含邮箱、联系方式或账号 ID。');
+    void alog('member_export', { format: 'json', count: accounts.length, scope: scope + '_basic_fields' });
+  }
+
+  // wo55-068 导出前条数确认：超过 200 条先用站内 confirmDialog 确认一次。
+  async function confirmLargeExport(count: number, scopeLabel: string) {
+    if (count <= EXPORT_COUNT_CONFIRM_LIMIT) return true;
+    return confirmDialog(
+      `本次将导出 ${count} 条成员记录（${scopeLabel}），超过 ${EXPORT_COUNT_CONFIRM_LIMIT} 条，确认继续导出吗？`,
+      { confirmText: '确认导出' },
+    );
+  }
+
+  async function exportFilteredCsv() {
+    if (!(await confirmLargeExport(filtered.length, '当前筛选'))) return;
+    exportFiltered();
+  }
+
+  async function exportSelectedCsv() {
+    const targets = filtered.filter(account => selected.has(account.id));
+    if (!(await confirmLargeExport(targets.length, '已选成员'))) return;
+    exportSelected();
+  }
+
+  async function exportFilteredJson() {
+    if (!(await confirmLargeExport(filtered.length, '当前筛选'))) return;
+    exportAccountsJson(filtered, 'filtered');
+  }
+
+  async function exportSelectedJson() {
+    const targets = filtered.filter(account => selected.has(account.id));
+    if (!(await confirmLargeExport(targets.length, '已选成员'))) return;
+    exportAccountsJson(targets, 'selected');
+  }
+
+  // wo55-066 导入模板下载：只保留可导入的三列（显示名称、用户名、角色），
+  // 附 2 行明显是示例的数据；下载后提示模板说明。
+  function downloadImportTemplate() {
+    const templateRows = [
+      ['显示名称', '用户名', '角色'],
+      ['示例用户1', 'demo-user-1', 'member'],
+      ['示例用户2', 'demo-user-2', 'admin'],
+    ];
+    const csv = '\uFEFF' + templateRows.map(row => row.map(value => '"' + value.replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-members-import-template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg('已下载导入模板：仅含显示名称、用户名、角色三列；请把示例行替换为真实数据，角色只能填 member、admin 或 super_admin。');
+  }
+
+  // wo55-067 CSV 导入校验预览：只校验、不写库、不调任何写入 RPC。
+  function validateImportCsv(text: string, fileName: string) {
+    const parsed = parseCsvText(text);
+    // 角色集合读文件里已有的 roleCounts 键（member / admin / super_admin），不硬编新角色。
+    const validRoles = new Set(Object.keys(roleCounts));
+    const existingUsernames = new Set(rows.map(r => r.username.toLocaleLowerCase()));
+    const seen = new Set<string>();
+    const validRows: ImportRow[] = [];
+    const errors: ImportError[] = [];
+    let total = 0;
+    let headerSkipped = false;
+    for (let i = 0; i < parsed.length; i++) {
+      const cells = parsed[i];
+      if (cells.every(cell => cell.trim() === '')) continue;
+      if (!headerSkipped && (cells[0]?.trim() === '显示名称' || cells[1]?.trim() === '用户名')) {
+        headerSkipped = true;
+        continue;
+      }
+      const line = i + 1;
+      total++;
+      const displayName = (cells[0] ?? '').trim();
+      const username = (cells[1] ?? '').trim();
+      const role = (cells[2] ?? '').trim();
+      const problems: string[] = [];
+      if (!displayName) problems.push('显示名称必填');
+      if (!username) problems.push('用户名必填');
+      else if (!/^[A-Za-z0-9_-]{2,20}$/.test(username)) problems.push('用户名格式不合法（仅允许字母、数字、下划线、连字符，长度 2–20）');
+      if (!role) problems.push('角色必填');
+      else if (!validRoles.has(role)) problems.push('角色须为 ' + [...validRoles].join(' / ') + ' 之一');
+      const lower = username.toLocaleLowerCase();
+      if (username && seen.has(lower)) problems.push('与文件内其他行用户名重复');
+      else if (username) seen.add(lower);
+      if (username && existingUsernames.has(lower)) problems.push('用户名已存在于当前成员列表');
+      if (problems.length > 0) errors.push({ line, reason: problems.join('；') });
+      else validRows.push({ line, displayName, username, role });
+    }
+    setImportResult({ fileName, total, validRows, errors });
+    setMsg(`导入校验完成：共 ${total} 行，有效 ${validRows.length} 行，无效 ${errors.length} 行。本批只做校验预览，不写入数据库。`);
+  }
+
+  function handleImportFile(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      validateImportCsv(String(reader.result ?? ''), file.name);
+    };
+    reader.onerror = () => setMsg('读取导入文件失败，请重试。');
+    reader.readAsText(file, 'utf-8');
   }
 
   async function copyAccountId(account: Account) {
@@ -382,7 +553,12 @@ export default function AdminAccountManagement({
       </div>
       {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
       <div className="admin-pro-actions-row">
-        <button type="button" className="mini" onClick={exportFiltered}>导出当前筛选 CSV</button>
+        <button type="button" className="mini" onClick={() => void exportFilteredCsv()}>导出当前筛选 CSV</button>
+        <button type="button" className="mini ghost" onClick={() => void exportFilteredJson()}>导出当前筛选 JSON</button>
+        <button type="button" className="mini ghost" onClick={downloadImportTemplate}>下载导入模板</button>
+        <button type="button" className="mini ghost" onClick={() => importInputRef.current?.click()}>导入校验预览</button>
+        <input ref={importInputRef} type="file" accept=".csv" style={{ display: 'none' }} aria-label="选择要校验的 CSV 导入文件"
+          onChange={(e) => { handleImportFile(e.target.files?.[0]); e.target.value = ''; }} />
         <button type="button" className="mini ghost" onClick={() => setSelected(new Set(shown.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择本页</button>
         <button type="button" className="mini ghost" onClick={() => setSelected(new Set(filtered.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择筛选结果</button>
         <button type="button" className="mini ghost" onClick={() => setSelected(new Set())}>清空选择</button>
@@ -398,9 +574,43 @@ export default function AdminAccountManagement({
           }
           setMessageRecipients(recipients);
         }}>发送给已选成员</button>
-        <button type="button" className="mini ghost" disabled={batchBusy} onClick={exportSelected}>导出已选 CSV</button>
+        <button type="button" className="mini ghost" disabled={batchBusy} onClick={() => void exportSelectedCsv()}>导出已选 CSV</button>
+        <button type="button" className="mini ghost" disabled={batchBusy} onClick={() => void exportSelectedJson()}>导出已选 JSON</button>
         <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchSetJoined(true)}>批量恢复</button>
         <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void batchSetJoined(false)}>批量暂停权限</button>
+      </div>}
+      {importResult && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 13, fontWeight: 750 }}>导入校验预览：{importResult.fileName}</div>
+        <p className="admin-pro-panel-note" style={{ margin: '6px 0 0' }}>
+          共 {importResult.total} 行 · 有效 {importResult.validRows.length} 行 · 无效 {importResult.errors.length} 行。
+          本批只做校验预览，实际导入写入走现有安全函数、未在本批落地；未写入任何数据。
+        </p>
+        {importResult.errors.length > 0 && <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>无效行（{importResult.errors.length}）</div>
+          <div style={{ maxHeight: 160, overflow: 'auto' }}>
+            {importResult.errors.map(error => (
+              <div key={error.line} className="admin-pro-detail-row"><span>第 {error.line} 行</span><span>{error.reason}</span></div>
+            ))}
+          </div>
+        </div>}
+        {importResult.validRows.length > 0 && <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>有效行预览（前 10 行，共 {importResult.validRows.length} 行）</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.7fr)', gap: 0, fontSize: 12 }}>
+            <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>行号</div>
+            <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>显示名称</div>
+            <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>用户名</div>
+            <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>角色</div>
+            {importResult.validRows.slice(0, 10).map(row => (
+              <div key={row.line} style={{ display: 'contents' }}>
+                <div style={{ padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.06)' }}>{row.line}</div>
+                <div style={{ padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', overflowWrap: 'anywhere' }}>{row.displayName}</div>
+                <div style={{ padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', overflowWrap: 'anywhere' }}>{row.username}</div>
+                <div style={{ padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.06)' }}>{row.role}</div>
+              </div>
+            ))}
+          </div>
+        </div>}
+        <button type="button" className="mini ghost" style={{ marginTop: 9 }} onClick={() => setImportResult(null)}>清除校验结果</button>
       </div>}
     </div>
 

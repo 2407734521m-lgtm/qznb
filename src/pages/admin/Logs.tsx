@@ -70,6 +70,51 @@ const KEY_LABELS: Record<string, string> = {
 const actionLabel = (a: string) => ACTION_LABELS[a] || a;
 const keyLabel = (k: string) => KEY_LABELS[k] || k;
 
+// wo55-071：时间线「种类」快速筛选的归类（按 action 里的片段归类；删除类优先，
+// 其次角色权限类、内容处理类、设置类；未命中任一类只在「全部」里出现）。
+type TimelineCategory = 'all' | 'delete' | 'role' | 'content' | 'setting';
+const TIMELINE_CATEGORIES: { value: TimelineCategory; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'delete', label: '删除类' },
+  { value: 'role', label: '角色权限类' },
+  { value: 'content', label: '内容处理类' },
+  { value: 'setting', label: '设置类' },
+];
+const TIMELINE_CATEGORY_TOKENS: Record<Exclude<TimelineCategory, 'all'>, string[]> = {
+  delete: ['delete', 'purge', 'hide'],
+  role: ['role', 'ban', 'set_joined', 'set_role'],
+  content: ['report', 'feedback', 'post', 'comment', 'notice'],
+  setting: ['setting', 'maintenance', 'invite', 'health', 'backup'],
+};
+function timelineCategoryOf(action: string): Exclude<TimelineCategory, 'all'> | null {
+  const a = action.toLowerCase();
+  for (const cat of ['delete', 'role', 'content', 'setting'] as const) {
+    if (TIMELINE_CATEGORY_TOKENS[cat].some(t => a.includes(t))) return cat;
+  }
+  return null;
+}
+
+// wo55-072：时间线里高亮的关键操作（三类；颜色沿用站内现有危险红 #B42336
+// 与琥珀 var(--admin-amber)，不引入新配色体系）。
+type KeyOpKind = 'delete' | 'role' | 'security';
+function keyOpKindOf(action: string): KeyOpKind | null {
+  const a = action.toLowerCase();
+  if (a.includes('delete') || a.includes('purge')) return 'delete';
+  if (a.includes('set_role') || a.includes('ban') || a.includes('set_joined')) return 'role';
+  if (a.includes('password') || a.includes('security') || a.includes('maintenance') || a.includes('feature_flag')) return 'security';
+  return null;
+}
+
+// wo55-070：时间线按日分组的中文日期（今天 / 昨天 / M月D日，跨年带年份）。
+function timelineDayLabel(dateKey: string): string {
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const yesterdayKey = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  if (dateKey === todayKey) return '今天';
+  if (dateKey === yesterdayKey) return '昨天';
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return y === new Date().getUTCFullYear() ? `${m}月${d}日` : `${y}年${m}月${d}日`;
+}
+
 // 敏感字段：日志详情里一旦出现就打码，不在页面上显示原文。
 const SENSITIVE_KEY_RE = /passw|secret|token|totp|pin|api[-_ ]?key|private/i;
 const MASKED = '••••••（已打码）';
@@ -169,6 +214,10 @@ export default function Logs() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // wo55-012：操作种类 chip 选中的操作代码（null = 不筛选），再点一次取消。
   const [actionChip, setActionChip] = useState<string | null>(null);
+  // wo55-069：表格 / 时间线视图切换（默认表格；只改变呈现，不重新查库、不改筛选口径）。
+  const [viewMode, setViewMode] = useState<'table' | 'timeline'>('table');
+  // wo55-071：时间线顶部的「种类」快速筛选（all = 不筛选）。
+  const [timelineCategory, setTimelineCategory] = useState<TimelineCategory>('all');
   // wo55-009：详情摘要已展开全部字段的行 id 集合。
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
   // wo55-010：刚复制过编号的行 id（按钮文案短暂变“已复制”）。
@@ -260,6 +309,29 @@ export default function Logs() {
     return true;
   }), [logs, actorFilter, timeFilter, actionChip]);
 
+  // wo55-070/wo55-071：时间线复用 baseRows（操作人 / 时间 / 操作种类 chip /
+  // 只看我的操作筛选口径不变），再按「种类」快速筛选一层；组内与组间一律按
+  // created_at 倒序（与表格的排序切换无关，时间线固定倒序）。
+  const timelineRows = useMemo(() => {
+    const rows = timelineCategory === 'all'
+      ? [...baseRows]
+      : baseRows.filter(l => timelineCategoryOf(l.action) === timelineCategory);
+    rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    return rows;
+  }, [baseRows, timelineCategory]);
+
+  // wo55-070：时间线按 created_at 的日期分组（倒序，组头带当日条数）。
+  const timelineGroups = useMemo(() => {
+    const groups: { key: string; label: string; rows: Log[] }[] = [];
+    timelineRows.forEach(l => {
+      const key = (l.created_at || '').slice(0, 10) || '未知日期';
+      const last = groups[groups.length - 1];
+      if (last && last.key === key) last.rows.push(l);
+      else groups.push({ key, label: key === '未知日期' ? '未知日期' : timelineDayLabel(key), rows: [l] });
+    });
+    return groups;
+  }, [timelineRows]);
+
   const personName = (id: string | null) => (id ? names[id] || id : '');
 
   const todayCount = useMemo(() => {
@@ -304,12 +376,13 @@ export default function Logs() {
     downloadBlob(JSON.stringify(payload, null, 2), `操作日志-${todayStamp()}.json`, 'application/json');
   }
 
-  // wo55-005：一键清除全部筛选（时间、操作人、操作种类 chip、排序、每页量回到初始值；
+  // wo55-005：一键清除全部筛选（时间、操作人、操作种类 chip、排序、每页量、时间线种类回到初始值；
   // 表格内部的搜索框与操作筛选药丸通过 tableKey 重挂清掉）。
   function clearAllFilters() {
     setTimeFilter('all');
     setActorFilter('all');
     setActionChip(null);
+    setTimelineCategory('all');
     setSortOrder('desc');
     setPageSize(DEFAULT_PAGE_SIZE);
     setTableKey(k => k + 1);
@@ -409,6 +482,82 @@ export default function Logs() {
         )}
 
         {loadError && <p style={mut}>{loadError}</p>}
+
+        {/* wo55-069：表格 / 时间线切换（两个站内按钮，默认表格；只改变呈现，
+            不重新查库、不改筛选口径；表格切走时用 display:none 藏起，保留其内部搜索/筛选状态）。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          {([['table', '表格'], ['timeline', '时间线']] as const).map(([value, label]) => (
+            <button key={value} className={'mini' + (viewMode === value ? '' : ' ghost')} aria-pressed={viewMode === value} onClick={() => setViewMode(value)}>{label}</button>
+          ))}
+          {viewMode === 'timeline' && <span style={{ fontSize: 13, color: '#555d68' }}>时间线共 {timelineRows.length} 条</span>}
+        </div>
+
+        {/* wo55-070/wo55-071/wo55-072：时间线视图（复用已加载的 baseRows，不新增查询；
+            点一条打开同一详情抽屉）。 */}
+        {viewMode === 'timeline' && (
+          <div>
+            {/* wo55-071：时间线顶部「种类」快速筛选（复用现有筛选状态之外再筛一层）。 */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+              <span style={{ fontSize: 13, color: '#555d68' }}>种类：</span>
+              {TIMELINE_CATEGORIES.map(({ value, label }) => (
+                <button key={value} className={'mini' + (timelineCategory === value ? '' : ' ghost')} aria-pressed={timelineCategory === value} onClick={() => setTimelineCategory(value)}>{label}</button>
+              ))}
+            </div>
+            {timelineGroups.length === 0 ? (
+              <p style={{ fontSize: 13.5, color: '#555d68' }}>{logs.length === 0 ? '暂无记录' : '这个筛选下没有日志。'}</p>
+            ) : timelineGroups.map(group => (
+              <div key={group.key} style={{ marginBottom: 16 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', borderBottom: '1px solid rgba(34,49,74,.18)', paddingBottom: 6, marginBottom: 4 }}>
+                  <strong style={{ fontSize: 15, color: '#22314a' }}>{group.label}</strong>
+                  <span style={{ fontSize: 12.5, color: '#555d68' }}>共 {group.rows.length} 条</span>
+                </div>
+                {group.rows.map(l => {
+                  const kind = keyOpKindOf(l.action);
+                  const barColor = kind === 'delete' || kind === 'security' ? '#B42336' : kind === 'role' ? 'var(--admin-amber)' : 'transparent';
+                  const summary = detailRows(l.detail)[0];
+                  return (
+                    <div
+                      key={l.id}
+                      onClick={() => setSelected(l)}
+                      style={{
+                        display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer',
+                        padding: '9px 10px 9px 12px', borderLeft: `4px solid ${barColor}`,
+                        borderBottom: '1px solid rgba(34,49,74,.08)',
+                        background: kind === 'delete' || kind === 'security' ? 'rgba(180,35,54,.06)'
+                          : kind === 'role' ? 'rgba(217,120,49,.08)' : 'transparent',
+                      }}
+                    >
+                      <span style={{ whiteSpace: 'nowrap', fontSize: 13, color: '#555d68', paddingTop: 1 }}>{(l.created_at || '').slice(11, 16) || '--:--'}</span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <strong style={{ fontSize: 13.5, color: '#22314a' }}>{actionLabel(l.action)}</strong>
+                          {kind && (
+                            <span style={{
+                              fontSize: 11.5, lineHeight: 1.6, padding: '0 6px', borderRadius: 999,
+                              color: kind === 'role' ? '#B25E1F' : '#B42336',
+                              background: kind === 'role' ? 'rgba(217,120,49,.14)' : 'rgba(180,35,54,.10)',
+                              border: kind === 'role' ? '1px solid rgba(217,120,49,.45)' : '1px solid rgba(180,35,54,.40)',
+                            }}>关键操作</span>
+                          )}
+                        </span>
+                        <span style={{ display: 'block', fontSize: 12.5, color: '#555d68', marginTop: 2 }}>
+                          {l.actor ? personName(l.actor) : '—'}{l.target ? ` · 对象：${personName(l.target)}` : ''}
+                        </span>
+                        {summary && (
+                          <span style={{ display: 'block', fontSize: 12.5, color: '#555d68', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {summary[0]}：{summary[1]}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={viewMode === 'timeline' ? { display: 'none' } : undefined}>
         <AdminProTable<Log>
           key={tableKey}
           pageSize={pageSize}
@@ -470,6 +619,7 @@ export default function Logs() {
           emptyText={logs.length === 0 ? '暂无记录' : '这个筛选下没有日志。'}
           ariaLabel="操作日志列表"
         />
+        </div>
         {hasMore && (
           <div style={{ textAlign: 'center', marginTop: 12 }}>
             <button className="mini" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '加载中…' : '加载更多（已加载 ' + logs.length + ' 条）'}</button>

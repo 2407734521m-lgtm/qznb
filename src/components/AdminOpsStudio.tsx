@@ -438,7 +438,7 @@ window.setTimeout(() => window.print(), 150);
 return;
 }
 if (action === 'shortcuts') {
-showResult({ title: tool.title, body: 'Ctrl / ⌘ + K：打开命令面板，可搜功能、拼音首字母、动作和具体记录\n?：打开快捷键说明\ng 后接 o/p/a/r/f/l/s/c：快速跳到总览/指挥台/账号/审核/反馈/日志/设置/沟通\nAlt + 1–8：打开常用功能\nEsc：关闭命令面板或移动导航\n在指挥台搜索框输入关键词：筛选 150 个工具'});
+showResult({ title: tool.title, body: 'Ctrl / ⌘ + K 或 /：打开命令面板，可搜功能、拼音首字母、动作和具体记录\n?：打开快捷键说明\ng 后接 o/p/d/a/r/f/l/s/c/n/b：快速跳到总览/指挥台/数据分析/账号/审核/反馈/日志/设置/沟通/通知/广播\nAlt + 1–8：打开常用功能\nEsc：关闭命令面板或移动导航\n在指挥台搜索框输入关键词：筛选 150 个工具'});
 return;
 }
 

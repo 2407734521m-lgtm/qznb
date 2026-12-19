@@ -60,6 +60,15 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // wo55-198：审批按目标类型筛选（'all' = 全部类型），与申请人筛选、
   // 状态筛选叠加生效；只有 delete_member_account / set_role 两类。
   const [actionTypeFilter, setActionTypeFilter] = useState<'all' | ApprovalRequest['action_type']>('all');
+  // wo55-249：审批按处理人筛选（'' = 全部处理人，'__undecided__' = 只看
+  // 无处理人的记录），与申请人/状态/目标类型筛选叠加生效；处理人名取
+  // decided_by_name（已处理项才有值），选项从已加载记录去重。
+  const [handlerFilter, setHandlerFilter] = useState('');
+  // wo55-250：待我审批批量驳回的统一理由框；逐条驳回时当作 p_note 传给
+  // 已有的 admin_decide_sensitive_action；可留空（留空时批量驳回会站内
+  // 二次确认），批量通过不读这个值。
+  const [batchRejectReason, setBatchRejectReason] = useState('');
+  const [batchRejectBusy, setBatchRejectBusy] = useState(false);
   // wo55-197：审批按提交时间排序切换：'default' 走原规则（待办按到期升
   // 序、已办按提交降序），'newest' / 'oldest' 按提交时间排；待我审批置
   // 顶（wo55-168）不受排序切换影响。
@@ -153,12 +162,37 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     return counts;
   }, [rows]);
 
+  // wo55-249：处理人选项从当前 rows 派生（按 decided_by_name 去重）；
+  // 显示处理人名，括号里是该处理人已处理的申请数；无处理人的记录
+  // （待审批与已过期）单列「未处理」一项。
+  const handlerOptions = useMemo(() => {
+    const byName = new Map<string, number>();
+    let undecided = 0;
+    rows.forEach(item => {
+      if (item.decided_by_name) byName.set(item.decided_by_name, (byName.get(item.decided_by_name) ?? 0) + 1);
+      else undecided++;
+    });
+    return {
+      list: [
+        { value: '', label: `全部处理人（${rows.length} 项）` },
+        ...[...byName.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ value: name, label: `${name}（${count} 项）` })),
+        ...(undecided > 0 ? [{ value: '__undecided__', label: `未处理（${undecided} 项）` }] : []),
+      ],
+      undecided,
+    };
+  }, [rows]);
+
   const visible = useMemo(() => {
     // wo55-185：申请人筛选与状态筛选叠加（先按申请人、再按状态）。
     const byApplicant = applicantFilter ? rows.filter(item => item.requester_id === applicantFilter) : [...rows];
     const byStatus = filter === 'all' ? byApplicant : byApplicant.filter(item => item.status === filter);
     // wo55-198：目标类型筛选与申请人/状态筛选叠加。
-    const list = actionTypeFilter === 'all' ? byStatus : byStatus.filter(item => item.action_type === actionTypeFilter);
+    const byType = actionTypeFilter === 'all' ? byStatus : byStatus.filter(item => item.action_type === actionTypeFilter);
+    // wo55-249：处理人筛选与申请人/状态/目标类型筛选叠加；'__undecided__'
+    // 只看无处理人的记录（待审批与已过期），处理人名取 decided_by_name。
+    const list = handlerFilter === '' ? byType
+      : handlerFilter === '__undecided__' ? byType.filter(item => !item.decided_by_name)
+      : byType.filter(item => item.decided_by_name === handlerFilter);
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
     list.sort((a, b) => {
@@ -172,7 +206,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
     return list;
-  }, [rows, filter, applicantFilter, actionTypeFilter, approvalSort, isActionableForMe]);
+  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -255,6 +289,53 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     await load();
   }
 
+  // wo55-250 待我审批批量驳回：只处理勾选中「待审批且不是我发起」的申请
+  // （wo55-168 待我审批口径；本人发起或已处理的勾选项跳过并计入汇总）；
+  // 逐条调已有驳回逻辑（与单条拒绝同一条 admin_decide_sensitive_action，
+  // p_approve=false，p_note 用上方统一理由框），不改单条逻辑。理由框留空
+  // 时站内二次确认（confirmDialog，不用原生弹窗）；填了但不足 3 个字时
+  // 按单条拒绝的口径拦下（至少 3 个字）。跑完汇总成功/失败数与失败明细，
+  // 再刷新列表；理由框留着不清空，方便接着驳回下一批。
+  async function batchReject(selectedItems: ApprovalRequest[]) {
+    if (batchRejectBusy) return;
+    const targets = selectedItems.filter(item => isActionableForMe(item));
+    const skipped = selectedItems.length - targets.length;
+    if (!targets.length) {
+      setMsg('选中的申请里没有可由你驳回的待审批项（本人发起或已处理的申请不进批量驳回）。');
+      return;
+    }
+    const note = batchRejectReason.trim().slice(0, 500);
+    if (note.length > 0 && note.length < 3) {
+      setMsg('批量驳回理由至少 3 个字，改好后再点批量驳回；留空则会二次确认。');
+      return;
+    }
+    if (!note) {
+      if (!(await confirmDialog(
+        `未填写驳回理由，确定要批量驳回选中的 ${targets.length} 项待审批申请吗？驳回后申请人可按原因修改后重新发起。`,
+        { danger: true, confirmText: '确认批量驳回' },
+      ))) return;
+    }
+    setBatchRejectBusy(true);
+    let ok = 0;
+    const fails: { label: string; reason: string }[] = [];
+    for (const item of targets) {
+      const { error: decisionError } = await supabase.rpc('admin_decide_sensitive_action', {
+        p_request_id: item.id,
+        p_approve: false,
+        p_note: note,
+      });
+      if (decisionError) fails.push({ label: `${actionLabel(item)}（${item.target_name}）`, reason: adminErrorMessage(decisionError) });
+      else ok++;
+    }
+    setBatchRejectBusy(false);
+    const failText = fails.length
+      ? `\n失败明细：\n${fails.slice(0, 10).map(f => `${f.label}：${f.reason}`).join('\n')}${fails.length > 10 ? `\n另有 ${fails.length - 10} 条失败未列出。` : ''}`
+      : '';
+    setMsg(`批量驳回完成：成功 ${ok} 项，失败 ${fails.length} 项。`
+      + (skipped > 0 ? `跳过 ${skipped} 项（本人发起或非待审批）。` : '') + failText);
+    await load();
+  }
+
   return (
     <div className="admin-approvals-page">
       <div className="admin-pro-stat-grid">
@@ -316,6 +397,18 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             {`调整成员角色（${actionTypeCounts.set_role}）`}
           </button>
         </div>
+        {/* wo55-249：按处理人筛选（站内 OptionSheet，从已加载记录去重）；
+            与申请人筛选、状态卡的状态筛选、目标类型筛选叠加生效。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-249">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>按处理人筛选：</span>
+          <OptionSheet title="按处理人筛选" value={handlerFilter} options={handlerOptions.list}
+            onChange={setHandlerFilter}
+            buttonText={handlerOptions.list.find(o => o.value === handlerFilter)?.label ?? '全部处理人'}
+            buttonStyle={{ minHeight: 36 }} />
+          {handlerFilter !== '' && (
+            <button type="button" className="mini ghost" onClick={() => setHandlerFilter('')}>恢复全部处理人</button>
+          )}
+        </div>
         {/* wo55-197 审批按提交时间排序切换：默认走原规则（待办按到期升序、
             已办按提交降序），点按切到最新在前、再点最早在前、再点回默认；
             待我审批置顶不受影响。wo55-196 导出当前筛选下的审批记录。 */}
@@ -327,6 +420,22 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
           <button type="button" className="mini ghost" data-wo="wo55-196" disabled={visible.length === 0} onClick={exportApprovalsCsv}>
             {`导出审批记录 CSV（${visible.length} 条）`}
           </button>
+        </div>
+        {/* wo55-250 待我审批批量驳回的统一理由框：勾选表格里的待审批申请后
+            点表格上方出现的「批量驳回」；理由会应用到本次批量驳回的全部条目，
+            可留空（留空时批量驳回会站内二次确认），填了不足 3 个字会拦下。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-250">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>批量驳回理由：</span>
+          <input
+            value={batchRejectReason}
+            onChange={e => setBatchRejectReason(e.target.value.slice(0, 500))}
+            maxLength={500}
+            disabled={batchRejectBusy}
+            placeholder="统一驳回理由，可留空；留空时批量驳回会二次确认"
+            aria-label="批量驳回理由"
+            style={{ flex: '1 1 260px', minHeight: 36, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff', fontSize: 13.5 }}
+          />
+          <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>勾选待我审批的申请后，点表格上方的「批量驳回」。</span>
         </div>
         {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : (
           <AdminProTable<ApprovalRequest>
@@ -381,8 +490,9 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
+            batchActions={[{ label: '批量驳回', run: selected => { void batchReject(selected); } }]}
           />
         )}
       </section>

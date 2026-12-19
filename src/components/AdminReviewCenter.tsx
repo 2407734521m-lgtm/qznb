@@ -215,6 +215,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // wo55-175 按举报人/申请人筛选：'all'、人员 id，或 '__unknown__'（无
   // 举报人的匿名举报）；只在举报/申诉视图出现，换种类筛选时回到全部。
   const [personFilter, setPersonFilter] = useState('all');
+  // wo55-248 待办队列按目标类型筛选：'all' = 全部目标类型；只在全部待办
+  // 视图出现，类型取待办里举报/申诉已有的 target_type；换种类筛选时回到全部。
+  const [todoTargetFilter, setTodoTargetFilter] = useState<string>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
@@ -549,7 +552,14 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
 
   // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
   const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
-  const items = useMemo<Item[]>(() => onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems, [preOverdueItems, onlyOverdue]);
+  const items = useMemo<Item[]>(() => {
+    const base = onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems;
+    // wo55-248 待办队列按目标类型过滤：只在全部待办视图生效，只留举报/
+    // 申诉里 target_type 等于所选类型的条目，其他种类不受影响（点「全部」
+    // 恢复）；与 wo55-137 举报视图的目标类型筛选叠加口径一致、视图不同。
+    if (filter !== 'all' || todoTargetFilter === 'all') return base;
+    return base.filter(item => (item.kind === 'report' || item.kind === 'appeal') && item.row.target_type === todoTargetFilter);
+  }, [preOverdueItems, onlyOverdue, filter, todoTargetFilter]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -809,10 +819,62 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     setMsg(`已导出 ${appeals.length} 条申诉记录。`);
   }
 
+  // wo55-247 举报导出 CSV（写法照 wo55-138）：导出当前举报视图的举报
+  // （reportRowsInView：处理结果/目标类型/举报人/原因长度筛选都生效）；
+  // 列为举报 id / 举报人 / 目标类型 / 目标 id / 状态 / 提交时间 / 处理时长 /
+  // 举报原因 / 处理备注。举报人取 reporter_id 的显示名，无举报人写「匿名举报」；
+  // 处理时长取 wo55-225 的 handleDurationText（handled_at − created_at），
+  // 未处理（无 handled_at）留空，不编造。
+  function exportReportsCsv() {
+    if (!reportRowsInView.length) { setMsg('当前视图没有举报可导出。'); return; }
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const reportStatusLabel = (s: string) => s === 'pending' ? '待处理' : s === 'done' ? '已处理' : s === 'rejected' ? '已驳回' : s;
+    const lines = [['举报 id', '举报人', '目标类型', '目标 id', '状态', '提交时间', '处理时长', '举报原因', '处理备注'].map(escapeCell).join(',')];
+    reportRowsInView.forEach(({ row: r }) => {
+      lines.push([
+        String(r.id),
+        r.reporter_id ? nameOf(r.reporter_id) : '匿名举报',
+        APPEAL_TARGET_LABELS[r.target_type] ?? r.target_type,
+        r.target_id,
+        reportStatusLabel(r.status),
+        new Date(r.created_at).toLocaleString(),
+        handleDurationText(r.created_at, r.handled_at) ?? '',
+        r.reason ?? '',
+        r.handle_note ?? '',
+      ].map(escapeCell).join(','));
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-reports-' + stamp + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出 ${reportRowsInView.length} 条举报记录。`);
+  }
+
   // wo55-154/155 已处理记录不算待办，导出与批量时排除。
   const isHandledItem = (item: Item) => (item.kind === 'report' || item.kind === 'appeal') && item.handled;
   // wo55-156 当前待办队列（已聚合的十类待办，不含已处理记录）。
   const todoItems = useMemo(() => items.filter(item => !isHandledItem(item)), [items]);
+
+  // wo55-248 待办队列目标类型及数量：从超期过滤前的待办（不含已处理记录）
+  // 里举报/申诉的 target_type 派生，按数量从多到少排；计数口径不含本筛选
+  // 自身（选了某一类型后其他类型的条数不变），与 wo55-137 举报视图的目标
+  // 类型计数同口径、不同视图（那是举报视图，这里是全部待办队列）。
+  const todoTargetTypes = useMemo(() => {
+    const m = new Map<string, number>();
+    preOverdueItems.forEach(item => {
+      if (item.kind !== 'report' && item.kind !== 'appeal') return;
+      if (item.handled) return;
+      const t = item.row.target_type || '（未填）';
+      m.set(t, (m.get(t) ?? 0) + 1);
+    });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [preOverdueItems]);
 
   // wo55-156 待办标题：一行摘要，来源是原栏目（KIND_META.tabLabel），
   // 标题里不拼敏感正文全文，只取前 40~60 字。
@@ -1111,7 +1173,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -1277,6 +1339,24 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           <span style={{ ...mut }} data-wo="wo55-173">超期 {overdueCount} 条</span>
           {onlyOverdue && <span style={{ ...mut }}>仅显示等待超过 24 小时的待办。</span>}
         </div>
+        {/* wo55-248 待办队列按目标类型分组计数 chips：只在全部待办视图出现，
+            类型与数量从当前待办里举报/申诉的 target_type 派生；点选后只留该
+            目标类型的举报/申诉待办，其他种类待办不显示，点「全部」恢复；
+            与 wo55-137 举报视图的目标类型筛选不重复（那是举报视图，这里是
+            全部待办队列）；与只看超期（wo55-173）叠加。 */}
+        {filter === 'all' && todoTargetTypes.length > 0 && (
+          <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-248">
+            <span style={{ ...mut }}>目标类型：</span>
+            <button type="button" className={'mini' + (todoTargetFilter === 'all' ? '' : ' ghost')} onClick={() => setTodoTargetFilter('all')}>
+              {`全部（${todoTargetTypes.reduce((a, [, n]) => a + n, 0)}）`}
+            </button>
+            {todoTargetTypes.map(([t, n]) => (
+              <button key={t} type="button" className={'mini' + (todoTargetFilter === t ? '' : ' ghost')} onClick={() => setTodoTargetFilter(t)}>
+                {`${APPEAL_TARGET_LABELS[t] ?? t}（${n}）`}
+              </button>
+            ))}
+          </div>
+        )}
         {/* wo55-138 申诉批量导出 CSV：导出当前全部申诉；无申诉时禁用。 */}
         {(filter === 'all' || filter === 'appeal') && (
           <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1284,6 +1364,17 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
               {`导出申诉 CSV（${appeals.length} 条）`}
             </button>
             {appeals.length === 0 && <span style={{ ...mut }}>暂无申诉可导出。</span>}
+          </div>
+        )}
+        {/* wo55-247 导出举报 CSV：导出当前举报视图的举报（处理结果/目标类型/
+            举报人/原因长度筛选都生效）；列含「举报人」「处理时长」两列，未处理
+            的处理时长留空；无举报时禁用。 */}
+        {(filter === 'all' || filter === 'report') && (
+          <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="mini ghost" data-wo="wo55-247" disabled={reportRowsInView.length === 0} onClick={exportReportsCsv}>
+              {`导出举报 CSV（${reportRowsInView.length} 条）`}
+            </button>
+            {reportRowsInView.length === 0 && <span style={{ ...mut }}>当前视图没有举报可导出。</span>}
           </div>
         )}
         {/* wo55-156 导出待办清单 CSV：导出当前筛选下的待办队列（已聚合的

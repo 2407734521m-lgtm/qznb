@@ -57,6 +57,26 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
   const [loading, setLoading] = useState(true);
   const [history, setHistory] = useState<Campaign[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  // wo55-258：发送记录按状态筛选。三档口径以已有记录字段为准：
+  // 已发送 = 已完成且无失败（status completed）；失败 = status failed，或
+  // 失败数 failed_count / 服务商失败数 provider_failure_count 大于 0（含部分
+  // 失败 partial）；待发送 = status processing（处理中）。failed_count 等
+  // 字段都在记录里，失败档有真实口径、不显示空口径 0。
+  const [statusFilter, setStatusFilter] = useState<'all' | 'sent' | 'failed' | 'pending'>('all');
+  function campaignBucket(item: Campaign): 'sent' | 'failed' | 'pending' {
+    if (item.status === 'processing') return 'pending';
+    if (item.status === 'failed' || item.failed_count > 0 || item.provider_failure_count > 0) return 'failed';
+    return 'sent';
+  }
+  const statusCounts = useMemo(() => {
+    const counts = { all: history.length, sent: 0, failed: 0, pending: 0 };
+    history.forEach(item => { counts[campaignBucket(item)] += 1; });
+    return counts;
+  }, [history]);
+  const filteredHistory = useMemo(
+    () => statusFilter === 'all' ? history : history.filter(item => campaignBucket(item) === statusFilter),
+    [history, statusFilter],
+  );
   useEffect(() => {
     let live = true;
     supabase.from('profiles').select('id,username,display_name,real_name,created_at').order('created_at', { ascending: false }).limit(1000)
@@ -214,13 +234,33 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       <div className="admin-pro-panel-head">
         <div>
           <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>最近发送记录</h2>
-          <p className="admin-pro-panel-sub">最近 30 次邮件任务；记录不代表收件箱最终送达。</p>
+          <p className="admin-pro-panel-sub">最近 30 次邮件任务；记录不代表收件箱最终送达。失败口径：状态为发送失败，或失败数 / 服务商失败数大于 0（含部分失败）。</p>
         </div>
         <button type="button" className="mini ghost" disabled={historyLoading} onClick={() => void loadHistory()}>{historyLoading ? '刷新中…' : '刷新'}</button>
       </div>
+      {/* wo55-258：发送记录按状态筛选 chips（已发送 / 失败 / 待发送，附条数；只筛已加载记录）。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }} role="group" aria-label="按发送状态筛选记录" data-wo="wo55-258">
+        {([
+          ['all', '全部', statusCounts.all],
+          ['sent', '已发送', statusCounts.sent],
+          ['failed', '失败', statusCounts.failed],
+          ['pending', '待发送', statusCounts.pending],
+        ] as const).map(([value, label, count]) => (
+          <button
+            key={value}
+            type="button"
+            className={'admin-pro-chip' + (statusFilter === value ? ' is-active' : '')}
+            aria-pressed={statusFilter === value}
+            onClick={() => setStatusFilter(value)}
+          >
+            {label}（{count}）
+          </button>
+        ))}
+      </div>
       {historyLoading && !history.length && <p className="admin-pro-empty">正在读取发送记录…</p>}
       {!historyLoading && !history.length && <p className="admin-pro-empty">暂无邮件发送记录。</p>}
-      {history.map(item => (
+      {!historyLoading && history.length > 0 && filteredHistory.length === 0 && <p className="admin-pro-empty">当前状态下暂无发送记录。</p>}
+      {filteredHistory.map(item => (
         <div key={item.id} className="admin-pro-feedback-item">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
             <strong style={{ fontSize: 13.5, minWidth: 0, overflowWrap: 'anywhere' }}>{item.subject}</strong>

@@ -122,7 +122,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   const [days, setDays] = useState(30);
   // wo55-181：趋势图区间切换（近 7 天 / 近 30 天），默认近 30 天；
   // 只对趋势图做前端切片，不改 days（RPC 区间）与周报/环比等其他卡片口径。
-  const [trendDays, setTrendDays] = useState<7 | 30>(30);
+  // wo55-253：再加「近 90 天」选项；slice(-90) 取不到 90 天时按实际返回
+  // 天数显示，并在区间切换行注明实际天数，不编造。
+  const [trendDays, setTrendDays] = useState<7 | 30 | 90>(30);
   // wo55-203 上次刷新时间：看板顶部的「刷新数据」按钮（重新拉取全部看板数据）
   // 已存在，本项补「上次刷新」的本机时间，让管理员知道当前数字的新鲜程度；
   // 与 RPC 返回的 generated_at（服务端生成时间）不同，这里记的是本机上一次
@@ -322,6 +324,29 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       });
     return { cohorts, missingCreated };
   }, [activity]);
+
+  // wo55-254：今日待办数。口径复用已有审核数据：series 末日（今日）的
+  // 举报 + 反馈提交数，即今日新增待审核提交；看板没有待办积压数接口，
+  // 不编造积压数。series 为空时取不到，卡片写「未统计」。点卡片跳审核
+  // 中心（reviewCenter）待办，跳法同 wo55-090 的 goToMembers。
+  const todayPending = useMemo(() => {
+    if (!series.length) return null;
+    const today = series[series.length - 1];
+    return (today.reports ?? 0) + (today.feedbacks ?? 0);
+  }, [series]);
+  const todayPendingSpark = useMemo(
+    () => series.map(item => (item.reports ?? 0) + (item.feedbacks ?? 0)),
+    [series],
+  );
+  function goToReviewCenter() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'reviewCenter');
+      window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0 });
+    } catch { /* URL 写入失败不影响当前页 */ }
+  }
 
   // wo55-090：跳到成员管理（accounts）页签。Admin.tsx 的 switchTab 是唯一切页点，
   // 但它只作为 go prop 传给部分中心页，本组件没收到；这里沿用站内已有的“页签进 URL”
@@ -769,6 +794,16 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
               spark={contentTotals}
               sparkColor={CHART_COLORS[2]}
             />
+            {/* wo55-254：今日待办数（今日举报 + 反馈提交数，今日新增待审核提交）；
+                取不到时写「未统计」；点卡片跳审核中心待办。 */}
+            <AdminStatCard
+              label="今日待办数"
+              value={todayPending === null ? '未统计' : <DotDigits value={todayPending.toLocaleString()} size="md" />}
+              hint="今日举报与反馈提交数，点卡片去审核中心处理"
+              spark={todayPendingSpark}
+              sparkColor={CHART_COLORS[3]}
+              onClick={goToReviewCenter}
+            />
           </section>
 
           {/* wo55-160：周环比卡。本周 vs 上周关键指标；区间不足 14 天时
@@ -969,19 +1004,25 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             </section>
           )}
 
-          {/* wo55-181：趋势图区间切换（近 7 天 / 近 30 天）。只切下方四张趋势图
-              （内容活动、审核、累计注册、内容增长）的前端切片；指标卡、周环比、
+          {/* wo55-181：趋势图区间切换（近 7 天 / 近 30 天；wo55-253 再加近 90 天）。
+              只切下方四张趋势图（内容活动、审核、累计注册、内容增长）的前端切片；指标卡、周环比、
               周报、最近 7 天明细表的口径不动。 */}
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">每日内容活动趋势</h3>
             <p className="admin-pro-panel-sub">按每日创建时间统计。已删除的动态和评论不计入；聊天仅统计消息数量，不读取消息正文。</p>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0' }} role="group" aria-label="趋势图区间" data-wo="wo55-181">
-              {([7, 30] as const).map(value => (
-                <button key={value} type="button" className={'admin-pro-chip' + (trendDays === value ? ' is-active' : '')} aria-pressed={trendDays === value} onClick={() => setTrendDays(value)}>
+              {([7, 30, 90] as const).map(value => (
+                <button key={value} type="button" className={'admin-pro-chip' + (trendDays === value ? ' is-active' : '')} aria-pressed={trendDays === value} onClick={() => setTrendDays(value)} data-wo={value === 90 ? 'wo55-253' : undefined}>
                   近 {value} 天
                 </button>
               ))}
               <span style={{ fontSize: 12, color: '#7a6a55', alignSelf: 'center' }}>只切趋势图，其他卡片口径不动</span>
+              {/* wo55-253：近 90 天不足 90 天时按实际返回天数显示并注明。 */}
+              {trendDays === 90 && (
+                <span style={{ fontSize: 12, color: '#7a6a55', alignSelf: 'center' }} data-wo="wo55-253">
+                  当前显示 {trendSeries.length} 天{trendSeries.length < 90 ? '（所选区间不足 90 天，按实际返回天数显示）' : ''}
+                </span>
+              )}
             </div>
             <AreaChart
               labels={trendLabels}

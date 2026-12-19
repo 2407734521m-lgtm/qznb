@@ -28,6 +28,26 @@ function formatTime(value?: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '时间未知' : date.toLocaleString();
 }
+// wo55-257：运行耗时 = 更新时间（已完成运行的结束时间）− 开始时间；
+// 只有已完成且两端时间都有的运行才算得出，缺失留空、不编造。进行中的
+// 运行结束时间未到，不算耗时。
+function runDurationMs(run: WorkflowRun): number | null {
+  if (run.status !== 'completed' || !run.run_started_at || !run.updated_at) return null;
+  const start = new Date(run.run_started_at).getTime();
+  const end = new Date(run.updated_at).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
+  return end - start;
+}
+function formatDuration(ms: number | null): string {
+  if (ms === null) return '未记录';
+  const totalSeconds = Math.round(ms / 1000);
+  if (totalSeconds < 60) return totalSeconds + ' 秒';
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) return minutes + ' 分 ' + seconds + ' 秒';
+  const hours = Math.floor(minutes / 60);
+  return hours + ' 小时 ' + (minutes % 60) + ' 分';
+}
 function statusLabel(run: WorkflowRun) {
   if (run.status !== 'completed') return run.status === 'queued' ? '排队中' : '执行中';
   if (run.conclusion === 'success') return '成功';
@@ -51,6 +71,9 @@ export default function AdminReleaseCenter() {
   // conclusion/status 过滤（GitHub Actions API 返回）；各选项显示条数。
   const [conclusionFilter, setConclusionFilter] = useState<'all' | 'success' | 'failure' | 'cancelled' | 'running'>('all');
   const [sortNewest, setSortNewest] = useState(true);
+  // wo55-257：按耗时排序切换（关 / 最长在前 / 最短在前）；打开时覆盖时间排序，
+  // 算不出耗时的运行排在最后。
+  const [durationSort, setDurationSort] = useState<'off' | 'desc' | 'asc'>('off');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // wo55-240：运行记录导出后的轻提示（本页无 setMsg，用行内小字提示，5 秒后自动消失）。
   const [exportNote, setExportNote] = useState('');
@@ -107,23 +130,35 @@ export default function AdminReleaseCenter() {
   const filteredRuns = useMemo(() => {
     const list = workflowFilter === 'all' ? runs : workflowFilter === 'deploy' ? runs.filter(isDeployRun) : runs.filter(run => !isDeployRun(run));
     const byConclusion = list.filter(isConclusionMatch);
+    // wo55-257：按耗时排序打开时按耗时排（缺失耗时排最后），否则按时间排。
+    if (durationSort !== 'off') {
+      return [...byConclusion].sort((a, b) => {
+        const da = runDurationMs(a);
+        const db = runDurationMs(b);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return durationSort === 'desc' ? db - da : da - db;
+      });
+    }
     const sorted = [...byConclusion].sort((a, b) => {
       const ta = new Date(a.run_started_at || a.updated_at).getTime();
       const tb = new Date(b.run_started_at || b.updated_at).getTime();
       return sortNewest ? tb - ta : ta - tb;
     });
     return sorted;
-  }, [runs, workflowFilter, conclusionFilter, sortNewest]);
+  }, [runs, workflowFilter, conclusionFilter, sortNewest, durationSort]);
 
   // wo55-240：导出运行记录 CSV（当前内存 runs 列表，不按页面筛选再过滤；
   // 列取 WorkflowRun 已有字段：工作流、运行编号、结论、状态、开始时间、
   // 更新时间、分支、提交、提交说明、详情链接；缺失的列留空，不编造。
   // 无记录时按钮禁用，导出后给轻提示）。
+  // wo55-257：再加「耗时」列（开始/更新时间算出，算不出留空）。
   function exportRunsCsv() {
     if (!runs.length) return;
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const lines = [
-      ['工作流', '运行编号', '结论', '状态', '开始时间', '更新时间', '分支', '提交', '提交说明', '详情链接'].map(csvCell).join(','),
+      ['工作流', '运行编号', '结论', '状态', '开始时间', '更新时间', '耗时', '分支', '提交', '提交说明', '详情链接'].map(csvCell).join(','),
       ...runs.map(run => [
         run.name,
         String(run.run_number),
@@ -131,6 +166,7 @@ export default function AdminReleaseCenter() {
         run.status,
         run.run_started_at ? new Date(run.run_started_at).toLocaleString() : '',
         run.updated_at ? new Date(run.updated_at).toLocaleString() : '',
+        runDurationMs(run) === null ? '' : formatDuration(runDurationMs(run)),
         run.head_branch,
         shortSha(run.head_sha),
         (run.head_commit?.message ?? '').split('\n')[0],
@@ -211,6 +247,12 @@ export default function AdminReleaseCenter() {
           <button className="mini ghost" onClick={() => setSortNewest(v => !v)}>
             {sortNewest ? '最新在前' : '最旧在前'}
           </button>
+          {/* wo55-257：按耗时排序切换（关 → 最长在前 → 最短在前 → 关）；打开时覆盖时间排序。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-257" aria-pressed={durationSort !== 'off'}
+            onClick={() => setDurationSort(v => v === 'off' ? 'desc' : v === 'desc' ? 'asc' : 'off')}
+            title="按运行耗时排序（开始时间到更新时间）；算不出耗时的运行排在最后">
+            {durationSort === 'off' ? '按耗时排序' : durationSort === 'desc' ? '耗时最长在前 ↓' : '耗时最短在前 ↑'}
+          </button>
         </div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -263,6 +305,8 @@ export default function AdminReleaseCenter() {
               <div style={{ minWidth: 0 }}>
                 <div className="opsx-ver-title">Run #{run.run_number} · {shortSha(run.head_sha)}</div>
                 <div className="admin-pro-panel-sub">{formatTime(run.run_started_at || run.updated_at)} · {run.head_branch} · {run.name}</div>
+                {/* wo55-257：耗时列（已完成运行的更新时间 − 开始时间；进行中或缺失时间留空不渲染）。 */}
+                {runDurationMs(run) !== null && <div className="admin-pro-panel-sub" data-wo="wo55-257">耗时：{formatDuration(runDurationMs(run))}</div>}
               </div>
               <span className={'admin-pro-status-pill ' + (run.status !== 'completed' ? 'is-warning' : run.conclusion === 'success' ? 'is-healthy' : run.conclusion === 'failure' ? 'is-error' : 'is-waiting')}>
                 {statusLabel(run)}

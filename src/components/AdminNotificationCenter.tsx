@@ -122,6 +122,11 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [markAllReadBusy, setMarkAllReadBusy] = useState(false);
   // wo55-147 按收件人筛选：'all' 或收件人 profile_id，选后只显示该收件人的通知。
   const [recipientFilter, setRecipientFilter] = useState<string>('all');
+  // wo55-255 按发送人筛选：notifications 表没有发送人/actor 字段（见 wo55-114
+  // 的核对），按类型口径区分发送方——管理员（群发通知/管理员私信/纪律处理）、
+  // 系统（系统通知/反馈进度）、成员触发（评论/点赞/留言/表白等由成员操作触发），
+  // 其余类型归「其他」。选项从已加载通知去重、附条数；只筛当前已加载行。
+  const [senderFilter, setSenderFilter] = useState<string>('all');
   // wo55-164 上次发送失败的内容（见文件顶部 FailedSend 说明）：有值时显示重试面板。
   const [failedSend, setFailedSend] = useState<FailedSend | null>(null);
   // wo55-165 自定义日期范围筛选：起止日期用站内 AdminDateTimePicker 选；
@@ -348,6 +353,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     const list = rows.filter(n => {
       if (archivedIds.includes(String(n.id))) return false;
       if (recipientFilter !== 'all' && n.profile_id !== recipientFilter) return false;
+      // wo55-255 按发送人筛选（只筛当前已加载行）。
+      if (senderFilter !== 'all' && senderOf(n) !== senderFilter) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
       // wo55-132 只看未读开关打开时只显示未读（与上面 filter 的未读筛选叠加；
@@ -392,7 +399,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
 
   // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
   // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
@@ -407,6 +414,23 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     if (unknown > 0) rows.push({ key: '__unknown__', label: '未分类', count: unknown });
     return { total, rows: rows.sort((a, b) => b.count - a.count) };
   }, [shown]);
+
+  // wo55-255 发送方口径（见上方 state 注释）：按 type 分组，选项从已加载
+  // 通知去重，只列已加载行里出现过的发送方，附条数。
+  const senderLabels: Record<string, string> = { admin: '管理员', system: '系统', member: '成员触发', __other__: '其他' };
+  function senderOf(n: Notice): string {
+    if (n.type === 'notice' || n.type === 'admin_message' || n.type === 'moderation') return 'admin';
+    if (n.type === 'system' || n.type === 'feedback') return 'system';
+    if (n.type === 'comment' || n.type === 'like' || n.type === 'greeting' || n.type === 'love' || n.type === 'love_wall') return 'member';
+    return '__other__';
+  }
+  const senderOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    rows.forEach(n => { const key = senderOf(n); counts.set(key, (counts.get(key) ?? 0) + 1); });
+    return (['admin', 'system', 'member', '__other__'] as const)
+      .filter(key => (counts.get(key) ?? 0) > 0)
+      .map(key => ({ key, label: senderLabels[key], count: counts.get(key) ?? 0 }));
+  }, [rows]);
 
   // wo55-147 收件人选项：已加入成员（people）与当前通知里出现过的收件人取并集，显示姓名，按姓名排序。
   const recipientOptions = useMemo(() => {
@@ -432,7 +456,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-165/166：自定义日期范围与正文搜索变化时同样回到第 1 页。
   // wo55-179：只看有链接的通知开关变化时同样回到第 1 页。
   // wo55-229：未读按类型筛选变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
+  // wo55-255：按发送人筛选变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -873,6 +898,18 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           onChange={value => setRecipientFilter(value)}
         />
         {recipientFilter !== 'all' && <button type="button" className="mini ghost" onClick={() => setRecipientFilter('all')}>清除收件人筛选</button>}
+      </div>
+      {/* wo55-255 按发送人筛选 chips：选项从已加载通知的发送方去重（附条数），
+          只筛当前已加载行；通知表无发送人字段，发送方按类型口径区分（见上方注释）。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }} role="group" aria-label="按发送人筛选" data-wo="wo55-255">
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>发送人：</span>
+        <button type="button" className={['admin-pro-chip', senderFilter === 'all' ? 'is-active' : ''].join(' ')}
+          aria-pressed={senderFilter === 'all'} onClick={() => setSenderFilter('all')}>全部发送人 {rows.length}</button>
+        {senderOptions.map(option => <button key={option.key} type="button"
+          className={['admin-pro-chip', senderFilter === option.key ? 'is-active' : ''].join(' ')}
+          aria-pressed={senderFilter === option.key}
+          onClick={() => setSenderFilter(current => current === option.key ? 'all' : option.key)}>{option.label} {option.count}</button>)}
+        {senderFilter !== 'all' && <button type="button" className="mini ghost" onClick={() => setSenderFilter('all')}>清除发送人筛选</button>}
       </div>
       {/* wo55-016 每页条数选择（按钮 chips，不用原生 select）+ wo55-017 导出 + wo55-019 展开全部 + wo55-020 批量归档已读。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>

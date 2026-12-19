@@ -71,9 +71,9 @@
   border: 1px solid #2563eb;
 }
 .admin-shell-v3 .admin-content button.danger {
-  color: #b42336 !important;
-  background: #fff4f4 !important;
-  border: 1px solid #f3cdd2 !important;
+  color: #cf1322 !important;
+  background: #fff1f0 !important;
+  border: 1px solid #ffccc7 !important;
 }
 .admin-shell-v3 .admin-content button:disabled { opacity: .48; cursor: not-allowed; }
 .admin-shell-v3 .admin-content [aria-pressed="true"] {
@@ -131,13 +131,13 @@
 .admin-shell-v3 .admin-content .admin-overview-system-row,
 .admin-shell-v3 .admin-content .admin-overview-list-row { border-bottom-color: #edf1f6 !important; }
 .admin-shell-v3 .admin-content .admin-overview-panel .is-healthy { color: #16835d !important; }
-.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #b42336 !important; }
+.admin-shell-v3 .admin-content .admin-overview-panel .is-unhealthy { color: #cf1322 !important; }
 .admin-shell-v3 .admin-content .admin-overview-panel .is-warning { color: #a16207 !important; }
 .admin-shell-v3 .admin-content .admin-overview-live-status {
   border-color: #dcefe5 !important; background: #f0faf4 !important; color: #16835d !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-live-status.is-error {
-  color: #b42336 !important; border-color: #f3d6da !important; background: #fff5f5 !important;
+  color: #cf1322 !important; border-color: #ffccc7 !important; background: #fff1f0 !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-todo h3 { color: #172033 !important; }
 .admin-shell-v3 .admin-content .admin-overview-todo button {
@@ -462,9 +462,9 @@
 }
 .admin-shell-v3 .admin-content .admin-announcements-page button.danger,
 .admin-shell-v3 .admin-content .admin-approvals-page button.danger {
-  color: #b42336 !important;
-  background: #fff4f4 !important;
-  border-color: #f3cdd2 !important;
+  color: #cf1322 !important;
+  background: #fff1f0 !important;
+  border-color: #ffccc7 !important;
 }
 .admin-shell-v3 .admin-content .admin-release-page a,
 .admin-shell-v3 .admin-content .admin-backup-page a {

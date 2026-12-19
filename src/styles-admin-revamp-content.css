@@ -1,30 +1,31 @@
 /* 内容组改版共用层（2026-12-13）
    只覆盖 9 个内容页签：moderate / reviewCenter / contentManager /
    loveWall / songWall / authorizedRequests / game / events / board。
-   样式全部翻译成自研 CSS，统一 Grove 米白 #F7F3EC；390px 下列表一律
-   单列卡片，操作按钮保持可点尺寸（min-height 44px）。
+   样式全部翻译成自研 CSS，统一 Ant Design Pro 官方原版（画布 #f5f5f5、
+   主色 #1677ff）；390px 下列表一律单列卡片，操作按钮保持可点尺寸
+   （min-height 44px）。
    作用域限定在 .admin-shell-v3 .admin-content .rv-*，不向主站泄漏，
    不动其他 28 个页签与主壳。借用的 GitHub 项目只取版式思路，
    不搬代码、不装依赖、不引 Tailwind。 */
 
 .admin-shell-v3 .admin-content .rv-card {
-  background: var(--grove-glass-strong, rgba(255, 255, 255, .72));
-  border: 1px solid rgba(255, 255, 255, .62);
-  border-radius: 16px;
+  background: var(--grove-glass-strong, #ffffff);
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
   padding: 14px;
   margin-bottom: 10px;
-  box-shadow: 0 8px 24px rgba(43, 33, 19, .08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .admin-shell-v3 .admin-content .rv-card h2,
 .admin-shell-v3 .admin-content .rv-card h3 {
-  color: var(--grove-ink, #2B2113);
+  color: var(--grove-ink, rgba(0, 0, 0, 0.88));
 }
 
 .admin-shell-v3 .admin-content .rv-card .rv-muted {
-  color: var(--grove-ink-2, #6B5A33);
+  color: var(--grove-ink-2, rgba(0, 0, 0, 0.65));
   font-size: 12px;
   line-height: 1.6;
 }
@@ -44,10 +45,10 @@
   align-items: baseline;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, .62);
-  background: var(--grove-glass, rgba(255, 255, 255, .46));
-  color: var(--grove-ink, #2B2113);
+  border-radius: 8px;
+  border: 1px solid #f0f0f0;
+  background: var(--grove-glass, #ffffff);
+  color: var(--grove-ink, rgba(0, 0, 0, 0.88));
   font-size: 12.5px;
   cursor: pointer;
   text-align: left;
@@ -56,13 +57,13 @@
 .admin-shell-v3 .admin-content .rv-pipe strong {
   font-size: 18px;
   font-weight: 800;
-  color: var(--grove-amber-deep, #B25E1F);
+  color: var(--grove-amber-deep, #0958d9);
 }
 
 .admin-shell-v3 .admin-content .rv-pipe.is-active {
-  border-color: var(--grove-amber, #D97831);
-  background: var(--grove-glass-strong, rgba(255, 255, 255, .72));
-  box-shadow: 0 0 0 1px var(--grove-amber, #D97831);
+  border-color: var(--grove-amber, #1677ff);
+  background: var(--grove-glass-strong, #ffffff);
+  box-shadow: 0 0 0 1px var(--grove-amber, #1677ff);
 }
 
 .admin-shell-v3 .admin-content .rv-filter-row {
@@ -77,16 +78,16 @@
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 2px 9px;
   white-space: nowrap;
 }
 
-.admin-shell-v3 .admin-content .rv-badge.is-ok { color: #2E7D4F; background: rgba(46, 125, 79, .12); }
-.admin-shell-v3 .admin-content .rv-badge.is-warn { color: #9a6700; background: rgba(154, 103, 0, .12); }
-.admin-shell-v3 .admin-content .rv-badge.is-bad { color: #b42318; background: rgba(180, 35, 24, .10); }
-.admin-shell-v3 .admin-content .rv-badge.is-info { color: #1f66b3; background: rgba(31, 102, 179, .12); }
-.admin-shell-v3 .admin-content .rv-badge.is-muted { color: #6B5A33; background: rgba(107, 90, 51, .12); }
+.admin-shell-v3 .admin-content .rv-badge.is-ok { color: #389e0d; background: #f6ffed; }
+.admin-shell-v3 .admin-content .rv-badge.is-warn { color: #d48806; background: #fffbe6; }
+.admin-shell-v3 .admin-content .rv-badge.is-bad { color: #cf1322; background: #fff1f0; }
+.admin-shell-v3 .admin-content .rv-badge.is-info { color: #1677ff; background: #e6f4ff; }
+.admin-shell-v3 .admin-content .rv-badge.is-muted { color: rgba(0, 0, 0, 0.65); background: rgba(0, 0, 0, 0.06); }
 
 /* ---- 批量操作条（refine 批量通过/驳回思路） ---- */
 .admin-shell-v3 .admin-content .rv-batchbar {
@@ -97,10 +98,10 @@
   justify-content: space-between;
   padding: 10px 12px;
   margin-bottom: 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(217, 120, 49, .45);
-  background: rgba(254, 182, 110, .18);
-  color: var(--grove-ink, #2B2113);
+  border-radius: 8px;
+  border: 1px solid rgba(22, 119, 255, .45);
+  background: #e6f4ff;
+  color: var(--grove-ink, rgba(0, 0, 0, 0.88));
   font-size: 12.5px;
 }
 
@@ -125,9 +126,9 @@
 }
 
 .admin-shell-v3 .admin-content .rv-song-wave {
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(254, 182, 110, .35), rgba(162, 200, 210, .35));
-  border: 1px solid rgba(255, 255, 255, .62);
+  border-radius: 8px;
+  background: #e6f4ff;
+  border: 1px solid #f0f0f0;
   padding: 12px;
 }
 
@@ -161,30 +162,30 @@
 }
 
 .admin-shell-v3 .admin-content .rv-podium-card {
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, .62);
-  background: var(--grove-glass, rgba(255, 255, 255, .46));
+  border-radius: 8px;
+  border: 1px solid #f0f0f0;
+  background: var(--grove-glass, #ffffff);
   padding: 12px 10px;
   text-align: center;
   min-width: 0;
 }
 
 .admin-shell-v3 .admin-content .rv-podium-card.is-first {
-  background: rgba(254, 182, 110, .30);
-  border-color: rgba(217, 120, 49, .5);
+  background: #e6f4ff;
+  border-color: rgba(22, 119, 255, .5);
 }
 
 .admin-shell-v3 .admin-content .rv-podium-rank {
   font-size: 22px;
   font-weight: 800;
-  color: var(--grove-amber-deep, #B25E1F);
+  color: var(--grove-amber-deep, #0958d9);
   line-height: 1.1;
 }
 
 .admin-shell-v3 .admin-content .rv-podium-name {
   font-size: 13px;
   font-weight: 700;
-  color: var(--grove-ink, #2B2113);
+  color: var(--grove-ink, rgba(0, 0, 0, 0.88));
   margin-top: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -193,7 +194,7 @@
 
 .admin-shell-v3 .admin-content .rv-podium-game {
   font-size: 11.5px;
-  color: var(--grove-ink-2, #6B5A33);
+  color: var(--grove-ink-2, rgba(0, 0, 0, 0.65));
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -205,7 +206,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 2px;
-  border-bottom: 1px solid rgba(43, 33, 19, .08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   min-width: 0;
 }
 
@@ -218,8 +219,8 @@
   place-items: center;
   font-size: 12px;
   font-weight: 800;
-  color: var(--grove-amber-deep, #B25E1F);
-  background: rgba(254, 182, 110, .25);
+  color: var(--grove-amber-deep, #0958d9);
+  background: #e6f4ff;
 }
 
 .admin-shell-v3 .admin-content .rv-rank-body {
@@ -239,9 +240,9 @@
 .admin-shell-v3 .admin-content .rv-wait {
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--grove-amber-deep, #B25E1F);
-  background: rgba(254, 182, 110, .25);
-  border-radius: 999px;
+  color: var(--grove-amber-deep, #0958d9);
+  background: #e6f4ff;
+  border-radius: 6px;
   padding: 2px 9px;
   white-space: nowrap;
 }
@@ -260,11 +261,11 @@
   gap: 12px;
   flex-wrap: wrap;
   font-size: 12.5px;
-  color: var(--grove-ink-2, #6B5A33);
+  color: var(--grove-ink-2, rgba(0, 0, 0, 0.65));
 }
 
 .admin-shell-v3 .admin-content .rv-event-stats strong {
-  color: var(--grove-amber-deep, #B25E1F);
+  color: var(--grove-amber-deep, #0958d9);
   font-size: 15px;
 }
 
@@ -277,12 +278,12 @@
   .admin-shell-v3 .admin-content .rv-song-actions {
     position: sticky;
     bottom: 0;
-    background: var(--grove-glass-strong, rgba(255, 255, 255, .85));
-    backdrop-filter: blur(8px);
+    background: var(--grove-glass-strong, #ffffff);
+    backdrop-filter: none;
     margin: 8px -14px -14px;
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid rgba(43, 33, 19, .10);
-    border-radius: 0 0 16px 16px;
+    border-top: 1px solid rgba(0, 0, 0, 0.10);
+    border-radius: 0 0 8px 8px;
     z-index: 2;
   }
 

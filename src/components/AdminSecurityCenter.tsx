@@ -64,7 +64,7 @@ function deviceName() {
 function Metric({ label, value, hint, warn = false }: { label: string; value: string | number; hint: string; warn?: boolean }) {
   return <article className="admin-pro-stat-card">
     <div className="admin-pro-stat-top"><span className="admin-pro-stat-label">{label}</span></div>
-    <div className="admin-pro-stat-value" style={warn ? { color: '#b0404f' } : undefined}>{value}</div>
+    <div className="admin-pro-stat-value" style={warn ? { color: '#cf1322' } : undefined}>{value}</div>
     <div className="admin-pro-stat-hint">{hint}</div>
   </article>;
 }
@@ -249,7 +249,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         <h3 className="admin-pro-panel-title">自动防护设置</h3>
         <button className="mini" style={toggleBtnStyle} disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
-      {loadError && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{loadError}</p>}
+      {loadError && <p style={{ color: '#cf1322', fontSize: 12.5 }}>读取失败：{loadError}</p>}
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
@@ -267,11 +267,11 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         </div>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
-            <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>限流窗口（分钟）</span>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>限流窗口（分钟）</span>
             <input value={windowMin} onChange={event => setWindowMin(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
           </label>
           <label style={{ display: 'grid', gap: 5, flex: '1 1 140px' }}>
-            <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>窗口内上限（条）</span>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>窗口内上限（条）</span>
             <input value={rateMax} onChange={event => setRateMax(event.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" maxLength={4} style={{ minHeight: 44 }} />
           </label>
         </div>
@@ -291,10 +291,10 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
       {words.length === 0
         ? <p className="admin-pro-panel-sub">暂无敏感词。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
-          {words.map(word => <div key={word.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
+          {words.map(word => <div key={word.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{word.word}</strong>
-              <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#b42336' : '#a16207', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+              <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#cf1322' : '#a16207', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
             </div>
             <div style={rowBtn}>
               <OptionSheet title={`「${word.word}」的处理等级`} value={word.level} options={LEVEL_OPTIONS}
@@ -319,7 +319,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
           : <div style={{ display: 'grid', gap: 6 }}>
               {testResult.map((hit, index) => (
                 <div key={index} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 11.5, color: hit.level === 'block' ? '#b42336' : '#a16207', fontWeight: 700 }}>{hit.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+                  <span style={{ fontSize: 11.5, color: hit.level === 'block' ? '#cf1322' : '#a16207', fontWeight: 700 }}>{hit.level === 'block' ? '直接拒绝' : '隐藏'}</span>
                   <span style={{ fontSize: 13.5 }}>命中「{hit.word}」{hit.level === 'block' ? '，发布时会被拦下' : '，发布后会先藏起来'}</span>
                 </div>
               ))}
@@ -330,12 +330,12 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <h3 className="admin-pro-panel-title">自动防护命中记录</h3>
-        <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>最近 {hits.length} 条</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>最近 {hits.length} 条</span>
       </div>
       {hits.length === 0
         ? <p className="admin-pro-panel-sub">暂无命中记录。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
-          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
+          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13 }}>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</strong>
               <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#a16207', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>
@@ -363,7 +363,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         : <div style={{ display: 'grid', gap: 8 }}>
             {riskList.map((row: any) => (
               <div key={row.user_id} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}> @{row.username}</span></span>
+                <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}> @{row.username}</span></span>
                 <span style={{ fontSize: 12.5, color: '#a16207' }}>
                   {[
                     row.hits_unresolved > 0 ? `命中待复核 ${row.hits_unresolved}` : '',
@@ -379,15 +379,15 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, overscrollBehavior: 'contain' }}
       onClick={() => setAddOpen(false)}>
-      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: '#fffdf8', border: '1px solid #e9e2d5', boxShadow: '0 12px 34px rgba(43,33,19,.12)' }}
+      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: '#ffffff', border: '1px solid #f0f0f0', boxShadow: '0 12px 34px rgba(0,0,0,.12)' }}
         onClick={event => event.stopPropagation()}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>添加敏感词</div>
         <label style={{ display: 'grid', gap: 5 }}>
-          <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>敏感词</span>
+          <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>敏感词</span>
           <input value={newWord} onChange={event => setNewWord(event.target.value)} placeholder="例如：加微信" maxLength={50} style={{ minHeight: 44 }} autoFocus />
         </label>
         <div style={{ marginTop: 12 }}>
-          <div style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6, marginBottom: 6 }}>处理等级</div>
+          <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6, marginBottom: 6 }}>处理等级</div>
           <OptionSheet title="选择处理等级" value={newLevel} options={LEVEL_OPTIONS} onChange={setNewLevel}
             buttonText={newLevel === 'block' ? '直接拒绝' : '隐藏'} />
         </div>
@@ -485,7 +485,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         <p className="admin-pro-panel-sub" style={{ margin: 0 }}>仅超级管理员可读取；登录异常只展示聚合数据，不暴露账号标识。</p>
         <button className="mini ghost" onClick={() => void load()} disabled={loading}>{loading ? '刷新中…' : '刷新数据'}</button>
       </div>
-      {error && <p style={{ color: '#b0404f', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+      {error && <p style={{ color: '#cf1322', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       {data?.generated_at && <p className="admin-pro-panel-note">数据更新时间：{new Date(data.generated_at).toLocaleString()}</p>}
     </div>
 
@@ -513,9 +513,9 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
           ['多次失败锁定（当前限流对象）', (login.currently_rate_limited ?? 0) > 0 ? `${login.currently_rate_limited} 个对象被限流` : '无', (login.currently_rate_limited ?? 0) > 0],
           ['异地登录', '当前无 IP 归属地数据，无法判定', false],
         ].map(([label, value, warn]) => (
-          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
             <span style={{ fontSize: 13.5 }}>{label}</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#b42336' : '#475569', textAlign: 'right' }}>{value}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#cf1322' : '#475569', textAlign: 'right' }}>{value}</span>
           </div>
         ))}
       </div>
@@ -527,10 +527,10 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     <section className="admin-pro-panel">
       <h3 className="admin-pro-panel-title">当前管理员会话</h3>
       <div style={{ display: 'grid', gap: 8 }}>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>设备</span><strong>{deviceName()}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>登录时间</span><strong>{session.user.last_sign_in_at ? new Date(session.user.last_sign_in_at).toLocaleString() : '当前会话'}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>会话有效期</span><strong style={{ textAlign: 'right', fontSize: 12 }}>{expiryLabel}</strong></div>
-        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>用户 ID</span><code style={{ fontSize: 11 }}>{session.user.id.slice(0, 8)}…</code></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>设备</span><strong>{deviceName()}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>登录时间</span><strong>{session.user.last_sign_in_at ? new Date(session.user.last_sign_in_at).toLocaleString() : '当前会话'}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>会话有效期</span><strong style={{ textAlign: 'right', fontSize: 12 }}>{expiryLabel}</strong></div>
+        <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>用户 ID</span><code style={{ fontSize: 11 }}>{session.user.id.slice(0, 8)}…</code></div>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
         <button className="mini danger" disabled={signingOut} onClick={() => void signOutCurrentDevice()}>
@@ -550,7 +550,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
           {sessionsLoading ? '刷新中…' : '刷新设备'}
         </button>
       </div>
-      {sessionsError && <p style={{ color: '#b42336', fontSize: 12.5 }}>{sessionsError}</p>}
+      {sessionsError && <p style={{ color: '#cf1322', fontSize: 12.5 }}>{sessionsError}</p>}
       {sessionsLoading && sessions.length === 0
         ? <p className="admin-pro-panel-sub">正在读取当前管理员账号的会话…</p>
         : sessions.length === 0
@@ -559,11 +559,11 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
             <p className="admin-pro-panel-sub" style={{ margin: 0 }}>共 {sessions.length} 个会话（当前设备排在最前）。字段：设备、登录时间、最后活跃、会话截止、当前会话标记。</p>
             {[...sessions].sort((a, b) => Number(b.is_current) - Number(a.is_current)).map((item) => {
               const expired = item.not_after ? new Date(item.not_after).getTime() < Date.now() : false;
-              return <div key={item.session_id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
+              return <div key={item.session_id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <strong style={{ fontSize: 13 }}>{item.device_label || '未知设备'}</strong>
                 <span style={{ display: 'flex', gap: 6 }}>
-                  {expired && <span style={{ fontSize: 11, color: '#b42336', fontWeight: 700 }}>已过期</span>}
+                  {expired && <span style={{ fontSize: 11, color: '#cf1322', fontWeight: 700 }}>已过期</span>}
                   {item.is_current && <span style={{ fontSize: 11, color: '#067647', fontWeight: 700 }}>当前设备</span>}
                 </span>
               </div>
@@ -581,10 +581,10 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
     <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 className="admin-pro-panel-title">管理员操作审计</h3>
-        <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>最近 {actions.length} 条</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>最近 {actions.length} 条</span>
       </div>
       {actions.length === 0 ? <p className="admin-pro-panel-sub">暂无审计记录。</p> : <div style={{ display: 'grid', gap: 8 }}>
-        {actions.map(item => <div key={item.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}>
+        {actions.map(item => <div key={item.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}>
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
             <strong style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{item.action}</strong>
             {item.high_risk && <span style={{ color: '#a16207', fontSize: 11, flexShrink: 0 }}>高风险操作</span>}

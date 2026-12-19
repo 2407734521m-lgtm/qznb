@@ -1,6 +1,6 @@
 /* 运维杂项组 10 功能共用样式（2026-12-13 管理员后台改版）。
  * 自研 CSS，不引 Tailwind、不装新依赖；只覆盖本组 10 个页签的 opsx-* 类。
- * 配色沿用后台 Grove 浅色与 --admin-* 变量；390px 下一律单列、页内不横向滚动
+ * 配色沿用后台 Ant Design Pro 原版浅色与 --admin-* 变量；390px 下一律单列、页内不横向滚动
  *（招聘看板列本身是横向滚动条带，页面主体不滚动）。无 emoji，无 !important。 */
 
 .opsx-stat-grid {
@@ -69,7 +69,7 @@
   white-space: nowrap;
 }
 .opsx-badge-ok { color: #16835d; background: rgba(22, 131, 93, 0.1); }
-.opsx-badge-bad { color: #b42336; background: rgba(180, 35, 54, 0.1); }
+.opsx-badge-bad { color: #cf1322; background: rgba(255, 77, 79, 0.1); }
 .opsx-badge-warn { color: #a16207; background: rgba(240, 184, 90, 0.14); }
 .opsx-badge-mut { color: #64748b; background: rgba(100, 116, 139, 0.12); }
 
@@ -84,7 +84,7 @@
   height: 100%;
   width: 40%;
   border-radius: 999px;
-  background: #d97831;
+  background: #1677ff;
   animation: opsx-progress-slide 1.4s ease-in-out infinite;
 }
 @keyframes opsx-progress-slide {
@@ -166,7 +166,7 @@
   border-radius: 5px 5px 0 0;
   background: #dbe2ec;
 }
-.opsx-bar-col.is-current > i { background: #d97831; }
+.opsx-bar-col.is-current > i { background: #1677ff; }
 .opsx-bar-col > span {
   font-size: 10px;
   color: var(--admin-muted, #64748b);
@@ -290,7 +290,7 @@
 }
 .opsx-drawer dd:last-child { margin-bottom: 0; }
 
-/* 贺卡入口卡：与后台其他卡片一致的 Grove 浅色单卡。 */
+/* 贺卡入口卡：与后台其他卡片一致的 Ant Design Pro 原版浅色单卡。 */
 .opsx-entry-card {
   background: var(--admin-surface, #fff);
   border: 1px solid var(--admin-border, #e2e8f0);

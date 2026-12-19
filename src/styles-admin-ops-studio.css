@@ -29,7 +29,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 5px;
-  background: linear-gradient(180deg, #b44355, #d97831);
+  background: #1677ff;
 }
 
 .admin-shell-v3 .admin-ops-kicker {
@@ -60,7 +60,7 @@
 }
 
 .admin-shell-v3 .admin-ops-error {
-  color: #b42336 !important;
+  color: #ff4d4f !important;
 }
 
 .admin-shell-v3 .admin-ops-hero-actions,
@@ -393,7 +393,7 @@
   width: 120px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(217, 120, 49, .13), transparent 68%);
+  background: radial-gradient(circle, rgba(22, 119, 255, .13), transparent 68%);
   pointer-events: none;
 }
 
@@ -433,7 +433,7 @@
 }
 
 .admin-shell-v3 .admin-ops-card-top button.is-favorite {
-  color: #d97831;
+  color: #1677ff;
 }
 
 .admin-shell-v3 .admin-ops-card h3 {
@@ -616,7 +616,7 @@
   left: 0;
   width: 100%;
   height: 3px;
-  background: linear-gradient(90deg, #b44355, #d97831);
+  background: #1677ff;
   transform-origin: left center;
   pointer-events: none;
 }

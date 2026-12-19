@@ -19,9 +19,9 @@ type Props = {
 };
 
 // Pro 重做（只换外皮，不改行为）：面板/字段/按钮与选中药丸的
-// var(--admin-*) 换成 Grove 字面色（#fffdf8 / #e9e2d5 / #2b2113 / 琥珀
-// #d97831），发布按钮走弹窗主按钮既定暖橙渐变；Esc 关闭、头尾固定、自动
-// 居中、说明文字 #5b6b84、正文 textarea 最小高度 131px 一字不动；5 种
+// var(--admin-*) 换成 Ant Design Pro 原版令牌色（#ffffff / #f0f0f0 /
+// rgba(0,0,0,0.88) / 主色 #1677ff），发布按钮走原版主色 #1677ff；Esc 关闭、
+// 头尾固定、自动居中、说明文字 #5b6b84、正文 textarea 最小高度 131px 一字不动；5 种
 // 类型、8 种样式、版本选择器与发布校验逻辑全部保留。对话框壳版式借
 // shadcn-ui/ui 的 Dialog（约 130.5k stars，MIT）。
 const overlay: React.CSSProperties = {
@@ -45,14 +45,14 @@ const panel: React.CSSProperties = {
   boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  border: '1px solid #e9e2d5',
+  border: '1px solid #f0f0f0',
   borderRadius: 18,
   padding: 18,
   // margin auto：flex 居中的兜底——面板高于视口时自动顶到上沿、遮罩可滚，
   // resize / 转屏后仍居中，不靠写死的 top 偏移。
   margin: 'auto',
-  background: '#fffdf8',
-  color: '#2b2113',
+  background: '#ffffff',
+  color: 'rgba(0,0,0,0.88)',
   boxShadow: '0 24px 70px rgba(15, 23, 42, .2)',
 };
 
@@ -75,17 +75,17 @@ const footer: React.CSSProperties = {
   gap: 8,
   marginTop: 12,
   paddingTop: 12,
-  borderTop: '1px solid #e9e2d5',
+  borderTop: '1px solid #f0f0f0',
 };
 
 const field: React.CSSProperties = {
   width: '100%',
   boxSizing: 'border-box',
-  border: '1px solid #e2dccd',
+  border: '1px solid #d9d9d9',
   borderRadius: 11,
   padding: '11px 12px',
-  background: '#fbf8f1',
-  color: '#2b2113',
+  background: '#ffffff',
+  color: 'rgba(0,0,0,0.88)',
   font: 'inherit',
   fontSize: 13,
 };
@@ -100,11 +100,11 @@ const muted: React.CSSProperties = {
 };
 
 const button: React.CSSProperties = {
-  border: '1px solid #e2dccd',
+  border: '1px solid #d9d9d9',
   borderRadius: 10,
   padding: '9px 12px',
-  background: '#fbf8f1',
-  color: '#2b2113',
+  background: '#ffffff',
+  color: 'rgba(0,0,0,0.88)',
   fontSize: 12,
   cursor: 'pointer',
 };
@@ -499,8 +499,8 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
                   onClick={() => setExpiryDays(option.value)}
                   style={{
                     ...button,
-                    borderColor: expiryDays === option.value ? '#d97831' : '#e2dccd',
-                    background: expiryDays === option.value ? '#fdf3e3' : '#fbf8f1',
+                    borderColor: expiryDays === option.value ? '#1677ff' : '#d9d9d9',
+                    background: expiryDays === option.value ? '#e6f4ff' : '#ffffff',
                     fontWeight: expiryDays === option.value ? 700 : 500,
                   }}
                 >
@@ -522,7 +522,7 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
               ...button,
               border: 0,
               color: '#fff',
-              background: 'linear-gradient(135deg,#de8f3e,#bf671f)',
+              background: '#1677ff',
               opacity: busy || !canPublish ? .55 : 1,
               fontWeight: 700,
             }}

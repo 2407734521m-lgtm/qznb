@@ -396,7 +396,7 @@ export default function Admin({ verifiedRole }: { verifiedRole: 'admin' | 'super
           <div role="status" style={{
             display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
             margin: '0 0 12px', padding: '12px 14px', borderRadius: 14,
-            border: '1px solid rgba(217,120,49,.45)', background: 'rgba(255,251,235,.75)',
+            border: '1px solid #ffe58f', background: '#fffbe6',
           }}>
             <span style={{ fontSize: 13.5, flex: '1 1 220px' }}>
               你还没设置独立后台密码，现在后台和主站共用一个密码。设置后两个密码分开，主站密码将不能登录后台。

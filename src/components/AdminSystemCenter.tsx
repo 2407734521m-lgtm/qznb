@@ -160,19 +160,19 @@ function parseMaintenance(settings: Map<string, string>) {
 function StatCard({ label, value, detail, tone = 'neutral' }: {
   label: string; value: string; detail: string; tone?: 'good' | 'warn' | 'bad' | 'neutral';
 }) {
-  const color = tone === 'good' ? '#16835d' : tone === 'warn' ? '#a16207' : tone === 'bad' ? '#b42336' : '#334155';
+  const color = tone === 'good' ? '#16835d' : tone === 'warn' ? '#a16207' : tone === 'bad' ? '#cf1322' : '#334155';
   return <div style={{
     minWidth: 0, padding: 13, borderRadius: 16,
-    background: '#fffdf8', border: '1px solid #e9e2d5',
+    background: '#ffffff', border: '1px solid #f0f0f0',
   }}>
-    <div style={{ color: '#7a6a55', fontSize: 11.5 }}>{label}</div>
+    <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11.5 }}>{label}</div>
     <div style={{ color, fontSize: 21, fontWeight: 800, letterSpacing: '-.4px', margin: '5px 0 2px', overflowWrap: 'anywhere' }}>{value}</div>
-    <div style={{ color: '#7a6a55', fontSize: 10.5, lineHeight: 1.45 }}>{detail}</div>
+    <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 10.5, lineHeight: 1.45 }}>{detail}</div>
   </div>;
 }
 
 function StatusPill({ status }: { status: CheckStatus }) {
-  const color = status === 'ok' ? '#16835d' : status === 'warn' ? '#a16207' : '#b42336';
+  const color = status === 'ok' ? '#16835d' : status === 'warn' ? '#a16207' : '#cf1322';
   const bg = status === 'ok' ? 'rgba(42,180,111,.12)' : status === 'warn' ? 'rgba(240,170,55,.12)' : 'rgba(240,85,105,.12)';
   return <span style={{ color, background: bg, border: '1px solid ' + color + '35', borderRadius: 999, padding: '3px 8px', fontSize: 10.5, fontWeight: 750, whiteSpace: 'nowrap' }}>
     {statusNames[status]}
@@ -445,7 +445,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
   const maintenanceTone: CheckStatus = dashboard?.maintenance.includes('维护进行中') || dashboard?.maintenance.includes('手动维护已开启') ? 'warn'
     : dashboard?.maintenance.includes('异常') ? 'error' : 'ok';
 
-  return <div className="admin-system-page" style={{ color: '#2b2113' }}>
+  return <div className="admin-system-page" style={{ color: 'rgba(0,0,0,0.88)' }}>
     <div className="admin-pro-panel">
       <div className="admin-pro-panel-head">
         <div>
@@ -503,9 +503,9 @@ export default function AdminSystemCenter({ setMsg, go }: {
         const probe = probes[item.key];
         const status: CheckStatus = !probe || probe.status === 'checking' ? 'warn' : probe.status === 'ok' ? 'ok' : 'error';
         return (
-          <div key={item.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={item.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <strong style={{ fontSize: 12.5 }}>{item.label} <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· {item.type}</span></strong>
+              <strong style={{ fontSize: 12.5 }}>{item.label} <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, fontWeight: 400 }}>· {item.type}</span></strong>
               <StatusPill status={status} />
             </div>
             <div className="admin-pro-panel-sub" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>
@@ -516,9 +516,9 @@ export default function AdminSystemCenter({ setMsg, go }: {
           </div>
         );
       })}
-      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <strong style={{ fontSize: 12.5 }}>Supabase 数据库 <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· 只读探测</span></strong>
+          <strong style={{ fontSize: 12.5 }}>Supabase 数据库 <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, fontWeight: 400 }}>· 只读探测</span></strong>
           <StatusPill status={!dashboard ? 'warn' : dashboard.dbOk ? 'ok' : 'error'} />
         </div>
         <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>
@@ -526,9 +526,9 @@ export default function AdminSystemCenter({ setMsg, go }: {
           {dashboard ? ` · 最近检查 ${formatTime(dashboard.loadedAt)}` : ''}
         </div>
       </div>
-      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+      <div style={{ padding: '10px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <strong style={{ fontSize: 12.5 }}>证书到期 <span style={{ color: '#7a6a55', fontSize: 12.5, fontWeight: 400 }}>· HTTPS 证书</span></strong>
+          <strong style={{ fontSize: 12.5 }}>证书到期 <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, fontWeight: 400 }}>· HTTPS 证书</span></strong>
           <StatusPill status="warn" />
         </div>
         <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>未接通：浏览器端读不到证书到期日，需服务端探针留存结果后才能显示。</div>
@@ -545,7 +545,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
       </div>
       {!dashboard && <p className="admin-pro-panel-sub">正在读取数据库、管理员权限与审计状态…</p>}
       {dashboard?.checks.map(check => (
-        <div key={check.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+        <div key={check.key} style={{ padding: '10px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 12.5 }}>{check.label}</strong>
             <StatusPill status={check.status} />
@@ -588,7 +588,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         />
       </div>
 
-      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+      <div style={{ borderTop: '1px solid rgba(0,0,0,.08)', marginTop: 13, paddingTop: 11 }}>
         <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>最近邮件任务</div>
         {!dashboard?.emailHistoryOk
           ? <p className="admin-pro-panel-sub">邮件历史读取失败，无法验证发送状态。</p>
@@ -605,20 +605,20 @@ export default function AdminSystemCenter({ setMsg, go }: {
               </div>}
       </div>
 
-      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+      <div style={{ borderTop: '1px solid rgba(0,0,0,.08)', marginTop: 13, paddingTop: 11 }}>
         <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>存储桶占用</div>
         {!dashboard?.backupOk
           ? <p className="admin-pro-panel-sub">存储统计不可用，未将缺少数据视为正常。</p>
           : dashboard.storageBuckets.length === 0
             ? <p className="admin-pro-panel-sub">没有返回存储桶统计。</p>
             : dashboard.storageBuckets.map(bucket => <div key={bucket.bucket_id}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)', fontSize: 12 }}>
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(0,0,0,.08)', fontSize: 12 }}>
                 <span style={{ overflowWrap: 'anywhere' }}>{bucket.bucket_id}{bucket.is_public ? ' · 公开' : ' · 私有'}</span>
-                <span style={{ whiteSpace: 'nowrap', color: '#7a6a55' }}>{bucket.object_count} 个 · {formatBytes(bucket.total_bytes)}</span>
+                <span style={{ whiteSpace: 'nowrap', color: 'rgba(0,0,0,0.65)' }}>{bucket.object_count} 个 · {formatBytes(bucket.total_bytes)}</span>
               </div>)}
       </div>
 
-      <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+      <div style={{ borderTop: '1px solid rgba(0,0,0,.08)', marginTop: 13, paddingTop: 11 }}>
         <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>备份登记核验</div>
         <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
           {!dashboard?.backupOk ? '备份登记读取失败。'
@@ -642,18 +642,18 @@ export default function AdminSystemCenter({ setMsg, go }: {
                 <span>{label}</span>
                 <span className="admin-pro-panel-sub">{formatBytes(used)} / 免费版参考上限 {formatBytes(limit)}（{Math.min(100, Math.round(used / limit * 100))}%）</span>
               </div>
-              <div style={{ height: 8, borderRadius: 999, background: 'rgba(43,33,19,.08)', marginTop: 5, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#b42336' : '#D97831', borderRadius: 999 }} />
+              <div style={{ height: 8, borderRadius: 999, background: 'rgba(0,0,0,.08)', marginTop: 5, overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: Math.min(100, used / limit * 100) + '%', background: used / limit > 0.8 ? '#ff4d4f' : '#1677ff', borderRadius: 999 }} />
               </div>
             </div>
           ))}
         </div>
-        <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', marginTop: 13, paddingTop: 11 }}>
+        <div style={{ borderTop: '1px solid rgba(0,0,0,.08)', marginTop: 13, paddingTop: 11 }}>
           <div className="admin-pro-panel-title" style={{ fontSize: 13 }}>占用最大的数据表</div>
           {(usage.tables ?? []).slice(0, 8).map((t: any) => (
-            <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(43,33,19,.08)', fontSize: 12 }}>
+            <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(0,0,0,.08)', fontSize: 12 }}>
               <span style={{ overflowWrap: 'anywhere' }}>{t.name}</span>
-              <span style={{ whiteSpace: 'nowrap', color: '#7a6a55' }}>约 {Number(t.rows_estimate).toLocaleString()} 行 · {formatBytes(Number(t.bytes) || 0)}</span>
+              <span style={{ whiteSpace: 'nowrap', color: 'rgba(0,0,0,0.65)' }}>约 {Number(t.rows_estimate).toLocaleString()} 行 · {formatBytes(Number(t.bytes) || 0)}</span>
             </div>
           ))}
           <p className="admin-pro-panel-sub" style={{ marginTop: 8 }}>行数为数据库估算值。成员 {usage.members_total} 人 · 动态 {usage.posts_total} 条。免费版参考上限为 Supabase 免费套餐的数据库 500MB 与文件存储 1GB，接近上限时需要清理或升级。</p>
@@ -682,7 +682,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         </span>
       </div>
       {dashboard?.audit.map(entry => (
-        <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+        <div key={entry.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
           <div style={{ width: 7, height: 7, borderRadius: 99, background: highRiskActions.includes(entry.action) ? '#ffb86c' : '#6f9dff', flexShrink: 0, marginTop: 6 }} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 12.5, fontWeight: 750 }}>{actionNames[entry.action] || entry.action}</div>

@@ -37,7 +37,7 @@ function statusLabel(run: WorkflowRun) {
 }
 function statusColor(run: WorkflowRun) {
   if (run.status !== 'completed') return '#a16207';
-  return run.conclusion === 'success' ? '#16835d' : run.conclusion === 'failure' ? '#b42336' : '#aab6cc';
+  return run.conclusion === 'success' ? '#16835d' : run.conclusion === 'failure' ? '#cf1322' : '#aab6cc';
 }
 
 export default function AdminReleaseCenter() {
@@ -105,7 +105,7 @@ export default function AdminReleaseCenter() {
         </div>
         <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新状态'}</button>
       </div>
-      <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
+      <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
         <div className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>当前页面构建版本</div>
         <div style={{ fontSize: 21, fontWeight: 850, letterSpacing: '.4px', margin: '5px 0' }}>{shortSha(buildSha)}</div>
         <p className="admin-pro-panel-sub">分支：{buildBranch} · 部署运行编号：{buildRunNumber || '未注入'}</p>
@@ -139,7 +139,7 @@ export default function AdminReleaseCenter() {
         </div>
         <a href={latest.html_url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5, marginTop: 9 }}>查看这次部署详情 ↗</a>
       </>}
-      {error && <p style={{ color: '#b42336', fontSize: 11.5, marginBottom: 0 }}>{error}</p>}
+      {error && <p style={{ color: '#cf1322', fontSize: 11.5, marginBottom: 0 }}>{error}</p>}
     </section>
 
     {/* 版本卡片：版本号/发布时间/更新说明预览 + 仓库筛选排序。 */}

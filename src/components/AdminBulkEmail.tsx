@@ -21,7 +21,7 @@ const EMAIL_PRESETS = [
 // Edge Function 调用与记录口径一字不动。
 const sendBtn: React.CSSProperties = {
   width: '100%', marginTop: 12, border: 0, borderRadius: 999, padding: '9px 12px',
-  background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff',
+  background: '#1677ff', color: '#fff',
   fontSize: 12, fontWeight: 700, cursor: 'pointer',
 };
 
@@ -159,11 +159,11 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
         <span className="admin-pro-panel-count">已选择 {selected.length} 个账号</span>
       </div>
       <div className="admin-pro-actions-row">
-        <span style={{ color: '#7a6a55', fontSize: 12 }}>常用模板：</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>常用模板：</span>
         {EMAIL_PRESETS.map(preset => <button key={preset.name} type="button" className="admin-pro-chip" onClick={() => applyPreset(preset)}>{preset.name}</button>)}
       </div>
       <div className="admin-pro-actions-row">
-        <span style={{ color: '#7a6a55', fontSize: 12 }}>受众分组：</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>受众分组：</span>
         <button type="button" className="admin-pro-chip" onClick={() => applyGroup('all')}>全部成员</button>
         <button type="button" className="admin-pro-chip" onClick={() => applyGroup('recent30')}>近 30 天加入</button>
       </div>
@@ -172,14 +172,14 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
         <input id="admin-email-query" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索昵称、姓名或用户名…" />
       </div>
       <div className="admin-pro-actions-row">
-        <span style={{ color: '#7a6a55', fontSize: 12 }}>已选择 {selected.length} 个账号</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>已选择 {selected.length} 个账号</span>
         <button type="button" className="mini ghost" onClick={toggleVisible}>{filtered.length && filtered.every(p => selected.includes(p.id)) ? '取消选择当前列表' : '选择当前列表'}</button>
       </div>
       <div className="admin-pro-list" style={{ maxHeight: 190, overflowY: 'auto' }}>
         {loading ? <p className="admin-pro-empty">加载成员中…</p> : filtered.map(p => <label key={p.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
           <input type="checkbox" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
           <strong>{p.display_name || p.real_name || p.username || '未命名账号'}</strong>
-          <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0, overflowWrap: 'anywhere' }}>{emails[p.id] || p.username || p.id.slice(0, 8)}</span>
+          <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.65)', flexShrink: 0, overflowWrap: 'anywhere' }}>{emails[p.id] || p.username || p.id.slice(0, 8)}</span>
         </label>)}
         {!loading && !filtered.length && <p className="admin-pro-empty">没有匹配的账号。</p>}
       </div>
@@ -226,8 +226,8 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, marginTop: 6 }}>
             <span>选中 {item.selected_count}</span>
-            <span style={{ color: '#2e7d4f' }}>已提交 {item.sent_count}</span>
-            <span style={{ color: item.failed_count ? '#b0404f' : '#7a6a55' }}>失败 {item.failed_count}</span>
+            <span style={{ color: '#389e0d' }}>已提交 {item.sent_count}</span>
+            <span style={{ color: item.failed_count ? '#cf1322' : 'rgba(0,0,0,0.65)' }}>失败 {item.failed_count}</span>
             {item.no_email_count > 0 && <span>无邮箱 {item.no_email_count}</span>}
             {item.provider_failure_count > 0 && <span>服务商失败 {item.provider_failure_count}</span>}
           </div>

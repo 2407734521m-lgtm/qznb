@@ -330,7 +330,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         <button type="button" className="mini ghost" onClick={() => setComposeOpen(value => !value)}>{composeOpen ? '收起' : '新建通知'}</button>
       </div>
       {composeOpen && <div style={{ display: 'grid', gap: 10 }}>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, color: '#2b2113' }}>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)' }}>
           <input type="checkbox" checked={allRecipients} onChange={e => setAllRecipients(e.target.checked)} />
           发送给全部已加入成员（最多 1000 人）
         </label>
@@ -343,7 +343,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="mini ghost" onClick={selectAllRecipients}>全选</button>
             <button type="button" className="mini ghost" onClick={() => setSelectedRecipients([])}>清空已选</button>
-            <span style={{ color: '#7a6a55', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</span>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</span>
           </div>
           {/* wo55-025 已选收件人 chips：点 × 逐个移除，不用重进列表取消。 */}
           {selectedRecipients.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -360,19 +360,19 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             {filteredPeople.map(person => <label key={person.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={selectedRecipients.includes(person.id)} onChange={() => toggleRecipient(person.id)} />
               <strong>{person.display_name || person.real_name || person.username || '未命名成员'}</strong>
-              <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0 }}>@{person.username || person.id.slice(0, 8)}</span>
+              <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.65)', flexShrink: 0 }}>@{person.username || person.id.slice(0, 8)}</span>
             </label>)}
             {!filteredPeople.length && <p className="admin-pro-empty">没有匹配成员。</p>}
           </div>
         </>}
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
           {/* wo55-022 标题实时字数 x/120。 */}
-          <label htmlFor="admin-notice-title">通知标题 · 最多 120 字 <span style={{ color: '#7a6a55', fontWeight: 400 }}>{noticeTitle.length}/120</span></label>
+          <label htmlFor="admin-notice-title">通知标题 · 最多 120 字 <span style={{ color: 'rgba(0,0,0,0.65)', fontWeight: 400 }}>{noticeTitle.length}/120</span></label>
           <input id="admin-notice-title" value={noticeTitle} onChange={e => setNoticeTitle(e.target.value)} maxLength={120} placeholder="通知标题（最多 120 字）" />
         </div>
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
           {/* wo55-022 正文实时字数 x/2000。 */}
-          <label htmlFor="admin-notice-body">通知正文 · 最多 2000 字 <span style={{ color: '#7a6a55', fontWeight: 400 }}>{noticeBody.length}/2000</span></label>
+          <label htmlFor="admin-notice-body">通知正文 · 最多 2000 字 <span style={{ color: 'rgba(0,0,0,0.65)', fontWeight: 400 }}>{noticeBody.length}/2000</span></label>
           <textarea id="admin-notice-body" value={noticeBody} onChange={e => setNoticeBody(e.target.value)} maxLength={2000} rows={4} placeholder="通知正文（最多 2000 字）" style={{ width: '100%', resize: 'vertical' }} />
         </div>
         <div className="admin-pro-field" style={{ marginBottom: 0 }}>
@@ -450,7 +450,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       </div>
       {/* wo55-016 每页条数选择（按钮 chips，不用原生 select）+ wo55-017 导出 + wo55-019 展开全部 + wo55-020 批量归档已读。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
-        <span style={{ color: '#7a6a55', fontSize: 12 }}>每页</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>每页</span>
         {([
           [20, '20'],
           [50, '50'],
@@ -470,7 +470,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     {archivedIds.length > 0 && <p className="admin-pro-panel-note">已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
     {grouped.map(g => (
       <div key={g.label}>
-        <div style={{ color: '#7a6a55', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>
+        <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>
         <div style={{ display: 'grid', gap: 10 }}>
           {g.items.map(n => {
         const p = profiles[n.profile_id];
@@ -484,7 +484,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
-              <time style={{ color: '#7a6a55', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
+              <time style={{ color: 'rgba(0,0,0,0.65)', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
               <button type="button" className="mini ghost" onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
             </div>
           </div>
@@ -493,14 +493,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             <button type="button" className="mini ghost" onClick={() => void copyNotice(n)}>复制</button>
             {n.link && <button type="button" className="mini ghost" onClick={() => window.open(n.link as string, '_blank', 'noopener,noreferrer')}>打开链接</button>}
           </div>
-          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 9 }}
+          {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}
             open={bodyExpanded[String(n.id)] ?? false}
             onToggle={e => setBodyExpanded(prev => ({ ...prev, [String(n.id)]: e.currentTarget.open }))}>
             <summary style={{ cursor: 'pointer', color: '#1677ff', fontSize: 12 }}>展开通知内容</summary>
             <p className="admin-pro-cell-text" style={{ marginTop: 6 }}>{n.body}</p>
           </details>}
           <details style={{ marginTop: 8 }}>
-            <summary style={{ cursor: 'pointer', color: '#7a6a55', fontSize: 11 }}>查看接收对象</summary>
+            <summary style={{ cursor: 'pointer', color: 'rgba(0,0,0,0.65)', fontSize: 11 }}>查看接收对象</summary>
             <div className="admin-pro-detail-list" style={{ marginTop: 6 }}>
               <div className="admin-pro-detail-row"><span>成员</span><span>{p?.display_name || p?.real_name || p?.username || '未找到对应资料'}</span></div>
               <div className="admin-pro-detail-row"><span>用户名</span><span>{p?.username || '未设置'}</span></div>
@@ -517,7 +517,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     {/* wo55-016 分页：上一页 / 下一页 + 页码「第 X 页 / 共 Y 页」。 */}
     {loaded && shown.length > 0 && <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 16 }}>
       <button type="button" className="mini ghost" disabled={currentPage <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>上一页</button>
-      <span style={{ color: '#7a6a55', fontSize: 12 }}>第 {currentPage} 页 / 共 {totalPages} 页（共 {shown.length} 条）</span>
+      <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>第 {currentPage} 页 / 共 {totalPages} 页（共 {shown.length} 条）</span>
       <button type="button" className="mini ghost" disabled={currentPage >= totalPages} onClick={() => setPage(value => Math.min(totalPages, value + 1))}>下一页</button>
     </div>}
   </section>;

@@ -1,5 +1,6 @@
 /* 管理后台 Pro 改版层（Ant Design Pro 版式移植，只取版式不搬代码）。
-   全部自研 CSS，复用 Grove token：米白 #F7F3EC、墨色 #2B2113、琥珀 #D97831。
+   全部自研 CSS，复用 Ant Design Pro 官方原版 token：画布 #f5f5f5、
+   主文字 rgba(0,0,0,0.88)、主色 #1677ff。Grove 已替换。
    不新造配色，不嵌套 backdrop-blur，不双开动画引擎。
    所有规则都挂在 .admin-shell-v3 下，不漏到普通成员页。 */
 
@@ -15,18 +16,18 @@
   width: 100%;
   min-width: 0;
   text-align: left;
-  background: #fffdf8;
-  border: 1px solid #e9e2d5;
-  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
   padding: 14px 16px 12px;
-  color: #2b2113;
-  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.05);
+  color: rgba(0, 0, 0, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
 }
 .admin-shell-v3 button.admin-pro-stat-card {
   cursor: pointer;
 }
 .admin-shell-v3 button.admin-pro-stat-card:hover {
-  border-color: #d97831;
+  border-color: #1677ff;
 }
 .admin-shell-v3 .admin-pro-stat-top {
   display: flex;
@@ -36,7 +37,7 @@
 }
 .admin-shell-v3 .admin-pro-stat-label {
   font-size: 12.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-delta {
   font-size: 12px;
@@ -44,26 +45,26 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.admin-shell-v3 .admin-pro-delta.is-good { color: #2e7d4f; }
-.admin-shell-v3 .admin-pro-delta.is-bad { color: #b0404f; }
+.admin-shell-v3 .admin-pro-delta.is-good { color: #389e0d; }
+.admin-shell-v3 .admin-pro-delta.is-bad { color: #cf1322; }
 .admin-shell-v3 .admin-pro-stat-value {
   margin-top: 6px;
   font-size: 26px;
   font-weight: 800;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-stat-value small {
   font-size: 13px;
   font-weight: 600;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   margin-left: 4px;
 }
 .admin-shell-v3 .admin-pro-stat-hint {
   margin-top: 2px;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   line-height: 1.5;
 }
 .admin-shell-v3 .admin-pro-spark {
@@ -85,7 +86,7 @@
   gap: 6px 14px;
   padding: 8px 4px 0;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-chart-legend-item {
   display: inline-flex;
@@ -117,23 +118,23 @@
   margin-bottom: 12px;
 }
 .admin-shell-v3 .admin-pro-panel {
-  background: #fffdf8;
-  border: 1px solid #e9e2d5;
-  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
   padding: 15px;
-  color: #2b2113;
-  box-shadow: 0 8px 24px rgba(43, 33, 19, 0.05);
+  color: rgba(0, 0, 0, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
   min-width: 0;
 }
 .admin-shell-v3 .admin-pro-panel-title {
   font-size: 14px;
   font-weight: 750;
   margin: 0 0 4px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-panel-sub {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   margin: 0 0 10px;
   line-height: 1.6;
 }
@@ -150,9 +151,9 @@
   width: 100%;
   padding: 8px 2px;
   border: 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   background: transparent;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   font-size: 13.5px;
   text-align: left;
 }
@@ -160,7 +161,7 @@
   cursor: pointer;
 }
 .admin-shell-v3 button.admin-pro-hbar-row.is-clickable:hover .admin-pro-hbar-label {
-  color: #d97831;
+  color: #1677ff;
 }
 .admin-shell-v3 .admin-pro-hbar-label {
   flex: 0 0 128px;
@@ -173,7 +174,7 @@
   flex: 1;
   height: 8px;
   border-radius: 99px;
-  background: #f0eadd;
+  background: #f0f0f0;
   overflow: hidden;
   min-width: 0;
 }
@@ -181,7 +182,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: #d97831;
+  background: #1677ff;
 }
 .admin-shell-v3 .admin-pro-hbar-value {
   flex: 0 0 auto;
@@ -204,11 +205,11 @@
   gap: 6px;
   flex: 1 1 200px;
   min-width: 0;
-  border: 1px solid #e2dccd;
-  border-radius: 999px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
   background: #fff;
   padding: 6px 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
 }
 .admin-shell-v3 .admin-pro-table-search input {
@@ -218,7 +219,7 @@
   outline: none;
   background: transparent;
   font-size: 13px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-table-filter {
   display: inline-flex;
@@ -228,27 +229,27 @@
 }
 .admin-shell-v3 .admin-pro-table-filter-label {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-chip {
-  border: 1px solid #e2dccd;
-  border-radius: 999px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
   padding: 5px 12px;
   font-size: 12.5px;
   background: #fff;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   cursor: pointer;
 }
 .admin-shell-v3 .admin-pro-chip.is-active {
-  background: #d97831;
-  border-color: #d97831;
+  background: #1677ff;
+  border-color: #1677ff;
   color: #fff;
   font-weight: 700;
 }
 .admin-shell-v3 .admin-pro-table-count {
   margin-left: auto;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   white-space: nowrap;
 }
 .admin-shell-v3 .admin-pro-table-batch {
@@ -258,11 +259,11 @@
   gap: 8px;
   margin-bottom: 10px;
   padding: 8px 10px;
-  border-radius: 12px;
-  background: #fdf3e3;
-  border: 1px solid rgba(217, 120, 49, 0.4);
+  border-radius: 8px;
+  background: #e6f4ff;
+  border: 1px solid rgba(22, 119, 255, 0.4);
   font-size: 13px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-table-wrap {
   overflow-x: auto;
@@ -273,18 +274,18 @@
   min-width: 560px;
   border-collapse: collapse;
   font-size: 13px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-table-grid th,
 .admin-shell-v3 .admin-pro-table-grid td {
   padding: 9px 10px;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   text-align: left;
   vertical-align: top;
 }
 .admin-shell-v3 .admin-pro-table-grid th {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -304,12 +305,12 @@
   gap: 12px;
   margin-top: 10px;
   font-size: 12.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-empty {
   margin: 12px 0 4px;
   font-size: 13px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   text-align: center;
 }
 
@@ -320,7 +321,7 @@
   align-items: center;
   gap: 2px;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   margin-bottom: 6px;
 }
 .admin-shell-v3 .admin-pro-breadcrumb-item {
@@ -329,10 +330,10 @@
   gap: 6px;
 }
 .admin-shell-v3 .admin-pro-breadcrumb-item strong {
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-breadcrumb-sep {
-  color: #b8ab93;
+  color: rgba(0, 0, 0, 0.45);
 }
 
 /* ---------- 顶栏当前页标题（ProLayout 顶栏） ---------- */
@@ -343,13 +344,13 @@
   min-width: 0;
   font-size: 14px;
   font-weight: 750;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   white-space: nowrap;
 }
 .admin-shell-v3 .admin-pro-topbar-title small {
   font-size: 12px;
   font-weight: 500;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 
 /* ---------- 403 拒绝页 ---------- */
@@ -358,16 +359,16 @@
   margin: 48px auto;
   padding: 28px 22px;
   text-align: center;
-  background: #fffdf8;
-  border: 1px solid #e9e2d5;
-  border-radius: 18px;
-  color: #2b2113;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-denied-code {
   display: block;
   font-size: 40px;
   font-weight: 800;
-  color: #d97831;
+  color: #1677ff;
   letter-spacing: 2px;
 }
 .admin-shell-v3 .admin-pro-denied h2 {
@@ -378,16 +379,16 @@
   margin: 0 0 16px;
   font-size: 13.5px;
   line-height: 1.7;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-denied-back {
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 9px 22px;
   font-size: 14px;
   font-weight: 700;
   color: #fff;
-  background: linear-gradient(135deg, #de8f3e, #bf671f);
+  background: #1677ff;
   cursor: pointer;
 }
 
@@ -408,10 +409,10 @@
   display: flex;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   font-size: 13.5px;
   line-height: 1.55;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-timeline li:last-child {
   border-bottom: 0;
@@ -422,13 +423,13 @@
   height: 8px;
   margin-top: 6px;
   border-radius: 99px;
-  background: #d97831;
+  background: #1677ff;
 }
 .admin-shell-v3 .admin-pro-timeline time {
   flex: 0 0 auto;
   margin-left: auto;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   white-space: nowrap;
 }
 
@@ -445,12 +446,12 @@
   gap: 8px;
   flex: 1;
   min-width: 0;
-  border: 1px solid #e2dccd;
-  border-radius: 14px;
-  background: #fffdf8;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #ffffff;
   padding: 10px 14px;
   font-size: 14px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-ops-topsearch input {
   flex: 1;
@@ -459,17 +460,17 @@
   outline: none;
   background: transparent;
   font-size: 14px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-ops-topsearch button {
   flex: 0 0 auto;
-  border: 1px solid #e2dccd;
-  border-radius: 14px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
   padding: 0 16px;
   font-size: 13.5px;
   font-weight: 700;
-  background: #fffdf8;
-  color: #2b2113;
+  background: #ffffff;
+  color: rgba(0, 0, 0, 0.88);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -486,11 +487,11 @@
   margin: 0;
   font-size: 14.5px;
   font-weight: 750;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-ops-group-head span {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-palette-overlay {
   position: fixed;
@@ -500,27 +501,27 @@
   align-items: flex-start;
   justify-content: center;
   padding: 12vh 14px 14px;
-  background: rgba(43, 33, 19, 0.4);
+  background: rgba(0, 0, 0, 0.4);
 }
 .admin-shell-v3 .admin-pro-palette {
   width: min(560px, 100%);
   max-height: 66vh;
   display: flex;
   flex-direction: column;
-  background: #fffdf8;
-  border: 1px solid #e9e2d5;
-  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 18px 48px rgba(43, 33, 19, 0.25);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.25);
 }
 .admin-shell-v3 .admin-pro-palette input {
   border: 0;
-  border-bottom: 1px solid #e9e2d5;
+  border-bottom: 1px solid #f0f0f0;
   outline: none;
   padding: 13px 16px;
   font-size: 14.5px;
   background: transparent;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-palette-list {
   overflow-y: auto;
@@ -532,22 +533,22 @@
   gap: 10px;
   width: 100%;
   border: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   padding: 9px 10px;
   background: transparent;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   font-size: 13.5px;
   text-align: left;
   cursor: pointer;
 }
 .admin-shell-v3 .admin-pro-palette-item.is-active {
-  background: #fdf3e3;
+  background: #e6f4ff;
 }
 .admin-shell-v3 .admin-pro-palette-item small {
   margin-left: auto;
   flex: 0 0 auto;
   font-size: 11.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-palette-item span {
   min-width: 0;
@@ -557,9 +558,9 @@
 }
 .admin-shell-v3 .admin-pro-palette-foot {
   padding: 8px 14px;
-  border-top: 1px solid #e9e2d5;
+  border-top: 1px solid #f0f0f0;
   font-size: 11.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 
 .admin-shell-v3 .admin-pro-overview-loading {
@@ -568,7 +569,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
 }
 .admin-shell-v3 .admin-pro-overview-pulse {
@@ -585,10 +586,10 @@
 .admin-shell-v3 .admin-pro-overview-timeout {
   margin: 12px 0;
   padding: 22px 16px;
-  border: 1px solid #f0e2c8;
-  border-radius: 16px;
-  background: #fffdf8;
-  color: #2b2113;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: rgba(0, 0, 0, 0.88);
   text-align: center;
 }
 .admin-shell-v3 .admin-pro-overview-timeout strong {
@@ -596,7 +597,7 @@
 }
 .admin-shell-v3 .admin-pro-overview-timeout p {
   margin: 8px 0 14px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   font-size: 12.5px;
   line-height: 1.6;
 }
@@ -622,7 +623,7 @@
      4 格小统计盒 + To Do List 卡 + 状态行。
    - tabler/tabler（约 42.2k stars，MIT）：页头标题 + 操作、
      带趋势的指标卡、右侧活动时间线、环形分布 + 图例。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */
 .admin-shell-v3 .admin-pro-overview-meta {
   display: flex;
   flex-wrap: wrap;
@@ -630,10 +631,10 @@
   gap: 6px 16px;
   margin-bottom: 10px;
   font-size: 12.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-overview-meta strong {
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   font-variant-numeric: tabular-nums;
 }
 .admin-shell-v3 .admin-pro-overview-meta small {
@@ -646,8 +647,8 @@
   gap: 6px;
   font-weight: 700;
 }
-.admin-shell-v3 .admin-pro-overview-meta .is-ok { color: #2e7d4f; }
-.admin-shell-v3 .admin-pro-overview-meta .is-bad { color: #b0404f; }
+.admin-shell-v3 .admin-pro-overview-meta .is-ok { color: #389e0d; }
+.admin-shell-v3 .admin-pro-overview-meta .is-bad { color: #cf1322; }
 .admin-shell-v3 .admin-pro-overview-meta .is-ok i,
 .admin-shell-v3 .admin-pro-overview-meta .is-bad i {
   width: 8px;
@@ -721,7 +722,7 @@
 .admin-shell-v3 .admin-pro-panel-count {
   flex: 0 0 auto;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   white-space: nowrap;
   padding-top: 2px;
 }
@@ -729,7 +730,7 @@
   margin: 8px 0 0;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-panel-note a {
   color: #1677ff;
@@ -744,11 +745,11 @@
   font-size: 26px;
   font-weight: 800;
   line-height: 1.15;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-trend-hero span {
   font-size: 12.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-guide-progress {
   margin-bottom: 6px;
@@ -756,14 +757,14 @@
 .admin-shell-v3 .admin-pro-guide-progress-track {
   height: 8px;
   border-radius: 99px;
-  background: #f0eadd;
+  background: #f0f0f0;
   overflow: hidden;
 }
 .admin-shell-v3 .admin-pro-guide-progress-track i {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: #d97831;
+  background: #1677ff;
 }
 .admin-shell-v3 .admin-pro-guide-list {
   display: grid;
@@ -775,9 +776,9 @@
   width: 100%;
   padding: 10px 2px;
   border: 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   background: transparent;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   text-align: left;
   cursor: pointer;
 }
@@ -792,7 +793,7 @@
   width: 22px;
   height: 22px;
   border-radius: 99px;
-  border: 1.5px solid #d8cfba;
+  border: 1.5px solid #d9d9d9;
   background: #ffffff;
   color: #ffffff;
   font-size: 13px;
@@ -800,8 +801,8 @@
   line-height: 1;
 }
 .admin-shell-v3 .admin-pro-guide-check.is-done {
-  border-color: #d97831;
-  background: #d97831;
+  border-color: #1677ff;
+  background: #1677ff;
 }
 .admin-shell-v3 .admin-pro-guide-copy {
   flex: 1;
@@ -815,44 +816,44 @@
 }
 .admin-shell-v3 .admin-pro-guide-copy small {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   line-height: 1.5;
 }
 .admin-shell-v3 .admin-pro-guide-arrow {
   flex: 0 0 auto;
   font-size: 13px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-guide-row:hover .admin-pro-guide-copy strong,
 .admin-shell-v3 .admin-pro-guide-row:hover .admin-pro-guide-arrow {
-  color: #d97831;
+  color: #1677ff;
 }
 .admin-shell-v3 .admin-pro-status-pill {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.6;
   white-space: nowrap;
 }
 .admin-shell-v3 .admin-pro-status-pill.is-healthy {
-  background: #e6f4ea;
-  color: #2e7d4f;
+  background: #f6ffed;
+  color: #389e0d;
 }
 .admin-shell-v3 .admin-pro-status-pill.is-warning {
-  background: #fdf3e3;
-  color: #b25e09;
+  background: #e6f4ff;
+  color: #d48806;
 }
 .admin-shell-v3 .admin-pro-status-pill.is-waiting {
-  background: #f0eadd;
-  color: #7a6a55;
+  background: #f0f0f0;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-status-pill.is-error,
 .admin-shell-v3 .admin-pro-status-pill.is-unhealthy {
-  background: #fdecea;
-  color: #b0404f;
+  background: #fff1f0;
+  color: #cf1322;
 }
 .admin-shell-v3 .admin-pro-list {
   display: grid;
@@ -862,9 +863,9 @@
   align-items: center;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   font-size: 13.5px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-list-row:last-child {
   border-bottom: 0;
@@ -879,7 +880,7 @@
 .admin-shell-v3 .admin-pro-list-row time {
   flex: 0 0 auto;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   white-space: nowrap;
 }
 .admin-shell-v3 .admin-pro-member-avatar {
@@ -902,11 +903,11 @@
   gap: 10px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(43, 33, 19, 0.08);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
 .admin-shell-v3 .admin-pro-logs-head strong {
   font-size: 13.5px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-log-row {
   display: flex;
@@ -914,9 +915,9 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   font-size: 13px;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-log-row:last-child {
   border-bottom: 0;
@@ -924,7 +925,7 @@
 .admin-shell-v3 .admin-pro-log-row time {
   flex: 0 0 auto;
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   white-space: nowrap;
 }
 
@@ -993,7 +994,7 @@
      筛选药丸 + 数据表 + 分页 + 行内操作；段位/邀请码两页的表格照此排。
    - refinedev/refine（约 36.1k stars，MIT）：List / 工单详情版式——
      面板 + 状态药丸 + 筛选 chips + 逐条处理区；反馈页照此排。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */
 .admin-shell-v3 .admin-pro-status-pill.is-info {
   background: #e6f4ff;
   color: #1677ff;
@@ -1008,10 +1009,10 @@
 .admin-shell-v3 .admin-pro-callout {
   padding: 12px;
   margin-bottom: 12px;
-  border-radius: 12px;
-  background: #fff7e8;
-  border: 1px solid #f0d9a8;
-  color: #2b2113;
+  border-radius: 8px;
+  background: #e6f4ff;
+  border: 1px solid #91caff;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-callout-title {
   font-size: 13px;
@@ -1035,7 +1036,7 @@
   display: block;
   font-size: 12.5px;
   font-weight: 600;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   margin-bottom: 5px;
 }
 .admin-shell-v3 .admin-pro-field > input {
@@ -1043,7 +1044,7 @@
 }
 .admin-shell-v3 .admin-pro-feedback-item {
   padding: 12px 0;
-  border-bottom: 1px solid rgba(43, 33, 19, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 .admin-shell-v3 .admin-pro-feedback-item:last-child {
   border-bottom: 0;
@@ -1061,7 +1062,7 @@
   margin: 5px 0 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-feedback-more {
   margin-top: 4px;
@@ -1074,7 +1075,7 @@
 .admin-shell-v3 .admin-pro-feedback-label {
   display: block;
   font-size: 11.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   margin-bottom: 5px;
 }
 
@@ -1088,18 +1089,18 @@
      活动页的“活动表 + 展开报名名单”照此排。
    - nocobase/nocobase（约 25k stars）：工作流审批 + 待办 / 已办分区 +
      全程审计记录——审批中心与授权请求队列的待办分区照此排。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */
 .admin-shell-v3 .admin-pro-cell-text {
   font-size: 13.5px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
   max-width: 460px;
 }
 .admin-shell-v3 .admin-pro-cell-sub {
   font-size: 12px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   line-height: 1.55;
   margin-top: 3px;
   overflow-wrap: anywhere;
@@ -1116,7 +1117,7 @@
   font-size: 12.5px;
 }
 .admin-shell-v3 .admin-pro-detail-row > span:first-child {
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
 }
 .admin-shell-v3 .admin-pro-detail-row > span:last-child {
   color: #475569;
@@ -1126,17 +1127,17 @@
 .admin-shell-v3 .admin-pro-warn {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   line-height: 1.6;
-  color: #7c4a03;
-  background: rgba(245, 158, 11, 0.09);
-  border: 1px solid rgba(245, 158, 11, 0.22);
+  color: #d48806;
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
   font-size: 12px;
 }
 .admin-shell-v3 .admin-pro-note-block {
   margin-top: 10px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #e5eaf2;
 }
@@ -1158,12 +1159,12 @@
   width: min(100vw, 560px);
   max-height: 86vh;
   overflow-y: auto;
-  border-radius: 18px 18px 0 0;
+  border-radius: 8px 8px 0 0;
   padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
-  background: #fffdf8;
-  border: 1px solid #e9e2d5;
+  background: #ffffff;
+  border: 1px solid #f0f0f0;
   box-shadow: 0 12px 34px rgba(28, 39, 55, 0.12);
-  color: #2b2113;
+  color: rgba(0, 0, 0, 0.88);
 }
 .admin-shell-v3 .admin-pro-sheet-head {
   display: flex;
@@ -1178,7 +1179,7 @@
 .admin-shell-v3 .admin-pro-sheet-meta {
   margin-top: 10px;
   font-size: 12.5px;
-  color: #7a6a55;
+  color: rgba(0, 0, 0, 0.65);
   line-height: 1.6;
 }
 .admin-shell-v3 .admin-pro-inline-editor {
@@ -1206,7 +1207,7 @@
      处理区；表白墙 / 歌声墙的逐条卡片照此排。
    - Reloops-App/Reloops（AGPL-3.0）：音频审阅——左侧播放区 + 右侧
      元数据与审核操作；歌声墙卡片照此排。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */
 .admin-shell-v3 .admin-pro-media-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1217,13 +1218,13 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 8px;
   display: block;
 }
 .admin-shell-v3 .admin-pro-media-grid video {
   width: 100%;
   grid-column: 1 / -1;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #f2f4f7;
   max-height: 320px;
   display: block;
@@ -1270,8 +1271,8 @@
      内容区滚动 + 自动居中；两只发送类弹窗照此排（只换外皮）。
    本批未新增样式类，复用已有 admin-pro-panel / chip / field / list /
    table-search / status-pill / detail-row / feedback-item；三只 portal
-   到 body 的弹窗不吃 .admin-shell-v3 作用域，改用 Grove 字面色。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   到 body 的弹窗不吃 .admin-shell-v3 作用域，改用 Ant Design Pro 原版字面色。
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */
 
 /* ---------- 账号与安全型页签 B6（feat/admin-fill-all-b6） ----------
    版式来源（只取版式不搬代码）：
@@ -1283,7 +1284,7 @@
      状态行 + 分区表单 + 动态码倒计时；账户安全照此排，备用码未接通仍明说。
    - keycloak/keycloak（约 38k stars）+ refinedev/refine（约 36.1k stars，
      MIT）：安全事件聚合指标 + 逐条命中处理区；安全中心照此排，登录异常
-     只展示聚合数据，添加敏感词弹窗用 Grove 字面色。
+     只展示聚合数据，添加敏感词弹窗用 Ant Design Pro 原版字面色。
    - louislam/uptime-kuma（约 95.5k stars，MIT）+ grafana/grafana
      （约 78.5k stars，AGPL-3.0）：端点监控列表 + 健康仪表盘指标卡；
      系统中心照此排，证书到期与历史可用率未接通仍明说，不编造曲线。
@@ -1296,4 +1297,4 @@
    本批未新增样式类，复用已有 admin-pro-panel / stat-grid / stat-card /
    chip / table-search / table-filter / table-pager / status-pill /
    detail-list / detail-row / note-block / callout / panel-head / panel-note。
-   全部自研 CSS，复用 Grove token，不新造配色，不引 Tailwind。 */
+   全部自研 CSS，复用 Ant Design Pro 原版 token，不新造配色，不引 Tailwind。 */

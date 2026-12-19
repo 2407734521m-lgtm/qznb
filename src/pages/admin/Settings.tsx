@@ -451,7 +451,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           <span>{savingKeys.maintenance_access_codes_enabled ? '保存中…' : vals.maintenance_access_codes_enabled === 'true' ? '已开启' : '已关闭'}</span>
         </button>
       </div>
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
+      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 5 }}>定时开启与关闭</div>
         <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>按当前设备时区设置。计划启用后优先于手动开关：到开启时间自动进入维护模式，到关闭时间自动恢复网站；取消计划后恢复手动控制。</p>
         <label className="admin-pro-panel-sub">自动开启时间</label>
@@ -474,7 +474,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
         <input value={vals.maintenance_msg ?? ''} onChange={e => setVals({ ...vals, maintenance_msg: e.target.value })} style={{ flex: 1 }} placeholder="默认：系统维护中，稍后再来" />
         <button className="mini" onClick={() => save('maintenance_msg', vals.maintenance_msg ?? '')}>保存</button>
       </div>
-      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
+      <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 5 }}>恢复邮件通知</div>
         <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>维护期间在维护页登记邮箱的访客（当前 {notifyCount} 人）。关闭维护后点发送，系统会给他们每人发一封「网站已恢复」邮件；发送成功的人会自动从名单移除，失败的保留待重试。</p>
         <button className="pri" style={{ width: 'auto' }} disabled={notifyBusy || notifyCount === 0} onClick={() => void sendNotify()}>
@@ -494,12 +494,12 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
           const enabled = featureFlags[feature.key] !== false;
           return <div key={feature.key} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-            padding: '11px 12px', borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8',
+            padding: '11px 12px', borderRadius: 12, border: '1px solid #f0f0f0', background: '#ffffff',
           }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>{feature.label}</div>
               <div className="admin-pro-panel-sub" style={{ fontSize: 11.5 }}>{feature.detail}</div>
-              <div style={{ fontSize: 10.5, marginTop: 3, color: enabled ? '#16835d' : '#b0404f' }}>
+              <div style={{ fontSize: 10.5, marginTop: 3, color: enabled ? '#16835d' : '#cf1322' }}>
                 {enabled ? '当前开放' : '当前暂停'}
               </div>
             </div>
@@ -549,7 +549,7 @@ export default function Settings({ me, setMsg }: { me: string; setMsg: (s: strin
       <button className="pri" style={{ width: 'auto', padding: '10px 26px' }} onClick={backup}>导出数据库数据与文件清单</button>
       <div style={{ marginTop: 10 }}>
         {backups.map(b => (
-          <div key={b.id} style={{ fontSize: 12.5, padding: '6px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={b.id} style={{ fontSize: 12.5, padding: '6px 0', borderBottom: '1px solid rgba(0,0,0,.08)' }}>
             {(b.created_at || '').slice(0, 16).replace('T', ' ')} · {b.scope} · {b.status === 'ok' ? '成功' : '失败'}
             {b.note ? ` · ${b.note}` : ''}
           </div>

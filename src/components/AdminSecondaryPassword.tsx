@@ -27,7 +27,7 @@ interface TotpFactorInfo {
 }
 
 const labelStyle: React.CSSProperties = { fontSize: 13, fontWeight: 700 };
-const errStyle: React.CSSProperties = { color: '#b42336', fontSize: 13, margin: 0 };
+const errStyle: React.CSSProperties = { color: '#cf1322', fontSize: 13, margin: 0 };
 const okStyle: React.CSSProperties = { color: '#166534', fontSize: 13, margin: 0 };
 
 function roleLabel(role: string) {
@@ -44,9 +44,9 @@ function TotpCountdown() {
   }, []);
   return (
     <div style={{ display: 'grid', gap: 5 }}>
-      <span style={{ color: '#7a6a55', fontSize: 12.5, lineHeight: 1.6 }}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
-      <div style={{ height: 6, borderRadius: 999, background: 'rgba(43,33,19,.08)', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#b42336' : '#D97831', borderRadius: 999 }} />
+      <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>当前动态码剩余 {secondsLeft} 秒（每 30 秒更换一次）</span>
+      <div style={{ height: 6, borderRadius: 999, background: 'rgba(0,0,0,.08)', overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: (secondsLeft / 30 * 100) + '%', background: secondsLeft <= 5 ? '#ff4d4f' : '#1677ff', borderRadius: 999 }} />
       </div>
     </div>
   );
@@ -605,7 +605,7 @@ export default function AdminSecondaryPassword() {
           ['后台独立密码', separateSet === true ? '已设置' : separateSet === false ? '未设置' : '读取中…', separateSet === true],
           ['改主站密码双重验证', totpFactor ? '已启用（当前密码 + 动态码）' : '未启用（先绑定身份验证器）', Boolean(totpFactor)],
         ].map(([label, value, ok]) => (
-          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderBottom: '1px solid rgba(0,0,0,.08)' }}>
             <span style={{ fontSize: 13.5 }}>{label}</span>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: ok ? '#166534' : '#b45309', textAlign: 'right' }}>{value}</span>
           </div>
@@ -702,7 +702,7 @@ export default function AdminSecondaryPassword() {
         <button type="button" className="mini" disabled={pwBusy} onClick={() => void changeLoginPassword()}>
           {pwBusy ? '正在验证并修改…' : '修改主站密码'}
         </button>
-        <div style={{ borderTop: '1px solid rgba(43,33,19,.08)', paddingTop: 12, display: 'grid', gap: 8 }}>
+        <div style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 12, display: 'grid', gap: 8 }}>
           <p className="admin-pro-panel-sub" style={{ margin: 0 }}>解除绑定需要二级密码加动态码。解绑后改主站密码停用，直到重新绑定。</p>
           <label htmlFor="admin-unenroll-pin" style={labelStyle}>二级密码（确认解绑）</label>
           <PinBoxes id="admin-unenroll-pin" value={unenrollPin} onChange={setUnenrollPin}
@@ -728,7 +728,7 @@ export default function AdminSecondaryPassword() {
       <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>状态：未启用（需后端支持，权限审计线出方案后接）。</p>
     </section>
 
-    <section className="admin-pro-panel" style={separateSet === false ? { border: '1px solid #f0d9a8', background: '#fff7e8' } : undefined}>
+    <section className="admin-pro-panel" style={separateSet === false ? { border: '1px solid #ffe58f', background: '#fffbe6' } : undefined}>
       <h3 className="admin-pro-panel-title">后台独立密码</h3>
       <p className="admin-pro-panel-sub">
         后台独立密码与主站密码分开：设置后登录后台只认后台密码，主站密码不能登录后台；主站登录仍用主站密码。
@@ -775,7 +775,7 @@ export default function AdminSecondaryPassword() {
         每个管理员账号分别设置 6 位数字二级密码。密码仅以慢速哈希保存；连续验证失败会暂时锁定验证。
       </p>
       {loading && <p className="admin-pro-panel-sub">正在读取状态…</p>}
-      {configured === false && <p role="alert" style={{ color: '#b42336', fontSize: 13 }}>
+      {configured === false && <p role="alert" style={{ color: '#cf1322', fontSize: 13 }}>
         当前账号尚未完成二级密码设置。请退出后台后重新登录，按照登录页提示完成首次设置。
       </p>}
       {configured === true && <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>

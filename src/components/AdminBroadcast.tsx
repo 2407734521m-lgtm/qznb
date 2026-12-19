@@ -57,7 +57,7 @@ const WHEN_OPTIONS = [
 // 的详情展开（约 36.1k stars）：模板面板 + 发布表单面板 + 顶部四卡汇总
 // + 每条记录一块面板内展开回执；预览（bc-* 成员端弹窗样式）不动。
 // 查询、发布/撤回/催办/分组/定时与回执口径一字不动。
-const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid #e2dccd', background: '#fff', color: '#2b2113', fontSize: 13.5 } as const;
+const SHEET_BTN = { padding: '8px 10px', borderRadius: 10, border: '1px solid #f0f0f0', background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5 } as const;
 
 // 预览弹窗与成员端 BroadcastPopup 共用文案口径。
 const PREVIEW_KICKER: Record<string, string> = {
@@ -79,12 +79,12 @@ function fmtStart(iso: string): string {
 function StatBar({ label, n, total, unit }: { label: string; n: number; total: number; unit: string }) {
   const pct = total > 0 ? Math.round((n / total) * 100) : 0;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0', fontSize: 12.5, color: '#2b2113' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0', fontSize: 12.5, color: 'rgba(0,0,0,0.88)' }}>
       <span style={{ flex: '0 0 88px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-      <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(43,33,19,.1)', overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#d97831', borderRadius: 4 }} />
+      <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(0,0,0,.1)', overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: '#1677ff', borderRadius: 4 }} />
       </span>
-      <span style={{ flex: '0 0 auto', color: '#7a6a55' }}>{n} {unit} · {pct}%</span>
+      <span style={{ flex: '0 0 auto', color: 'rgba(0,0,0,0.65)' }}>{n} {unit} · {pct}%</span>
     </div>
   );
 }
@@ -671,7 +671,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return r ? `${r.version_name} · #${r.version_code}` : `版本记录 #${id}`;
   }
 
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '9px 11px', borderRadius: 10, border: '1px solid rgba(43,33,19,.2)', fontSize: 14, background: '#fff', color: '#2b2113', boxSizing: 'border-box' };
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '9px 11px', borderRadius: 10, border: '1px solid rgba(0,0,0,.2)', fontSize: 14, background: '#fff', color: 'rgba(0,0,0,0.88)', boxSizing: 'border-box' };
 
   const pvOptions = [...new Set(optionsText.split('\n').map(s => s.trim()).filter(s => s.length > 0))].slice(0, 6);
   const selectedRelease = releases.find(r => String(r.id) === releaseId);
@@ -743,7 +743,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         </div>
         {whenMode === 'later' && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 10px' }}>
-            <span style={{ fontSize: 13, color: '#7a6a55' }}>发布时间：</span>
+            <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>发布时间：</span>
             <div style={{ width: 230, maxWidth: '100%' }}>
               <DateTimeField
                 value={startAt}
@@ -751,10 +751,10 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                 mode="datetime"
                 min={nowLocalMin}
                 placeholder="选择日期和时间"
-                style={{ margin: 0, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(43,33,19,.25)', background: '#fff', color: '#2b2113', fontSize: 13.5 }}
+                style={{ margin: 0, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.25)', background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5 }}
               />
             </div>
-            <span style={{ fontSize: 12.5, color: '#7a6a55' }}>到点自动发出，不用守着。</span>
+            <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>到点自动发出，不用守着。</span>
           </div>
         )}
         {kind === 'app_update' && (
@@ -767,7 +767,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               title="选择软件版本"
               buttonStyle={SHEET_BTN}
             />
-            {selectedRelease && <span style={{ fontSize: 12.5, color: '#7a6a55' }}>最低版本 {selectedRelease.min_code} · {new Date(selectedRelease.published_at).toLocaleDateString()}发布</span>}
+            {selectedRelease && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>最低版本 {selectedRelease.min_code} · {new Date(selectedRelease.published_at).toLocaleDateString()}发布</span>}
           </div>
         )}
         {kind === 'app_update' && releasesLoaded && releases.length === 0 && (
@@ -777,7 +777,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <p style={{ ...mut, margin: '0 0 10px' }}>正在加载已发布版本…</p>
         )}
         {audience === 'selected' && (
-          <div style={{ border: '1px solid rgba(43,33,19,.15)', borderRadius: 10, padding: '10px', marginBottom: 10, background: '#fff' }}>
+          <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', marginBottom: 10, background: '#fff' }}>
             <p style={{ ...mut, margin: '0 0 8px' }}>成员定向触达 · 预计接收 {selectedIds.length} 人</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
               <OptionSheet value={roleFilter} options={[{value:'member',label:'普通成员'},{value:'admin',label:'管理员'},{value:'all',label:'所有角色'}]} onChange={setRoleFilter} buttonText={roleFilter==='all'?'所有角色':roleFilter==='admin'?'管理员':'普通成员'} title="成员角色" buttonStyle={SHEET_BTN} />
@@ -796,12 +796,12 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {groups.length === 0 && <button type="button" className="mini ghost" style={{ marginBottom: 8 }} onClick={() => void saveSelectedGroup()}>将当前名单保存为分组</button>}
             {members.length === 0
               ? <p style={mut}>正在加载成员名单…</p>
-              : <div style={{ maxHeight: 190, overflowY: 'auto', borderTop: '1px solid rgba(43,33,19,.08)' }}>
+              : <div style={{ maxHeight: 190, overflowY: 'auto', borderTop: '1px solid rgba(0,0,0,.08)' }}>
                 {members.map(m => (
-                  <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 2px', fontSize: 13.5, color: '#2b2113', cursor: 'pointer' }}>
+                  <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 2px', fontSize: 13.5, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
                     <input type="checkbox" checked={selectedIds.includes(m.id)} onChange={() => toggleTarget(m.id)} />
                     <span style={{ flex: 1 }}>{m.label}</span>
-                    <span style={{ color: '#7a6a55', fontSize: 11.5 }}>{m.role==='super_admin'?'超级管理员':m.role==='admin'?'管理员':'成员'}</span>
+                    <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11.5 }}>{m.role==='super_admin'?'超级管理员':m.role==='admin'?'管理员':'成员'}</span>
                   </label>
                 ))}
               </div>}
@@ -872,9 +872,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         {list.map(row => (
           <div key={row.id} className="admin-pro-feedback-item">
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14, color: '#2b2113' }}>{row.title || '（无标题）'}</strong>
+              <strong style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)' }}>{row.title || '（无标题）'}</strong>
               <span className={['admin-pro-status-pill', statePill(row)].join(' ')}>{stateOf(row)}</span>
-              <span style={{ fontSize: 12, color: '#7a6a55' }}>
+              <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>
                 {KIND_LABEL[row.kind]} · {AUDIENCE_LABEL[row.audience]} · {timeAgo(row.created_at)}
               </span>
               <span style={{ flex: 1 }} />
@@ -959,30 +959,30 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                   </div>
                 )}
                 {!loadingDetail && deliveryRows.length > 0 && (
-                  <div style={{ margin: '0 0 10px', padding: '8px 10px', border: '1px solid rgba(43,33,19,.12)', borderRadius: 10, background: '#fff' }}>
+                  <div style={{ margin: '0 0 10px', padding: '8px 10px', border: '1px solid rgba(0,0,0,.12)', borderRadius: 10, background: '#fff' }}>
                     <strong style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>触达记录 · {deliveryRows.length} 位收件人</strong>
                     {deliveryRows.map(item => (
-                      <div key={item.user_id} style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', padding: '5px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 12.5 }}>
+                      <div key={item.user_id} style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center', padding: '5px 0', borderTop: '1px dashed rgba(0,0,0,.08)', fontSize: 12.5 }}>
                         <strong>{names[item.user_id] ?? '成员'}</strong>
                         <span>{item.first_viewed_at ? '已查看' : '尚未查看'}</span>
                         <span>{item.view_count} 次展示</span>
                         <span>{item.click_count} 次点击</span>
-                        <span style={{ color: '#7a6a55' }}>送达 {timeAgo(item.created_at)}</span>
-                        {item.first_viewed_at && <span style={{ color: '#7a6a55' }}>查看 {timeAgo(item.first_viewed_at)}</span>}
-                        {item.clicked_at && <span style={{ color: '#7a6a55' }}>点击 {timeAgo(item.clicked_at)}</span>}
+                        <span style={{ color: 'rgba(0,0,0,0.65)' }}>送达 {timeAgo(item.created_at)}</span>
+                        {item.first_viewed_at && <span style={{ color: 'rgba(0,0,0,0.65)' }}>查看 {timeAgo(item.first_viewed_at)}</span>}
+                        {item.clicked_at && <span style={{ color: 'rgba(0,0,0,0.65)' }}>点击 {timeAgo(item.clicked_at)}</span>}
                       </div>
                     ))}
                   </div>
                 )}
                 {!loadingDetail && respondents.map(r => (
-                  <div key={r.user_id} style={{ display: 'flex', gap: 8, padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div key={r.user_id} style={{ display: 'flex', gap: 8, padding: '6px 0', borderTop: '1px dashed rgba(0,0,0,.08)', fontSize: 13, color: 'rgba(0,0,0,0.88)', flexWrap: 'wrap', alignItems: 'center' }}>
                     <strong>{names[r.user_id] ?? '成员'}</strong>
                     <span>{statusLabel(row.kind, r.status)}</span>
-                    {r.region && <span style={{ color: '#7a6a55' }}>{r.region}</span>}
+                    {r.region && <span style={{ color: 'rgba(0,0,0,0.65)' }}>{r.region}</span>}
                     {r.answer && (r.status === 'voted' || r.status === 'submitted') && (
-                      <span style={{ color: '#2b2113', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{r.status === 'voted' ? `投了「${r.answer}」` : r.answer}</span>
+                      <span style={{ color: 'rgba(0,0,0,0.88)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{r.status === 'voted' ? `投了「${r.answer}」` : r.answer}</span>
                     )}
-                    <span style={{ color: '#7a6a55' }}>{timeAgo(r.updated_at)}</span>
+                    <span style={{ color: 'rgba(0,0,0,0.65)' }}>{timeAgo(r.updated_at)}</span>
                     {(r.status === 'declined' || (row.kind === 'location' && r.status === 'denied')) && (
                       <button type="button" className="mini ghost" onClick={() => void poke(row, [r.user_id])}>单独催办</button>
                     )}
@@ -1004,19 +1004,19 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               {([['modal', '弹窗预览'], ['banner', '横幅预览']] as const).map(([mode, label]) => (
                 <button key={mode} type="button" role="tab" aria-selected={previewMode === mode}
                   onClick={() => setPreviewMode(mode)}
-                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#2b2113' : '#fff', color: previewMode === mode ? '#fff' : '#2b2113', borderColor: previewMode === mode ? '#2b2113' : 'rgba(43,33,19,.25)' }}>
+                  style={{ ...SHEET_BTN, background: previewMode === mode ? '#1677ff' : '#fff', color: previewMode === mode ? '#fff' : 'rgba(0,0,0,0.88)', borderColor: previewMode === mode ? '#1677ff' : 'rgba(0,0,0,.25)' }}>
                   {label}
                 </button>
               ))}
             </div>
             {previewMode === 'banner' ? (
-              <div style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid rgba(43,33,19,.2)', borderRadius: 14, padding: '13px 15px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(15,23,42,.18)' }}>
+              <div style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: '1px solid rgba(0,0,0,.2)', borderRadius: 14, padding: '13px 15px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 12px 32px rgba(15,23,42,.18)' }}>
                 <div style={{ flex: 1, minWidth: 180 }}>
-                  <div style={{ fontSize: 11, color: '#7a6a55' }}>{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
-                  <div style={{ fontSize: 14.5, fontWeight: 750, color: '#2b2113', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
-                  {body.trim() && <div style={{ fontSize: 12.5, color: '#2b2113', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
+                  <div style={{ fontSize: 11, color: 'rgba(0,0,0,0.65)' }}>{PREVIEW_KICKER[kind] ?? '管理员广播'}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 750, color: 'rgba(0,0,0,0.88)', marginTop: 2 }}>{title.trim() || PREVIEW_DEFAULT_TITLE[kind] || '管理员消息'}</div>
+                  {body.trim() && <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.88)', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
                 </div>
-                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#2b2113', color: '#fff', borderColor: '#2b2113', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
+                <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#1677ff', color: '#fff', borderColor: '#1677ff', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
                 <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览，仅预览效果，不会真的发送、不会记录任何回执。</p>
               </div>
             ) : (

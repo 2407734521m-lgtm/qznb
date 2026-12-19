@@ -2,9 +2,9 @@
    ---------------------------------------------------------------
    版式来源：ant-design/ant-design-pro，MIT，2026-11-15 参考。
    只参考其 ProLayout / PageContainer 的排布与尺寸（256px 侧边栏 +
-   80px 收起轨、64px 顶栏 + 阴影、通栏白底页头、#f0f2f5 内容底、
+   80px 收起轨、64px 顶栏 + 阴影、通栏白底页头、#f5f5f5 内容底、
    白色内容卡片、居中页脚）与设计 token（主色 #1677ff、内容底
-   #f0f2f5、文字 rgba(0,0,0,.88/.45)、描边 #f0f0f0/#d9d9d9、
+   #f5f5f5、文字 rgba(0,0,0,.88/.45)、描边 #f0f0f0/#d9d9d9、
    圆角 6px、激活态 #e6f4ff + #1677ff），全部样式用站内自研 CSS
    重新写；不装 antd、不装 Umi、不引 Tailwind、不加新依赖。
    上游当前默认配置（config/defaultSettings.ts）：navTheme 'light'、
@@ -16,18 +16,18 @@
    不动主站、不动登录与权限、不动任何 Supabase 调用、不动
    --admin-* 共享变量（Tab 内页继续用旧变量，不被本次改动带偏）。
    Tab 内页的白色面板本来就有（总览 / 账号 / 审核等页自带白底卡片），
-   本文件只把画布底换成 Pro 的 #f0f2f5，让它们读作 Pro 内容卡片，
+   本文件只把画布底换成 Pro 的 #f5f5f5，让它们读作 Pro 内容卡片，
    不给 .admin-content 再套一层卡片，避免双层卡片与总览 mosaic
    错位。
    本文件由 Admin.tsx 最后引入，专用于覆盖 styles-admin-shadcn-shell
    里壳层相关的旧规则（冷白纸面 + 印泥红点缀 → Pro 蓝主色）。
 */
 
-/* ===== 1. 画布：Pro 内容底 #f0f2f5 + 256px 侧边栏（收起 80px） ===== */
-.admin-shell-v3 { background: #f0f2f5; }
+/* ===== 1. 画布：Pro 内容底 #f5f5f5 + 256px 侧边栏（收起 80px） ===== */
+.admin-shell-v3 { background: #f5f5f5; }
 .admin-shell-v3 .admin-workspace {
   color: rgba(0, 0, 0, .88);
-  background: #f0f2f5;
+  background: #f5f5f5;
   grid-template-columns: 256px minmax(0, 1fr);
   transition: grid-template-columns .2s ease;
 }
@@ -35,7 +35,7 @@
 .admin-shell-v3 .admin-workspace-main {
   display: flex;
   flex-direction: column;
-  background: #f0f2f5;
+  background: #f5f5f5;
 }
 
 /* ===== 2. 侧边栏：白底 + #f0f0f0 右描边（Pro 浅色 Sider） ===== */
@@ -112,7 +112,7 @@
 .admin-shell-v3 .admin-workspace.is-collapsed .admin-sidebar { padding-inline: 8px; }
 .admin-shell-v3 .admin-workspace.is-collapsed .admin-nav-item { min-height: 40px; border-radius: 6px; }
 
-/* 侧边栏底部：账号卡 + 退出按钮（退出仍用站内印泥红表危险态） */
+/* 侧边栏底部：账号卡 + 退出按钮（退出仍用站内错误红表危险态） */
 .admin-shell-v3 .admin-sidebar-footer { padding: 12px 0 0; border-top: 1px solid #f0f0f0; }
 .admin-shell-v3 .admin-sidebar-account { padding: 2px 8px 10px; gap: 10px; }
 .admin-shell-v3 .admin-sidebar-avatar {
@@ -135,7 +135,7 @@
   color: rgba(0, 0, 0, .88);
   font-size: 13px;
 }
-.admin-shell-v3 .admin-sidebar-logout:hover { background: #fff2f0; border-color: #ffccc7; color: #b0404f; }
+.admin-shell-v3 .admin-sidebar-logout:hover { background: #fff2f0; border-color: #ffccc7; color: #cf1322; }
 .admin-shell-v3 .admin-sidebar-close { border-color: #d9d9d9; background: #ffffff; color: rgba(0, 0, 0, .65); }
 
 /* ===== 3. 顶栏：Pro Header 白底 64px + 底部阴影 ===== */
@@ -187,7 +187,7 @@
   font-size: 13px;
   box-shadow: none;
 }
-.admin-shell-v3 .admin-console-logout:hover { color: #b0404f; background: #fff2f0; border-color: #ffccc7; }
+.admin-shell-v3 .admin-console-logout:hover { color: #cf1322; background: #fff2f0; border-color: #ffccc7; }
 
 /* ===== 4. 页头：Pro PageContainer 通栏白底 + 底描边 ===== */
 .admin-shell-v3 .admin-workspace-content { width: 100%; max-width: none; color: rgba(0, 0, 0, .88); }
@@ -285,7 +285,7 @@
   background: #ffffff;
   box-shadow: 0 6px 16px rgba(0, 0, 0, .08), 0 3px 6px rgba(0, 0, 0, .05);
 }
-.admin-toast--error .admin-toast-icon { background: #b0404f; }
+.admin-toast--error .admin-toast-icon { background: #ff4d4f; }
 .admin-toast--info .admin-toast-icon { background: #1677ff; }
 .admin-toast-copy strong { color: rgba(0, 0, 0, .88); }
 .admin-toast-copy span { color: rgba(0, 0, 0, .65); }

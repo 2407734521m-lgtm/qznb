@@ -46,15 +46,15 @@ type Filter = 'all' | 'mobile' | 'web' | 'unknown';
 const control: React.CSSProperties = {
   width: '100%', boxSizing: 'border-box', border: '1px solid #dce3ed',
   borderRadius: 11, padding: '10px 12px', background: '#f8fafc',
-  color: '#2b2113', fontSize: 13, outline: 'none',
+  color: 'rgba(0,0,0,0.88)', fontSize: 13, outline: 'none',
 };
 const action: React.CSSProperties = {
   border: '1px solid #dce3ed', borderRadius: 10,
   padding: '8px 11px', background: '#f8fafc',
-  color: '#2b2113', fontSize: 12, fontWeight: 650, cursor: 'pointer',
+  color: 'rgba(0,0,0,0.88)', fontSize: 12, fontWeight: 650, cursor: 'pointer',
 };
-const label: React.CSSProperties = { display: 'block', color: '#7a6a55', fontSize: 11.5, fontWeight: 650, marginBottom: 6 };
-const small: React.CSSProperties = { color: '#7a6a55', fontSize: 11.5, lineHeight: 1.6 };
+const label: React.CSSProperties = { display: 'block', color: 'rgba(0,0,0,0.65)', fontSize: 11.5, fontWeight: 650, marginBottom: 6 };
+const small: React.CSSProperties = { color: 'rgba(0,0,0,0.65)', fontSize: 11.5, lineHeight: 1.6 };
 const when = (value?: string | null) => value ? new Date(value).toLocaleString() : '暂无记录';
 
 const VISUAL_STYLE_OPTIONS = [

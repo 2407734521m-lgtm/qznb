@@ -1,15 +1,15 @@
 /**
  * 纯 SVG 图表（自研，不装 recharts）。
- * 配色走 Grove：墨色 #2B2113、琥珀 #D97831、浅灰网格 #E9E2D5，
- * 辅色沿用站内已有的绿 #5DBE63、蓝 #A2C8D2、粉 #F27D9D。
+ * 配色走 Ant Design Pro 官方原版：主文字 rgba(0,0,0,0.88)、主色 #1677ff、浅灰网格 #f0f0f0，
+ * 辅色沿用 antd 预设色：绿 #52c41a、青 #13c2c2、粉 #eb2f96、紫 #722ed1。
  * 主图高 220px、图例放底部；窄屏只缩不溢出。
  */
 
-export const GROVE_INK = '#2B2113';
-export const GROVE_AMBER = '#D97831';
-export const GROVE_GRID = '#E9E2D5';
-export const GROVE_MUTED = '#7A6A55';
-export const CHART_COLORS = ['#D97831', '#5DBE63', '#A2C8D2', '#F27D9D', '#8A7FB8'];
+export const GROVE_INK = 'rgba(0,0,0,0.88)';
+export const GROVE_AMBER = '#1677ff';
+export const GROVE_GRID = '#f0f0f0';
+export const GROVE_MUTED = 'rgba(0,0,0,0.45)';
+export const CHART_COLORS = ['#1677ff', '#52c41a', '#13c2c2', '#eb2f96', '#722ed1'];
 
 export function Sparkline({ data, color = GROVE_AMBER }: { data: number[]; color?: string }) {
   const w = 100;

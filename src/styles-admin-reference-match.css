@@ -550,7 +550,7 @@
   width: 98px;
   height: 98px;
   border-radius: 50%;
-  background: conic-gradient(#c39a43 0 var(--client-ratio), #e4e8ea var(--client-ratio) 100%);
+  background: conic-gradient(#1677ff 0 var(--client-ratio), #e4e8ea var(--client-ratio) 100%);
   position: relative;
 }
 
@@ -622,7 +622,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d97831;
+  background: #1677ff;
 }
 
 .admin-shell-v3 .admin-overview-client-legend-row i.tone-1 { background: #429a65; }

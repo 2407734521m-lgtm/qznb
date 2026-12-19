@@ -311,7 +311,7 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
         />
 
         {openEvent && (
-          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(43,33,19,.08)' }}>
+          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(0,0,0,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <strong style={{ fontSize: 14 }}>{openEvent.title} · 报名名单</strong>
               <button className="mini ghost" onClick={() => setOpenId(null)}>收起</button>

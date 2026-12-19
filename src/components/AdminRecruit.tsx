@@ -623,7 +623,7 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
         {requests.length === 0 ? (
           <p className="admin-pro-panel-sub">没有符合条件的申请。</p>
         ) : requests.map(req => (
-          <div key={req.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', padding: '12px 0' }}>
+          <div key={req.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', padding: '12px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
               <span><b>{req.title}</b> · {req.department} · {salaryText(req)} · {req.qq_email}</span>
               <span className={'admin-pro-status-pill ' + (req.status === 'approved' ? 'is-healthy' : req.status === 'rejected' ? 'is-waiting' : 'is-warning')}>
@@ -664,7 +664,7 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
           {pipelineByPosition.length > 0 && (
             <div style={{ marginBottom: 10 }}>
               {pipelineByPosition.map(({ position, counts }) => (
-                <div key={position.id} style={{ fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid rgba(43,33,19,.08)', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div key={position.id} style={{ fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid rgba(0,0,0,.08)', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <strong>{position.title}</strong>
                   <span className="admin-pro-panel-sub">收到简历 {counts.pending} · 已约面试 {counts.interview} · 已录用 {counts.approved} · 未通过 {counts.rejected}</span>
                 </div>
@@ -747,7 +747,7 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
           const draft = interviewDrafts[app.id] ?? { at: toDateTimeLocal(app.interview_at), note: app.interview_note ?? '' };
           const interviewEditorOpen = interviewOpen[app.id] ?? false;
           return (
-            <div key={app.id} style={{ borderTop: '1px solid rgba(43,33,19,.08)', padding: '12px 0' }}>
+            <div key={app.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', padding: '12px 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 14 }}>
                 <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                   {app.status === 'pending' && (

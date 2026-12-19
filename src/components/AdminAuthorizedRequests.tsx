@@ -95,7 +95,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
           <button className="mini ghost" onClick={() => void load()}>刷新</button>
         </div>
 
-        {error && <p role="alert" style={{ color: '#b42318', fontSize: 12 }}>{error}</p>}
+        {error && <p role="alert" style={{ color: '#cf1322', fontSize: 12 }}>{error}</p>}
         <AdminProTable<Item>
           columns={[
             { key: 'request_type', label: '类型', render: item => <strong>{item.request_type}</strong> },
@@ -122,7 +122,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
               key: 'resolution_note', label: '处理备注',
               render: item => item.resolution_note
                 ? <span className="admin-pro-cell-text">{item.resolution_note}</span>
-                : <span style={{ color: '#7a6a55', fontSize: 12.5 }}>—</span>,
+                : <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>—</span>,
             },
             {
               key: 'actions', label: '操作',
@@ -131,7 +131,7 @@ export default function AdminAuthorizedRequests({ setMsg }: { setMsg: (s: string
                   <button className="mini ghost" disabled={busy === item.id} onClick={() => void resolve(item, false)}>未找到 / 递补</button>
                   <button className="mini" disabled={busy === item.id} onClick={() => void resolve(item, true)}>标记完成</button>
                 </span>
-              ) : <span style={{ color: '#7a6a55', fontSize: 12.5 }}>{item.status === 'pending' ? '候选中，等待排到今日处理' : '—'}</span>,
+              ) : <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>{item.status === 'pending' ? '候选中，等待排到今日处理' : '—'}</span>,
             },
           ]}
           rows={shown}

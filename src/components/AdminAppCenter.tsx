@@ -353,7 +353,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
       <div className="admin-pro-panel" id="opsx-app-history">
         <h3 className="admin-pro-panel-title">主站发布历史</h3>
         {appReleases.length ? appReleases.slice(0, 10).map(item => (
-          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <strong>{item.version_name} · #{item.version_code}</strong>
               <span className="admin-pro-panel-sub" style={{ flexShrink: 0, margin: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>
@@ -368,7 +368,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
       <div className="admin-pro-panel">
         <h3 className="admin-pro-panel-title">管理版发布历史</h3>
         {adminReleases.length ? adminReleases.slice(0, 10).map(item => (
-          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(43,33,19,.08)' }}>
+          <div key={item.id} style={{ padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <strong>{item.version_name} · #{item.version_code}</strong>
               <span className="admin-pro-panel-sub" style={{ flexShrink: 0, margin: 0 }}>{item.force_update ? '强制更新' : '普通更新'}</span>

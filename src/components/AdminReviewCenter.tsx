@@ -60,9 +60,9 @@ type Item =
   | { kind: 'love'; key: string; at: string; pos: number; row: LoveRow }
   | { kind: 'song'; key: string; at: string; pos: number; row: SongRow }
   | { kind: 'game'; key: string; at: string; pos: number; row: GameRow }
-  | { kind: 'report'; key: string; at: string; pos: number; row: ReportRow }
+  | { kind: 'report'; key: string; at: string; pos: number; row: ReportRow; handled: boolean }
   | { kind: 'feedback'; key: string; at: string; pos: number; row: FbRow }
-  | { kind: 'appeal'; key: string; at: string; pos: number; row: AppealRow }
+  | { kind: 'appeal'; key: string; at: string; pos: number; row: AppealRow; handled: boolean }
   | { kind: 'approval'; key: string; at: string; pos: number; row: ApprovalRow }
   | { kind: 'contact'; key: string; at: string; pos: number; row: ContactRow }
   | { kind: 'hit'; key: string; at: string; pos: number; row: HitRow }
@@ -186,6 +186,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // wo55-137 举报目标类型筛选：只在当前筛选为举报时出现，从当前举报
   // 列表的 target_type 值派生；切换种类筛选时回到全部。
   const [reportTargetFilter, setReportTargetFilter] = useState<string>('all');
+  // wo55-154 举报按处理结果筛选：待办队列默认只含待处理举报；切到已处理/
+  // 已驳回/全部时读另外拉取的 handledReports（最近 100 条已处理记录，
+  // 只读展示，不进待办计数、不进批量）。status 真实值：pending/done/rejected。
+  const [handledReports, setHandledReports] = useState<ReportRow[]>([]);
+  const [reportOutcomeFilter, setReportOutcomeFilter] = useState<'all' | 'pending' | 'done' | 'rejected'>('pending');
+  // wo55-155 申诉按状态筛选：与举报同理，handledAppeals 是最近 100 条已
+  // 处理申诉（approved/rejected），只读展示。status 真实值：pending/approved/rejected。
+  const [handledAppeals, setHandledAppeals] = useState<AppealRow[]>([]);
+  const [appealStatusFilter, setAppealStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   // wo55-139 待办按等待时长排序：默认最久等待在前（现有 at 升序），
   // 切到最新在前时整队按 at 降序重排；批量栏与计数不受影响。
   const [waitSortNewestFirst, setWaitSortNewestFirst] = useState(false);
@@ -250,9 +259,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     try { localStorage.setItem(REVIEW_REPLY_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     setMsg(`已删除自定义模板「${target.name}」。`);
   }
-  const batchable = (item: Item) => item.kind === 'love' || item.kind === 'song' || item.kind === 'game' || item.kind === 'report';
+  // wo55-154/155 已处理记录（handled）只读展示，不进批量。
+  const batchable = (item: Item) => item.kind === 'love' || item.kind === 'song' || item.kind === 'game' || (item.kind === 'report' && !item.handled);
   // 反馈与申诉也可勾选进批量（走各自的批量入口），其余四类只可逐条处理。
-  const selectable = (item: Item) => batchable(item) || item.kind === 'feedback' || item.kind === 'appeal';
+  const selectable = (item: Item) => batchable(item) || item.kind === 'feedback' || (item.kind === 'appeal' && !item.handled);
   function toggleSelect(key: string) {
     setSelected(current => {
       const next = new Set(current);
@@ -298,7 +308,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     if (!quiet) setLoading(true);
     // 其他队列四类就地取数（角色门控与原栏目一致：审批与防护命中仅超管，
     // 开盒与被藏动态所有管理员可见），按提交时间混进同一条待办列表。
-    const [lv, sg, gm, rp, fb, ap, av, ct, ht, hp] = await Promise.all([
+    const [lv, sg, gm, rp, fb, ap, av, ct, ht, hp, hr, ha] = await Promise.all([
       supabase.from('love_wall_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('song_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('game_profiles').select('id, profile_id, game_name, rank, game_uid, status, created_at').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
@@ -309,6 +319,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       supabase.from('authorized_request_queue').select('*').in('status', ['selected', 'pending']).order('created_at', { ascending: true }).limit(100),
       isSuper ? supabase.from('moderation_hits').select('*').is('resolved_at', null).order('created_at', { ascending: true }).limit(100) : Promise.resolve({ data: [], error: null }),
       supabase.from('posts').select('id, author_id, content, section, created_at, moderation_status, hidden_reason, hidden_at').eq('moderation_status', 'hidden').order('created_at', { ascending: true }).limit(100),
+      // wo55-154/155 已处理记录：只供处理结果/申诉状态筛选时只读展示，
+      // 不进待办队列；按处理时间倒序取最近 100 条。
+      supabase.from('reports').select('*').in('status', ['done', 'rejected']).order('handled_at', { ascending: false, nullsFirst: false }).limit(100),
+      supabase.from('appeals').select('*').in('status', ['approved', 'rejected']).order('handled_at', { ascending: false, nullsFirst: false }).limit(100),
     ]);
     const loveRows = (lv.data ?? []) as LoveRow[];
     const fbRows = (fb.data ?? []) as FbRow[];
@@ -323,6 +337,8 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     setContacts((ct.data ?? []) as ContactRow[]);
     setHits((ht.data ?? []) as HitRow[]);
     setHiddenPosts((hp.data ?? []) as HiddenPostRow[]);
+    setHandledReports((hr.data ?? []) as ReportRow[]);
+    setHandledAppeals((ha.data ?? []) as AppealRow[]);
     setNoteDrafts(Object.fromEntries(fbRows.map(f => [f.id, f.admin_note ?? ''])));
 
     if (appealRows.length) {
@@ -374,14 +390,53 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   }
   useEffect(() => { void load(); }, []);
 
+  // wo55-154 举报按处理结果取数：种类筛选不是举报（或全部待办）时只取待
+  // 处理举报；切到举报时按处理结果 chips 取数，全部 = 待处理 + 已处理。
+  const reportRowsInView = useMemo(() => {
+    if (filter !== 'report' || reportOutcomeFilter === 'pending') {
+      return reports.map(row => ({ row, handled: false }));
+    }
+    if (reportOutcomeFilter === 'all') {
+      return [
+        ...reports.map(row => ({ row, handled: false })),
+        ...handledReports.map(row => ({ row, handled: true })),
+      ];
+    }
+    return handledReports.filter(r => r.status === reportOutcomeFilter).map(row => ({ row, handled: true }));
+  }, [filter, reports, handledReports, reportOutcomeFilter]);
+  // wo55-155 申诉按状态取数：与举报同理。
+  const appealRowsInView = useMemo(() => {
+    if (filter !== 'appeal' || appealStatusFilter === 'pending') {
+      return appeals.map(row => ({ row, handled: false }));
+    }
+    if (appealStatusFilter === 'all') {
+      return [
+        ...appeals.map(row => ({ row, handled: false })),
+        ...handledAppeals.map(row => ({ row, handled: true })),
+      ];
+    }
+    return handledAppeals.filter(a => a.status === appealStatusFilter).map(row => ({ row, handled: true }));
+  }, [filter, appeals, handledAppeals, appealStatusFilter]);
+  // wo55-154/155 处理结果与申诉状态计数（已处理只取最近 100 条，计数即该范围内的条数）。
+  const reportOutcomeCounts = useMemo(() => ({
+    pending: reports.length,
+    done: handledReports.filter(r => r.status === 'done').length,
+    rejected: handledReports.filter(r => r.status === 'rejected').length,
+  }), [reports, handledReports]);
+  const appealStatusCounts = useMemo(() => ({
+    pending: appeals.length,
+    approved: handledAppeals.filter(a => a.status === 'approved').length,
+    rejected: handledAppeals.filter(a => a.status === 'rejected').length,
+  }), [appeals, handledAppeals]);
+
   const items = useMemo<Item[]>(() => {
     const all: Item[] = [
       ...love.map((row, i) => ({ kind: 'love' as const, key: 'love-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...songs.map((row, i) => ({ kind: 'song' as const, key: 'song-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...games.map((row, i) => ({ kind: 'game' as const, key: 'game-' + row.id, at: row.created_at, pos: i + 1, row })),
-      ...reports.map((row, i) => ({ kind: 'report' as const, key: 'report-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...reportRowsInView.map(({ row, handled }, i) => ({ kind: 'report' as const, key: 'report-' + row.id, at: row.created_at, pos: i + 1, row, handled })),
       ...feedbacks.map((row, i) => ({ kind: 'feedback' as const, key: 'fb-' + row.id, at: row.created_at, pos: i + 1, row })),
-      ...appeals.map((row, i) => ({ kind: 'appeal' as const, key: 'appeal-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...appealRowsInView.map(({ row, handled }, i) => ({ kind: 'appeal' as const, key: 'appeal-' + row.id, at: row.created_at, pos: i + 1, row, handled })),
       ...approvals.map((row, i) => ({ kind: 'approval' as const, key: 'approval-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...contacts.map((row, i) => ({ kind: 'contact' as const, key: 'contact-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...hits.map((row, i) => ({ kind: 'hit' as const, key: 'hit-' + row.id, at: row.created_at, pos: i + 1, row })),
@@ -394,7 +449,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     return filter === 'report' && reportTargetFilter !== 'all'
       ? filtered.filter(x => x.kind === 'report' && x.row.target_type === reportTargetFilter)
       : filtered;
-  }, [love, songs, games, reports, feedbacks, appeals, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, waitSortNewestFirst]);
+  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, waitSortNewestFirst]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -403,15 +458,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     approval: approvals.length, contact: contacts.length, hit: hits.length, hiddenPost: hiddenPosts.length,
   };
 
-  // wo55-137 从当前举报列表派生目标类型及数量，按数量从多到少排。
+  // wo55-137 从当前举报列表（wo55-154：按处理结果筛选后的视图）派生目标类型及数量，按数量从多到少排。
   const reportTargetTypes = useMemo(() => {
     const m = new Map<string, number>();
-    reports.forEach(r => {
+    reportRowsInView.forEach(({ row: r }) => {
       const t = r.target_type || '（未填）';
       m.set(t, (m.get(t) ?? 0) + 1);
     });
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [reports]);
+  }, [reportRowsInView]);
 
   const selectedBatchable = items.filter(item => batchable(item) && selected.has(item.key));
   const selectedFeedback = items.filter(item => item.kind === 'feedback' && selected.has(item.key));
@@ -618,6 +673,57 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     link.remove();
     URL.revokeObjectURL(url);
     setMsg(`已导出 ${appeals.length} 条申诉记录。`);
+  }
+
+  // wo55-154/155 已处理记录不算待办，导出与批量时排除。
+  const isHandledItem = (item: Item) => (item.kind === 'report' || item.kind === 'appeal') && item.handled;
+  // wo55-156 当前待办队列（已聚合的十类待办，不含已处理记录）。
+  const todoItems = useMemo(() => items.filter(item => !isHandledItem(item)), [items]);
+
+  // wo55-156 待办标题：一行摘要，来源是原栏目（KIND_META.tabLabel），
+  // 标题里不拼敏感正文全文，只取前 40~60 字。
+  function todoTitle(item: Item): string {
+    switch (item.kind) {
+      case 'love': return `表白给${item.row.recipient_name || '（未填）'}：${(item.row.content || '').slice(0, 40)}`;
+      case 'song': return item.row.title || '（无标题）';
+      case 'game': return `${nameOf(item.row.profile_id)} · ${item.row.game_name}${item.row.rank ? ' · ' + item.row.rank : ''}`;
+      case 'report': return `${item.row.target_type}#${item.row.target_id}：${item.row.reason || ''}`;
+      case 'feedback': return (item.row.content || '').slice(0, 60);
+      case 'appeal': return `申诉${APPEAL_TARGET_LABELS[item.row.target_type] ?? item.row.target_type}：${(item.row.reason || '').slice(0, 40)}`;
+      case 'approval': return approvalActionLabel(item.row);
+      case 'contact': return `${item.row.request_type}：${(item.row.description || '').slice(0, 40)}`;
+      case 'hit': return `${HIT_KIND_LABEL[item.row.source_kind] ?? item.row.source_kind} · ${HIT_ACTION_LABEL[item.row.action] ?? item.row.action}${item.row.matched_word ? ` · 命中「${item.row.matched_word}」` : ''}`;
+      case 'hiddenPost': return `${item.row.section === 'daily' ? '日常' : '动态'}#${item.row.id}：${(item.row.content || '').slice(0, 40)}`;
+    }
+  }
+
+  // wo55-156 批量导出待办清单 CSV（写法照 wo55-138）：导出当前筛选下的
+  // 待办队列，列为类型 / 标题 / 等待时长 / 来源 / 提交时间；等待时长取
+  // 提交至今的相对时间（与列表里显示的同一口径）。已处理记录不导出。
+  function exportTodoCsv() {
+    if (!todoItems.length) { setMsg('当前没有待办可导出。'); return; }
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const lines = [['类型', '标题', '等待时长', '来源', '提交时间'].map(escapeCell).join(',')];
+    todoItems.forEach(item => {
+      lines.push([
+        KIND_META[item.kind].label,
+        todoTitle(item),
+        timeAgo(item.at),
+        KIND_META[item.kind].tabLabel,
+        new Date(item.at).toLocaleString(),
+      ].map(escapeCell).join(','));
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-todo-' + stamp + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出待办清单 ${todoItems.length} 条。`);
   }
 
   async function fbSave(f: FbRow, status: string) {
@@ -848,18 +954,58 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
         </div>
+        {/* wo55-154 举报按处理结果筛选：只在当前筛选为举报时出现，按举报
+            记录真实 status（pending 待处理 / done 已处理 / rejected 已驳回）
+            做 chips；已处理与已驳回只读展示最近 100 条，不进待办计数。 */}
+        {filter === 'report' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ ...mut }}>处理结果：</span>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'all' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('all')}>
+              {`全部（${reportOutcomeCounts.pending + reportOutcomeCounts.done + reportOutcomeCounts.rejected}）`}
+            </button>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'pending' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('pending')}>
+              {`待处理（${reportOutcomeCounts.pending}）`}
+            </button>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'done' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('done')}>
+              {`已处理（${reportOutcomeCounts.done}）`}
+            </button>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'rejected' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('rejected')}>
+              {`已驳回（${reportOutcomeCounts.rejected}）`}
+            </button>
+          </div>
+        )}
+        {/* wo55-155 申诉按状态筛选：只在当前筛选为申诉时出现，按申诉记录
+            真实 status（pending 待处理 / approved 已通过 / rejected 已驳回）
+            做 chips；与 wo55-138 申诉导出不重复（那是导出，这里是筛选）。 */}
+        {filter === 'appeal' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ ...mut }}>申诉状态：</span>
+            <button type="button" className={'mini' + (appealStatusFilter === 'all' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('all')}>
+              {`全部（${appealStatusCounts.pending + appealStatusCounts.approved + appealStatusCounts.rejected}）`}
+            </button>
+            <button type="button" className={'mini' + (appealStatusFilter === 'pending' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('pending')}>
+              {`待处理（${appealStatusCounts.pending}）`}
+            </button>
+            <button type="button" className={'mini' + (appealStatusFilter === 'approved' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('approved')}>
+              {`已通过（${appealStatusCounts.approved}）`}
+            </button>
+            <button type="button" className={'mini' + (appealStatusFilter === 'rejected' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('rejected')}>
+              {`已驳回（${appealStatusCounts.rejected}）`}
+            </button>
+          </div>
+        )}
         {/* wo55-137 举报按目标类型筛选：只在当前筛选为举报时出现，类型与
             数量从当前举报列表派生；只筛举报项，其他种类不受影响。 */}
         {filter === 'report' && reportTargetTypes.length > 0 && (
           <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ ...mut }}>目标类型：</span>
             <button type="button" className={'mini' + (reportTargetFilter === 'all' ? '' : ' ghost')} onClick={() => setReportTargetFilter('all')}>
-              {`全部（${reports.length}）`}
+              {`全部（${reportRowsInView.length}）`}
             </button>
             {reportTargetTypes.map(([t, n]) => (
               <button key={t} type="button" className={'mini' + (reportTargetFilter === t ? '' : ' ghost')} onClick={() => setReportTargetFilter(t)}>
@@ -884,6 +1030,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             {appeals.length === 0 && <span style={{ ...mut }}>暂无申诉可导出。</span>}
           </div>
         )}
+        {/* wo55-156 导出待办清单 CSV：导出当前筛选下的待办队列（已聚合的
+            十类待办，不含已处理记录），列为类型 / 标题 / 等待时长 / 来源 /
+            提交时间；无待办时禁用。 */}
+        <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="mini ghost" disabled={todoItems.length === 0} onClick={exportTodoCsv}>
+            {`导出待办清单 CSV（${todoItems.length} 条）`}
+          </button>
+          {todoItems.length === 0 && <span style={{ ...mut }}>当前没有待办可导出。</span>}
+        </div>
         {filter !== 'all' && (
           <p style={{ ...mut, margin: '8px 0 0' }}>
             只看{KIND_META[filter].label}队列。
@@ -1005,7 +1160,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       )}
 
       {!loading && items.length === 0 && (
-        <div style={card}><p style={mut}>{counts.all === 0 ? '全部处理完了，没有待办。' : '这个分类没有待办。'}</p></div>
+        <div style={card}><p style={mut}>{counts.all === 0 ? '全部处理完了，没有待办。' : (filter === 'report' && reportOutcomeFilter !== 'pending') || (filter === 'appeal' && appealStatusFilter !== 'pending') ? '这个筛选下没有已处理记录。' : '这个分类没有待办。'}</p></div>
       )}
 
       {items.map(item => {
@@ -1015,7 +1170,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           <div key={item.key} style={card}>
             <div className="row" style={{ gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg, borderRadius: 999, padding: '2px 9px' }}>{meta.label}</span>
-              <span style={mut}>排队第 {item.pos} 位 · {timeAgo(item.at)}</span>
+              <span style={mut}>{isHandledItem(item) ? '已处理记录' : `排队第 ${item.pos} 位`} · {timeAgo(item.at)}</span>
             </div>
             {selectable(item) && (
               <label className="admin-moderation-item-select">
@@ -1079,14 +1234,19 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                 <div style={{ fontSize: 13.5, marginTop: 7 }}>
                   <b>{item.row.target_type}</b> #{item.row.target_id}
                   <span style={mut}> · 举报人 {nameOf(item.row.reporter_id)}</span>
+                  {/* wo55-154 已处理举报只读展示处理结果与处理说明，不给操作按钮。 */}
+                  {item.handled && <span style={mut}> · {item.row.status === 'done' ? '已处理' : '已驳回'}{item.row.handled_at ? ` · 处理于 ${timeAgo(item.row.handled_at)}` : ''}</span>}
                 </div>
                 <div style={{ fontSize: 13, marginTop: 3 }}>原因：{item.row.reason}</div>
-                <div style={rowBtn}>
-                  <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>
-                  <button className="mini ghost" disabled={busy} onClick={() => void reportHandle(item.row, false)}>驳回</button>
-                  {/* wo55-125 复制举报内容：目标 + 举报人 + 原因进剪贴板。 */}
-                  <button type="button" className="mini ghost" onClick={() => void copyReport(item.row)}>复制举报内容</button>
-                </div>
+                {item.handled && item.row.handle_note && <div style={{ fontSize: 13, marginTop: 3 }}>处理说明：{item.row.handle_note}</div>}
+                {!item.handled && (
+                  <div style={rowBtn}>
+                    <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>
+                    <button className="mini ghost" disabled={busy} onClick={() => void reportHandle(item.row, false)}>驳回</button>
+                    {/* wo55-125 复制举报内容：目标 + 举报人 + 原因进剪贴板。 */}
+                    <button type="button" className="mini ghost" onClick={() => void copyReport(item.row)}>复制举报内容</button>
+                  </div>
+                )}
               </>
             )}
 
@@ -1141,7 +1301,14 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                   <div style={{ fontSize: 13.5, marginTop: 7 }}>
                     <b>{nameOf(appeal.profile_id)}</b> 申诉{APPEAL_TARGET_LABELS[appeal.target_type] ?? appeal.target_type}
                     {target && <span style={mut}> · 当前状态：{targetStateLabel(target)}</span>}
+                    {/* wo55-155 已处理申诉只读展示状态与管理回复，不给操作按钮。 */}
+                    {item.handled && <span style={mut}> · {appeal.status === 'approved' ? '已通过' : '已驳回'}{appeal.handled_at ? ` · 处理于 ${timeAgo(appeal.handled_at)}` : ''}</span>}
                   </div>
+                  {item.handled && appeal.admin_reply && (
+                    <div style={{ fontSize: 13, marginTop: 7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      管理回复：{appeal.admin_reply}
+                    </div>
+                  )}
                   {target?.exists ? (
                     <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: '#fdf2f8', border: '1px solid rgba(236,72,153,.12)' }}>
                       {appeal.target_type === 'capsule' ? (
@@ -1164,15 +1331,17 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                   <div style={{ fontSize: 13, marginTop: 7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                     申诉理由：{appeal.reason}
                   </div>
-                  {isDiscipline && !isSuper && (
+                  {isDiscipline && !isSuper && !item.handled && (
                     <div style={{ ...mut, marginTop: 6 }}>纪律申诉的通过需要超级管理员处理，你可以先驳回或等超管处理。</div>
                   )}
-                  <div style={rowBtn}>
-                    <button className="mini" disabled={busy || (isDiscipline && !isSuper)} onClick={() => void appealDecide(appeal, true)}>
-                      {isDiscipline ? '通过并解除限制' : '通过并恢复'}
-                    </button>
-                    <button className="mini ghost" disabled={busy} onClick={() => void appealDecide(appeal, false)}>驳回</button>
-                  </div>
+                  {!item.handled && (
+                    <div style={rowBtn}>
+                      <button className="mini" disabled={busy || (isDiscipline && !isSuper)} onClick={() => void appealDecide(appeal, true)}>
+                        {isDiscipline ? '通过并解除限制' : '通过并恢复'}
+                      </button>
+                      <button className="mini ghost" disabled={busy} onClick={() => void appealDecide(appeal, false)}>驳回</button>
+                    </div>
+                  )}
                 </>
               );
             })()}

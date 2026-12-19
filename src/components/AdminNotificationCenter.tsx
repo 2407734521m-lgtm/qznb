@@ -5,6 +5,18 @@ import type { ProfileAdminIdentity as Profile } from '../types/profile';
 import { confirmDialog } from '../lib/dialog';
 import AdminStatCard from './admin-pro/AdminStatCard';
 import OptionSheet from './OptionSheet';
+import AdminDateTimePicker, { formatShanghai } from './AdminDateTimePicker';
+
+// wo55-164 发送失败重试入口：通知表（database.types.ts 的 notifications
+// Row：id/profile_id/type/title/body/link/is_read/created_at）没有失败状态
+// 字段，admin_send_notification_campaign 失败时直接抛错、不写任何行——
+// 因此不存在「发送失败的通知行」可挂重试按钮。本项改为同类顶替：发送
+// 失败时把失败那次的完整内容与收件人留在本页状态里，面板上给「重试发送」
+// 按钮，点后按原发送逻辑（同一 RPC、同一参数口径）重发一次并刷新状态。
+type FailedSend = {
+  title: string; body: string; link: string;
+  allRecipients: boolean; recipientIds: string[]; at: string;
+};
 
 type Notice = {
   id: string | number;
@@ -87,6 +99,15 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [markAllReadBusy, setMarkAllReadBusy] = useState(false);
   // wo55-147 按收件人筛选：'all' 或收件人 profile_id，选后只显示该收件人的通知。
   const [recipientFilter, setRecipientFilter] = useState<string>('all');
+  // wo55-164 上次发送失败的内容（见文件顶部 FailedSend 说明）：有值时显示重试面板。
+  const [failedSend, setFailedSend] = useState<FailedSend | null>(null);
+  // wo55-165 自定义日期范围筛选：起止日期用站内 AdminDateTimePicker 选；
+  // 与 wo55-014 的快捷 chips 互斥——开自定义时 chips 回到「全部日期」，点 chips 时关自定义，避免两者叠加筛空。
+  const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  // wo55-166 通知正文全文搜索：只按正文关键词过滤（与上方通用搜索分开，后者还搜标题/成员/ID）。
+  const [bodyQuery, setBodyQuery] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -226,9 +247,15 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     });
     setSending(false);
     if (error) {
+      // wo55-164：发送失败时把本次内容与收件人留下来，供重试面板重发（不写库、不丢内容）。
+      setFailedSend({
+        title: noticeTitle.trim(), body: noticeBody.trim(), link,
+        allRecipients, recipientIds: [...selectedRecipients], at: new Date().toISOString(),
+      });
       setMsg('发送站内通知失败：' + adminErrorMessage(error));
       return;
     }
+    setFailedSend(null);
     setMsg('站内通知已创建，成功写入 ' + sent + ' 位成员的通知列表。手机推送或邮件送达不在本功能范围内。');
     setNoticeTitle('');
     setNoticeBody('');
@@ -238,10 +265,40 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     await load();
   }
 
+  // wo55-164 重试发送：按上次失败的原内容与原收件人重发一次（同一 RPC、
+  // 同一参数口径，含原发送逻辑的站内二次确认）；成功后清掉失败记录并刷新
+  // 列表，再失败则更新失败时间、保留面板可继续重试。
+  async function retryFailedSend() {
+    if (!failedSend) return;
+    if (!(await confirmDialog(
+      '确认按上次失败的内容重新发送站内通知？收件人与上次相同，发送后无法撤回。',
+      { confirmText: '重试发送' },
+    ))) return;
+    setSending(true);
+    const { data: sent, error } = await supabase.rpc('admin_send_notification_campaign', {
+      p_title: failedSend.title,
+      p_body: failedSend.body,
+      p_link: failedSend.link,
+      p_recipient_ids: failedSend.allRecipients ? undefined : failedSend.recipientIds,
+    });
+    setSending(false);
+    if (error) {
+      setFailedSend({ ...failedSend, at: new Date().toISOString() });
+      setMsg('重试发送失败：' + adminErrorMessage(error));
+      return;
+    }
+    setFailedSend(null);
+    setMsg('重试发送成功，成功写入 ' + sent + ' 位成员的通知列表。');
+    await load();
+  }
+
   // wo55-013/014/015 筛选 + 排序（分页前）：类型、日期范围、已读状态、搜索、排序。
   // wo55-147：再按收件人筛选（recipientFilter 为 'all' 时不过滤）。
+  // wo55-165：自定义日期范围打开时用起止时间筛创建时间（与 wo55-014 快捷 chips 互斥）。
+  // wo55-166：再按正文关键词过滤（只看 body 字段）。
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
+    const bq = bodyQuery.trim().toLocaleLowerCase();
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
     const list = rows.filter(n => {
@@ -259,12 +316,17 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           if (n.type && n.type in typeLabels) return false;
         } else if (n.type !== typeFilter) return false;
       }
-      if (dateFilter !== 'all') {
+      if (customRangeOpen) {
+        const t = n.created_at ? new Date(n.created_at).getTime() : 0;
+        if (customFrom && t < new Date(customFrom).getTime()) return false;
+        if (customTo && t > new Date(customTo).getTime()) return false;
+      } else if (dateFilter !== 'all') {
         const t = n.created_at ? startOf(new Date(n.created_at)) : 0;
         if (dateFilter === 'today' && t < today) return false;
         if (dateFilter === 'yesterday' && (t < today - 864e5 || t >= today)) return false;
         if (dateFilter === 'last7' && t < today - 6 * 864e5) return false;
       }
+      if (bq && !(n.body || '').toLocaleLowerCase().includes(bq)) return false;
       if (!q) return true;
       const p = profiles[n.profile_id];
       return [n.title, n.body, n.type, n.profile_id, p?.username, p?.display_name, p?.real_name]
@@ -276,7 +338,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery]);
 
   // wo55-147 收件人选项：已加入成员（people）与当前通知里出现过的收件人取并集，显示姓名，按姓名排序。
   const recipientOptions = useMemo(() => {
@@ -299,7 +361,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   }, [shown, profiles, people]);
 
   // wo55-016 切换筛选或排序后回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter]);
+  // wo55-165/166：自定义日期范围与正文搜索变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -505,12 +568,27 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       </div>}
     </div>
 
+    {/* wo55-164 发送失败重试入口：上次发送失败时留下面板，点「重试发送」按原
+        内容与原收件人重发一次（同一 RPC）；成功后面板消失并刷新列表。 */}
+    {failedSend && (
+      <div className="admin-pro-panel" style={{ borderColor: 'rgba(190,18,60,.4)' }}>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>上次发送失败，可重试发送</div>
+        <p className="admin-pro-panel-sub" style={{ margin: '6px 0' }}>
+          {new Date(failedSend.at).toLocaleString()} 发送失败：标题「{failedSend.title}」，收件人{failedSend.allRecipients ? '全部已加入成员' : `${failedSend.recipientIds.length} 位指定成员`}。点「重试发送」按原内容与原收件人重发一次。
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="mini" disabled={sending} onClick={() => void retryFailedSend()}>{sending ? '重试发送中…' : '重试发送'}</button>
+          <button type="button" className="mini ghost" onClick={() => setFailedSend(null)}>不再重试</button>
+        </div>
+      </div>
+    )}
+
     <div className="admin-pro-stat-grid">
       <AdminStatCard label="最近记录" value={counts.all} unit="条" hint="最近最多 200 条" onClick={() => setFilter('all')} />
       <AdminStatCard label="未读" value={counts.unread} unit="条" hint="点卡只看未读" onClick={() => setFilter('unread')} />
       <AdminStatCard label="已读" value={counts.read} unit="条" hint="点卡只看已读" onClick={() => setFilter('read')} />
-      {/* wo55-026 今日新增卡：点卡按今天筛选（与 wo55-014 联动）。 */}
-      <AdminStatCard label="今日新增" value={todayCount} unit="条" hint="点卡只看今天" onClick={() => { setDateFilter('today'); setPage(1); }} />
+      {/* wo55-026 今日新增卡：点卡按今天筛选（与 wo55-014 联动）；点卡时关掉 wo55-165 自定义日期范围，避免两者叠加。 */}
+      <AdminStatCard label="今日新增" value={todayCount} unit="条" hint="点卡只看今天" onClick={() => { setDateFilter('today'); setCustomRangeOpen(false); setCustomFrom(''); setCustomTo(''); setPage(1); }} />
     </div>
 
     <div className="admin-pro-panel">
@@ -528,6 +606,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             placeholder="搜索通知标题、内容、成员或账号 ID"
             aria-label="搜索通知记录" />
         </label>
+        {/* wo55-166 正文搜索：只按通知正文关键词过滤（前端过滤已有列表），与上方通用搜索分开。 */}
+        <label className="admin-pro-table-search">
+          <span aria-hidden="true">文</span>
+          <input value={bodyQuery} onChange={e => setBodyQuery(e.target.value)}
+            placeholder="正文搜索：只按通知正文关键词过滤"
+            aria-label="正文搜索" />
+        </label>
+        {bodyQuery.trim() && <button type="button" className="mini ghost" onClick={() => setBodyQuery('')}>清除正文搜索</button>}
         {([
           ['all', '全部', counts.all],
           ['unread', '未读', counts.unread],
@@ -568,7 +654,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           className={['admin-pro-chip', typeFilter === '__unknown__' ? 'is-active' : ''].join(' ')}
           aria-pressed={typeFilter === '__unknown__'} onClick={() => setTypeFilter('__unknown__')}>未分类 {typeCounts.unknown}</button>}
       </div>
-      {/* wo55-014 按日期范围筛选 chips：全部 / 今天 / 昨天 / 近 7 天。 */}
+      {/* wo55-014 按日期范围筛选 chips：全部 / 今天 / 昨天 / 近 7 天。点 chips 时关掉 wo55-165 自定义日期范围，避免两者叠加筛空。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }} role="group" aria-label="按日期范围筛选">
         {([
           ['all', '全部日期'],
@@ -577,12 +663,42 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           ['last7', '近 7 天'],
         ] as const).map(([v, label]) => <button key={v} type="button"
           className={['admin-pro-chip', dateFilter === v ? 'is-active' : ''].join(' ')}
-          aria-pressed={dateFilter === v} onClick={() => setDateFilter(v)}>{label}</button>)}
+          aria-pressed={dateFilter === v} onClick={() => { setDateFilter(v); setCustomRangeOpen(false); setCustomFrom(''); setCustomTo(''); }}>{label}</button>)}
         {/* wo55-015 排序切换：最新在前 / 最早在前。 */}
         <button type="button" className="admin-pro-chip is-active" aria-pressed={sortOrder === 'desc'}
           onClick={() => setSortOrder(value => value === 'desc' ? 'asc' : 'desc')}
           title="点击切换排序">{sortOrder === 'desc' ? '最新在前 ↓' : '最早在前 ↑'}</button>
       </div>
+      {/* wo55-165 自定义日期范围筛选：起止日期用站内 AdminDateTimePicker（北京时间），筛选通知创建时间落在区间内的记录；打开时默认当天 00:00 至现在，快捷 chips 回到「全部日期」。 */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }} role="group" aria-label="自定义日期范围筛选">
+        <button type="button" className={['admin-pro-chip', customRangeOpen ? 'is-active' : ''].join(' ')}
+          aria-pressed={customRangeOpen}
+          onClick={() => {
+            if (!customRangeOpen) {
+              setDateFilter('all');
+              const start = new Date(); start.setHours(0, 0, 0, 0);
+              setCustomFrom(start.toISOString());
+              setCustomTo(new Date().toISOString());
+            }
+            setCustomRangeOpen(value => !value);
+          }}>自定义日期范围</button>
+        {customRangeOpen && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>创建时间在区间内：{customFrom ? formatShanghai(customFrom) : '未设起点'} 至 {customTo ? formatShanghai(customTo) : '未设终点'}</span>}
+      </div>
+      {customRangeOpen && (
+        <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+          <div>
+            <div style={{ fontSize: 12.5, marginBottom: 6 }}>起始日期</div>
+            <AdminDateTimePicker value={customFrom || new Date().toISOString()} onChange={setCustomFrom} />
+          </div>
+          <div>
+            <div style={{ fontSize: 12.5, marginBottom: 6 }}>结束日期</div>
+            <AdminDateTimePicker value={customTo || new Date().toISOString()} onChange={setCustomTo} />
+          </div>
+          <div>
+            <button type="button" className="mini ghost" onClick={() => { setCustomRangeOpen(false); setCustomFrom(''); setCustomTo(''); }}>清除自定义日期范围</button>
+          </div>
+        </div>
+      )}
       {/* wo55-147 按收件人筛选：站内 OptionSheet，选项为已加入成员与当前通知里出现过的收件人，显示姓名；按钮文案显示当前所选人名，另有清除按钮恢复全部。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }} role="group" aria-label="按收件人筛选">
         <OptionSheet

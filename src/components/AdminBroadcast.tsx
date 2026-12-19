@@ -36,7 +36,7 @@ const VISUAL_STYLE_LABEL: Record<string, string> = {
 };
 // 列表查询的列清单：带 release_id 的版本与不带的两份查询共用这一份，
 // 避免两处手写列清单漂移。
-const BROADCAST_COLUMNS = 'id, kind, title, body, button_label, audience, created_at, expires_at, revoked, options, target_ids, starts_at, poke_at, poke_count, poke_target_ids, image_url, action_url, action_label, visual_style, max_impressions, repeat_interval_hours';
+const BROADCAST_COLUMNS = 'id, kind, title, body, button_label, audience, created_at, expires_at, revoked, options, target_ids, starts_at, poke_at, poke_count, poke_target_ids, image_url, action_url, action_label, visual_style, max_impressions, repeat_interval_hours, created_by';
 const AUDIENCE_OPTIONS = [
   { value: 'all', label: '全部成员' },
   { value: 'app', label: '仅软件版' },
@@ -99,11 +99,15 @@ function persistLocalTemplates(next: LocalBroadcastTemplate[]) {
 // wo55-121 公告草稿箱：编辑中的未发内容（与 wo55-084 模板不同：模板是
 // 固定文案，草稿是某次编辑到一半的表单快照），只存这台设备的浏览器
 //（localStorage），不调任何后端写接口；恢复时把表单字段填回编辑区。
+// wo55-159 草稿定时：scheduled_at 为该草稿希望发出的时间（站内
+// AdminDateTimePicker 选的北京时间 ISO），只存本机、不自动发出；
+// 恢复到编辑区时若时间仍在未来，会顺带把发布表单切到定时发布。
 const BROADCAST_DRAFT_KEY = 'qz-broadcast-drafts';
 type BroadcastDraft = {
   id: string; name: string; kind: string; title: string; body: string;
   button_label: string; audience: string; visual_style: string; options_text: string;
   createdAt: string;
+  scheduled_at?: string | null;
 };
 function loadBroadcastDraftsFromStorage(): BroadcastDraft[] {
   try {
@@ -184,6 +188,9 @@ type BroadcastRow = {
   visual_style: string;
   max_impressions: number;
   repeat_interval_hours: number;
+  // wo55-158 真实发送人：admin_broadcasts.created_by（发布时写 me，即
+  // 发布者 profile id），列表查询已带该列，显示名另查 profiles。
+  created_by: string | null;
   // 关联的软件版本（DB 线迁移新增的列；迁移落地前列表查询会退回不带该列，见 load）。
   release_id: number | null;
 };
@@ -286,6 +293,16 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-123/124 广播历史筛选：按类型 + 按标题关键词，前端过滤，不改查询。
   const [historyKind, setHistoryKind] = useState('all');
   const [historyTitleQuery, setHistoryTitleQuery] = useState('');
+  // wo55-158 按发送人筛选：'all'、发送者 profile id 或 '__unknown__'（无
+  // created_by 的旧记录）；发送人显示名在 load 里按 created_by 批量查 profiles。
+  const [senderFilter, setSenderFilter] = useState('all');
+  const [senderNames, setSenderNames] = useState<Record<string, string>>({});
+  // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
+  const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
+  const [editScheduleAt, setEditScheduleAt] = useState('');
+  // wo55-159 草稿定时：正在设定时的草稿 id + 新时间（站内 AdminDateTimePicker）。
+  const [draftScheduleId, setDraftScheduleId] = useState<string | null>(null);
+  const [draftScheduleAt, setDraftScheduleAt] = useState('');
   const [releases, setReleases] = useState<Release[]>([]);
   const [releaseId, setReleaseId] = useState('');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
@@ -590,6 +607,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
   // wo55-121 恢复草稿：把快照填回编辑区（指定成员名单与发布时间不入草稿，
   // 与模板同口径）；恢复后仍可改，改完再发布或再存草稿。
+  // wo55-159：草稿带定时且时间仍在未来时，顺带把发布表单切到定时发布并
+  // 填入该时间，到时按已有定时发送机制发出；时间已过则不带，只恢复内容。
   function applyDraft(id: string) {
     const d = drafts.find(x => x.id === id);
     if (!d) return;
@@ -601,7 +620,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setBody(d.body ?? '');
     setButtonLabel(d.button_label || '知道了');
     setOptionsText(d.options_text ?? '');
-    setMsg(`已恢复草稿「${d.name}」到编辑区`);
+    if (d.scheduled_at && new Date(d.scheduled_at).getTime() > Date.now()) {
+      setWhenMode('later');
+      setStartAt(d.scheduled_at);
+      setMsg(`已恢复草稿「${d.name}」到编辑区，并带入草稿定时 ${fmtStart(d.scheduled_at)}`);
+    } else {
+      setMsg(`已恢复草稿「${d.name}」到编辑区`);
+    }
   }
 
   // wo55-141 公告复制为新草稿：把该条的标题/正文/类型填回上方编辑器
@@ -633,12 +658,31 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   }
 
   // wo55-123/124 广播历史前端过滤：类型 + 标题关键词；导出 CSV 也以它为准。
+  // wo55-158：再按真实发送人（created_by）过滤，'__unknown__' 只看无发送人的旧记录。
   const filteredHistoryList = useMemo(() => {
     const q = historyTitleQuery.trim().toLocaleLowerCase();
     return list.filter(row =>
       (historyKind === 'all' || row.kind === historyKind)
-      && (!q || (row.title || '').toLocaleLowerCase().includes(q)));
-  }, [list, historyKind, historyTitleQuery]);
+      && (!q || (row.title || '').toLocaleLowerCase().includes(q))
+      && (senderFilter === 'all'
+        || (senderFilter === '__unknown__' ? !row.created_by : row.created_by === senderFilter)));
+  }, [list, historyKind, historyTitleQuery, senderFilter]);
+
+  // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
+  // 无 created_by 的旧记录单列「未知发送人」。
+  const senderOptions = useMemo(() => {
+    const ids = [...new Set(list.map(row => row.created_by).filter((id): id is string => !!id))];
+    const known = ids.map(id => ({ id, name: senderNames[id] ?? id.slice(0, 8) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    const hasUnknown = list.some(row => !row.created_by);
+    return { known, hasUnknown };
+  }, [list, senderNames]);
+
+  // wo55-158 发送人显示名：profiles 查到的显示名/用户名，查不到用 ID 前 8 位，未记发送人显示「未知」。
+  function senderName(row: BroadcastRow): string {
+    if (!row.created_by) return '未知';
+    return senderNames[row.created_by] ?? row.created_by.slice(0, 8);
+  }
 
   // wo55-124 导出当前筛选的广播历史为 CSV：时间、类型、标题、可见范围、状态。
   function exportHistoryCsv() {
@@ -684,6 +728,19 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     }
     const rows = ((data ?? []) as unknown as BroadcastRow[]).map(row => ({ ...row, release_id: row.release_id ?? null }));
     setList(rows);
+    // wo55-158：按 created_by 批量查发送人显示名，供发送人筛选与行内显示；
+    // 查不到只影响显示名，不影响列表。
+    const senderIds = [...new Set(rows.map(r => r.created_by).filter((id): id is string => !!id))];
+    if (senderIds.length) {
+      const { data: profs } = await supabase.from('profiles').select('id, display_name, username').in('id', senderIds);
+      const map: Record<string, string> = {};
+      (profs ?? []).forEach((p: { id: string; display_name: string | null; username: string | null }) => {
+        map[p.id] = p.display_name || p.username || p.id.slice(0, 8);
+      });
+      setSenderNames(map);
+    } else {
+      setSenderNames({});
+    }
     if (rows.length) {
       const { data: recs } = await supabase.from('broadcast_receipts')
         .select('broadcast_id, status')
@@ -843,8 +900,67 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     void load();
   }
 
-  // wo55-103/105 批量撤回：执行前站内二次确认；逐条调与单条撤回相同的
-  // 更新（revoked=true），不新造 RPC、不放宽权限；不可撤回的行跳过并说明。
+  // wo55-157 编辑定时：打开待发送队列里某一行的改时间面板，默认填它现在的
+  // 发布时间；保存时只改这一条的 starts_at（未发送的定时项才可改，已生效/
+  // 已撤回的行不在队列里，不会进到这里）。
+  function openEditSchedule(row: BroadcastRow) {
+    setEditScheduleId(row.id);
+    setEditScheduleAt(row.starts_at ?? defaultScheduleISO());
+  }
+
+  async function saveEditSchedule(row: BroadcastRow) {
+    if (!editScheduleAt) { setMsg('先选新的发布时间'); return; }
+    const at = new Date(editScheduleAt);
+    if (isNaN(at.getTime()) || at.getTime() <= Date.now()) { setMsg('发布时间要晚于现在'); return; }
+    const ok = await confirmDialog(`把「${broadcastName(row)}」的发布时间改到 ${fmtStart(at.toISOString())}？`, { confirmText: '确认改定时' });
+    if (!ok) return;
+    const { error } = await supabase.from('admin_broadcasts').update({ starts_at: at.toISOString() }).eq('id', row.id);
+    if (error) { setMsg('改定时失败：' + adminErrorMessage(error)); return; }
+    await alog('broadcast_reschedule', { id: row.id, kind: row.kind, starts_at: at.toISOString() });
+    setEditScheduleId(null);
+    setMsg(`已把「${broadcastName(row)}」改到 ${fmtStart(at.toISOString())} 发布`);
+    void load();
+  }
+
+  // wo55-157 取消发送：只对待发送的定时项；站内二次确认后把 revoked 置
+  // true（与撤回同一写口径，不删记录），该条即退出待发送队列，保留在发布记录里。
+  async function cancelScheduled(row: BroadcastRow) {
+    const ok = await confirmDialog(`取消发送「${broadcastName(row)}」？取消后它不会再自动发出，记录会保留在发布记录里（显示为已撤回）。`, { confirmText: '取消发送', danger: true });
+    if (!ok) return;
+    const { error } = await supabase.from('admin_broadcasts').update({ revoked: true }).eq('id', row.id);
+    if (error) { setMsg('取消发送失败：' + adminErrorMessage(error)); return; }
+    await alog('broadcast_cancel_scheduled', { id: row.id, kind: row.kind });
+    setMsg(`已取消发送「${broadcastName(row)}」`);
+    void load();
+  }
+
+  // wo55-159 草稿定时：打开某份草稿的设定时面板，默认填它已存的定时（没有则取下一小时整点）。
+  function openDraftSchedule(d: BroadcastDraft) {
+    setDraftScheduleId(d.id);
+    setDraftScheduleAt(d.scheduled_at ?? defaultScheduleISO());
+  }
+
+  // wo55-159 保存草稿定时：只改本机草稿的 scheduled_at 并存回 localStorage，
+  // 不调后端、不发布；时间必须晚于现在（已过的时间不存）。
+  function saveDraftSchedule(d: BroadcastDraft) {
+    if (!draftScheduleAt) { setMsg('先选定时发送时间'); return; }
+    const at = new Date(draftScheduleAt);
+    if (isNaN(at.getTime()) || at.getTime() <= Date.now()) { setMsg('定时发送时间要晚于现在'); return; }
+    const next = drafts.map(x => x.id === d.id ? { ...x, scheduled_at: at.toISOString() } : x);
+    setDrafts(next);
+    persistBroadcastDrafts(next);
+    setDraftScheduleId(null);
+    setMsg(`草稿「${d.name}」已设定时 ${fmtStart(at.toISOString())}，恢复到编辑区后按该时间定时发布`);
+  }
+
+  // wo55-159 清除草稿定时：只清本机草稿的 scheduled_at，草稿内容不动。
+  function clearDraftSchedule(d: BroadcastDraft) {
+    const next = drafts.map(x => x.id === d.id ? { ...x, scheduled_at: null } : x);
+    setDrafts(next);
+    persistBroadcastDrafts(next);
+    setDraftScheduleId(null);
+    setMsg(`草稿「${d.name}」的定时已清除`);
+  }
   async function batchRevoke() {
     const rows = list.filter(r => selectedBroadcastIds.includes(r.id));
     if (!rows.length) { setMsg('先勾选要撤回的公告'); return; }
@@ -1189,13 +1305,30 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
         ) : (
           <div>
             {drafts.map(d => (
-              <div key={d.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
-                <strong>{d.name}</strong>
-                <span style={{ color: '#7a6a55' }}>{KIND_LABEL[d.kind] ?? d.kind} · {d.title || '（无标题）'}</span>
-                {d.createdAt && <span style={{ color: '#7a6a55' }}>{new Date(d.createdAt).toLocaleDateString()} 保存</span>}
-                <span style={{ flex: 1 }} />
-                <button type="button" className="mini ghost" onClick={() => applyDraft(d.id)}>恢复到编辑区</button>
-                <button type="button" className="mini ghost" onClick={() => void deleteDraft(d.id)}>删除</button>
+              <div key={d.id}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
+                  <strong>{d.name}</strong>
+                  <span style={{ color: '#7a6a55' }}>{KIND_LABEL[d.kind] ?? d.kind} · {d.title || '（无标题）'}</span>
+                  {d.createdAt && <span style={{ color: '#7a6a55' }}>{new Date(d.createdAt).toLocaleDateString()} 保存</span>}
+                  {/* wo55-159 草稿定时：已设的定时时间直接显示在行里。 */}
+                  {d.scheduled_at && <span style={{ color: '#7a6a55' }}>草稿定时：{fmtStart(d.scheduled_at)}发布</span>}
+                  <span style={{ flex: 1 }} />
+                  <button type="button" className="mini ghost" onClick={() => applyDraft(d.id)}>恢复到编辑区</button>
+                  <button type="button" className="mini ghost" onClick={() => openDraftSchedule(d)}>草稿定时</button>
+                  <button type="button" className="mini ghost" onClick={() => void deleteDraft(d.id)}>删除</button>
+                </div>
+                {/* wo55-159 草稿定时面板：站内 AdminDateTimePicker 选时间，只存本机草稿、不发布；可清除已设的定时。 */}
+                {draftScheduleId === d.id && (
+                  <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', margin: '4px 0 8px', background: '#fff' }}>
+                    <p style={{ ...mut, margin: '0 0 8px' }}>草稿定时：给「{d.name}」设定时发送时间（北京时间），只保存在本机草稿里；恢复到编辑区后按该时间定时发布。</p>
+                    <AdminDateTimePicker value={draftScheduleAt} onChange={setDraftScheduleAt} />
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="mini" onClick={() => saveDraftSchedule(d)}>保存草稿定时</button>
+                      {d.scheduled_at && <button type="button" className="mini ghost" onClick={() => clearDraftSchedule(d)}>清除定时</button>}
+                      <button type="button" className="mini ghost" onClick={() => setDraftScheduleId(null)}>取消</button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1351,15 +1484,31 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <p className="admin-pro-empty" style={{ margin: 0 }}>暂无待发送的定时公告</p>
         ) : (
           scheduledQueue.map(row => (
-            <div key={row.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
-              <strong>{row.title || '（无标题）'}</strong>
-              <span style={{ color: '#7a6a55' }}>{KIND_LABEL[row.kind] ?? row.kind}</span>
-              <span style={{ color: '#7a6a55' }}>{row.starts_at ? `${fmtStart(row.starts_at)}发布` : ''}</span>
-              {countdownText(row) && <span style={{ color: '#7a6a55' }}>{countdownText(row)}</span>}
-              <span style={{ flex: 1 }} />
-              <button type="button" className="mini ghost" disabled={nowPublishing === row.id} onClick={() => void publishNow(row)}>
-                {nowPublishing === row.id ? '发布中…' : '立即发布'}
-              </button>
+            <div key={row.id}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
+                <strong>{row.title || '（无标题）'}</strong>
+                <span style={{ color: '#7a6a55' }}>{KIND_LABEL[row.kind] ?? row.kind}</span>
+                <span style={{ color: '#7a6a55' }}>{row.starts_at ? `${fmtStart(row.starts_at)}发布` : ''}</span>
+                {countdownText(row) && <span style={{ color: '#7a6a55' }}>{countdownText(row)}</span>}
+                <span style={{ flex: 1 }} />
+                {/* wo55-157 编辑定时 / 取消发送：只改未发送的定时项；取消发送即撤回该条定时，不删记录。 */}
+                <button type="button" className="mini ghost" onClick={() => openEditSchedule(row)}>编辑定时</button>
+                <button type="button" className="mini ghost" onClick={() => void cancelScheduled(row)}>取消发送</button>
+                <button type="button" className="mini ghost" disabled={nowPublishing === row.id} onClick={() => void publishNow(row)}>
+                  {nowPublishing === row.id ? '发布中…' : '立即发布'}
+                </button>
+              </div>
+              {/* wo55-157 编辑定时面板：站内 AdminDateTimePicker 选新发布时间，只改这一条的 starts_at。 */}
+              {editScheduleId === row.id && (
+                <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', margin: '4px 0 8px', background: '#fff' }}>
+                  <p style={{ ...mut, margin: '0 0 8px' }}>编辑定时：把「{broadcastName(row)}」改到下面这个时间发布（北京时间）。</p>
+                  <AdminDateTimePicker value={editScheduleAt} onChange={setEditScheduleAt} />
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button type="button" className="mini" onClick={() => void saveEditSchedule(row)}>保存新时间</button>
+                    <button type="button" className="mini ghost" onClick={() => setEditScheduleId(null)}>取消</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))
         )}
@@ -1406,9 +1555,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             placeholder="按标题关键词检索"
             aria-label="按标题关键词检索广播历史"
           />
+          {/* wo55-158 按发送人筛选：按记录真实发送人字段 created_by 筛选（站内 OptionSheet，不用原生 select）；无发送人的旧记录单列「未知发送人」。 */}
+          <OptionSheet
+            value={senderFilter}
+            options={[
+              { value: 'all', label: '全部发送人' },
+              ...senderOptions.known.map(s => ({ value: s.id, label: s.name })),
+              ...(senderOptions.hasUnknown ? [{ value: '__unknown__', label: '未知发送人' }] : []),
+            ]}
+            onChange={setSenderFilter}
+            buttonText={senderFilter === 'all' ? '发送人：全部' : senderFilter === '__unknown__' ? '发送人：未知发送人' : `发送人：${senderNames[senderFilter] ?? senderFilter.slice(0, 8)}`}
+            title="按发送人筛选"
+            buttonStyle={SHEET_BTN}
+          />
           <button type="button" className="mini ghost" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
-          {(historyKind !== 'all' || historyTitleQuery.trim()) && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); }}>清除筛选</button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}
@@ -1483,7 +1645,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               <strong style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)' }}>{row.title || '（无标题）'}</strong>
               <span className={['admin-pro-status-pill', statePill(row)].join(' ')}>{stateOf(row)}</span>
               <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>
-                {KIND_LABEL[row.kind]} · {AUDIENCE_LABEL[row.audience]} · {timeAgo(row.created_at)}
+                {KIND_LABEL[row.kind]} · {AUDIENCE_LABEL[row.audience]} · {timeAgo(row.created_at)} · 发送人：{senderName(row)}
               </span>
               <span style={{ flex: 1 }} />
               <button type="button" className="mini ghost" onClick={() => void toggleDetail(row)}>

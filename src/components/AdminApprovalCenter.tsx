@@ -76,13 +76,38 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     return counts;
   }, [rows]);
 
+  // wo55-167 审批通过率：只按已有审批列表前端统计，不新增 RPC；通过率 =
+  // 已通过 / 已处理（已通过 + 已驳回），已过期不算已处理（从未被决定）。
+  const approvalRate = useMemo(() => {
+    const approved = statusCounts.approved;
+    const decided = statusCounts.approved + statusCounts.rejected;
+    return {
+      approved,
+      decided,
+      pct: decided > 0 ? Math.round((approved / decided) * 1000) / 10 : null,
+    };
+  }, [statusCounts]);
+
+  // wo55-168 待我审批：待审批且不是我发起的申请，我能处理（申请人不能
+  // 批自己的申请）；isActionableForMe 只改排序/展示，不改审批逻辑与权限。
+  const isActionableForMe = useCallback(
+    (item: ApprovalRequest) => item.status === 'pending' && item.requester_id !== me,
+    [me],
+  );
+
   const visible = useMemo(() => {
     const list = filter === 'all' ? [...rows] : rows.filter(item => item.status === filter);
-    // 待办按到期时间升序：最快过期的排在最前，超时前先处理。
-    if (filter === 'pending') list.sort((a, b) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime());
-    else list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
+    // 规则排：待办按到期升序、已办按提交降序。
+    list.sort((a, b) => {
+      const rankA = isActionableForMe(a) ? 0 : 1;
+      const rankB = isActionableForMe(b) ? 0 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      if (filter === 'pending') return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
     return list;
-  }, [rows, filter]);
+  }, [rows, filter, isActionableForMe]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -134,6 +159,11 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         <AdminStatCard label="已通过" value={statusCounts.approved} unit="项" hint="批准后操作已由数据库执行" onClick={() => setFilter('approved')} />
         <AdminStatCard label="已驳回" value={statusCounts.rejected} unit="项" hint="驳回须写明原因，可重新发起" onClick={() => setFilter('rejected')} />
         <AdminStatCard label="已过期" value={statusCounts.expired} unit="项" hint="72 小时未处理自动过期" onClick={() => setFilter('expired')} />
+        {/* wo55-167 审批通过率统计卡：已通过 / 已处理（已通过 + 已驳回），
+            已过期不算已处理；无已处理项时显示 —，不编造。 */}
+        <AdminStatCard label="审批通过率" value={approvalRate.pct === null ? '—' : `${approvalRate.pct}%`}
+          hint={`已通过 ${approvalRate.approved} 项 · 已处理 ${approvalRate.decided} 项`}
+          onClick={() => setFilter('approved')} />
       </div>
 
       <section className="admin-pro-panel" style={{ marginBottom: 12 }}>
@@ -159,6 +189,8 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
                 render: item => (
                   <span>
                     <strong>{actionLabel(item)}</strong>
+                    {/* wo55-168 待我审批徽标：待审批且不是我发起的，只标展示。 */}
+                    {isActionableForMe(item) && <span className="admin-pro-status-pill is-healthy" style={{ marginLeft: 6 }}>待我审批</span>}
                     {expiringSoon(item) && <span className="admin-pro-cell-sub">24 小时内过期，请尽快处理；超时后申请自动作废。</span>}
                     {item.requester_id === me && item.status === 'pending' && <span className="admin-pro-cell-sub">这是你发起的申请，需要由另一位超级管理员处理。</span>}
                   </span>

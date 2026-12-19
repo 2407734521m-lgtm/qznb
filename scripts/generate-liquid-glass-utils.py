@@ -1443,7 +1443,16 @@ CSS_HEADER = """/* AUTO-GENERATED — DO NOT EDIT BY HAND.
  * Source: bilalgursen/liquid-glass (MIT) — upstream source copied verbatim
  *   into src/components/liquid-glass/; this file only translates its
  *   Tailwind v4 utility classes into plain CSS. The site has no Tailwind,
- *   and no global preflight is included (no element-selector resets).
+ *   and no global preflight is included (no element-selector resets),
+ *   EXCEPT the hand-maintained glass-host shim appended after the generated
+ *   rules (PREFLIGHT_SHIM below): upstream components assume Tailwind
+ *   preflight, and the site's own src/styles-ios26-liquid-glass.css sets
+ *   color/background/border with !important on EVERY input/textarea/select
+ *   (plus input::placeholder), which breaks the glass components' own
+ *   utilities (text-transparent, placeholder:text-transparent,
+ *   bg-transparent) and lets native button faces show through. The shim is
+ *   scoped to glass hosts / reel columns only, so the rest of the site is
+ *   untouched.
  * dark: variants were DISCARDED: the site is light-theme-only (the
  *   user-facing white theme is final); dark: rules would never apply
  *   under a light OS theme.
@@ -1453,6 +1462,67 @@ CSS_HEADER = """/* AUTO-GENERATED — DO NOT EDIT BY HAND.
  *   different meaning, and no liquid-glass element carries a bare `grow`
  *   class (only the `*:grow` variant form, which IS emitted below).
  */
+"""
+
+
+# Hand-maintained preflight shim, appended after the generated rules (see the
+# header comment). It is NOT derived from the upstream sources, so it is kept
+# as a fixed block and survives regeneration. Keep it scoped to glass hosts /
+# reel columns; never broaden it to a global element reset.
+PREFLIGHT_SHIM = """/* HAND-MAINTAINED PREFLIGHT SHIM (not generated).
+ * Upstream components assume Tailwind preflight: buttons render with no
+ * background/border of their own, and inputs carry no site-global styling.
+ * This site has no preflight, and src/styles-ios26-liquid-glass.css sets
+ * color/background/border/border-radius/box-shadow with !important on EVERY
+ * input/textarea/select (plus input::placeholder { color: #8290a5
+ * !important }). That broke three glass components at once:
+ * - GlassDateReel: the segment spinbutton's text-transparent never applied,
+ *   so the input's own dark text rendered over the reel (and its white
+ *   translucent background + border covered the drum/lens) — the digits
+ *   looked cut at the right edge.
+ * - GlassSearch: placeholder:text-transparent never applied, so the native
+ *   placeholder (#8290a5) printed under the component's own grey
+ *   placeholder — a doubled, offset ghost.
+ * - GlassCarousel: the dot buttons showed the browser's native button face
+ *   (grey #efefef + 2px black border) as tall vertical ovals.
+ * The button reset uses :where() so it stays at element specificity and any
+ * component class (bg-*, border-*) still wins over it. The input reset needs
+ * !important because the site-global rule uses it; background/border are
+ * reset for every glass input (all of them are designed transparent and
+ * borderless), while colour is only re-asserted for the two utilities that
+ * must be transparent (text-transparent, placeholder:text-transparent) —
+ * other glass inputs keep the site's dark text colour. The two
+ * backdrop-filter lines must stay in this order (-webkit- first,
+ * standard last): the CSS minifier drops the standard declaration when
+ * it comes before its -webkit- twin, and the site-global rule then
+ * leaves blur(8px) on the input. That matters most for the reel — its
+ * segment input sits above the lens text (z-3) and is transparent, so
+ * its backdrop blur would blur the digits themselves.
+ */
+:where([data-glass-host]) button,
+:where([data-glass-carousel-dot]) {
+  background: transparent;
+  border: 0;
+}
+[data-glass-host] input,
+[data-glass-host] textarea,
+[data-glass-host] select,
+[data-reel] input {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+[data-glass-host] input.text-transparent,
+[data-reel] input.text-transparent {
+  color: transparent !important;
+}
+[data-glass-host] .placeholder\\:text-transparent::placeholder,
+[data-reel] .placeholder\\:text-transparent::placeholder {
+  color: transparent !important;
+}
 """
 
 
@@ -1469,6 +1539,7 @@ def render_css(rules):
                                  for line in block.split("\n"))
             block = f"{wrapper} {{\n{indented}\n}}"
         chunks.append(block)
+    chunks.append(PREFLIGHT_SHIM.rstrip("\n"))
     return "\n\n".join(chunks) + "\n"
 
 

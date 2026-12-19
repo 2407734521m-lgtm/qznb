@@ -17,6 +17,14 @@ export function useGlassCanvas(spec: GlassViewSpec) {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    // The site has no Tailwind preflight, and its global CSS clamps replaced
+    // elements to max-width: 100% — that squeezes this canvas to about half
+    // its inline width, so the Switch track/knob render squashed into the
+    // left half of the button (and the button's own border shows on the
+    // right). Upstream's other canvases already set maxWidth: 'none' inline;
+    // do the same here so every control canvas (Switch, Checkbox,
+    // RangeSlider) is immune.
+    canvas.style.maxWidth = 'none'
     let disposed = false
     // The renderer loads lazily: it is the control's own chunk, fetched when one is on the page.
     import('./runtime')

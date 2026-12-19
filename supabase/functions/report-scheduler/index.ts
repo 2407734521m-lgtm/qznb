@@ -2,9 +2,14 @@
 // 定时发送 Edge Function report-scheduler。
 //
 // 触发：走已有 cron 机制——协调员的定时任务每小时 POST 一次本函数，
-// 不另起不受管的定时器。调用方身份二选一：
-// - 内部定时器：apikey 头 = SUPABASE_SERVICE_ROLE_KEY（与 email-dispatch
-// 的内部调用同款做法）；
+// 不另起不受管的定时器。调用方身份三选一：
+// - 内部定时器（函数间调用）：apikey 头 = SUPABASE_SERVICE_ROLE_KEY
+//   （与 email-dispatch 的内部调用同款做法，进程内取环境变量）；
+// - 内部定时器（外部定时任务）：Bearer service_role JWT——网关
+//   verify_jwt 已验签，函数只认 payload.role = 'service_role'。
+//   这样写是因为外部拿不到函数进程内的新版 secret key：
+//   Management API 返回的旧 secret key 网关直接拒（Invalid API key），
+//   旧版 service_role JWT 又对不上进程内的环境变量值；
 // - 超管手动触发：Bearer 用户 JWT + my_role() = 'super_admin'。
 // verify_jwt 保持 true（默认），网关先验 JWT。
 //
@@ -357,10 +362,26 @@ if (!url ||!anonKey ||!serviceKey) {
 return response({ error: 'Supabase 函数环境变量未配置。'}, 500);
 }
 
-// 身份二选一：内部定时器（service key）或超管手动触发（用户 JWT）。
+// 身份三选一：内部定时器（service key 或网关已验签的 service_role JWT）
+// 或超管手动触发（用户 JWT）。网关 verify_jwt=true 已验过 Authorization
+// 里 JWT 的签名，函数读 payload.role 是可信的；service_role 只有持有
+// 本项目 service key 的一方才能拿到。
+function jwtRole(authHeader: string): string {
+const token = authHeader.replace(/^Bearer\s+/i, '');
+const parts = token.split('.');
+if (parts.length!== 3) return '';
+try {
+let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+while (b64.length % 4) b64 += '=';
+const payload = JSON.parse(atob(b64)) as { role?: unknown };
+return typeof payload.role === 'string' ? payload.role : '';
+} catch {
+return '';
+}
+}
 const apikey = req.headers.get('apikey')?? '';
 const authHeader = req.headers.get('Authorization')?? '';
-const isInternal = apikey === serviceKey;
+const isInternal = apikey === serviceKey || jwtRole(authHeader) === 'service_role';
 let actorId: string | null = null;
 if (!isInternal) {
 if (!authHeader.startsWith('Bearer ')) {

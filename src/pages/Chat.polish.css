@@ -2095,6 +2095,10 @@
 .im-page .im-format-menu-item:hover,
 .im-page .im-format-menu-item:focus-visible { background: #f0f5fb; outline: none; }
 .im-page .im-format-menu-item:disabled { opacity: .55; }
+/* 液态玻璃第三批：格式栏「更多」浮层换成 GlassPopover 后，里面的菜单项
+   是玻璃药丸按钮（默认居中）；这条规则把它们拉回旧菜单的行样式
+   （整行宽、左对齐），双写类名压过工具类的 justify-center。 */
+.im-format-pop-item.im-format-pop-item { width: 100%; justify-content: flex-start; }
 .im-page textarea.im-input {
   display: block;
   flex: 1 1 auto;

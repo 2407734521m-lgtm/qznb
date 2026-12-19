@@ -1,26 +1,26 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useScrollLock } from './useScrollLock';
-import GlassSlideToConfirm from '../components/glass/GlassSlideToConfirm';
-import { type TriggerPoint } from '../components/fx3/fx3Dialog2';
+import GlassSlideToConfirm from '../components/liquid-glass/glass-slide-to-confirm';
 import {
-  MorphCard, captureMorphTrigger, noteMorphPointerDown,
-  type MorphTriggerSnapshot,
-} from '../components/fx5/MorphModalPro';
+  GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter,
+} from '../components/liquid-glass/glass-dialog';
 import '../components/fx3/fx3-dialog.css';
 import '../components/fx3/fx3-dialog2.css';
-import '../components/glass/glass.css';
 
 // 站内弹窗：替代浏览器原生 confirm / alert / prompt（原生弹窗样式不受控、与站点风格不符）。
 // 用法：import { confirmDialog, alertDialog, promptDialog } from '.../lib/dialog';
 //   if (!(await confirmDialog('删除这条？'))) return;
 // 并在 main.tsx 根部挂一次 <DialogHost />（主站与管理后台共用）。
+//
+// 液态玻璃第三批：弹窗壳换成上游 GlassDialog（@ui-sdk/react Dialog 封装）。
+// 只换呈现：队列、文案、回调、Esc/点蒙层关闭、prompt 不丢输入、
+// 暖橙主按钮/莓红危险按钮配色（fx3-dialog.css 的 !important 规则压过
+// GlassDialogClose 自带的 Apple 蓝/红）一字不动。MorphCard 的触发点
+// 弹簧变形动画随旧壳一起退役，换成 GlassDialog 自身的 92% 过冲入场。
 
 type ConfirmReq = {
   kind: 'confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
-  origin: TriggerPoint | null;
-  morph: MorphTriggerSnapshot | null;
   resolve: (v: boolean) => void;
 };
 /**
@@ -30,21 +30,15 @@ type ConfirmReq = {
 type SlideConfirmReq = {
   kind: 'slide-confirm'; id: number; message: string;
   confirmText: string; cancelText: string; danger: boolean;
-  origin: TriggerPoint | null;
-  morph: MorphTriggerSnapshot | null;
   resolve: (v: boolean) => void;
 };
 type AlertReq = {
   kind: 'alert'; id: number; message: string; confirmText: string;
-  origin: TriggerPoint | null;
-  morph: MorphTriggerSnapshot | null;
   resolve: () => void;
 };
 type PromptReq = {
   kind: 'prompt'; id: number; title: string; placeholder: string;
   confirmText: string; cancelText: string;
-  origin: TriggerPoint | null;
-  morph: MorphTriggerSnapshot | null;
   resolve: (v: string | null) => void;
 };
 type Req = ConfirmReq | SlideConfirmReq | AlertReq | PromptReq;
@@ -53,28 +47,6 @@ let seq = 0;
 let current: Req | null = null;
 const queue: Req[] = [];
 const listeners = new Set<() => void>();
-
-// 138 SpringModal：最近一次按下位置（DialogHost 常驻监听写入），
-// 弹窗入队时据此算「从触发点缩放」的原点；只动呈现，不碰确认/队列逻辑。
-let lastPointer: { x: number; y: number; t: number } | null = null;
-
-/**
- * 捕获触发点：优先取当前聚焦的交互元素中心（点击/回车触发时焦点通常在触发按钮上），
- * 其次取 1.5 秒内最近一次按下位置；都没有则返回 null（居中弹簧）。
- */
-function captureTriggerPoint(): TriggerPoint | null {
-  const el = document.activeElement;
-  if (el instanceof HTMLElement && el !== document.body) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }
-  }
-  if (lastPointer && Date.now() - lastPointer.t < 1500) {
-    return { x: lastPointer.x, y: lastPointer.y };
-  }
-  return null;
-}
 
 function emit() { listeners.forEach(l => l()); }
 function enqueue(req: Req) {
@@ -97,7 +69,7 @@ export function confirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'confirm', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
+      kind: 'confirm', id: ++seq, message,
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -112,7 +84,7 @@ export function slideConfirmDialog(message: string, opts?: {
 }): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     enqueue({
-      kind: 'slide-confirm', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
+      kind: 'slide-confirm', id: ++seq, message,
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
       danger: opts?.danger ?? false,
@@ -124,7 +96,7 @@ export function slideConfirmDialog(message: string, opts?: {
 export function alertDialog(message: string, opts?: { confirmText?: string }): Promise<void> {
   return new Promise<void>(resolve => {
     enqueue({
-      kind: 'alert', id: ++seq, message, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
+      kind: 'alert', id: ++seq, message,
       confirmText: opts?.confirmText ?? '好的',
       resolve,
     });
@@ -136,7 +108,7 @@ export function promptDialog(title: string, opts?: {
 }): Promise<string | null> {
   return new Promise<string | null>(resolve => {
     enqueue({
-      kind: 'prompt', id: ++seq, title, origin: captureTriggerPoint(), morph: captureMorphTrigger(),
+      kind: 'prompt', id: ++seq, title,
       placeholder: opts?.placeholder ?? '',
       confirmText: opts?.confirmText ?? '确定',
       cancelText: opts?.cancelText ?? '取消',
@@ -145,17 +117,6 @@ export function promptDialog(title: string, opts?: {
   });
 }
 
-const overlayStyle: React.CSSProperties = {
-  position: 'fixed', inset: 0, zIndex: 1000,
-  background: 'rgba(4,6,12,.6)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
-  display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
-  overscrollBehavior: 'contain',
-};
-const cardStyle: React.CSSProperties = {
-  width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px',
-  background: 'var(--qz-surface, #ffffff)', border: '1px solid var(--qz-line, #e7eaee)',
-  boxShadow: 'var(--qz-shadow-float, 0 12px 34px rgba(28,39,55,.12))', color: 'var(--qz-ink, #202733)',
-};
 const msgStyle: React.CSSProperties = {
   fontSize: 15, lineHeight: 1.65, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
 };
@@ -186,11 +147,14 @@ function DangerIcon() {
 
 function PromptBody({ req }: { req: PromptReq }) {
   const [text, setText] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
   function done(v: string | null) { req.resolve(v); advance(); }
   return (
     <>
       <div style={msgStyle}>{req.title}</div>
       <textarea
+        ref={inputRef}
         autoFocus value={text} rows={3} maxLength={500} placeholder={req.placeholder}
         onChange={e => setText(e.target.value)}
         style={{
@@ -211,116 +175,85 @@ export function DialogHost() {
   const req = useSyncExternalStore(subscribe, getSnapshot);
   // 确认/输入弹窗打开时锁住背后页面滚动（html+body 双锁，见 useScrollLock）。
   useScrollLock(req !== null);
-  const reduceMotion = Boolean(useReducedMotion());
-  // 138：常驻记录最近一次按下位置，供 captureTriggerPoint 取触发点（只读坐标，不拦截事件）。
-  // 419：同一监听顺带记录按下命中的交互元素，供 captureMorphTrigger 量触发 rect。
-  useEffect(() => {
-    function onPointerDown(e: PointerEvent) {
-      lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
-      noteMorphPointerDown(e);
-    }
-    window.addEventListener('pointerdown', onPointerDown, true);
-    return () => window.removeEventListener('pointerdown', onPointerDown, true);
-  }, []);
-  useEffect(() => {
-    if (!req) return;
-    const r = req;
-    function dismiss() {
-      if (r.kind === 'confirm' || r.kind === 'slide-confirm') r.resolve(false);
-      else if (r.kind === 'prompt') r.resolve(null);
-      else r.resolve();
-      advance();
-    }
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && r.kind !== 'prompt') dismiss(); }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [req]);
-  const r = req;
-  // 419：卡片呈现（变形/138 回退的量测与动画）由 MorphCard 自行处理，
-  // 这里只把入队时捕获的触发点与触发快照传下去，队列与确认逻辑不变。
+  // 退场动画期间仍显示上一条弹窗内容（open 已变 false、SDK 还在播出场动画），
+  // 动画播完（onOpenChangeComplete）再清空；下一条入队时直接换内容。
+  const [shown, setShown] = useState<Req | null>(req);
+  if (req && shown !== req) setShown(req);
 
-  function backdrop() {
-    if (!r || r.kind === 'prompt') return; // 输入型弹窗：点蒙层不丢已输入内容，只能点取消/确认
-    if (r.kind === 'confirm' || r.kind === 'slide-confirm') r.resolve(false);
+  const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
+
+  // SDK 的关闭都走 onOpenChange(false)：Close 件点按带 returnValue，
+  // Esc/点蒙层/Android 返回手势 returnValue 为空。prompt 设 dismissible={false}，
+  // Esc 与点蒙层都不会走到这里（只能点取消/确认，与旧行为一致）。
+  function dismiss(r: Req, returnValue: string | undefined) {
+    if (getSnapshot() !== r) return; // 已 resolve 过（滑动/输入按钮直接走了 advance），防重复
+    if (r.kind === 'confirm' || r.kind === 'slide-confirm') r.resolve(returnValue === 'confirm');
+    else if (r.kind === 'prompt') r.resolve(null);
     else r.resolve();
     advance();
   }
 
-  const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
-
   return (
-    <AnimatePresence initial={false}>
-      {r && (
-        <motion.div
-          key={r.id}
-          className={isAdminHost ? 'admin-dialog-overlay qz-ios26-dialog-overlay' : 'qz-ios26-dialog-overlay'}
-          style={overlayStyle}
-          onClick={backdrop}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          // 419：有触发快照时蒙层退场淡出与变形收回同长（300/200ms），
-          // 免得蒙层先透明把收回尾巴藏掉；无快照保持既有 180ms（reduced 0.01）。
-          exit={{
-            opacity: 0,
-            transition: {
-              duration: r.morph ? (reduceMotion ? 0.2 : 0.3) : (reduceMotion ? 0.01 : 0.18),
-              ease: [0.22, 1, 0.36, 1],
-            },
-          }}
-          transition={{ duration: reduceMotion ? 0.01 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <MorphCard
-            snapshot={r.morph}
-            originPoint={r.origin}
-            reduceMotion={reduceMotion}
-            className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card glass-dialog-host-card' : 'qz-ios26-dialog-card glass-dialog-host-card'}
-            style={cardStyle}
-            onClick={e => e.stopPropagation()}
-          >
-            {r.kind === 'prompt' ? (
-              <PromptBody key={r.id} req={r} />
-            ) : r.kind === 'slide-confirm' ? (
-              <>
-                {r.danger && <DangerIcon />}
-                <div style={msgStyle}>{r.message}</div>
-                <div style={{ marginTop: 18 }}>
-                  {/* LiquidGlass 第二批：滑动确认换成 GlassSlideToConfirm。
-                      阈值显式传 0.92，保留旧件 92% 的确认门（新件默认 0.9 会放宽）。
-                      危险态仍由上方的 DangerIcon + 文案标示，填充色不随 danger 变红。 */}
-                  <GlassSlideToConfirm
-                    label={r.confirmText}
-                    threshold={0.92}
-                    onConfirm={() => { r.resolve(true); advance(); }}
-                  />
-                </div>
-                <div style={rowStyle}>
-                  <button type="button" className={CANCEL_CLASS} style={CANCEL_STYLE}
-                    onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
-                </div>
-              </>
-            ) : r.kind === 'confirm' ? (
-              <>
-                {r.danger && <DangerIcon />}
-                <div style={msgStyle}>{r.message}</div>
-                <div style={rowStyle}>
-                  <button type="button" className={CANCEL_CLASS} style={CANCEL_STYLE}
-                    onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
-                  <button type="button" className={r.danger ? DANGER_CLASS : PRIMARY_CLASS}
-                    onClick={() => { r.resolve(true); advance(); }}>{r.confirmText}</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={msgStyle}>{r.message}</div>
-                <div style={rowStyle}>
-                  <button type="button" className={PRIMARY_CLASS}
-                    onClick={() => { r.resolve(); advance(); }}>{r.confirmText}</button>
-                </div>
-              </>
-            )}
-          </MorphCard>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <GlassDialog
+      open={req !== null}
+      onOpenChange={(open, details) => {
+        if (open || !shown) return;
+        dismiss(shown, details?.returnValue);
+      }}
+      onOpenChangeComplete={(open) => { if (!open) setShown(null); }}
+      dismissible={shown?.kind !== 'prompt'}
+    >
+      <GlassDialogContent
+        dim={0.6}
+        className={isAdminHost ? 'admin-dialog-card qz-ios26-dialog-card glass-dialog-host-card' : 'qz-ios26-dialog-card glass-dialog-host-card'}
+      >
+        {shown?.kind === 'prompt' ? (
+          <PromptBody key={shown.id} req={shown} />
+        ) : shown?.kind === 'slide-confirm' ? (
+          <>
+            {shown.danger && <DangerIcon />}
+            <div style={msgStyle}>{shown.message}</div>
+            <div style={{ marginTop: 18 }}>
+              {/* 液态玻璃第三批：滑动确认换成上游 GlassSlideToConfirm。
+                  阈值显式传 0.92，保留旧件 92% 的确认门（新件默认 0.9 会放宽）。
+                  危险态仍由上方的 DangerIcon + 文案标示，填充色不随 danger 变红。 */}
+              <GlassSlideToConfirm
+                threshold={0.92}
+                onConfirm={() => { shown.resolve(true); advance(); }}
+              >
+                {shown.confirmText}
+              </GlassSlideToConfirm>
+            </div>
+            <GlassDialogFooter>
+              <GlassDialogClose value="cancel" variant="quiet" className={CANCEL_CLASS} style={CANCEL_STYLE}>
+                {shown.cancelText}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </>
+        ) : shown?.kind === 'confirm' ? (
+          <>
+            {shown.danger && <DangerIcon />}
+            <div style={msgStyle}>{shown.message}</div>
+            <GlassDialogFooter>
+              <GlassDialogClose value="cancel" variant="quiet" className={CANCEL_CLASS} style={CANCEL_STYLE}>
+                {shown.cancelText}
+              </GlassDialogClose>
+              <GlassDialogClose value="confirm" variant={shown.danger ? 'destructive' : 'solid'} className={shown.danger ? DANGER_CLASS : PRIMARY_CLASS}>
+                {shown.confirmText}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </>
+        ) : shown ? (
+          <>
+            <div style={msgStyle}>{shown.message}</div>
+            <GlassDialogFooter>
+              <GlassDialogClose value="ok" variant="solid" className={PRIMARY_CLASS}>
+                {shown.confirmText}
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </>
+        ) : null}
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }

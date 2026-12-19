@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Command } from 'cmdk';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-// 全站搜索（第 3 批功能件）：pacocoursey/cmdk（MIT，GitHub 项目）承担
-// 命令面板的键盘导航（↑/↓/回车）、分组与选中态；数据查询/历史/跳转逻辑不变。
+// 全站搜索（第二批）：输入框与结果列表换成上游 liquid-glass 的 GlassSearch
+// （MIT），cmdk 命令面板退役。数据查询（5 路 RPC/表查，240ms 防抖）、
+// 历史记录、跳转逻辑不变。GlassSearch 的 query 在它内部，父组件只拿得到
+// onQueryChange；历史词与“带词打开”要写进框里，见下面 seedSearchField。
+import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from '../components/liquid-glass/glass-search';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { isInApp } from '../lib/installedApp';
@@ -33,7 +35,7 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
   const nav = useNavigate();
   const userId = useAuth().session?.user.id || 'guest';
   const historyKey = `qznb_search_history_v2:${userId}`;
-  const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [history, setHistory] = useState<string[]>(() => readHistory(historyKey));
@@ -42,15 +44,35 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
 
   useEffect(() => { setHistory(readHistory(historyKey)); }, [historyKey]);
 
+  /** 把词写进 GlassSearch 内部的输入框：它不暴露 initialQuery 入口，只能用
+      原生 setter + input 事件驱动它内部的受控输入（设置页搜索记录点进来
+      时要带词打开，点历史词时也要带词出结果）。写不进去时退回只改父组件
+      query（能拉数，但框里还是空的，属降级）。 */
+  function seedSearchField(value: string) {
+    const input = panelRef.current?.querySelector('input');
+    if (!input) { setQuery(value); return; }
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    if (setter) {
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      setQuery(value);
+    }
+    input.focus();
+  }
+
   useEffect(() => {
     if (!open) return;
-    inputRef.current?.focus();
+    // 打开即聚焦（原来 inputRef.focus 的行为）；带词打开时先把词写进框里。
+    if (initialQuery) seedSearchField(initialQuery);
+    else panelRef.current?.querySelector('input')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, onClose, initialQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -159,30 +181,61 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
   }
 
   function useHistory(value: string) {
-    setQuery(value);
-    inputRef.current?.focus();
+    // 只 setQuery 不够：GlassSearch 的 query 在它内部，历史词要写进框里才出结果。
+    seedSearchField(value);
+  }
+
+  const term = query.trim();
+  // 查到的结果按成员/动态/相册/公告分进 GlassSearch 的四个图层；value 到
+  // SearchResult 的映射留给 onAction 用（GlassSearch 只回传它自己的 item）。
+  const resultByValue = useRef(new Map<string, SearchResult>());
+  const layers = useMemo<GlassSearchLayer[]>(() => {
+    const map = new Map<string, SearchResult>();
+    const mark = { member: '人', post: '动', album: '册', notice: '告' } as const;
+    const defs: Array<{ key: SearchResult['kind']; label: string }> = [
+      { key: 'member', label: '成员' },
+      { key: 'post', label: '动态' },
+      { key: 'album', label: '相册' },
+      { key: 'notice', label: '公告' },
+    ];
+    const built = defs.map(({ key, label }) => {
+      const items: GlassSearchItem[] = results
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.kind === key)
+        .map(({ item, index }) => {
+          const value = `${key}:${index}`;
+          map.set(value, item);
+          return {
+            value,
+            label: item.title,
+            description: item.subtitle,
+            // 服务端已按关键词筛过；把当前词也放进 keywords，保证客户端 rank
+            // 不把服务端已命中的结果再筛掉（成员按用户名命中、动态关键词
+            // 在正文 66 字截断之外时，label 里没有这个词）。
+            keywords: term ? [term] : [],
+            icon: <span aria-hidden="true">{mark[key]}</span>,
+          } satisfies GlassSearchItem;
+        });
+      return { value: key, label, icon: <span aria-hidden="true">{mark[key]}</span>, items };
+    });
+    resultByValue.current = map;
+    return built;
+  }, [results, term]);
+
+  function handleSearchAction(item: GlassSearchItem) {
+    const result = resultByValue.current.get(item.value);
+    if (result) openResult(result);
   }
 
   if (!open) return null;
 
-  const groups: Array<{ key: SearchResult['kind']; label: string }> = [
-    { key: 'member', label: '成员' },
-    { key: 'post', label: '动态' },
-    { key: 'album', label: '相册' },
-    { key: 'notice', label: '公告' },
-  ];
-  const showHistory = query.trim().length < 2;
+  const showHistory = term.length < 2;
 
   return (
     <div className="kb3-search-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <Command
-        className="kb3-search-panel"
-        label="全局搜索"
-        shouldFilter={false}
-        loop
-      >
+      <div className="kb3-search-panel" ref={panelRef} role="dialog" aria-label="全局搜索">
         <div className="kb3-search-head">
           <div>
             <div className="kb3-search-eyebrow">全站搜索</div>
@@ -190,71 +243,35 @@ export default function GlobalSearch({ open, onClose, initialQuery = '' }: { ope
           </div>
           <button type="button" className="kb3-search-close" onClick={onClose} aria-label="关闭搜索">×</button>
         </div>
-        <label className="kb3-search-input-wrap">
-          <span aria-hidden="true">⌕</span>
-          <Command.Input
-            ref={inputRef}
-            value={query}
-            onValueChange={setQuery}
-            placeholder="搜索成员、动态、相册或公告"
-            autoComplete="off"
-            maxLength={80}
-          />
-          {query && <button type="button" className="kb3-search-clear" onClick={() => setQuery('')} aria-label="清空搜索">清空</button>}
-        </label>
-
-        <Command.List className="kb3-search-list" aria-live="polite">
-          {showHistory ? (
-            history.length ? (
-              <Command.Group className="kb3-search-group" heading="最近搜索">
-                <div className="kb3-search-chips">
-                  {history.map(item => (
-                    <button type="button" className="kb3-search-chip" key={item} onClick={() => useHistory(item)}>{item}</button>
-                  ))}
-                  <button type="button" className="kb3-search-chip clear" onClick={() => {
-                    setHistory([]);
-                    try { localStorage.removeItem(historyKey); } catch {}
-                  }}>清除记录</button>
-                </div>
-              </Command.Group>
-            ) : <p className="kb3-search-hint">输入至少两个字符，开始搜索全站内容。</p>
-          ) : (
-            <>
-              {loading && <Command.Loading><p className="kb3-search-hint">正在搜索…</p></Command.Loading>}
-              {!loading && failed && <p className="kb3-search-hint">暂时无法完成搜索，请检查网络后重试。</p>}
-              {!loading && !failed && results.length === 0 && (
-                <Command.Empty><p className="kb3-search-hint">没有找到匹配内容，试试其他关键词。</p></Command.Empty>
-              )}
-              {!loading && groups.map(group => {
-                const items = results.filter(item => item.kind === group.key);
-                if (!items.length) return null;
-                return (
-                  <Command.Group className="kb3-search-group" heading={group.label} key={group.key}>
-                    {items.map((item, index) => (
-                      <Command.Item
-                        className="kb3-search-item"
-                        key={group.key + item.target + index}
-                        value={`${group.key}-${index}-${item.title}`}
-                        onSelect={() => openResult(item)}
-                      >
-                        <span className="kb3-search-mark" aria-hidden="true">
-                          {group.key === 'member' ? '人' : group.key === 'post' ? '动' : group.key === 'album' ? '册' : '告'}
-                        </span>
-                        <span className="kb3-search-copy">
-                          <strong>{item.title}</strong>
-                          <small>{item.subtitle}</small>
-                        </span>
-                        <span className="kb3-search-arrow" aria-hidden="true">›</span>
-                      </Command.Item>
-                    ))}
-                  </Command.Group>
-                );
-              })}
-            </>
-          )}
-        </Command.List>
+        {showHistory && (history.length ? (
+          <div className="kb3-search-group">
+            <div style={{ padding: '10px 10px 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.04em', color: '#8e8e93' }}>最近搜索</div>
+            <div className="kb3-search-chips">
+              {history.map(item => (
+                <button type="button" className="kb3-search-chip" key={item} onClick={() => useHistory(item)}>{item}</button>
+              ))}
+              <button type="button" className="kb3-search-chip clear" onClick={() => {
+                setHistory([]);
+                try { localStorage.removeItem(historyKey); } catch {}
+              }}>清除记录</button>
+            </div>
+          </div>
+        ) : <p className="kb3-search-hint">输入至少两个字符，开始搜索全站内容。</p>)}
+        <GlassSearch
+          label="站内搜索"
+          placeholder="搜索成员、动态、相册或公告"
+          layers={layers}
+          onQueryChange={setQuery}
+          onAction={(item) => handleSearchAction(item)}
+          empty={term.length < 2
+            ? '输入至少两个字符，开始搜索全站内容。'
+            : loading ? '正在搜索…'
+            : failed ? '暂时无法完成搜索，请检查网络后重试。'
+            : '没有找到匹配内容，试试其他关键词。'}
+          className="w-full"
+        />
         <div className="kb3-search-foot">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
-      </Command>
+      </div>
     </div>
   );
 }

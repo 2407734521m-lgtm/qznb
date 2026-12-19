@@ -7,6 +7,7 @@ import IslandAlignOverlay from '../components/IslandAlignOverlay';
 import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
 import SponsorModal from '../components/SponsorModal';
 import ElasticSlider from '../components/fx/ElasticSlider';
+import { RangeSlider } from '../components/liquid-glass/controls/RangeSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { applyFontSize, readFontSize, type FontSize } from '../lib/fontSize';
 import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
@@ -134,6 +135,13 @@ export default function MeSettings() {
     el.style.transform = `translateX(calc(-50% + ${v.offsetX}px))`;
     const gap = islandPreviewGapRef.current;
     if (gap) gap.style.width = `${islandPreviewSensorWidth(v.width)}px`;
+  };
+  // 液态玻璃第二批：上游 RangeSlider 只有连续 onChange、没有松手提交事件；
+  // 预览/提交分离沿用 ElasticSlider 的口径（见 111 行注释）：拖动中只写
+  // 预览 DOM 与数值标签，松手/按键弹起/失焦时才 setPrefs 落盘（同值去重）。
+  const commitIslandOffsetX = () => {
+    const v = islandValsRef.current.offsetX;
+    if (v !== prefs.island.offsetX) setPrefs(old => ({ ...old, island: { ...old.island, offsetX: v } }));
   };
   // The preview pill shows the last song the island played (or a sample title
   // when nothing has played yet on this device), so it reads like the real
@@ -552,12 +560,24 @@ export default function MeSettings() {
                           <span className="qz-island-settings-preview-eq" aria-hidden="true"><i style={{ height: 5 }} /><i style={{ height: 10 }} /><i style={{ height: 7 }} /></span>
                         </span>
                       </div>
-                      <label className="qz-island-range">
+                      {/* 液态玻璃第二批：只换第 1 个滑杆（水平位置）。上游 RangeSlider
+                          没有松手提交事件，onChange 只做预览（写 islandValsRef +
+                          预览药丸 + 数值标签），提交走外层 label 的 pointerup /
+                          keyup / blur（与原来 ElasticSlider 的 onCommit 同口径，
+                          同值去重）；label="" + showValue={false} 藏掉它自带的
+                          标题/数值行，行里的标题与 <b> 数值仍由上面这行负责。 */}
+                      <label className="qz-island-range"
+                        onPointerUp={() => commitIslandOffsetX()}
+                        onKeyUp={() => commitIslandOffsetX()}
+                        onBlur={() => commitIslandOffsetX()}>
                         <span><span>水平位置</span><b ref={islandLabelRefs.offsetX}>{`${prefs.island.offsetX > 0 ? '+' : ''}${prefs.island.offsetX} px`}</b></span>
-                        <ElasticSlider min={-90} max={90} step={1} value={prefs.island.offsetX} ariaLabel="灵动岛水平位置"
-                          labelRef={islandLabelRefs.offsetX} formatLabel={value => `${value > 0 ? '+' : ''}${value} px`}
-                          onPreview={value => { islandValsRef.current.offsetX = value; applyIslandPreview(); }}
-                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, offsetX: value } }))} />
+                        <RangeSlider min={-90} max={90} step={1} value={prefs.island.offsetX} label="" showValue={false}
+                          onChange={value => {
+                            islandValsRef.current.offsetX = value;
+                            applyIslandPreview();
+                            const lab = islandLabelRefs.offsetX.current;
+                            if (lab) lab.textContent = `${value > 0 ? '+' : ''}${value} px`;
+                          }} />
                       </label>
                       <label className="qz-island-range">
                         <span><span>垂直位置</span><b ref={islandLabelRefs.offsetY}>{`${prefs.island.offsetY > 0 ? '+' : ''}${prefs.island.offsetY} px`}</b></span>

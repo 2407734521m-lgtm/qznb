@@ -3,6 +3,7 @@ import { useUserPreferences } from '../lib/useUserPreferences';
 import SettingsShell from '../components/SettingsShell';
 import OptionSheet from '../components/OptionSheet';
 import BellToggle from '../components/fx4/BellToggle';
+import { Switch } from '../components/liquid-glass/controls/Switch';
 
 type NotificationKey = 'comment' | 'like' | 'greeting' | 'notice' | 'feedback' | 'love_wall' | 'admin_message' | 'moderation' | 'friend_request' | 'message';
 const LABELS: Record<NotificationKey, string> = { comment: '评论与回复', like: '点赞提醒', greeting: '留言提醒', notice: '公告提醒', feedback: '反馈处理进度', love_wall: '表白墙提醒', admin_message: '管理员私信', moderation: '纪律处理通知', friend_request: '好友申请提醒', message: '私信提醒' };
@@ -28,8 +29,13 @@ export default function MeNotifySettings() {
       ))}
       <div className="qz-settings-subsection">
         <p><b>免打扰时段</b></p>
+        {/* 液态玻璃第二批：只换「免打扰总开关」这 1 个（BellToggle 退役到这
+            一行）。上游 Switch 不画文字标签，行里的文字仍由外层 label 提供
+            无障碍名称；onChange 直接给布尔值；on 色取品牌莓红 #B44355，
+            与原来 BellToggle 开启态同色。其余 10 个通知开关不动，避免同屏
+            多个玻璃面超标。 */}
         <label className="qz-sub-row"><span>启用未读角标免打扰</span>
-          <BellToggle checked={prefs.quietHours.enabled} onChange={e => setPrefs(old => ({ ...old, quietHours: { ...old.quietHours, enabled: e.target.checked } }))} ariaLabel="启用未读角标免打扰" />
+          <Switch checked={prefs.quietHours.enabled} onChange={checked => setPrefs(old => ({ ...old, quietHours: { ...old.quietHours, enabled: checked } }))} label="" color="#B44355" />
         </label>
         <div className="qz-sub-time-row"><span>开始时间</span>
           <OptionSheet title="开始时间" value={prefs.quietHours.start} options={TIME_OPTIONS} buttonText={prefs.quietHours.start}

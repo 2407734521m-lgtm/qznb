@@ -14,9 +14,9 @@ import ElectricBorder from '../components/fx4/ElectricBorder';
 import CRTWarp from '../components/fx4/CRTWarp';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
-import GlassInput from '../components/glass/GlassInput';
 import GlassButton from '../components/glass/GlassButton';
 import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
+import { GlassInput as LiquidGlassInput } from '../components/liquid-glass/glass-input';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import { reportLoginDevice } from '../lib/deviceFingerprint';
@@ -64,6 +64,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   const PRIVACY_POLICY_VERSION = '2026-11-07-v3';
   const [ident, setIdent] = useState(''); // 登录标识
   const [pw, setPw] = useState('');
+  const [showPw, setShowPw] = useState(false); // 密码可见切换（上游 GlassInput 没有内置显隐，用 end 槽放按钮）
   const [rememberDevice, setRememberDevice] = useState(false);
   const [usernameThrottled, setUsernameThrottled] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState('');
@@ -471,13 +472,24 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <p className="login-switch"><button onClick={() => { setVerifyEmail(null); setCode(''); setErr(''); }}>← 返回</button></p>
           </>) : mode === 'login' ? (<>
             <FloatField label="账号" value={ident} error={terr('ident', ident.trim() ? null : '请输入登录账号')}>
-              {/* LiquidGlass 第一批：账号框换成 GlassInput（浮动标签与报错仍由 FloatField 负责，不重复显示）。 */}
-              <GlassInput value={ident} onChange={v => { setIdent(v); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" />
+              {/* 液态玻璃第二批：账号框换成上游 liquid-glass 的 GlassInput（旧
+                  glass/GlassInput 退役；浮动标签与报错仍由 FloatField 负责，
+                  不重复显示；w-full 沿用原来满宽，清空按钮文案改中文）。 */}
+              <LiquidGlassInput value={ident} onValueChange={v => { setIdent(v); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" clearLabel="清空账号" className="w-full" />
             </FloatField>
             <FloatField label="密码" value={pw} error={terr('pwLogin', pw ? null : '请输入密码')}>
               <InputGlow error={!!terr('pwLogin', pw ? null : '请输入密码')}>
-                <PasswordField disabled={codeSent} value={pw} onChange={setPw} onBlur={touch('pwLogin')} placeholder="密码" autoComplete="current-password"
-                  onKeyDown={e => e.key === 'Enter' && doLogin()} />
+                {/* 液态玻璃第二批：密码框也换成上游 GlassInput（旧 PasswordField
+                    退役）。上游没有内置显隐切换，显隐按钮放进 end 槽，文案与
+                    aria 与原来 PasswordField 一致；清空水滴对密码框没用，关掉；
+                    回车登录、disabled、InputGlow 红光与 FloatField 报错都不动。 */}
+                <LiquidGlassInput value={pw} onValueChange={setPw} onBlur={touch('pwLogin')}
+                  type={showPw ? 'text' : 'password'} placeholder="密码" autoComplete="current-password"
+                  aria-label="密码" clearable={false} disabled={codeSent}
+                  onKeyDown={e => e.key === 'Enter' && doLogin()} className="w-full"
+                  end={<button type="button" className="password-reveal" onClick={() => setShowPw(v => !v)}
+                    aria-label={showPw ? '隐藏密码' : '显示密码'} aria-pressed={showPw} disabled={codeSent}>
+                    {showPw ? '隐藏' : '显示'}</button>} />
               </InputGlow>
             </FloatField>
             {err && <p className="err">{err}</p>}

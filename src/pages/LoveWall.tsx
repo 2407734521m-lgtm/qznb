@@ -26,7 +26,8 @@ import TextRevealCard from '../components/fx4/TextRevealCard';
 import StackCards, { type StackCardItem } from '../components/fx/StackCards';
 import { openPhotoGallery } from '../components/photoGallery';
 import { stripRichText } from '../lib/richText';
-import { GlassTabs } from '../components/liquid-glass';
+import { GlassTabs, GlassActionButton } from '../components/liquid-glass';
+import { Checkbox } from '../components/liquid-glass/controls/Checkbox';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -401,9 +402,12 @@ export default function LoveWall() {
   async function publish() {
     if (!session) return;
     const text = content.trim();
-    if (text.length < 2 || text.length > 500) { setFormErr('内容请填写 2–500 个字。'); return; }
+    // 液态玻璃第二批：校验失败改抛错（原来直接 return）。发布按钮已换成上游
+    // GlassActionButton，它的约定是“抛错=失败”；直接 return 会被按钮当成成功、
+    // 闪一下“已发布”。formErr 文案照常由这里写，按钮只多显示一个失败态。
+    if (text.length < 2 || text.length > 500) { setFormErr('内容请填写 2–500 个字。'); throw new Error('内容请填写 2–500 个字。'); }
     const blockMsg = await moderationBlockMessage(`${recipientLabel || ''} ${text}`, 'love');
-    if (blockMsg) { setFormErr(blockMsg); return; }
+    if (blockMsg) { setFormErr(blockMsg); throw new Error(blockMsg); }
     setBusy(true); setFormErr('');
     const uploaded: { path: string; kind: 'image' | 'video' }[] = [];
     let attachmentsCommitted = false;
@@ -590,8 +594,18 @@ export default function LoveWall() {
 
     <div style={{ display: 'flex', gap: 8, margin: '16px 2px 14px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button onClick={() => setMine(false)} style={mine ? ghost : segOn}>全部心意</button>
-        <button onClick={() => setMine(true)} style={mine ? segOn : ghost}>我的投稿</button>
+        {/* 液态玻璃第二批：「全部心意 / 我的投稿」换 GlassTabs（切换逻辑不变，
+            仍是 setMine；右侧「列表/抽卡浏览」那组不动，避免同屏两组 tab 玻璃）。 */}
+        <GlassTabs
+          aria-label="切换投稿范围"
+          size="lg"
+          value={mine ? 'mine' : 'all'}
+          onValueChange={(v) => setMine(v === 'mine')}
+          options={[
+            { value: 'all', label: '全部心意' },
+            { value: 'mine', label: '我的投稿' },
+          ]}
+        />
       </div>
       <div role="tablist" aria-label="浏览方式" style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 4, borderRadius: 999, background: '#f1f3f6', border: '1px solid #e8ebf0' }}>
         <button type="button" role="tab" aria-selected={viewMode === 'list'} onClick={() => setViewMode('list')} style={tabStyle(viewMode === 'list')}>列表浏览</button>
@@ -797,19 +811,24 @@ export default function LoveWall() {
           </div>
           <div style={{ fontSize: 11.5, color: '#8a93a1', marginTop: 6 }}>照片最多 9 张（单张不超过 10MB，发之前会自动压缩），视频最多 3 个（单个不超过 50MB）</div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,video/3gpp" multiple hidden onChange={onPickFiles} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '14px 0 4px' }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#202632' }}>匿名发布</div>
-              <div style={{ fontSize: 12, color: '#606673', marginTop: 2, lineHeight: 1.5 }}>{anon ? '开启：墙上显示为「匿名同学」，不显示你的名字' : '关闭：墙上会显示你的名字'}</div>
-            </div>
-            <button type="button" role="switch" aria-checked={anon} aria-label="匿名发布" onClick={() => setAnon(v => !v)}
-              style={{ flex: '0 0 auto', width: 46, height: 26, borderRadius: 999, border: 0, padding: 2, cursor: 'pointer', background: anon ? '#202632' : '#d8dde6', transition: 'background .15s' }}>
-              <span style={{ display: 'block', width: 22, height: 22, borderRadius: '50%', background: '#fff', transform: anon ? 'translateX(20px)' : 'translateX(0)', transition: 'transform .15s' }} />
-            </button>
-          </div>
+          {/* 液态玻璃第二批：匿名开关换成上游 Checkbox（原来是手写 role="switch"
+              的 pill 按钮；行为不变，仍是 anon 布尔切换）。行容器由 div 改成
+              label，与设置页的开关行同款：点行文字也能切换，复选框的无障碍
+              名称就取行里的「匿名发布」文字。 */}
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '14px 0 4px', cursor: 'pointer' }}>
+            <span>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#202632' }}>匿名发布</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#606673', marginTop: 2, lineHeight: 1.5 }}>{anon ? '开启：墙上显示为「匿名同学」，不显示你的名字' : '关闭：墙上会显示你的名字'}</span>
+            </span>
+            <Checkbox checked={anon} onChange={setAnon} />
+          </label>
           <div style={{ margin: '6px 0 12px', fontSize: 12, color: '#606673', lineHeight: 1.6 }}>开关默认按个人中心的隐私设置（表白墙隐藏姓名），每次发帖都能单独改；只影响新帖子。</div>
           {formErr && <p role="status" style={{ color: '#b3261e', fontSize: 12, lineHeight: 1.6 }}>{formErr}</p>}
-          <PulsatingButton onClick={publish} disabled={busy} style={{ width: '100%', padding: '11px 18px' }}>{busy ? '提交中…' : '发布'}</PulsatingButton>
+          {/* 液态玻璃第二批：发布按钮换成上游 GlassActionButton（PulsatingButton
+              只留给上方的「写表白」入口）。publish() 失败抛错、成功后表单即关闭，
+              按钮只做呈现；先发后审逻辑不动。 */}
+          <GlassActionButton pendingLabel="提交中…" successLabel="已发布" errorLabel="发布失败"
+            className="w-full justify-center" disabled={busy} onAction={publish}>发布</GlassActionButton>
         </section>
       </div>
     )}
@@ -835,5 +854,3 @@ function LoveMediaGrid({ items }: { items: MediaItem[] }) {
 
 const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', border: '1px solid #dfe3ea', background: '#fff', color: '#202124', padding: '11px 12px', borderRadius: 12, outline: 'none', font: 'inherit', fontSize: 13 };
 const primary: React.CSSProperties = { border: 0, borderRadius: 999, padding: '11px 18px', background: '#202632', color: '#fff', fontWeight: 800, cursor: 'pointer' };
-const ghost: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 16px', minHeight: 40, background: 'rgba(120,120,128,.12)', color: '#1c1c1e', cursor: 'pointer', fontSize: 12.5, fontWeight: 600 };
-const segOn: React.CSSProperties = { border: 0, borderRadius: 999, padding: '9px 16px', minHeight: 40, background: '#007aff', color: '#fff', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, boxShadow: '0 6px 16px rgba(0,122,255,.28)' };

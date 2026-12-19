@@ -24,6 +24,7 @@ import LinkDialog from '../components/LinkDialog';
 import GlassSearch from '../components/glass/GlassSearch';
 import { formatTodayZh, renderRichText, shortenUrlForDisplay, stripRichText, unwrapRichText, INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE } from '../lib/richText';
 import OptionSheet from '../components/OptionSheet';
+import { GlassSelect } from '../components/liquid-glass/glass-select';
 import DisappearingCustomDialog, { formatDisappearingDuration } from '../components/DisappearingCustomDialog';
 import type { ChatMessage } from '../types/message';
 import { useUserPreferences } from '../lib/userPreferences';
@@ -4054,13 +4055,17 @@ function ChatInner() {
                 </span>
                 <span className="im-profile-setting-label">消失的私信</span>
                 <span className="im-profile-setting-meta">
-                  <OptionSheet
-                    value={disappearingOptionValue(disappearingMode, disappearingSeconds)}
-                    title="消失的私信"
-                    buttonText={disappearingButtonLabel(disappearingMode, disappearingSeconds)}
-                    buttonStyle={{ color: '#83909c', fontSize: 11, padding: 0 }}
+                  {/* 液态玻璃第二批：消失时长下拉换成上游 GlassSelect（写字台那处
+                      图标按钮与格式栏里的 @ 提及下拉不动）。label 传空串、行里
+                      已有“消失的私信”标题，空 label 用 Chat.polish.css 藏掉；
+                      选项与保存逻辑（saveDisappearingOption，含自定义时间）不动。 */}
+                  <GlassSelect
+                    className="im-disappearing-select"
+                    label=""
+                    placeholder="选择消失规则"
                     options={DISAPPEARING_OPTIONS}
-                    onChange={value => void saveDisappearingOption(value)}
+                    value={disappearingOptionValue(disappearingMode, disappearingSeconds)}
+                    onValueChange={(v) => { if (v) void saveDisappearingOption(v); }}
                   />
                 </span>
               </div>

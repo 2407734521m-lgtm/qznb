@@ -25,7 +25,7 @@ import PostMedia from './PostMedia';
 import BlurFade from './fx3/BlurFade';
 import FxLoader from './fx3/FxLoader';
 import FreeFxLoader from './fx6/loaders/FreeFxLoaders';
-import GlassActionButton from './glass/GlassActionButton';
+import { GlassActionButton } from './liquid-glass';
 import CardStack from './fx3/CardStack';
 import type { CardStackItem } from './fx3/CardStack';
 import { blurFadeDelay } from './fx3/fx3Helpers';
@@ -1152,12 +1152,16 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
           <button className="ghost" onClick={() => fref.current?.click()}>{img ? (isFeed ? '重新选图' : '已选图片 ✓') : '＋ 图片 / 视频'}</button>
           <input ref={fref} type="file" accept="image/*,video/*" hidden onChange={e => setImg(e.target.files?.[0] ?? null)} />
           <div className="sp" style={{ flex: 1 }} />
-          {/* LiquidGlass 第一批：发布按钮换成 GlassActionButton（自带 idle/pending/success 状态机，
-              publish() 按 Promise<boolean> 返回结果；原 StatefulButton 状态机随之退役）。 */}
+          {/* 液态玻璃第二批：发布按钮换成上游 liquid-glass 的 GlassActionButton
+              （旧 glass/GlassActionButton 退役）。publish() 以 false 表示校验失败、
+              不抛错，而上游约定“抛错=失败”，这里把 false 转成抛错再交给按钮，
+              否则校验失败也会闪一下“已发布”；成功/失败的 toast 与 err 文案仍由
+              publish() 自己负责，按钮只做呈现。 */}
           <GlassActionButton
-            label="发布" pendingLabel="发布中…" successLabel="已发布" errorLabel="发布失败"
-            resetAfter={2000} disabled={busy} onAction={publish}
-          />
+            pendingLabel="发布中…" successLabel="已发布" errorLabel="发布失败"
+            resetAfter={2000} disabled={busy}
+            onAction={async () => { const ok = await publish(); if (!ok) throw new Error('发布失败'); }}
+          >发布</GlassActionButton>
         </div>
         {isFeed && img && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: '#5b6472' }}>

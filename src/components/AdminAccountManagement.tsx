@@ -105,6 +105,32 @@ function parseCsvText(text: string): string[][] {
 // wo55-068 导出超过该条数时先用站内 confirmDialog 确认一次。
 const EXPORT_COUNT_CONFIRM_LIMIT = 200;
 
+// wo55-097 批量社区禁言的统一时长选项：与 AdminMemberModeration 的
+// DURATION_OPTIONS 同值同文案，只做社区禁言一种类型，不放宽权限。
+const BATCH_MUTE_DURATION_OPTIONS = [
+  { value: '1', label: '1 小时' },
+  { value: '24', label: '24 小时' },
+  { value: '72', label: '3 天' },
+  { value: '168', label: '7 天' },
+  { value: 'unlimited', label: '长期，直到手动解除' },
+] as const;
+
+// wo55-098 批量解禁先读每人的生效限制：admin_member_moderation 返回的
+// actions 里只要这一条最小形状，解禁按 action id 逐条调 RPC。
+type BatchModerationAction = {
+  id: string;
+  action_type: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+// wo55-099 批量禁言/解禁的失败名单条目：成员名 + 原因。
+type BatchModFail = { name: string; reason: string };
+type BatchModResult = {
+  kind: 'mute' | 'unmute';
+  success: number;
+  fails: BatchModFail[];
+};
+
 export default function AdminAccountManagement({
   me, isSuper, setMsg, extQ = '',
 }: { me: string; isSuper: boolean; setMsg: (message: string) => void; extQ?: string }) {
@@ -127,6 +153,10 @@ export default function AdminAccountManagement({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [batchBusy, setBatchBusy] = useState(false);
+  // wo55-097/098 批量禁言/解禁：统一时长 + 统一禁言原因 + 逐条执行结果。
+  const [batchMuteDuration, setBatchMuteDuration] = useState('24');
+  const [batchMuteReason, setBatchMuteReason] = useState('');
+  const [batchModResult, setBatchModResult] = useState<BatchModResult | null>(null);
   // wo55-067 导入校验预览：只做前端校验与预览，不写库、不调写入 RPC。
   const [importResult, setImportResult] = useState<ImportValidation | null>(null);
   // wo55-081 导入写入模式开关：dry 干跑只校验预览；real 正式导入逐行生成邀请码。
@@ -213,6 +243,103 @@ export default function AdminAccountManagement({
     }
     setBatchBusy(false); setSelected(new Set()); await load();
     setMsg('批量' + verb + '完成：成功 ' + success + ' 个，失败 ' + failed + ' 个。');
+  }
+
+  // wo55-099 批量禁言/解禁失败名单：写法沿用 AdminReviewCenter 的
+  // failDetail（成员名 + 原因，最多列 10 条，其余只计条数）。
+  function batchModFailDetail(fails: BatchModFail[]): string {
+    if (!fails.length) return '';
+    const shown = fails.slice(0, 10).map(f => `${f.name}：${f.reason}`).join('\n');
+    const extra = fails.length > 10 ? `\n另有 ${fails.length - 10} 条失败未列出。` : '';
+    return `\n失败名单：\n${shown}${extra}`;
+  }
+
+  // wo55-097 成员批量社区禁言：只复用现有 admin_apply_member_moderation，
+  // 类型固定 community_mute，统一时长 + 统一原因（至少 8 字，沿用单人
+  // 禁言的校验文案）；执行前站内二次确认，入口只对超管开放。
+  async function batchMute() {
+    if (!isSuper) return setMsg('批量禁言仅限超级管理员操作。');
+    const targets = filtered.filter(account => selected.has(account.id) && account.role === 'member' && account.id !== me);
+    if (!targets.length) return setMsg('没有可批量禁言的选中成员。');
+    const reason = batchMuteReason.trim();
+    if (reason.length < 8) {
+      setMsg('请填写至少 8 个字的处理原因。');
+      return;
+    }
+    const durationLabel = BATCH_MUTE_DURATION_OPTIONS.find(o => o.value === batchMuteDuration)?.label ?? '';
+    if (!(await confirmDialog(`确认对选中的 ${targets.length} 位成员执行社区禁言（${durationLabel}）吗？禁言期间不可发布动态、评论与留言。`, { danger: true, confirmText: '确认批量禁言' }))) return;
+    setBatchBusy(true);
+    let success = 0;
+    const fails: BatchModFail[] = [];
+    for (const account of targets) {
+      const { error } = await supabase.rpc('admin_apply_member_moderation', {
+        p_target_user_id: account.id,
+        p_action_type: 'community_mute',
+        p_reason: reason,
+        p_duration_hours: batchMuteDuration === 'unlimited' ? undefined : Number(batchMuteDuration),
+      });
+      if (error) fails.push({ name: account.display_name || account.username, reason: adminErrorMessage(error) });
+      else success++;
+    }
+    setBatchBusy(false);
+    setBatchModResult({ kind: 'mute', success, fails });
+    setSelected(new Set());
+    setMsg(`批量禁言完成：成功 ${success} 个，失败 ${fails.length} 个。${batchModFailDetail(fails)}`);
+  }
+
+  // wo55-098 成员批量解禁：先逐人读 admin_member_moderation 找出当前
+  // 生效中的社区禁言（解禁 RPC 要按 action id 调，没有现成禁言的记一条
+  // 失败原因、不当作成功），再逐条调 admin_revoke_member_moderation；
+  // 解除原因统一由站内 promptDialog 一次填写（至少 8 字，同单人解禁口径）。
+  async function batchUnmute() {
+    if (!isSuper) return setMsg('批量解禁仅限超级管理员操作。');
+    const targets = filtered.filter(account => selected.has(account.id) && account.role === 'member' && account.id !== me);
+    if (!targets.length) return setMsg('没有可批量解禁的选中成员。');
+    if (!(await confirmDialog(`确认批量解除选中的 ${targets.length} 位成员的社区禁言吗？只解除当前生效中的社区禁言，其他类型限制不动。`, { confirmText: '确认批量解禁' }))) return;
+    const reason = await promptDialog('填写解除原因（至少 8 个字）', { placeholder: '说明为什么批量解除社区禁言' });
+    if (!reason || reason.trim().length < 8) {
+      setMsg('未解禁：请填写至少 8 个字的解除原因。');
+      return;
+    }
+    const cleanReason = reason.trim();
+    setBatchBusy(true);
+    let success = 0;
+    const fails: BatchModFail[] = [];
+    for (const account of targets) {
+      const label = account.display_name || account.username;
+      const { data, error: loadError } = await supabase.rpc('admin_member_moderation', { p_target_user_id: account.id });
+      if (loadError) {
+        fails.push({ name: label, reason: adminErrorMessage(loadError) });
+        continue;
+      }
+      const payload = data as unknown as { actions?: BatchModerationAction[] };
+      const now = Date.now();
+      const active = (payload?.actions ?? []).filter(action =>
+        action.action_type === 'community_mute'
+        && !action.revoked_at
+        && (!action.expires_at || Date.parse(action.expires_at) > now));
+      if (!active.length) {
+        fails.push({ name: label, reason: '当前没有生效中的社区禁言' });
+        continue;
+      }
+      let ok = true;
+      for (const action of active) {
+        const { error } = await supabase.rpc('admin_revoke_member_moderation', {
+          p_action_id: action.id,
+          p_reason: cleanReason,
+        });
+        if (error) {
+          fails.push({ name: label, reason: adminErrorMessage(error) });
+          ok = false;
+          break;
+        }
+      }
+      if (ok) success++;
+    }
+    setBatchBusy(false);
+    setBatchModResult({ kind: 'unmute', success, fails });
+    setSelected(new Set());
+    setMsg(`批量解禁完成：成功 ${success} 个，失败 ${fails.length} 个。${batchModFailDetail(fails)}`);
   }
 
   function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected') {
@@ -690,6 +817,44 @@ export default function AdminAccountManagement({
         <button type="button" className="mini ghost" disabled={batchBusy} onClick={() => void exportSelectedJson()}>导出已选 JSON</button>
         <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchSetJoined(true)}>批量恢复</button>
         <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void batchSetJoined(false)}>批量暂停权限</button>
+        {/* wo55-097/098 批量禁言/解禁：只对超管显示，入口门控与单人「纪律管理」一致。 */}
+        {isSuper && <div style={{ flexBasis: '100%', borderTop: '1px solid rgba(43,33,19,.12)', paddingTop: 10, marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>批量禁言 / 解禁（仅社区禁言）</div>
+          <div className="admin-pro-actions-row" style={{ marginTop: 0 }}>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>统一时长</span>
+            <OptionSheet title="禁言时长" value={batchMuteDuration} options={[...BATCH_MUTE_DURATION_OPTIONS]}
+              onChange={setBatchMuteDuration}
+              buttonText={BATCH_MUTE_DURATION_OPTIONS.find(o => o.value === batchMuteDuration)?.label ?? '24 小时'}
+              buttonStyle={{ minHeight: 36 }} />
+          </div>
+          <textarea value={batchMuteReason} onChange={e => setBatchMuteReason(e.target.value.slice(0, 500))} rows={2} maxLength={500}
+            disabled={batchBusy} placeholder="统一禁言原因（至少 8 个字；解禁时另填解除原因）"
+            style={{ width: '100%', boxSizing: 'border-box', marginTop: 6 }} />
+          <div className="admin-pro-actions-row">
+            <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void batchMute()}>批量禁言</button>
+            <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchUnmute()}>批量解禁</button>
+            <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>{batchMuteReason.trim().length}/500 字</span>
+          </div>
+        </div>}
+      </div>}
+      {/* wo55-099 批量禁言/解禁结果汇总：成功/失败数 + 失败名单（成员名 + 原因）。 */}
+      {batchModResult && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 13, fontWeight: 750 }}>
+          {batchModResult.kind === 'mute' ? '批量禁言' : '批量解禁'}结果：成功 {batchModResult.success} 个 · 失败 {batchModResult.fails.length} 个
+        </div>
+        {batchModResult.fails.length > 0 ? (
+          <div style={{ maxHeight: 200, overflow: 'auto', marginTop: 6 }}>
+            {batchModResult.fails.map((fail, i) => (
+              <div key={fail.name + '-' + i} className="admin-pro-detail-row">
+                <span>{fail.name}</span>
+                <span style={{ color: '#b0404f' }}>{fail.reason}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="admin-pro-panel-note" style={{ margin: '6px 0 0' }}>全部成功，没有失败。</p>
+        )}
+        <button type="button" className="mini ghost" style={{ marginTop: 9 }} onClick={() => setBatchModResult(null)}>清除结果</button>
       </div>}
       {importResult && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
         <div style={{ fontSize: 13, fontWeight: 750 }}>导入校验预览：{importResult.fileName}</div>
@@ -763,6 +928,22 @@ export default function AdminAccountManagement({
 
     {loading && rows.length === 0 && <p className="admin-pro-empty">正在读取账号信息…</p>}
     {!loading && filtered.length === 0 && <p className="admin-pro-empty">没有找到符合条件的账号。</p>}
+
+    {/* wo55-097 本页全选：勾选本页全部可操作成员（普通成员、非本人），
+        与上方「选择本页」按钮同口径；卡片列表没有表头，此处即全选入口。 */}
+    {shown.some(account => account.role === 'member' && account.id !== me) && <label className="admin-pro-actions-row" style={{ cursor: 'pointer' }}>
+      <input type="checkbox" aria-label="全选本页成员"
+        checked={shown.filter(account => account.role === 'member' && account.id !== me).every(account => selected.has(account.id))}
+        onChange={event => {
+          const ids = shown.filter(account => account.role === 'member' && account.id !== me).map(account => account.id);
+          setSelected(current => {
+            const next = new Set(current);
+            if (event.target.checked) ids.forEach(id => next.add(id)); else ids.forEach(id => next.delete(id));
+            return next;
+          });
+        }} />
+      <span style={{ fontSize: 12.5 }}>全选本页（{shown.filter(account => account.role === 'member' && account.id !== me).length} 位可操作成员）</span>
+    </label>}
 
     {shown.map((r) => <article key={r.id} className="admin-pro-panel" style={{ opacity: r.joined ? 1 : .72 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>

@@ -7,6 +7,7 @@ import { mut, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import OptionSheet from './OptionSheet';
 import DateTimeField from './DateTimeField';
+import AdminDateTimePicker, { defaultScheduleISO } from './AdminDateTimePicker';
 import AdminStatCard from './admin-pro/AdminStatCard';
 import './BroadcastPopup.css';
 
@@ -247,6 +248,16 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const [localTemplatePick, setLocalTemplatePick] = useState('');
   const [nowPublishing, setNowPublishing] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // wo55-103~105 公告批量操作：勾选 + 批量撤回/改定时 + 结果汇总。
+  const [selectedBroadcastIds, setSelectedBroadcastIds] = useState<number[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [batchStartAt, setBatchStartAt] = useState('');
+  const [batchSummary, setBatchSummary] = useState<{
+    title: string; ok: number;
+    failed: { name: string; reason: string }[];
+    skipped: { name: string; reason: string }[];
+  } | null>(null);
   const [releases, setReleases] = useState<Release[]>([]);
   const [releaseId, setReleaseId] = useState('');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
@@ -695,6 +706,70 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     void load();
   }
 
+  // wo55-103/105 批量撤回：执行前站内二次确认；逐条调与单条撤回相同的
+  // 更新（revoked=true），不新造 RPC、不放宽权限；不可撤回的行跳过并说明。
+  async function batchRevoke() {
+    const rows = list.filter(r => selectedBroadcastIds.includes(r.id));
+    if (!rows.length) { setMsg('先勾选要撤回的公告'); return; }
+    const ok = await confirmDialog(`批量撤回已选的 ${rows.length} 条公告？只对进行中/待发布的生效，已撤回/已过期的会跳过。`, { confirmText: '批量撤回', danger: true });
+    if (!ok) return;
+    setBatchBusy(true);
+    setBatchSummary(null);
+    let done = 0;
+    const failed: { name: string; reason: string }[] = [];
+    const skipped: { name: string; reason: string }[] = [];
+    for (const row of rows) {
+      if (!isBatchRevocable(row)) { skipped.push({ name: broadcastName(row), reason: stateOf(row) }); continue; }
+      const { error } = await supabase.from('admin_broadcasts').update({ revoked: true }).eq('id', row.id);
+      if (error) { failed.push({ name: broadcastName(row), reason: adminErrorMessage(error) }); continue; }
+      await alog('broadcast_revoke', { id: row.id, kind: row.kind });
+      done += 1;
+    }
+    setBatchBusy(false);
+    setSelectedBroadcastIds([]);
+    setBatchSummary({ title: '批量撤回', ok: done, failed, skipped });
+    setMsg(`批量撤回完成：成功 ${done} 条，失败 ${failed.length} 条，跳过 ${skipped.length} 条`);
+    void load();
+  }
+
+  // wo55-104 打开批量改定时面板：默认取下一小时整点（站内 AdminDateTimePicker 的默认时间）。
+  function openBatchReschedule() {
+    if (!selectedBroadcastIds.length) { setMsg('先勾选要改定时的公告'); return; }
+    setBatchStartAt(defaultScheduleISO());
+    setRescheduleOpen(true);
+  }
+
+  // wo55-104/105 批量改定时：执行前站内二次确认；逐条改 starts_at，
+  // 只对待发布的生效，其余跳过并说明。
+  async function batchReschedule() {
+    const rows = list.filter(r => selectedBroadcastIds.includes(r.id));
+    if (!rows.length) { setMsg('先勾选要改定时的公告'); return; }
+    if (!batchStartAt) { setMsg('先选统一发布时间'); return; }
+    const at = new Date(batchStartAt);
+    if (isNaN(at.getTime()) || at.getTime() <= Date.now()) { setMsg('发布时间要晚于现在'); return; }
+    const ok = await confirmDialog(`把已选的 ${rows.length} 条公告统一改到 ${fmtStart(at.toISOString())} 发布？只对待发布的生效，其余会跳过。`, { confirmText: '确认改定时' });
+    if (!ok) return;
+    setBatchBusy(true);
+    setBatchSummary(null);
+    const iso = at.toISOString();
+    let done = 0;
+    const failed: { name: string; reason: string }[] = [];
+    const skipped: { name: string; reason: string }[] = [];
+    for (const row of rows) {
+      if (!isScheduled(row)) { skipped.push({ name: broadcastName(row), reason: stateOf(row) }); continue; }
+      const { error } = await supabase.from('admin_broadcasts').update({ starts_at: iso }).eq('id', row.id);
+      if (error) { failed.push({ name: broadcastName(row), reason: adminErrorMessage(error) }); continue; }
+      await alog('broadcast_reschedule', { id: row.id, kind: row.kind, starts_at: iso });
+      done += 1;
+    }
+    setBatchBusy(false);
+    setSelectedBroadcastIds([]);
+    setRescheduleOpen(false);
+    setBatchSummary({ title: '批量改定时', ok: done, failed, skipped });
+    setMsg(`批量改定时完成：成功 ${done} 条，失败 ${failed.length} 条，跳过 ${skipped.length} 条`);
+    void load();
+  }
+
   async function toggleDetail(row: BroadcastRow) {
     if (expanded === row.id) { setExpanded(null); return; }
     setExpanded(row.id);
@@ -808,6 +883,26 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-086 待发布判定：starts_at 在未来且未撤回。
   function isScheduled(row: BroadcastRow): boolean {
     return !row.revoked && !!row.starts_at && new Date(row.starts_at).getTime() > nowMs;
+  }
+
+  // wo55-103 可批量撤回：进行中/待发布（未撤回且未过期）才生效，其余跳过。
+  function isBatchRevocable(row: BroadcastRow): boolean {
+    if (row.revoked) return false;
+    if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) return false;
+    return true;
+  }
+
+  function broadcastName(row: BroadcastRow): string {
+    return row.title || KIND_LABEL[row.kind] || '（无标题）';
+  }
+
+  // wo55-103 勾选：单条切换 / 全选本页（列表只拉最近 30 条，全选即本页全部）。
+  function toggleBroadcastSelect(id: number) {
+    setSelectedBroadcastIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }
+  function toggleBroadcastAll() {
+    setSelectedBroadcastIds(prev =>
+      list.length > 0 && list.every(r => prev.includes(r.id)) ? [] : list.map(r => r.id));
   }
 
   function countText(row: BroadcastRow): string {
@@ -1069,6 +1164,58 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <AdminStatCard label="已过期" value={stateCounts.expired} unit="条" hint="过期后不再展示" />
           <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
         </div>
+        {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}
+        {list.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={list.every(r => selectedBroadcastIds.includes(r.id))}
+                onChange={toggleBroadcastAll}
+                aria-label="全选本页公告"
+              />
+              全选本页
+            </label>
+            <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>已选 {selectedBroadcastIds.length} 条</span>
+            {selectedBroadcastIds.length > 0 && (
+              <>
+                <button type="button" className="mini ghost" disabled={batchBusy} onClick={() => void batchRevoke()}>批量撤回</button>
+                <button type="button" className="mini ghost" disabled={batchBusy} onClick={openBatchReschedule}>批量改定时</button>
+                <button type="button" className="mini ghost" onClick={() => { setSelectedBroadcastIds([]); setRescheduleOpen(false); }}>取消选择</button>
+              </>
+            )}
+          </div>
+        )}
+        {/* wo55-104 批量改定时面板：站内 AdminDateTimePicker 选统一发布时间（北京时间）。 */}
+        {rescheduleOpen && selectedBroadcastIds.length > 0 && (
+          <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', margin: '8px 0', background: '#fff' }}>
+            <p style={{ ...mut, margin: '0 0 8px' }}>批量改定时：把已选 {selectedBroadcastIds.length} 条待发布公告统一改到下面这个时间发布（北京时间），其余状态的会跳过。</p>
+            <AdminDateTimePicker value={batchStartAt} onChange={setBatchStartAt} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <button type="button" className="mini" disabled={batchBusy} onClick={() => void batchReschedule()}>确认改定时</button>
+              <button type="button" className="mini ghost" onClick={() => setRescheduleOpen(false)}>取消</button>
+            </div>
+          </div>
+        )}
+        {/* wo55-105 批量操作结果汇总：成功/失败数 + 失败名单（标题+原因）+ 跳过的行。 */}
+        {batchSummary && (
+          <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', margin: '8px 0', background: '#fff' }}>
+            <strong style={{ fontSize: 13, color: 'rgba(0,0,0,0.88)' }}>
+              {batchSummary.title}结果：成功 {batchSummary.ok} 条
+              {batchSummary.failed.length > 0 ? ` · 失败 ${batchSummary.failed.length} 条` : ''}
+              {batchSummary.skipped.length > 0 ? ` · 跳过 ${batchSummary.skipped.length} 条` : ''}
+            </strong>
+            {batchSummary.failed.map((f, i) => (
+              <p key={`wo55-105-fail-${i}`} style={{ ...mut, margin: '4px 0 0' }}>失败：{f.name} —— {f.reason}</p>
+            ))}
+            {batchSummary.skipped.map((s, i) => (
+              <p key={`wo55-105-skip-${i}`} style={{ ...mut, margin: '4px 0 0' }}>跳过：{s.name} —— {s.reason}</p>
+            ))}
+            <div style={{ marginTop: 6 }}>
+              <button type="button" className="mini ghost" onClick={() => setBatchSummary(null)}>关闭</button>
+            </div>
+          </div>
+        )}
         {list.length === 0 && <p className="admin-pro-empty">还没有发过广播弹窗。</p>}
         {list.map(row => {
           // wo55-086/087 每行现算一次：待发布才有「立即发布」按钮；有 starts_at 就显示倒计时。
@@ -1077,6 +1224,14 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           return (
           <div key={row.id} className="admin-pro-feedback-item">
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              {/* wo55-103 行多选勾选。 */}
+              <input
+                type="checkbox"
+                checked={selectedBroadcastIds.includes(row.id)}
+                onChange={() => toggleBroadcastSelect(row.id)}
+                aria-label={`选择公告 ${broadcastName(row)}`}
+                style={{ alignSelf: 'center' }}
+              />
               <strong style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)' }}>{row.title || '（无标题）'}</strong>
               <span className={['admin-pro-status-pill', statePill(row)].join(' ')}>{stateOf(row)}</span>
               <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>

@@ -12,6 +12,7 @@ import AdminPageHeader from './admin-pro/AdminPageHeader';
 import { applyFontSize, readFontSize, FONT_SIZES, type FontSize } from '../lib/fontSize';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
+import { confirmDialog } from '../lib/dialog';
 import { ensureFxScrollPause } from './fx/scrollPause';
 import './dg/dg.css';
 
@@ -236,6 +237,10 @@ export default function AdminWorkspace({
   const [recentIds, setRecentIds] = useState<string[]>(() => {
     try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string').slice(0, 5) : []; } catch { return []; }
   });
+  // wo55-112：最近搜索词（与 qznb-admin-recent 最近访问分开存，只存查询词）。
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent-searches') || '[]'); return Array.isArray(value) ? value.filter((term): term is string => typeof term === 'string').slice(0, 8) : []; } catch { return []; }
+  });
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
@@ -380,6 +385,11 @@ export default function AdminWorkspace({
   useEffect(() => {
     try { localStorage.setItem('qznb-admin-recent', JSON.stringify(recentIds)); } catch { /* storage may be disabled */ }
   }, [recentIds]);
+
+  // wo55-112：最近搜索词持久化（最多 8 条，去重、最新在前）。
+  useEffect(() => {
+    try { localStorage.setItem('qznb-admin-recent-searches', JSON.stringify(recentSearches)); } catch { /* storage may be disabled */ }
+  }, [recentSearches]);
 
   useEffect(() => {
     try { localStorage.setItem('qznb-admin-sidebar-collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* storage may be disabled */ }
@@ -779,7 +789,22 @@ export default function AdminWorkspace({
     setRecentIds(previous => [id, ...previous.filter(value => value !== id)].slice(0, 5));
   }
 
+  // wo55-112：记一条最近搜索（去重、最新在前、最多 8 条；不足 2 字不记，
+  // 与记录搜索的触发口径一致）。只在用户执行搜索时调用，不在输入时记。
+  function recordRecentSearch(term: string) {
+    const value = term.trim();
+    if (value.length < 2) return;
+    setRecentSearches(previous => [value, ...previous.filter(item => item !== value)].slice(0, 8));
+  }
+
+  // wo55-113：清空最近搜索（站内确认；只清搜索记录，不动最近访问）。
+  async function clearRecentSearches() {
+    if (!(await confirmDialog('确定要清空最近搜索吗？只清除搜索记录，不影响最近访问。', { confirmText: '清空' }))) return;
+    setRecentSearches([]);
+  }
+
   function choose(id: string) {
+    recordRecentSearch(query);
     recordRecent(id);
     const href = ADMIN_EXTERNAL_LINKS[id];
     if (href) {
@@ -904,6 +929,8 @@ export default function AdminWorkspace({
       setActiveIndex(index => Math.max(index - 1, 0));
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      // wo55-112：回车执行搜索时记一条最近搜索。
+      recordRecentSearch(query);
       if (commandActions[activeIndex]) commandActions[activeIndex].run();
       else if (recordResults[activeIndex - commandActions.length]) {
         chooseRecord(recordResults[activeIndex - commandActions.length]);
@@ -1202,12 +1229,24 @@ export default function AdminWorkspace({
             <p style={{ margin: 0, padding: '8px 16px 0', fontSize: 12, color: '#7a6a55' }}>
               / 搜索 · Ctrl/⌘ K 搜索 · g 字母跳页 · Alt+数字开收藏 · ? 帮助
             </p>
+            {/* wo55-112/113：最近搜索 chips（点一个词即重新执行该搜索）+ 一键清空。 */}
+            {recentSearches.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="最近搜索">
+                <span style={{ fontSize: 12, color: '#7a6a55' }}>最近搜索</span>
+                {recentSearches.map(term => (
+                  <button key={term} type="button" className="admin-pro-chip"
+                    onClick={() => { setQuery(term); setActiveIndex(0); commandInput.current?.focus(); }}>{term}</button>
+                ))}
+                <button type="button" className="mini ghost" onClick={() => void clearRecentSearches()}>清空</button>
+              </div>
+            )}
             <div className="admin-command-results">
               {commandActions.map((item, index) => (
                 <button type="button" key={item.id}
                   className={['admin-command-result', index === activeIndex ? 'is-active' : ''].join(' ')}
                   onMouseEnter={() => setActiveIndex(index)}
-                  onClick={item.run}>
+                  // wo55-112：点快捷动作同样是一次搜索执行，记一条最近搜索。
+                  onClick={() => { recordRecentSearch(query); item.run(); }}>
                   <span className="admin-command-result-icon"><AdminIcon name="opsStudio" size={16} /></span>
                   <span className="admin-command-result-copy"><strong>{item.label}</strong><small>{item.group} · {item.description}</small></span>
                   <AdminIcon name="chevron" size={15} />

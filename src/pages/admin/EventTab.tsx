@@ -28,6 +28,14 @@ function statusLabel(r: SignupRow) {
   return r.checked_in_at ? '已签到' : '已报名';
 }
 
+// wo55-108 报名名单状态筛选口径：与上面 statusLabel 一致（已取消按 status，
+// 已签到按 checked_in_at，其余为已报名）。
+type SignupFilterKey = 'all' | 'registered' | 'checked_in' | 'cancelled';
+function signupStatusKey(r: SignupRow): Exclude<SignupFilterKey, 'all'> {
+  if (r.status === 'cancelled') return 'cancelled';
+  return r.checked_in_at ? 'checked_in' : 'registered';
+}
+
 // 活动状态（satwikgeddada/event-hub 的活动列表结构思路，MIT，只借页面
 // 结构、不搬代码与 Firebase 后端）：已结束按有效结束时间判定
 //（ends_at 为空的旧活动回落到 event_at，不编造已结束状态）；未到结束
@@ -81,6 +89,15 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [openId, setOpenId] = useState<number | null>(null);
   const [signupData, setSignupData] = useState<Record<number, SignupData>>({});
   const [busyKey, setBusyKey] = useState('');
+  // wo55-106~108 报名批量签到/取消签到 + 状态筛选。
+  const [selectedSignups, setSelectedSignups] = useState<string[]>([]);
+  const [signupFilter, setSignupFilter] = useState<SignupFilterKey>('all');
+  const [signupBatchBusy, setSignupBatchBusy] = useState(false);
+  const [signupBatchResult, setSignupBatchResult] = useState<{
+    title: string; ok: number;
+    failed: { name: string; reason: string }[];
+    skipped: { name: string; reason: string }[];
+  } | null>(null);
 
   async function loadCounts() {
     const { data } = await supabase.from('event_regs').select('event_id,status,checked_in_at');
@@ -111,6 +128,10 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   async function toggleOpen(eventId: number) {
     if (openId === eventId) { setOpenId(null); return; }
     setOpenId(eventId);
+    // wo55-106~108 换活动时清空上一个活动的勾选、筛选与批量结果。
+    setSelectedSignups([]);
+    setSignupFilter('all');
+    setSignupBatchResult(null);
     if (!signupData[eventId]) {
       setBusyKey('load-' + eventId);
       await fetchSignups(eventId);
@@ -129,6 +150,56 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     await fetchSignups(eventId);
     loadCounts();
     setMsg(row.checked_in_at ? '已取消签到' : '已签到');
+  }
+
+  // wo55-106 批量签到 / wo55-107 批量取消签到：执行前站内二次确认；逐条调
+  // admin_event_checkin（取消签到是同一 RPC 的 p_checked=false 反向调用，
+  // 与上面单条 toggleCheckin 一致），不新造 RPC；已取消报名的人不参与，
+  // 已是目标状态的跳过并在结果里说明。
+  async function batchCheckin(eventId: number, checked: boolean) {
+    const data = signupData[eventId];
+    if (!data) return;
+    const rows = (data.signups ?? []).filter(r => selectedSignups.includes(r.profile_id));
+    if (!rows.length) { setMsg('先勾选要操作的报名人'); return; }
+    const action = checked ? '批量签到' : '批量取消签到';
+    const ok = await confirmDialog(
+      `${action}已选的 ${rows.length} 人？${checked ? '已经签到的人会跳过' : '还没签到的人会跳过'}，已取消报名的人不参与。`,
+      { confirmText: action },
+    );
+    if (!ok) return;
+    setSignupBatchBusy(true);
+    setSignupBatchResult(null);
+    let done = 0;
+    const failed: { name: string; reason: string }[] = [];
+    const skipped: { name: string; reason: string }[] = [];
+    for (const row of rows) {
+      const name = row.display_name || row.username || '成员';
+      if (row.status === 'cancelled') { skipped.push({ name, reason: '已取消报名' }); continue; }
+      if (checked && row.checked_in_at) { skipped.push({ name, reason: '已签到' }); continue; }
+      if (!checked && !row.checked_in_at) { skipped.push({ name, reason: '未签到' }); continue; }
+      const { error } = await supabase.rpc('admin_event_checkin', {
+        p_event_id: eventId, p_profile_id: row.profile_id, p_checked: checked,
+      });
+      if (error) { failed.push({ name, reason: adminErrorMessage(error) }); continue; }
+      done += 1;
+    }
+    setSignupBatchBusy(false);
+    setSelectedSignups([]);
+    setSignupBatchResult({ title: action, ok: done, failed, skipped });
+    setMsg(`${action}完成：成功 ${done} 人，失败 ${failed.length} 人，跳过 ${skipped.length} 人`);
+    await fetchSignups(eventId);
+    loadCounts();
+  }
+
+  // wo55-106 报名勾选：单条切换 / 全选当前筛选下的名单。
+  function toggleSignupSelect(profileId: string) {
+    setSelectedSignups(prev => prev.includes(profileId) ? prev.filter(x => x !== profileId) : [...prev, profileId]);
+  }
+  function toggleSignupAll(filtered: SignupRow[]) {
+    setSelectedSignups(prev =>
+      filtered.length > 0 && filtered.every(r => prev.includes(r.profile_id))
+        ? prev.filter(id => !filtered.some(r => r.profile_id === id))
+        : [...new Set([...prev, ...filtered.map(r => r.profile_id)])]);
   }
 
   async function exportCsv(e: any) {
@@ -212,6 +283,10 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const rows: EventRow[] = list.map(e => ({ ...e, statusKey: eventStatusKey(e) }));
   const openEvent = openId != null ? list.find(e => e.id === openId) ?? null : null;
   const openData = openId != null ? signupData[openId] : undefined;
+  // wo55-108 报名名单按状态筛选后的行（筛选只影响展示，不改数据）。
+  const filteredSignups = (openData?.signups ?? []).filter(
+    r => signupFilter === 'all' || signupStatusKey(r) === signupFilter,
+  );
 
   return (
     <div>
@@ -322,6 +397,64 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                 <p style={{ ...mut, margin: '8px 0 0' }}>
                   报名 {openData.stats.registered} 人 · 已签到 {openData.stats.checked_in} 人 · 已取消 {openData.stats.cancelled} 人
                 </p>
+                {/* wo55-108 报名名单状态筛选 chips：点选即筛，不用原生 select。 */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按报名状态筛选">
+                  {([
+                    ['all', `全部 ${(openData.signups ?? []).length}`],
+                    ['registered', `已报名 ${(openData.signups ?? []).filter(r => signupStatusKey(r) === 'registered').length}`],
+                    ['checked_in', `已签到 ${(openData.signups ?? []).filter(r => signupStatusKey(r) === 'checked_in').length}`],
+                    ['cancelled', `已取消 ${(openData.signups ?? []).filter(r => signupStatusKey(r) === 'cancelled').length}`],
+                  ] as [SignupFilterKey, string][]).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={signupFilter === key ? 'mini' : 'mini ghost'}
+                      aria-pressed={signupFilter === key}
+                      onClick={() => setSignupFilter(key)}
+                    >{label}</button>
+                  ))}
+                </div>
+                {/* wo55-106/107 报名批量操作栏：勾选后出现批量签到 / 批量取消签到。 */}
+                {(openData.signups ?? []).length > 0 && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredSignups.length > 0 && filteredSignups.every(r => selectedSignups.includes(r.profile_id))}
+                        onChange={() => toggleSignupAll(filteredSignups)}
+                        aria-label="全选当前筛选的报名人"
+                      />
+                      全选当前筛选
+                    </label>
+                    <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>已选 {selectedSignups.length} 人</span>
+                    {selectedSignups.length > 0 && (
+                      <>
+                        <button type="button" className="mini ghost" disabled={signupBatchBusy} onClick={() => void batchCheckin(openEvent.id, true)}>批量签到</button>
+                        <button type="button" className="mini ghost" disabled={signupBatchBusy} onClick={() => void batchCheckin(openEvent.id, false)}>批量取消签到</button>
+                        <button type="button" className="mini ghost" onClick={() => setSelectedSignups([])}>取消选择</button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {/* wo55-106/107 批量签到结果汇总：成功/失败数 + 失败名单（姓名+原因）+ 跳过的人。 */}
+                {signupBatchResult && (
+                  <div style={{ border: '1px solid rgba(0,0,0,.15)', borderRadius: 10, padding: '10px', marginTop: 10, background: '#fff' }}>
+                    <strong style={{ fontSize: 13, color: 'rgba(0,0,0,0.88)' }}>
+                      {signupBatchResult.title}结果：成功 {signupBatchResult.ok} 人
+                      {signupBatchResult.failed.length > 0 ? ` · 失败 ${signupBatchResult.failed.length} 人` : ''}
+                      {signupBatchResult.skipped.length > 0 ? ` · 跳过 ${signupBatchResult.skipped.length} 人` : ''}
+                    </strong>
+                    {signupBatchResult.failed.map((f, i) => (
+                      <p key={`wo55-106-fail-${i}`} style={{ ...mut, margin: '4px 0 0' }}>失败：{f.name} —— {f.reason}</p>
+                    ))}
+                    {signupBatchResult.skipped.map((s, i) => (
+                      <p key={`wo55-106-skip-${i}`} style={{ ...mut, margin: '4px 0 0' }}>跳过：{s.name} —— {s.reason}</p>
+                    ))}
+                    <div style={{ marginTop: 6 }}>
+                      <button type="button" className="mini ghost" onClick={() => setSignupBatchResult(null)}>关闭</button>
+                    </div>
+                  </div>
+                )}
                 <div className="admin-pro-inline-editor">
                   <input
                     value={capEdits[openEvent.id] ?? (openEvent.capacity != null ? String(openEvent.capacity) : '')}
@@ -348,6 +481,18 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                 <div style={{ marginTop: 10 }}>
                   <AdminProTable<SignupRow>
                     columns={[
+                      // wo55-106 报名多选勾选。
+                      {
+                        key: 'select', label: '',
+                        render: r => (
+                          <input
+                            type="checkbox"
+                            checked={selectedSignups.includes(r.profile_id)}
+                            onChange={() => toggleSignupSelect(r.profile_id)}
+                            aria-label={`选择 ${r.display_name || r.username || '成员'}`}
+                          />
+                        ),
+                      },
                       { key: 'name', label: '姓名', render: r => <strong>{r.display_name || r.username || '成员'}</strong> },
                       { key: 'username', label: '用户名', render: r => <span>{r.username ? `@${r.username}` : '—'}</span> },
                       {
@@ -368,11 +513,11 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                         ) : <span style={mut}>—</span>,
                       },
                     ]}
-                    rows={openData.signups ?? []}
+                    rows={filteredSignups}
                     rowKey={r => r.profile_id}
                     searchKeys={r => `${r.display_name ?? ''} ${r.username ?? ''}`}
                     searchPlaceholder="搜索报名人…"
-                    emptyText="还没有人报名"
+                    emptyText={signupFilter === 'all' ? '还没有人报名' : '这个状态下没有报名人'}
                     ariaLabel="报名名单"
                   />
                 </div>

@@ -57,6 +57,12 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [pageSize, setPageSize] = useState<20 | 50 | 'all'>(20);
   // wo55-019 正文展开状态：逐条受控，展开/收起全部按钮批量改写本页条目。
   const [bodyExpanded, setBodyExpanded] = useState<Record<string, boolean>>({});
+  // wo55-114：仅看管理员发送。notifications 表没有 actor/来源/批量标识列
+  // （见 database.types.ts 与 drift baseline 迁移）；核对全部写路径后，
+  // 'notice' 仅由管理员群发 RPC admin_send_notification_campaign 写入，
+  // 'admin_message' 仅由管理员私信 RPC 写入，前端没有任何直接 insert，
+  // 因此按 type ∈ ('notice', 'admin_message') 区分管理员定向发送。
+  const [adminOnly, setAdminOnly] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,6 +107,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     all: rows.length,
     unread: rows.filter(n => !n.is_read).length,
     read: rows.filter(n => n.is_read).length,
+    // wo55-114：管理员定向发送条数（群发 notice + 管理员私信 admin_message）。
+    adminSent: rows.filter(n => n.type === 'notice' || n.type === 'admin_message').length,
   }), [rows]);
 
   // wo55-013 各类型数量（从现有 typeLabels 派生，未分类单计）。
@@ -196,6 +204,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       if (archivedIds.includes(String(n.id))) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
+      // wo55-114：仅管理员发送（群发 notice + 管理员私信 admin_message）。
+      if (adminOnly && n.type !== 'notice' && n.type !== 'admin_message') return false;
       if (typeFilter !== 'all') {
         if (typeFilter === '__unknown__') {
           if (n.type && n.type in typeLabels) return false;
@@ -218,10 +228,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly]);
 
   // wo55-016 切换筛选或排序后回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize]);
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -421,6 +431,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         ] as const).map(([v, label, count]) => <button key={v} type="button"
           className={['admin-pro-chip', filter === v ? 'is-active' : ''].join(' ')}
           aria-pressed={filter === v} onClick={() => setFilter(v)}>{label} {count}</button>)}
+        {/* wo55-114：仅管理员发送（群发通知 + 管理员私信，见上方字段核对注释）。 */}
+        <button type="button"
+          className={['admin-pro-chip', adminOnly ? 'is-active' : ''].join(' ')}
+          aria-pressed={adminOnly} onClick={() => setAdminOnly(value => !value)}>仅管理员发送 {counts.adminSent}</button>
       </div>
       {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">

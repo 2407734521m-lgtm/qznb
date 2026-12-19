@@ -96,6 +96,29 @@ function loadLocalTemplatesFromStorage(): LocalBroadcastTemplate[] {
 function persistLocalTemplates(next: LocalBroadcastTemplate[]) {
   try { localStorage.setItem(LOCAL_TEMPLATE_KEY, JSON.stringify(next)); } catch { /* 存不下只影响本地模板，不拦发布 */ }
 }
+// wo55-121 公告草稿箱：编辑中的未发内容（与 wo55-084 模板不同：模板是
+// 固定文案，草稿是某次编辑到一半的表单快照），只存这台设备的浏览器
+//（localStorage），不调任何后端写接口；恢复时把表单字段填回编辑区。
+const BROADCAST_DRAFT_KEY = 'qz-broadcast-drafts';
+type BroadcastDraft = {
+  id: string; name: string; kind: string; title: string; body: string;
+  button_label: string; audience: string; visual_style: string; options_text: string;
+  createdAt: string;
+};
+function loadBroadcastDraftsFromStorage(): BroadcastDraft[] {
+  try {
+    const raw = localStorage.getItem(BROADCAST_DRAFT_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((d): d is BroadcastDraft =>
+      !!d && typeof d === 'object' && typeof (d as BroadcastDraft).id === 'string'
+      && typeof (d as BroadcastDraft).name === 'string');
+  } catch { return []; }
+}
+function persistBroadcastDrafts(next: BroadcastDraft[]) {
+  try { localStorage.setItem(BROADCAST_DRAFT_KEY, JSON.stringify(next)); } catch { /* 存不下只影响草稿，不拦发布 */ }
+}
 // Pro 重做：广播是发布流（模板 → 发布表单 → 记录与回执），版式借
 // novuhq/novu 的广播模板与发送记录（约 40.5k stars）+ refinedev/refine
 // 的详情展开（约 36.1k stars）：模板面板 + 发布表单面板 + 顶部四卡汇总
@@ -258,6 +281,11 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     failed: { name: string; reason: string }[];
     skipped: { name: string; reason: string }[];
   } | null>(null);
+  // wo55-121 公告草稿箱（localStorage，见文件顶部类型与存取函数）。
+  const [drafts, setDrafts] = useState<BroadcastDraft[]>(() => loadBroadcastDraftsFromStorage());
+  // wo55-123/124 广播历史筛选：按类型 + 按标题关键词，前端过滤，不改查询。
+  const [historyKind, setHistoryKind] = useState('all');
+  const [historyTitleQuery, setHistoryTitleQuery] = useState('');
   const [releases, setReleases] = useState<Release[]>([]);
   const [releaseId, setReleaseId] = useState('');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
@@ -527,6 +555,99 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setLocalTemplates(next);
     persistLocalTemplates(next);
     setMsg('已恢复内置模板');
+  }
+
+  // wo55-121 存草稿：把当前表单快照（类型/标题/正文/按钮文字/可见范围/
+  // 样式/投票选项）存进 localStorage，不调后端；标题正文都空时不存。
+  // 起名用站内输入框，重名覆盖前站内确认（与 wo55-084 本地模板同口径）。
+  async function saveDraft() {
+    if (!title.trim() && !body.trim()) { setMsg('标题和正文都为空，没什么可存为草稿的。'); return; }
+    const name = await promptDialog('给这份草稿起个名字', { placeholder: '例如：周末活动通知草稿', confirmText: '保存草稿' });
+    if (!name?.trim()) return;
+    const trimmed = name.trim();
+    const existing = drafts.find(d => d.name === trimmed);
+    if (existing) {
+      const ok = await confirmDialog(`已有同名草稿「${trimmed}」，保存会覆盖它，确定覆盖吗？`, { confirmText: '覆盖保存', danger: true });
+      if (!ok) return;
+      const next = drafts.map(d => d.name === trimmed
+        ? { ...d, kind, title: title.trim(), body: body.trim(), button_label: buttonLabel.trim() || '知道了', audience, visual_style: visualStyle, options_text: optionsText, createdAt: new Date().toISOString() }
+        : d);
+      setDrafts(next);
+      persistBroadcastDrafts(next);
+      setMsg(`草稿「${trimmed}」已覆盖保存`);
+      return;
+    }
+    const draft: BroadcastDraft = {
+      id: `draft-${Date.now()}`, name: trimmed, kind, title: title.trim(), body: body.trim(),
+      button_label: buttonLabel.trim() || '知道了', audience, visual_style: visualStyle,
+      options_text: optionsText, createdAt: new Date().toISOString(),
+    };
+    const next = [draft, ...drafts];
+    setDrafts(next);
+    persistBroadcastDrafts(next);
+    setMsg(`草稿「${trimmed}」已保存，在下方草稿箱里可恢复或删除`);
+  }
+
+  // wo55-121 恢复草稿：把快照填回编辑区（指定成员名单与发布时间不入草稿，
+  // 与模板同口径）；恢复后仍可改，改完再发布或再存草稿。
+  function applyDraft(id: string) {
+    const d = drafts.find(x => x.id === id);
+    if (!d) return;
+    if (KIND_LABEL[d.kind]) setKind(d.kind);
+    if (AUDIENCE_LABEL[d.audience]) setAudience(d.audience);
+    if (d.kind === 'app_update') { setAudience('app'); setVisualStyle('update'); }
+    else if (VISUAL_STYLE_LABEL[d.visual_style]) setVisualStyle(d.visual_style);
+    setTitle(d.title ?? '');
+    setBody(d.body ?? '');
+    setButtonLabel(d.button_label || '知道了');
+    setOptionsText(d.options_text ?? '');
+    setMsg(`已恢复草稿「${d.name}」到编辑区`);
+  }
+
+  // wo55-121 删除草稿：站内确认，只删本机草稿，不动已发布公告。
+  async function deleteDraft(id: string) {
+    const d = drafts.find(x => x.id === id);
+    if (!d) return;
+    const ok = await confirmDialog(`删除草稿「${d.name}」？删掉后不能恢复。`, { confirmText: '删除', danger: true });
+    if (!ok) return;
+    const next = drafts.filter(x => x.id !== id);
+    setDrafts(next);
+    persistBroadcastDrafts(next);
+    setMsg('草稿已删除');
+  }
+
+  // wo55-123/124 广播历史前端过滤：类型 + 标题关键词；导出 CSV 也以它为准。
+  const filteredHistoryList = useMemo(() => {
+    const q = historyTitleQuery.trim().toLocaleLowerCase();
+    return list.filter(row =>
+      (historyKind === 'all' || row.kind === historyKind)
+      && (!q || (row.title || '').toLocaleLowerCase().includes(q)));
+  }, [list, historyKind, historyTitleQuery]);
+
+  // wo55-124 导出当前筛选的广播历史为 CSV：时间、类型、标题、可见范围、状态。
+  function exportHistoryCsv() {
+    if (!filteredHistoryList.length) {
+      setMsg('当前筛选没有可导出的广播历史。');
+      return;
+    }
+    const exportRows = [
+      ['发布时间', '类型', '标题', '可见范围', '状态'],
+      ...filteredHistoryList.map(row => [
+        new Date(row.created_at).toLocaleString(),
+        KIND_LABEL[row.kind] ?? row.kind,
+        row.title || '（无标题）',
+        AUDIENCE_LABEL[row.audience] ?? row.audience,
+        stateOf(row),
+      ]),
+    ];
+    const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-broadcast-history-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出 ${filteredHistoryList.length} 条广播历史记录。`);
   }
 
   const load = useCallback(async () => {
@@ -901,8 +1022,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setSelectedBroadcastIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
   function toggleBroadcastAll() {
+    // wo55-123 全选本页只选当前筛选出的历史，不把筛掉的行也勾上。
     setSelectedBroadcastIds(prev =>
-      list.length > 0 && list.every(r => prev.includes(r.id)) ? [] : list.map(r => r.id));
+      filteredHistoryList.length > 0 && filteredHistoryList.every(r => prev.includes(r.id)) ? [] : filteredHistoryList.map(r => r.id));
   }
 
   function countText(row: BroadcastRow): string {
@@ -1012,6 +1134,36 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                 <span style={{ flex: 1 }} />
                 <button type="button" className="mini ghost" onClick={() => applyLocalTemplate(t.id)}>选用</button>
                 <button type="button" className="mini ghost" onClick={() => void deleteLocalTemplate(t.id)}>删除</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* wo55-121 公告草稿箱：编辑中的未发内容存在本机浏览器，不占服务器、
+          不调后端；恢复到编辑区后仍可改，改完再发布或再存草稿。 */}
+      <div className="admin-pro-panel" style={{ marginTop: 12 }}>
+        <div className="admin-pro-panel-head">
+          <div>
+            <h3 className="admin-pro-panel-title">公告草稿箱</h3>
+            <p className="admin-pro-panel-sub">
+              正在编辑还没发布的公告可以先存为草稿（只存在这台设备的浏览器里）。恢复会把类型、标题、正文、按钮文字、可见范围、样式和投票选项填回下面的发布表单。
+            </p>
+          </div>
+          <span className="admin-pro-panel-count">共 {drafts.length} 份草稿</span>
+        </div>
+        {drafts.length === 0 ? (
+          <p className="admin-pro-empty" style={{ margin: 0 }}>还没有草稿。在下面把公告填好，点「存为草稿」即可。</p>
+        ) : (
+          <div>
+            {drafts.map(d => (
+              <div key={d.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
+                <strong>{d.name}</strong>
+                <span style={{ color: '#7a6a55' }}>{KIND_LABEL[d.kind] ?? d.kind} · {d.title || '（无标题）'}</span>
+                {d.createdAt && <span style={{ color: '#7a6a55' }}>{new Date(d.createdAt).toLocaleDateString()} 保存</span>}
+                <span style={{ flex: 1 }} />
+                <button type="button" className="mini ghost" onClick={() => applyDraft(d.id)}>恢复到编辑区</button>
+                <button type="button" className="mini ghost" onClick={() => void deleteDraft(d.id)}>删除</button>
               </div>
             ))}
           </div>
@@ -1147,6 +1299,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             {busy ? '发布中…' : whenMode === 'later' ? '预约发布' : '发布'}
           </button>
           <button type="button" className="mini ghost" onClick={openPreview}>预览效果</button>
+          {/* wo55-121 存草稿：只存本机，不调后端、不发布。 */}
+          <button type="button" className="mini ghost" onClick={() => void saveDraft()}>存为草稿</button>
         </div>
       </div>
 
@@ -1156,7 +1310,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <h3 className="admin-pro-panel-title">发布记录与回执</h3>
             <p className="admin-pro-panel-sub">点「看回执名单」展开投票票数、触达记录与逐人回执；撤回后还没看到的成员就不会再收到。</p>
           </div>
-          <span className="admin-pro-panel-count">共 {list.length} 条</span>
+          <span className="admin-pro-panel-count">共 {filteredHistoryList.length} 条{filteredHistoryList.length !== list.length ? `（全部 ${list.length} 条）` : ''}</span>
         </div>
         <div className="admin-pro-stat-grid">
           <AdminStatCard label="进行中" value={stateCounts.active} unit="条" hint="成员下一轮同步时看到" />
@@ -1164,13 +1318,37 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <AdminStatCard label="已过期" value={stateCounts.expired} unit="条" hint="过期后不再展示" />
           <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
         </div>
+        {/* wo55-123/124 广播历史筛选：按类型（站内 OptionSheet）+ 按标题关键词检索；
+            只做前端过滤，不改查询；导出 CSV 以当前筛选结果为准。 */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
+          <OptionSheet
+            value={historyKind}
+            options={[{ value: 'all', label: '全部类型' }, ...KIND_OPTIONS]}
+            onChange={setHistoryKind}
+            buttonText={historyKind === 'all' ? '全部类型' : KIND_LABEL[historyKind] ?? historyKind}
+            title="按类型筛选"
+            buttonStyle={SHEET_BTN}
+          />
+          <input
+            style={{ ...inputStyle, width: 200, maxWidth: '100%' }}
+            value={historyTitleQuery}
+            onChange={e => setHistoryTitleQuery(e.target.value)}
+            maxLength={60}
+            placeholder="按标题关键词检索"
+            aria-label="按标题关键词检索广播历史"
+          />
+          <button type="button" className="mini ghost" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
+          {(historyKind !== 'all' || historyTitleQuery.trim()) && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); }}>清除筛选</button>
+          )}
+        </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}
-        {list.length > 0 && (
+        {filteredHistoryList.length > 0 && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
               <input
                 type="checkbox"
-                checked={list.every(r => selectedBroadcastIds.includes(r.id))}
+                checked={filteredHistoryList.every(r => selectedBroadcastIds.includes(r.id))}
                 onChange={toggleBroadcastAll}
                 aria-label="全选本页公告"
               />
@@ -1217,7 +1395,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           </div>
         )}
         {list.length === 0 && <p className="admin-pro-empty">还没有发过广播弹窗。</p>}
-        {list.map(row => {
+        {list.length > 0 && filteredHistoryList.length === 0 && <p className="admin-pro-empty">当前筛选没有符合条件的广播。</p>}
+        {filteredHistoryList.map(row => {
           // wo55-086/087 每行现算一次：待发布才有「立即发布」按钮；有 starts_at 就显示倒计时。
           const scheduled = isScheduled(row);
           const cd = countdownText(row);
@@ -1386,7 +1565,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
                   {body.trim() && <div style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.88)', marginTop: 3, lineHeight: 1.5 }}>{body.trim()}</div>}
                 </div>
                 <button type="button" onClick={() => setPreview(false)} style={{ ...SHEET_BTN, background: '#ec4899', color: '#fff', borderColor: '#ec4899', flexShrink: 0 }}>{kind === 'popup' ? (buttonLabel.trim() || '知道了') : '查看'}</button>
-                <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览，仅预览效果，不会真的发送、不会记录任何回执。</p>
+                <p style={{ ...mut, margin: 0, width: '100%', textAlign: 'center' }}>横幅形态预览；点下方「确认发送」才会正式发布，关闭只关预览。</p>
               </div>
             ) : (
           <div className={`bc-card bc-card--${visualStyle}`} onClick={e => e.stopPropagation()}>
@@ -1485,9 +1664,17 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               </>
             )}
 
-            <p style={{ ...mut, margin: '12px 0 0', textAlign: 'center' }}>仅预览效果，不会真的发送、不会记录任何回执。</p>
+            <p style={{ ...mut, margin: '12px 0 0', textAlign: 'center' }}>预览效果；点下方「确认发送」才会正式发布，不会记录任何回执。</p>
           </div>
             )}
+            {/* wo55-122 发送前站内预览的确认发送：走原有 publish() 发送逻辑
+                （含全部校验与定时/叫醒），先关预览再发；关闭只关预览不发送。 */}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <button type="button" className="mini ghost" onClick={() => setPreview(false)}>关闭预览</button>
+              <button type="button" className="mini" disabled={busy} onClick={() => { setPreview(false); void publish(); }}>
+                {busy ? '发布中…' : whenMode === 'later' ? '确认预约发布' : '确认发送'}
+              </button>
+            </div>
           </div>
         </div>
       )}

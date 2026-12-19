@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../../lib/errorMessage';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { mut, alog } from './shared';
 import { confirmDialog } from '../../lib/dialog';
@@ -47,6 +47,14 @@ const INVITE_STATUS_LABEL: Record<InviteStatus, string> = { usable: '可使用',
 const INVITE_STATUS_PILL: Record<InviteStatus, string> = {
   usable: 'is-healthy', expired: 'is-warning', disabled: 'is-waiting', used_up: 'is-error',
 };
+// wo55-129 邀请码使用状态三档（用已有 use_count / expires_at 字段，前端派生，
+// 与上面的 inviteStatus 状态机不同：这里只看用没用过、过没过期，不看停用与
+// 次数上限。已过期优先于已用/未用，三档互斥：已过期的码即使被用过也只进「已过期」）。
+type InviteUsageKey = 'unused' | 'used' | 'expired';
+function inviteUsage(ic: Ic): InviteUsageKey {
+  if (ic.expires_at && new Date(ic.expires_at).getTime() < Date.now()) return 'expired';
+  return (ic.use_count ?? 0) > 0 ? 'used' : 'unused';
+}
 function remainingDays(ic: Ic): string {
   if (!ic.expires_at) return '不过期';
   const diff = Math.ceil((new Date(ic.expires_at).getTime() - Date.now()) / 864e5);
@@ -54,7 +62,7 @@ function remainingDays(ic: Ic): string {
   if (diff === 0) return '今天过期';
   return '剩余 ' + diff + ' 天';
 }
-type InviteRow = Ic & { status: InviteStatus };
+type InviteRow = Ic & { status: InviteStatus; usage: InviteUsageKey };
 export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMsg: (s: string) => void }) {
   const [ics, setIcs] = useState<Ic[]>([]);
   const [newCode, setNewCode] = useState('');
@@ -72,6 +80,8 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
   const [woBatchResults, setWoBatchResults] = useState<Array<{ code: string; nick: string; ok: boolean; reason?: string }>>([]);
   // wo55-096 清理过期未用邀请码。
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  // wo55-130 邀请码创建时间排序：asc 最早在前（默认，与 load() 的 order 一致）/ desc 最新在前。
+  const [createdSort, setCreatedSort] = useState<'asc' | 'desc'>('asc');
   // 哈希存储随迁移上线：迁移前按旧模式（列表展示明文码、无次数/角色），
   // 迁移后按新模式（列表不展示明文码，新码只在创建成功后展示一次）。
   const [inviteV2, setInviteV2] = useState<boolean | null>(null);
@@ -230,15 +240,35 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
     acc[inviteStatus(ic)]++;
     return acc;
   }, { usable: 0, expired: 0, disabled: 0, used_up: 0 } as Record<InviteStatus, number>);
+  // wo55-129 使用状态三档计数（与 inviteUsage 同一口径）。
+  const usageCounts = ics.reduce((acc, ic) => {
+    acc[inviteUsage(ic)]++;
+    return acc;
+  }, { unused: 0, used: 0, expired: 0 } as Record<InviteUsageKey, number>);
   // Pro 重做：邀请码列表用共享 AdminProTable（react-admin List 版式：
   // 搜索 + 状态筛选药丸 + 分页 + 行内操作），状态机与操作不变。
-  const rows: InviteRow[] = ics.map(ic => ({ ...ic, status: inviteStatus(ic) }));
+  // wo55-129 使用状态字段供 AdminProTable 的 filters 按行属性筛选；
+  // wo55-130 行按创建时间排序（默认升序）。
+  const rows: InviteRow[] = useMemo(
+    () => ics
+      .map(ic => ({ ...ic, status: inviteStatus(ic), usage: inviteUsage(ic) }))
+      .sort((a, b) => createdSort === 'asc'
+        ? a.created_at.localeCompare(b.created_at)
+        : b.created_at.localeCompare(a.created_at)),
+    [ics, createdSort],
+  );
   return (
     <div>
       <section className="admin-pro-panel">
         <div className="admin-pro-panel-head">
           <div><h3 className="admin-pro-panel-title">邀请码管理</h3><p className="admin-pro-panel-sub">邀请周期：创建 → 可使用 → 已过期 / 已停用（作废）{inviteV2 ? ' / 已用完（次数耗尽）' : ''}。停用即作废，重新启用可恢复；过期后需重新生成，注册时由服务端校验有效性。</p></div>
-          <span className="admin-pro-panel-count">共 {ics.length} 个</span>
+          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="admin-pro-panel-count">共 {ics.length} 个</span>
+            {/* wo55-130 创建时间排序切换：升序最早在前 / 降序最新在前。 */}
+            <button type="button" className="mini ghost" onClick={() => setCreatedSort(v => v === 'asc' ? 'desc' : 'asc')}>
+              创建时间 {createdSort === 'asc' ? '↑ 最早在前' : '↓ 最新在前'}
+            </button>
+          </span>
         </div>
         {justCreated.length > 0 && (
           <div className="admin-pro-callout">
@@ -321,6 +351,15 @@ export default function InviteTab({ isSuper, setMsg }: { isSuper: boolean; setMs
                 { value: 'expired', label: `已过期 ${statusCounts.expired}` },
                 { value: 'disabled', label: `已停用 ${statusCounts.disabled}` },
                 { value: 'used_up', label: `已用完 ${statusCounts.used_up}` },
+              ],
+            },
+            // wo55-129 按使用状态筛选：未用 / 已用 / 已过期（前端过滤，与状态筛选可叠加）。
+            {
+              key: 'usage', label: '使用状态',
+              options: [
+                { value: 'unused', label: `未用 ${usageCounts.unused}` },
+                { value: 'used', label: `已用 ${usageCounts.used}` },
+                { value: 'expired', label: `已过期 ${usageCounts.expired}` },
               ],
             }]}
             emptyText={ics.length === 0 ? '还没有邀请码，添加一个吧' : '这个状态下没有邀请码。'}

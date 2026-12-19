@@ -99,6 +99,31 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     };
   }, [statusCounts]);
 
+  /** 审批处理耗时展示（wo55-235）：<1 小时显示 X 分钟，<48 小时显示 X 小时，
+      否则 X 天；保留 1 位小数。 */
+  function formatApprovalDuration(ms: number): string {
+    if (ms < 3600 * 1000) return `${(ms / 60000).toFixed(1)} 分钟`;
+    if (ms < 48 * 3600 * 1000) return `${(ms / 3600000).toFixed(1)} 小时`;
+    return `${(ms / 86400000).toFixed(1)} 天`;
+  }
+
+  // wo55-235 审批耗时统计：只按前端已有审批列表统计，不新增 RPC；已处理 =
+  // decided_at 非空（已通过 + 已驳回；已过期从未被决定，不算）；耗时 =
+  // decided_at − created_at，负值（脏数据）不计入。
+  const approvalDuration = useMemo(() => {
+    const durations = rows
+      .filter(item => item.decided_at)
+      .map(item => new Date(item.decided_at as string).getTime() - new Date(item.created_at).getTime())
+      .filter(ms => Number.isFinite(ms) && ms >= 0);
+    if (durations.length === 0) return null;
+    const avg = durations.reduce((a, b) => a + b, 0) / durations.length;
+    return {
+      count: durations.length,
+      avgText: formatApprovalDuration(avg),
+      maxText: formatApprovalDuration(Math.max(...durations)),
+    };
+  }, [rows]);
+
   // wo55-168 待我审批：待审批且不是我发起的申请，我能处理（申请人不能
   // 批自己的申请）；isActionableForMe 只改排序/展示，不改审批逻辑与权限。
   const isActionableForMe = useCallback(
@@ -156,10 +181,12 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // Blob + '\uFEFF' + '\r\n'）：导出当前筛选下的审批记录（申请人/
   // 状态/目标类型筛选都生效）；处理人/处理时间/处理备注只在已处理项
   // 上有值，待处理项留空，不编造。
+  // wo55-236：末尾再加「处理耗时（小时）」列，已处理行填
+  // (decided_at − created_at)/3600000 保留 1 位小数，待处理行留空。
   function exportApprovalsCsv() {
     if (!visible.length) { setMsg('当前没有审批记录可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-    const lines = [['申请', '目标', '申请人', '状态', '原因', '提交时间', '到期时间', '处理人', '处理时间', '处理备注'].map(escapeCell).join(',')];
+    const lines = [['申请', '目标', '申请人', '状态', '原因', '提交时间', '到期时间', '处理人', '处理时间', '处理备注', '处理耗时（小时）'].map(escapeCell).join(',')];
     visible.forEach(item => {
       lines.push([
         actionLabel(item),
@@ -172,6 +199,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         item.decided_by_name || '',
         item.decided_at ? new Date(item.decided_at).toLocaleString() : '',
         item.decision_note ?? '',
+        item.decided_at ? (() => { const ms = new Date(item.decided_at as string).getTime() - new Date(item.created_at).getTime(); return Number.isFinite(ms) && ms >= 0 ? (ms / 3600000).toFixed(1) : ''; })() : '',
       ].map(escapeCell).join(','));
     });
     const stamp = new Date().toISOString().slice(0, 10);
@@ -239,6 +267,12 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         <AdminStatCard label="审批通过率" value={approvalRate.pct === null ? '—' : `${approvalRate.pct}%`}
           hint={`已通过 ${approvalRate.approved} 项 · 已处理 ${approvalRate.decided} 项`}
           onClick={() => setFilter('approved')} />
+        {/* wo55-235 审批耗时统计卡：已处理审批的平均处理耗时与最长处理耗时
+            + 已处理条数；无已处理审批时 hint 显示「暂无已处理审批」，不编造。
+            （AdminStatCard 为共享组件、不接受 data-wo，标识用本注释；卡片
+            本身不点按筛选，无 onClick。） */}
+        <AdminStatCard label="平均处理耗时" value={approvalDuration ? approvalDuration.avgText : '—'}
+          hint={approvalDuration ? `最长 ${approvalDuration.maxText} · 已处理 ${approvalDuration.count} 项` : '暂无已处理审批'} />
       </div>
 
       <section className="admin-pro-panel" style={{ marginBottom: 12 }}>

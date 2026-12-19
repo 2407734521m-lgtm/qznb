@@ -75,6 +75,11 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // wo55-239：恢复点按备份范围筛选（只影响展示）。AutoBackupRun 没有 scope
+  // 字段：每晚自动备份只做数据库导出（见下方「每晚自动备份」说明），所以
+  // 恢复点全部属于数据库导出；Storage 对象导出暂无自动恢复点，条数为 0，
+  // 不编造。文案复用 scopeNames 的 database/storage 映射。
+  const [restoreScopeFilter, setRestoreScopeFilter] = useState<'all' | 'database' | 'storage'>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -155,6 +160,12 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   const buckets = data?.storage_buckets ?? [];
   const objectCount = buckets.reduce((sum, item) => sum + item.object_count, 0);
   const totalBytes = buckets.reduce((sum, item) => sum + item.total_bytes, 0);
+
+  // wo55-239：恢复点按范围的条数与可见列表（自动备份只做数据库导出，
+  // 全部恢复点都属数据库导出，Storage 对象导出为 0）。
+  const restoreRuns = auto?.recent ?? [];
+  const restoreScopeCounts = { all: restoreRuns.length, database: restoreRuns.length, storage: 0 };
+  const visibleRestoreRuns = restoreScopeFilter === 'storage' ? [] : restoreRuns;
 
   // 恢复演练（St0r 的“定时恢复演练 + checksum 校验”思路，只借版式与流程）：
   // 本站没有一键恢复接口，演练 = 两次站内确认后，给出该恢复点的恢复手册
@@ -284,7 +295,25 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
       <section className="admin-pro-panel">
         <h3 className="admin-pro-panel-title">恢复点浏览</h3>
         <p className="admin-pro-panel-sub">每条成功的自动备份就是一个恢复点。恢复演练先在临时库验证，不直接覆盖生产；演练前会两次确认。</p>
-        {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : auto.recent.map(run => (
+        {/* wo55-239：恢复点按备份范围筛选 chips（全部 / 数据库导出 / Storage 对象导出，附各范围条数；只影响展示）。 */}
+        <div data-wo="wo55-239" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} role="group" aria-label="按备份范围筛选恢复点">
+          {([
+            ['all', '全部'],
+            ['database', scopeNames.database],
+            ['storage', scopeNames.storage],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={'admin-pro-chip' + (restoreScopeFilter === value ? ' is-active' : '')}
+              aria-pressed={restoreScopeFilter === value}
+              onClick={() => setRestoreScopeFilter(value)}
+            >
+              {label}（{restoreScopeCounts[value]}）
+            </button>
+          ))}
+        </div>
+        {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : visibleRestoreRuns.length === 0 ? <p className="admin-pro-panel-sub">该范围内暂无恢复点。自动备份只做数据库导出；Storage 对象需另外导出，见下方人工备份登记。</p> : visibleRestoreRuns.map(run => (
           <div key={run.id} className="opsx-task-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>{new Date(run.started_at).toLocaleString()}</div>

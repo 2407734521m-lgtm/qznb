@@ -94,6 +94,8 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   // wo55-186：只看未开始开关（只显示 event_at 在未来的活动；不改报名名单展开状态 openId）。
   const [onlyUpcoming, setOnlyUpcoming] = useState(false);
   const [signupFilter, setSignupFilter] = useState<SignupFilterKey>('all');
+  // wo55-237：报名名单按报名时间排序（asc = 最早报名在前，默认；desc = 最新报名在前；只切展示顺序）。
+  const [signupOrder, setSignupOrder] = useState<'asc' | 'desc'>('asc');
   const [signupBatchBusy, setSignupBatchBusy] = useState(false);
   const [signupBatchResult, setSignupBatchResult] = useState<{
     title: string; ok: number;
@@ -204,6 +206,14 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
         : [...new Set([...prev, ...filtered.map(r => r.profile_id)])]);
   }
 
+  // wo55-238：签到用时（小时），已签到行填（签到时间 − 报名时间）/ 3600000
+  // 保留 1 位小数；未签到 / 已取消 / 时间缺失或无效时留空，不编造。
+  function checkinHours(r: SignupRow): string {
+    if (r.status === 'cancelled' || !r.checked_in_at || !r.created_at) return '';
+    const ms = new Date(r.checked_in_at).getTime() - new Date(r.created_at).getTime();
+    return Number.isFinite(ms) && ms >= 0 ? (ms / 3600000).toFixed(1) : '';
+  }
+
   async function exportCsv(e: any) {
     setBusyKey('csv-' + e.id);
     const data = signupData[e.id] ?? (await fetchSignups(e.id));
@@ -212,13 +222,14 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     const rows = data.signups ?? [];
     if (!rows.length) return setMsg('这个活动还没有报名记录');
     const exportRows = [
-      ['姓名', '用户名', '状态', '报名时间', '签到时间'],
+      ['姓名', '用户名', '状态', '报名时间', '签到时间', '签到用时（小时）'],
       ...rows.map(r => [
         r.display_name || r.username || '',
         r.username || '',
         statusLabel(r),
         r.created_at ? new Date(r.created_at).toLocaleString() : '',
         r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '',
+        checkinHours(r),
       ]),
     ];
     const csv = '\uFEFF' + exportRows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
@@ -229,13 +240,13 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     link.download = '活动报名-' + safeTitle + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + rows.length + ' 条报名记录');
+    setMsg('已导出 ' + rows.length + ' 条报名记录（含签到用时（小时）列）');
     void alog('event_signups_export', { event_id: e.id, count: rows.length });
   }
 
   // wo55-128 活动签到名单导出 CSV：只含姓名、报名状态、签到状态三列，供现场
-  // 签到核对用；与上面已有的 exportCsv（姓名/用户名/状态/报名时间/签到时间
-  // 五列全量导出）不同。复用已有报名列表数据（signupData），不新查。
+  // 签到核对用；与上面已有的 exportCsv（姓名/用户名/状态/报名时间/签到时间/
+  // 签到用时（小时）六列全量导出）不同。复用已有报名列表数据（signupData），不新查。
   // 报名状态：已报名 / 已取消；签到状态：已签到 / 未签到，已取消报名的签到状态记「—」。
   async function exportSignupCheckinCsv(e: any) {
     setBusyKey('wo55-128-' + e.id);
@@ -323,9 +334,14 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const openEvent = openId != null ? list.find(e => e.id === openId) ?? null : null;
   const openData = openId != null ? signupData[openId] : undefined;
   // wo55-108 报名名单按状态筛选后的行（筛选只影响展示，不改数据）。
+  // wo55-237：再按报名时间（created_at）排序，只切展示顺序（默认最早报名在前）。
   const filteredSignups = (openData?.signups ?? []).filter(
     r => signupFilter === 'all' || signupStatusKey(r) === signupFilter,
-  );
+  ).sort((a, b) => {
+    const ta = Date.parse(a.created_at) || 0;
+    const tb = Date.parse(b.created_at) || 0;
+    return signupOrder === 'asc' ? ta - tb : tb - ta;
+  });
 
   return (
     <div>
@@ -459,6 +475,21 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                       className={signupFilter === key ? 'mini' : 'mini ghost'}
                       aria-pressed={signupFilter === key}
                       onClick={() => setSignupFilter(key)}
+                    >{label}</button>
+                  ))}
+                </div>
+                {/* wo55-237：报名名单按报名时间排序切换（最早报名在前 / 最新报名在前，默认最早在前；只切展示顺序）。 */}
+                <div data-wo="wo55-237" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按报名时间排序">
+                  {([
+                    ['asc', '最早报名在前'],
+                    ['desc', '最新报名在前'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={signupOrder === key ? 'mini' : 'mini ghost'}
+                      aria-pressed={signupOrder === key}
+                      onClick={() => setSignupOrder(key)}
                     >{label}</button>
                   ))}
                 </div>

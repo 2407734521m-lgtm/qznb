@@ -35,9 +35,23 @@ const typeLabels: Record<string, string> = {
 };
 
 // wo55-023 跳转路径常用预设（站内相对路径，点选填入，仍可手动改）。
-// 路径均已在 src/App.tsx 路由表核对真实存在：/discover 不存在（无匹配路由
-// 会 fallback 到 /home），发现页的正确路由是 /explore（同 wo55-216 的核对结论）。
+// wo55-223：不存在的 '/discover' 已不在预设里——并行线 PR #1120 已把它换成真实路由
+// /explore（发现页，路由表已核对；/discover 无匹配路由会 fallback 到 /home）。
+// 本批保留 live 的换法，不再单独删项；预设路径均已核对真实存在。
 const linkPresets = ['/me/notifications', '/explore', '/board', '/events', '/chat'];
+
+// wo55-230 置顶 id 的本机存取（键名 qznb-admin-pinned-notifications）：
+// 只存 id 字符串数组，读不到或格式不对时返回空数组，不打断列表展示。
+const PINNED_NOTIFICATIONS_KEY = 'qznb-admin-pinned-notifications';
+function loadPinnedNotificationIds(): string[] {
+  try {
+    const raw = localStorage.getItem(PINNED_NOTIFICATIONS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is string => typeof id === 'string');
+  } catch { return []; }
+}
 
 // wo55-147/149：收件人显示名（profiles 映射优先，取不到时用 people 列表兜底，再取不到用 ID 前 8 位）。
 function recipientDisplayName(id: string, profiles: Record<string, Profile>, people: Profile[]) {
@@ -78,6 +92,13 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [sending, setSending] = useState(false);
   // BoardUI 式收件箱：归档只隐藏本次查看、不删数据、不改已读状态，刷新后恢复。
   const [archivedIds, setArchivedIds] = useState<string[]>([]);
+  // wo55-230 通知置顶（本机）：置顶 id 存 localStorage，只影响本次查看排序，
+  // 不改数据库、不改已读状态；置顶的行排在列表最前并带「已置顶」标记。
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedNotificationIds());
+  // wo55-229 未读按类型筛选：'all' 或 typeLabels 的键，未分类用 '__unknown__'；
+  // 点一个类型只看该类型的未读通知，再点同一类型恢复全部；与 wo55-013 的
+  // 类型筛选、wo55-132 只看未读开关叠加使用，共用 shown 的筛选口径。
+  const [unreadTypeFilter, setUnreadTypeFilter] = useState<string>('all');
   // wo55-013 按通知类型筛选：'all' 或 typeLabels 的键，未分类用 '__unknown__'。
   const [typeFilter, setTypeFilter] = useState<string>('all');
   // wo55-014 按日期范围筛选。
@@ -193,6 +214,22 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
   // wo55-179 有链接的通知条数（link 字段非空）。
   const linkedCount = useMemo(() => rows.filter(n => (n.link || '').trim()).length, [rows]);
+
+  // wo55-229 未读通知按类型分组计数：只统计未读（is_read=false），只列
+  // 有未读的类型；与 wo55-202 的类型分布不同（那是当前筛选结果的全部类型）。
+  const unreadTypeCounts = useMemo(() => {
+    const byType: Record<string, number> = Object.fromEntries(Object.keys(typeLabels).map(k => [k, 0]));
+    let unknown = 0;
+    let total = 0;
+    rows.forEach(n => {
+      if (n.is_read) return;
+      total += 1;
+      const key = n.type || '';
+      if (key && key in byType) byType[key] += 1;
+      else unknown += 1;
+    });
+    return { byType, unknown, total };
+  }, [rows]);
 
   // wo55-026 今日新增数（按本地日期零点起算，与日期筛选同一口径）。
   const todayCount = useMemo(() => {
@@ -316,6 +353,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       // wo55-132 只看未读开关打开时只显示未读（与上面 filter 的未读筛选叠加；
       // 打开开关时自动把 filter 切回「全部」，避免两者叠加筛出空列表）。
       if (unreadOnly && n.is_read) return false;
+      // wo55-229 未读按类型筛选：只看该类型的未读通知（与 wo55-013 类型筛选、
+      // wo55-132 只看未读开关叠加；wo55-201 未读导出复用同一份 shown 口径）。
+      if (unreadTypeFilter !== 'all') {
+        if (n.is_read) return false;
+        if (unreadTypeFilter === '__unknown__') {
+          if (n.type && n.type in typeLabels) return false;
+        } else if (n.type !== unreadTypeFilter) return false;
+      }
       // wo55-114：仅管理员发送（群发 notice + 管理员私信 admin_message）。
       if (adminOnly && n.type !== 'notice' && n.type !== 'admin_message') return false;
       // wo55-179 只看有链接的通知：link 字段非空才显示。
@@ -347,7 +392,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
 
   // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
   // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
@@ -386,7 +431,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-016 切换筛选或排序后回到第 1 页。
   // wo55-165/166：自定义日期范围与正文搜索变化时同样回到第 1 页。
   // wo55-179：只看有链接的通知开关变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink]);
+  // wo55-229：未读按类型筛选变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -465,6 +511,16 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     }
   }
 
+  // wo55-230 置顶 / 取消置顶：只改本机 pinnedIds 并写回 localStorage，
+  // 不改数据库、不改已读状态；排序只在本次查看的列表分组里生效。
+  function togglePin(id: string) {
+    setPinnedIds(prev => {
+      const next = prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id];
+      try { localStorage.setItem(PINNED_NOTIFICATIONS_KEY, JSON.stringify(next)); } catch { /* 本机存不下只影响置顶，不阻断列表 */ }
+      return next;
+    });
+  }
+
   // wo55-020 批量归档：归档当前筛选结果里的全部已读通知，只进 archivedIds。
   function archiveAllRead() {
     const readIds = shown.filter(n => n.is_read).map(n => String(n.id));
@@ -514,22 +570,29 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   }
 
   // 按日期分组（今天 / 昨天 / 更早），只对当前页条目分组；组内顺序沿用当前排序。
+  // wo55-230：置顶的行单独成「已置顶」组排在列表最前（组内仍按当前排序），
+  // 只影响本次查看的展示顺序，不改数据库、不改已读状态。
   const grouped = useMemo(() => {
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
+    const pinnedSet = new Set(pinnedIds);
+    const pinnedItems = paged.filter(n => pinnedSet.has(String(n.id)));
     const groups: { label: string; items: Notice[] }[] = [
       { label: '今天', items: [] },
       { label: '昨天', items: [] },
       { label: '更早', items: [] },
     ];
-    paged.forEach(n => {
+    paged.filter(n => !pinnedSet.has(String(n.id))).forEach(n => {
       const t = n.created_at ? startOf(new Date(n.created_at)) : 0;
       if (t >= today) groups[0].items.push(n);
       else if (t >= today - 864e5) groups[1].items.push(n);
       else groups[2].items.push(n);
     });
-    return groups.filter(g => g.items.length > 0);
-  }, [paged]);
+    return [
+      ...(pinnedItems.length ? [{ label: '已置顶', items: pinnedItems }] : []),
+      ...groups.filter(g => g.items.length > 0),
+    ];
+  }, [paged, pinnedIds]);
 
   return <section className="admin-notifications-page">
     <div className="admin-pro-panel">
@@ -669,6 +732,25 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         </div>
         <button type="button" className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
+      {/* wo55-229 未读通知按类型分组 chips：在未读筛选区上方，按通知 type 分组
+          统计未读条数，只显示有未读的类型；点一个类型只看该类型的未读通知，
+          再点同一类型恢复全部；与 wo55-013 类型筛选、wo55-132 只看未读开关叠加，
+          与 wo55-201 未读导出共用 shown 的筛选口径。无未读时不显示这一行。 */}
+      {unreadTypeCounts.total > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }} role="group" aria-label="按类型看未读通知" data-wo="wo55-229">
+          <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>未读按类型：</span>
+          <button type="button" className={['admin-pro-chip', unreadTypeFilter === 'all' ? 'is-active' : ''].join(' ')}
+            aria-pressed={unreadTypeFilter === 'all'} onClick={() => setUnreadTypeFilter('all')}>全部未读 {unreadTypeCounts.total}</button>
+          {Object.entries(typeLabels).map(([key, label]) => unreadTypeCounts.byType[key] > 0 && <button key={key} type="button"
+            className={['admin-pro-chip', unreadTypeFilter === key ? 'is-active' : ''].join(' ')}
+            aria-pressed={unreadTypeFilter === key}
+            onClick={() => setUnreadTypeFilter(current => current === key ? 'all' : key)}>{label} {unreadTypeCounts.byType[key]}</button>)}
+          {unreadTypeCounts.unknown > 0 && <button type="button"
+            className={['admin-pro-chip', unreadTypeFilter === '__unknown__' ? 'is-active' : ''].join(' ')}
+            aria-pressed={unreadTypeFilter === '__unknown__'}
+            onClick={() => setUnreadTypeFilter(current => current === '__unknown__' ? 'all' : '__unknown__')}>未分类 {unreadTypeCounts.unknown}</button>}
+        </div>
+      )}
       <div className="admin-pro-table-toolbar" style={{ marginBottom: 0 }}>
         <label className="admin-pro-table-search">
           <span aria-hidden="true">搜</span>
@@ -849,11 +931,15 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 7 }}>
                 <span className="admin-pro-status-pill is-waiting">{typeLabels[n.type || ''] || n.type || '未分类'}</span>
                 <span className={['admin-pro-status-pill', n.is_read ? 'is-healthy' : 'is-warning'].join(' ')}>{n.is_read ? '已读' : '未读'}</span>
+                {/* wo55-230 置顶的行带「已置顶」标记。 */}
+                {pinnedIds.includes(String(n.id)) && <span className="admin-pro-status-pill is-healthy" data-wo="wo55-230">已置顶</span>}
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
               <time style={{ color: 'rgba(0,0,0,0.65)', fontSize: 10, whiteSpace: 'nowrap' }}>{n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知'}</time>
               <button type="button" className="mini ghost" onClick={() => setArchivedIds(prev => [...prev, String(n.id)])}>归档</button>
+              {/* wo55-230 置顶 / 取消置顶（本机，不改数据库、不改已读状态）。 */}
+              <button type="button" className="mini ghost" data-wo="wo55-230" aria-pressed={pinnedIds.includes(String(n.id))} onClick={() => togglePin(String(n.id))}>{pinnedIds.includes(String(n.id)) ? '取消置顶' : '置顶'}</button>
             </div>
           </div>
           {/* wo55-018 复制标题 + 正文；wo55-021 有 link 时新页签打开站内路径。 */}

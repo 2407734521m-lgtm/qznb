@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import GlassButton from '../components/glass/GlassButton';
+import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
 import BrandMark from '../components/BrandMark';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './Login';
@@ -57,8 +58,10 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
           <h1>{banner}</h1>
           <p>{subtitle}。浏览公开内容，发现正在发生的分享与故事。</p>
           <div className="guest-cruip-hero-actions">
-            <NavLink to="/feed" className="guest-button guest-button-primary">浏览动态 <span aria-hidden="true">↗</span></NavLink>
-            {showAnnouncements && <NavLink to="/board" className="guest-button guest-button-secondary">查看公告</NavLink>}
+            {/* 液态玻璃第一批：两个 hero 按钮换 GlassButton asChild 包 NavLink（路由不变）；
+                主按钮 tinted 沿用 NavLink 自身的深色底，次按钮 clear 玻璃配白底 */}
+            <LiquidGlassButton asChild size="lg" material="tinted"><NavLink to="/feed" className="guest-button guest-button-primary">浏览动态 <span aria-hidden="true">↗</span></NavLink></LiquidGlassButton>
+            {showAnnouncements && <LiquidGlassButton asChild size="lg" material="clear"><NavLink to="/board" className="guest-button guest-button-secondary">查看公告</NavLink></LiquidGlassButton>}
           </div>
         </div>
         {bannerUrl ? (

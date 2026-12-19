@@ -26,6 +26,7 @@ import TextRevealCard from '../components/fx4/TextRevealCard';
 import StackCards, { type StackCardItem } from '../components/fx/StackCards';
 import { openPhotoGallery } from '../components/photoGallery';
 import { stripRichText } from '../lib/richText';
+import { GlassTabs } from '../components/liquid-glass';
 
 // 公开列表来自 love_wall_published()，不含 author_id；自己的投稿来自表查询，只含自己的 author_id。
 type PublicPost = { id: string; recipient_name: string | null; category: string; content: string; is_anonymous: boolean; author_display_name: string | null; status: string; created_at: string };
@@ -567,10 +568,19 @@ export default function LoveWall() {
           <FallingText key={activeTab} text={activeTab === 'confessions' ? '表白墙' : '帖子'} />
         </h1>
       </div>
-      <div role="tablist" aria-label="切换内容" style={{ display: 'inline-flex', alignItems: 'center', gap: 2, padding: 4, borderRadius: 999, background: '#f1f3f6', border: '1px solid #e8ebf0', flexShrink: 0 }}>
-        <button type="button" role="tab" aria-selected={activeTab === 'confessions'} onClick={() => switchTab('confessions')} aria-controls="love-wall-content" style={tabStyle(activeTab === 'confessions')}>表白墙</button>
-        <button type="button" role="tab" aria-selected={activeTab === 'posts'} onClick={() => switchTab('posts')} aria-controls="love-wall-content" style={tabStyle(activeTab === 'posts')}>帖子</button>
-      </div>
+      {/* 液态玻璃第一批：表白墙/帖子切换换 GlassTabs（切换逻辑不变，走 switchTab 改 URL 参数；
+          语义由 role="tab" 的 tablist 变成 segmented control（radio 组），视觉与行为一致；
+          下方「全部心意 / 我的投稿」与「列表/抽卡浏览」两组本次不动） */}
+      <GlassTabs
+        aria-label="切换内容"
+        size="lg"
+        value={activeTab}
+        onValueChange={(v) => switchTab(v)}
+        options={[
+          { value: 'confessions', label: '表白墙' },
+          { value: 'posts', label: '帖子' },
+        ]}
+      />
     </header>
     </div>
     </div>

@@ -23,10 +23,11 @@ import DecryptedText from '../components/fx/DecryptedText';
 import KineticTypography from '../components/fx5/KineticTypography';
 import TextMorphPro from '../components/fx5/TextMorphPro';
 import Marquee3D from '../components/fx3/Marquee3D';
-import InteractiveHoverButton from '../components/fx3/InteractiveHoverButton';
 import FamilyButton from '../components/fx4/FamilyButton';
+import { GlassButton } from '../components/liquid-glass';
+import type { CSSProperties } from 'react';
 import ScriptCopyBtn from '../components/fx4/ScriptCopyBtn';
-import { buildSiteLink } from '../components/fx4/fx4HomeHelpers';
+import { buildSiteLink, familyExitDelayMs, familyStaggerDelayMs } from '../components/fx4/fx4HomeHelpers';
 import AvatarCircles from '../components/fx/AvatarCircles';
 import BounceCards, { bounceTagOf, pickBouncePosts } from '../components/fx/BounceCards';
 import Magnet from '../components/fx/Magnet';
@@ -472,15 +473,34 @@ export default function Home() {
       )}
 
       <div className="vh-compose-row">
-        {/* fx4 批次1（281）：173 互动按钮保留作主按钮本体，旁侧家族展开钮承载发动态/写表白/去相册三动作，导航逻辑不变 */}
+        {/* fx4 批次1（281）：家族展开钮承载发动态/写表白/去相册三动作，导航逻辑不变；
+            液态玻璃第一批：主按钮与三个子动作都换成 GlassButton（子动作沿用
+            fx4-family-action 的粉底配色作玻璃 tint、保留错落入场动画变量；
+            子动作 pull 关掉——入场动画 fill 会压住拉拽位移，留着也没效果） */}
         <Magnet style={{ flex: 1 }}>
           <FamilyButton
-            main={<InteractiveHoverButton className="vh-compose-ihb" onClick={() => nav('/feed?compose=1')}>发动态</InteractiveHoverButton>}
+            main={<GlassButton size="lg" material="clear" onClick={() => nav('/feed?compose=1')}>发动态</GlassButton>}
             actions={[
               { id: 'feed', label: '发动态', onSelect: () => nav('/feed?compose=1') },
               { id: 'love', label: '写表白', onSelect: () => nav('/love-wall?compose=1') },
               { id: 'album', label: '去相册', onSelect: () => nav('/albums') },
             ]}
+            renderAction={(action, index, onSelect) => (
+              <GlassButton
+                type="button"
+                size="lg"
+                material="tinted"
+                pull={false}
+                className="fx4-family-action"
+                style={{
+                  '--fx4-fam-delay': `${familyStaggerDelayMs(index, Boolean(reduceMotion))}ms`,
+                  '--fx4-fam-exit-delay': `${familyExitDelayMs(index, 3, Boolean(reduceMotion))}ms`,
+                } as CSSProperties}
+                onClick={onSelect}
+              >
+                {action.label}
+              </GlassButton>
+            )}
           />
         </Magnet>
 

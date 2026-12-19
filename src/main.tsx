@@ -73,6 +73,14 @@ import './styles-konsta-edit.css';
 /* Sonner Toast 纸面冷白覆盖（最后加载，确保盖过 Toast 默认样式）。 */
 import './styles-toast.css';
 
+/* Liquid glass (bilalgursen/liquid-glass, MIT): translated Tailwind utilities the
+   vendored components need, plus the real-page tint classes. Imported once here
+   (not per page) because glass controls now live on home, login, guest, love-wall
+   and member pages. Verified 2026-12-19: no other file in src/ uses any of these
+   utility class names, so this adds no restyling outside liquid-glass components. */
+import './components/liquid-glass/liquid-glass-utils.css';
+import './components/liquid-glass/liquid-glass-tints.css';
+
 // 只有精确匹配的管理员域名可以挂载后台；其他任何域名都不能加载 AdminShell。
 const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
 

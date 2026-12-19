@@ -113,6 +113,15 @@
   margin-top: 10px;
 }
 
+/* 液态玻璃第一批：GlassBadge 外包的点按按钮（只清默认按钮样式，玻璃徽章本身 22px 高） */
+.member-profile-page .mp-badge-glass-btn {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .member-profile-page .mp-badge-row .gbadge {
   padding: 6px 12px;
   border: 1px solid rgba(160, 220, 235, .35);

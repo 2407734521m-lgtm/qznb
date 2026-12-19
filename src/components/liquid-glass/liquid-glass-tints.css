@@ -1,0 +1,11 @@
+/* Real-page glass tints for liquid-glass controls used outside the /liquid-glass demo page.
+ * The demo page defines its own lg-tint-* classes in src/pages/LiquidGlass.css; these live
+ * here so real pages don't depend on the demo page's stylesheet.
+ * Source of the components: bilalgursen/liquid-glass (MIT).
+ * Tinted glass takes its colour from the button's own CSS background (upstream design). */
+
+/* Site accent (#526b8c, styles-ios26-tokens.css): the login primary button's colour. */
+.lg-tint-accent { background: #526b8c; color: #fff; }
+
+/* Full-width glass button that keeps the login form's 6px top gap (was button.pri). */
+.lg-login-btn { width: 100%; margin-top: 6px; }

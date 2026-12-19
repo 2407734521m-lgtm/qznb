@@ -37,6 +37,8 @@ type DailyPoint = {
   song_posts: number;
   board_messages: number;
   content_active_members: number;
+  reports: number;
+  feedbacks: number;
 };
 
 type AnalyticsData = {
@@ -111,6 +113,54 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   const activeDelta = useMemo(() => deltaPctFor(series.map(item => item.content_active_members)), [series]);
   const recentDays = useMemo(() => series.slice(-7).reverse(), [series]);
 
+  // wo55-063：累计注册成员曲线（不新增后端字段）。区间末日 = 当前注册总数，
+  // 往前按每日新增倒推；区间开始前的注册数不拆日，只进基数。
+  const cumulativeMembers = useMemo(() => {
+    if (!totals) return [];
+    const out = new Array<number>(series.length);
+    let after = 0;
+    for (let i = series.length - 1; i >= 0; i--) {
+      out[i] = totals.members - after;
+      after += series[i].signups;
+    }
+    return out;
+  }, [series, totals]);
+
+  // wo55-064：每日明细导出 CSV（浏览器本地生成，照 Logs.tsx 的导出写法）。
+  // 列与任务口径一致；「公告留言」即 board_messages（留言板消息）。
+  function exportDailyCsv() {
+    if (!series.length) return;
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const activityOf = (item: DailyPoint) => item.posts + item.comments + item.photos + item.chat_messages;
+    const lines = [
+      ['日期', '注册', '动态', '评论', '照片', '聊天', '表白', '歌声', '公告留言', '举报', '反馈', '内容活动', '活跃成员'].map(csvCell).join(','),
+      ...series.map(item => [
+        item.day.slice(0, 10),
+        String(item.signups),
+        String(item.posts),
+        String(item.comments),
+        String(item.photos),
+        String(item.chat_messages),
+        String(item.love_wall_posts),
+        String(item.song_posts),
+        String(item.board_messages),
+        String(item.reports ?? 0),
+        String(item.feedbacks ?? 0),
+        String(activityOf(item)),
+        String(item.content_active_members),
+      ].map(csvCell).join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `数据分析-每日明细-${series[0].day.slice(0, 10)}_${series[series.length - 1].day.slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   const shareSegments = useMemo(() => {
     if (!totals) return [];
     const items: Array<[keyof Totals, string, string]> = [
@@ -142,6 +192,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             <p className="admin-pro-panel-sub">全站运营数据汇总 · 不展示成员身份和内容正文</p>
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
+          <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportDailyCsv}>导出每日明细 CSV</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[7, 14, 30, 90].map(value => (
@@ -213,6 +264,31 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           </section>
 
           <section className="admin-pro-panel">
+            <h3 className="admin-pro-panel-title">每日审核趋势</h3>
+            <p className="admin-pro-panel-sub">按每日创建时间统计举报与反馈的提交数。只计数量，不展示举报/反馈内容与提交人。</p>
+            <AreaChart
+              labels={labels}
+              ariaLabel="每日举报与反馈提交数趋势"
+              series={[
+                { key: 'reports', label: '举报', color: CHART_COLORS[3], values: series.map(item => item.reports ?? 0) },
+                { key: 'feedbacks', label: '反馈', color: CHART_COLORS[2], values: series.map(item => item.feedbacks ?? 0) },
+              ]}
+            />
+          </section>
+
+          <section className="admin-pro-panel">
+            <h3 className="admin-pro-panel-title">注册成员累计趋势</h3>
+            <p className="admin-pro-panel-sub">按当日累计注册成员。区间末日等于当前注册总数，往前按每日新增倒推；区间开始前的注册数只进基数，不拆日。</p>
+            <AreaChart
+              labels={labels}
+              ariaLabel="累计注册成员趋势"
+              series={[
+                { key: 'members', label: '累计注册成员', color: CHART_COLORS[1], values: cumulativeMembers },
+              ]}
+            />
+          </section>
+
+          <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">内容增长</h3>
             <p className="admin-pro-panel-sub">每日内容活动总量（动态 + 评论 + 照片 + 聊天消息）。</p>
             <BarChart labels={labels} values={contentTotals} ariaLabel="每日内容活动总量柱状图" />
@@ -266,7 +342,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       <section className="admin-pro-panel">
         <h3 className="admin-pro-panel-title" style={{ fontSize: 13 }}>统计口径</h3>
         <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
-          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。
+          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。举报与反馈趋势只计每日提交数量，不展示内容与提交人；累计注册曲线按区间末日注册总数往前按每日新增倒推。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。
         </p>
       </section>
     </div>

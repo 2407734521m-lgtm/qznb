@@ -30,9 +30,12 @@ export type SwitchProps = {
   knobBounce?: number
 }
 
-// Design units: a 60-unit-tall track with a 51-unit frosted knob (iOS proportions).
+// Design units: a 60-unit-tall track with a 51-unit frosted knob (iOS proportions:
+// the knob is round, the track's height minus its padding). Upstream drew it as
+// an 81-wide pill, which reads as a wide ellipse next to this site's round-knob
+// switches; the travel and lens all derive from KNOB, so they stay coherent.
 const TRACK = { w: 137, h: 60 }
-const KNOB = { w: 81, h: 51 }
+const KNOB = { w: 51, h: 51 }
 const PAD = (TRACK.h - KNOB.h) / 2
 const MARGIN = { x: 60, top: 50, bottom: 130 }
 const heights = { sm: 22, md: 28, lg: 36 }

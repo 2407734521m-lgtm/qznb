@@ -138,6 +138,21 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
     [filter, members],
   );
 
+  // wo55-217 软件待更新成员清单：软件成员 app_version_code 低于已发布版本
+  // 最高 version_code 者单独成组并计数；只展示、不改数据。未上报版本号
+  // （null）的成员无法比较，不计入；无版本记录时写「未统计」。
+  const latestVersionCode = useMemo(
+    () => releases.length ? Math.max(...releases.map(r => r.version_code)) : null,
+    [releases],
+  );
+  const outdatedMembers = useMemo(
+    () => latestVersionCode === null ? [] : members.filter(item =>
+      item.client_platform === 'mobile'
+      && item.app_version_code !== null
+      && item.app_version_code < latestVersionCode),
+    [members, latestVersionCode],
+  );
+
   const nowDate = new Date();
   const pad2 = (n: number) => String(n).padStart(2, '0');
   const nowLocalMin = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}T${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`;
@@ -254,6 +269,23 @@ export default function AdminSoftwareOperations({ setMsg }: { setMsg: (message: 
           color: filter === value ? '#315ca8' : undefined,
           background: filter === value ? '#edf3ff' : undefined,
         }} aria-pressed={filter === value} onClick={() => setFilter(value)}>{name}</button>)}
+      </div>
+      {/* wo55-217 软件待更新成员清单：只展示、不改数据；与上方平台筛选无关，始终按全部软件成员统计。 */}
+      <div data-wo="wo55-217" style={{ marginTop: 12, border: '1px solid #e5eaf2', borderRadius: 11, padding: 10, background: '#fffbeb' }}>
+        <div style={{ fontSize: 12.5, fontWeight: 750 }}>
+          待更新成员（低于最新版 #{latestVersionCode ?? '未统计'}）· {latestVersionCode === null ? '未统计' : outdatedMembers.length + ' 位'}
+        </div>
+        {latestVersionCode === null
+          ? <p style={{ ...small, margin: '6px 0 0' }}>暂无已发布版本记录，无法判断哪些成员待更新。</p>
+          : outdatedMembers.length === 0
+            ? <p style={{ ...small, margin: '6px 0 0' }}>全部已上报版本的软件成员都已是最新版。</p>
+            : <div style={{ marginTop: 6 }}>
+              {outdatedMembers.map(member => (
+                <div key={member.id} style={{ ...small, padding: '4px 0', borderTop: '1px solid #fef3c7' }}>
+                  {member.display_name || member.username} · 当前 {member.app_version_name || '旧版 / 未上报'} #{member.app_version_code} → 最新 #{latestVersionCode}
+                </div>
+              ))}
+            </div>}
       </div>
       {visibleMembers.map(member => {
         const tone = platformStyle(member.client_platform);

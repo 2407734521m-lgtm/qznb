@@ -151,25 +151,95 @@ const PUBLISH_BUTTON_LABEL: Record<string, string> = {
   popup: '发布单独弹窗', vote: '发布单独投票', form: '发布单独填写', signup: '发布单独报名', app_update: '发布软件版更新',
 };
 
+// wo55-215 单独弹窗编写器草稿（只存本机 localStorage，键名见组件内 DRAFT_KEY）。
+type PopupDraft = {
+  title?: string; body?: string; buttonLabel?: string; imageUrl?: string;
+  actionUrl?: string; actionLabel?: string;
+  visualStyle?: PopupVisualStyle;
+  maxImpressions?: '1' | '2' | '3' | '5';
+  repeatIntervalHours?: '1' | '6' | '12' | '24' | '72';
+  expiryDays?: '1' | '3' | '7' | '0';
+  composerKind?: ComposerKind;
+  optionsText?: string; releaseId?: string;
+};
+function readPopupDraft(key: string): PopupDraft {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PopupDraft;
+    if (!parsed || typeof parsed !== 'object') return {};
+    // 枚举字段只认合法值，旧草稿/脏数据落回默认。
+    const visualStyle = (['standard', 'highlight', 'compact', 'update', 'hero', 'urgent', 'celebration', 'glass'] as const)
+      .includes(parsed.visualStyle as PopupVisualStyle) ? parsed.visualStyle : undefined;
+    const composerKind = (['popup', 'vote', 'form', 'signup', 'app_update'] as const)
+      .includes(parsed.composerKind as ComposerKind) ? parsed.composerKind : undefined;
+    const maxImpressions = (['1', '2', '3', '5'] as const).includes(parsed.maxImpressions as '1' | '2' | '3' | '5') ? parsed.maxImpressions : undefined;
+    const repeatIntervalHours = (['1', '6', '12', '24', '72'] as const).includes(parsed.repeatIntervalHours as '1' | '6' | '12' | '24' | '72') ? parsed.repeatIntervalHours : undefined;
+    const expiryDays = (['1', '3', '7', '0'] as const).includes(parsed.expiryDays as '1' | '3' | '7' | '0') ? parsed.expiryDays : undefined;
+    const text = (v: unknown) => typeof v === 'string' ? v : undefined;
+    return {
+      title: text(parsed.title), body: text(parsed.body), buttonLabel: text(parsed.buttonLabel),
+      imageUrl: text(parsed.imageUrl), actionUrl: text(parsed.actionUrl), actionLabel: text(parsed.actionLabel),
+      visualStyle, maxImpressions, repeatIntervalHours, expiryDays, composerKind,
+      optionsText: text(parsed.optionsText), releaseId: text(parsed.releaseId),
+    };
+  } catch { return {}; }
+}
+
 export default function AdminMemberPopupComposer({ recipient, createdBy, onClose, setMsg }: Props) {
   useScrollLock(true);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [buttonLabel, setButtonLabel] = useState('知道了');
-  const [imageUrl, setImageUrl] = useState('');
-  const [actionUrl, setActionUrl] = useState('');
-  const [actionLabel, setActionLabel] = useState('查看详情');
-  const [visualStyle, setVisualStyle] = useState<PopupVisualStyle>('standard');
-  const [maxImpressions, setMaxImpressions] = useState<'1' | '2' | '3' | '5'>('1');
-  const [repeatIntervalHours, setRepeatIntervalHours] = useState<'1' | '6' | '12' | '24' | '72'>('24');
-  const [expiryDays, setExpiryDays] = useState<'1' | '3' | '7' | '0'>('7');
-  const [composerKind, setComposerKind] = useState<ComposerKind>('popup');
-  const [optionsText, setOptionsText] = useState('');
+  // wo55-215 草稿自动存本机：键名 qz-popup-draft-<收件人 id>，字段变动即存
+  // localStorage，重开同一收件人时恢复；只存本机、不写库、不自动发布。
+  // 发布成功后清掉草稿；「清空草稿」按钮只清本机草稿，不动已发布内容。
+  const DRAFT_KEY = 'qz-popup-draft-' + recipient.id;
+  const [draftSeed] = useState<PopupDraft>(() => readPopupDraft(DRAFT_KEY));
+  const [title, setTitle] = useState(draftSeed.title ?? '');
+  const [body, setBody] = useState(draftSeed.body ?? '');
+  const [buttonLabel, setButtonLabel] = useState(draftSeed.buttonLabel ?? '知道了');
+  const [imageUrl, setImageUrl] = useState(draftSeed.imageUrl ?? '');
+  const [actionUrl, setActionUrl] = useState(draftSeed.actionUrl ?? '');
+  const [actionLabel, setActionLabel] = useState(draftSeed.actionLabel ?? '查看详情');
+  const [visualStyle, setVisualStyle] = useState<PopupVisualStyle>(draftSeed.visualStyle ?? 'standard');
+  const [maxImpressions, setMaxImpressions] = useState<'1' | '2' | '3' | '5'>(draftSeed.maxImpressions ?? '1');
+  const [repeatIntervalHours, setRepeatIntervalHours] = useState<'1' | '6' | '12' | '24' | '72'>(draftSeed.repeatIntervalHours ?? '24');
+  const [expiryDays, setExpiryDays] = useState<'1' | '3' | '7' | '0'>(draftSeed.expiryDays ?? '7');
+  const [composerKind, setComposerKind] = useState<ComposerKind>(draftSeed.composerKind ?? 'popup');
+  const [optionsText, setOptionsText] = useState(draftSeed.optionsText ?? '');
   const [releases, setReleases] = useState<Release[]>([]);
-  const [releaseId, setReleaseId] = useState('');
+  const [releaseId, setReleaseId] = useState(draftSeed.releaseId ?? '');
   const [releasesLoaded, setReleasesLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const confirmingRef = useRef(false);
+
+  // wo55-215 字段变动即存本机草稿（本机存不下就跳过，不影响发布）。
+  useEffect(() => {
+    try {
+      const draft: PopupDraft = {
+        title, body, buttonLabel, imageUrl, actionUrl, actionLabel, visualStyle,
+        maxImpressions, repeatIntervalHours, expiryDays, composerKind, optionsText, releaseId,
+      };
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch { /* 忽略：草稿存不下不拦发布 */ }
+  }, [DRAFT_KEY, title, body, buttonLabel, imageUrl, actionUrl, actionLabel, visualStyle, maxImpressions, repeatIntervalHours, expiryDays, composerKind, optionsText, releaseId]);
+
+  // wo55-215 清空本机草稿：字段回到默认、删掉 localStorage 里的草稿。
+  function clearDraft() {
+    setTitle('');
+    setBody('');
+    setButtonLabel('知道了');
+    setImageUrl('');
+    setActionUrl('');
+    setActionLabel('查看详情');
+    setVisualStyle('standard');
+    setMaxImpressions('1');
+    setRepeatIntervalHours('24');
+    setExpiryDays('7');
+    setComposerKind('popup');
+    setOptionsText('');
+    setReleaseId('');
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* 忽略 */ }
+    setMsg('已清空本机保存的草稿。');
+  }
 
   // 图片/跳转字段只在普通弹窗与软件版更新时出现与写入，其余类型不写。
   const withMedia = composerKind === 'popup' || composerKind === 'app_update';
@@ -310,6 +380,8 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
     // 单独弹窗没有定时发布，insert 成功就叫醒该成员（信号不带收件人，
     // 所有在线成员收到后都跑一次轮询，只有收件人能领到这条定向广播）。
     void sendBroadcastWake();
+    // wo55-215 发布成功后清掉本机草稿，下次重开是空白编写器。
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* 忽略 */ }
     await alog('broadcast_post', {
       kind: composerKind,
       audience: 'selected',
@@ -513,6 +585,8 @@ export default function AdminMemberPopupComposer({ recipient, createdBy, onClose
           {composerKind === 'app_update' && <p style={{ ...muted, margin: 0 }}>软件版更新按所选版本自动带标题与更新说明；成员端点「下载并更新」。</p>}
         </div>
         <div style={footer}>
+          {/* wo55-215 清空本机草稿：只清 localStorage 里的草稿与当前字段，不动已发布内容。 */}
+          <button type="button" style={button} disabled={busy} onClick={clearDraft} data-wo="wo55-215">清空草稿</button>
           <button type="button" style={button} disabled={busy} onClick={onClose}>取消</button>
           <button
             type="button"

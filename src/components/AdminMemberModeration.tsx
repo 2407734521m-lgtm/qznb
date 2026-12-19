@@ -19,6 +19,16 @@ const DURATION_OPTIONS = [
   { value: '168', label: '7 天' },
   { value: 'unlimited', label: '长期，直到手动解除' },
 ];
+// wo55-220 常用处理原因快捷填入（本地常量）：点选填入原因框，仍可再改；
+// 「原因至少 8 字」的校验不动，字数不足的原因需补写后才能提交。
+const COMMON_REASONS = [
+  '多次发布违规内容',
+  '辱骂他人',
+  '刷屏',
+  '发布不实信息',
+  '骚扰其他成员',
+  '发布广告引流',
+] as const;
 const FIELD_STYLE = { width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 18, color: 'rgba(0,0,0,0.88)', background: '#ffffff', border: '1px solid #d9d9d9' } as const;
 
 type ActionType = 'warning' | 'community_mute' | 'chat_mute' | 'interaction_suspend';
@@ -227,6 +237,17 @@ export default function AdminMemberModeration({
           )}
 
           <label style={{ ...muted, display: 'block', margin: '10px 0 5px' }}>处理原因（至少 8 个字）</label>
+          {/* wo55-220 常用原因快捷填入：点选填入原因框，仍可再改；校验不动。 */}
+          <div data-wo="wo55-220" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
+            {COMMON_REASONS.map(text => (
+              <button key={text} type="button"
+                onClick={() => setReason(text)}
+                aria-pressed={reason.trim() === text}
+                style={{ ...button, fontWeight: reason.trim() === text ? 700 : 500 }}>
+                {text}
+              </button>
+            ))}
+          </div>
           <textarea
             rows={3}
             value={reason}

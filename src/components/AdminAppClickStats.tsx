@@ -172,6 +172,39 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
     ? `下钻：${APP_LABEL[drill.app] || drill.app}${drill.event ? ` · ${EVENT_LABEL[drill.event] || drill.event}` : ''}`
     : null;
 
+  // wo55-218 导出当前明细 CSV：只导下钻/筛选后的 detailRows（最近 100 条
+  // 明细的子集），列：时间/软件/动作/成员/入口/版本/平台/设备。
+  // 写法照 AdminNotificationCenter 的导出（Blob + \uFEFF + \r\n）。
+  function exportDetailCsv() {
+    if (!detailRows.length) { setMsg('当前筛选下没有明细可导出。'); return; }
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const lines = [['时间', '软件', '动作', '成员', '入口', '版本', '平台', '设备'].map(escapeCell).join(',')];
+    detailRows.forEach(row => {
+      lines.push([
+        row.created_at ? new Date(row.created_at).toLocaleString() : '时间未知',
+        APP_LABEL[row.app] || row.app,
+        EVENT_LABEL[row.event] || row.event,
+        row.display_name || '游客',
+        row.source || '—',
+        row.app_version_name ? `${row.app_version_name}${row.app_version_code ? `（${row.app_version_code}）` : ''}` : '—',
+        row.client_platform || '—',
+        row.device_label || '—',
+      ].map(escapeCell).join(','));
+    });
+    const today = new Date();
+    const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '软件点击明细-' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg('已导出当前明细 ' + detailRows.length + ' 条为 CSV。');
+  }
+
   return (
     <div>
       <section className="admin-pro-panel">
@@ -311,6 +344,10 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
                 清除下钻
               </button>
             )}
+            {/* wo55-218 导出当前明细 CSV：下钻/筛选后的明细，无明细时禁用。 */}
+            <button type="button" className="mini ghost" data-wo="wo55-218" onClick={exportDetailCsv} disabled={!detailRows.length}>
+              导出当前明细 CSV（{detailRows.length} 条）
+            </button>
           </div>
           <div style={{ marginTop: 10 }}>
             <AdminProTable

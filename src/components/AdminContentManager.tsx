@@ -77,6 +77,10 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
   const [kind, setKind] = useState<Kind>('album_photo');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [page, setPage] = useState(0);
+  // wo55-207：全库搜索关键字（服务端 ilike，胶囊本地过滤）；搜索时回到第 1 页
+  const [query, setQuery] = useState('');
+  // wo55-208：批量隐藏/删除进行中
+  const [batchBusy, setBatchBusy] = useState(false);
   const [rows, setRows] = useState<ContentRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -94,6 +98,21 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
     setNames(prev => ({ ...prev, ...map }));
   }
 
+  // wo55-207：ilike 通配符转义；or() 里含逗号/括号/引号的值加双引号，避免解析错位
+  function escapeLike(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+  }
+
+  function ilikePattern(value: string): string {
+    return `%${escapeLike(value)}%`;
+  }
+
+  function orIlike(columns: string[], value: string): string {
+    const pattern = ilikePattern(value);
+    const rendered = /[(),"]/.test(pattern) ? `"${pattern.replace(/"/g, '\\"')}"` : pattern;
+    return columns.map(col => `${col}.ilike.${rendered}`).join(',');
+  }
+
   function applyStatusFilter<T extends { is: (col: string, val: null) => T; not: (col: string, op: string, val: null) => T }>(query: T): T {
     if (statusFilter === 'visible') return query.is('hidden_at', null).is('deleted_at', null);
     if (statusFilter === 'hidden') return query.not('hidden_at', 'is', null).is('deleted_at', null);
@@ -105,15 +124,17 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
     setLoading(true);
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
+    // wo55-207：搜索关键字（去首尾空格）；为空时不加搜索条件
+    const q = query.trim();
     let nextRows: ContentRow[] = [];
     let nextTotal = 0;
 
     if (kind === 'album_photo') {
-      const query = applyStatusFilter(
-        supabase.from('album_photos')
-          .select('id, album_id, photo_url, caption, uploaded_by, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
-          .order('created_at', { ascending: false }),
-      );
+      // wo55-207：相册按 caption 走服务端 ilike
+      const base = supabase.from('album_photos')
+        .select('id, album_id, photo_url, caption, uploaded_by, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
+        .order('created_at', { ascending: false });
+      const query = applyStatusFilter(q ? base.ilike('caption', ilikePattern(q)) : base);
       const { data, count, error } = await query.range(from, to);
       if (error) { setMsg('相册照片加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
@@ -130,11 +151,11 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         photoPath: r.photo_url,
       }));
     } else if (kind === 'timeline') {
-      const query = applyStatusFilter(
-        supabase.from('timelines')
-          .select('id, profile_id, happened_on, title, content, media_url, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
-          .order('created_at', { ascending: false }),
-      );
+      // wo55-207：时间线按 title/content 走服务端 ilike
+      const base = supabase.from('timelines')
+        .select('id, profile_id, happened_on, title, content, media_url, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
+        .order('created_at', { ascending: false });
+      const query = applyStatusFilter(q ? base.or(orIlike(['title', 'content'], q)) : base);
       const { data, count, error } = await query.range(from, to);
       if (error) { setMsg('时间线加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
@@ -151,11 +172,11 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         photoPath: null,
       }));
     } else if (kind === 'wish') {
-      const query = applyStatusFilter(
-        supabase.from('wishes')
-          .select('id, author_id, content, likes, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
-          .order('created_at', { ascending: false }),
-      );
+      // wo55-207：心愿按 content 走服务端 ilike
+      const base = supabase.from('wishes')
+        .select('id, author_id, content, likes, created_at, hidden_at, hidden_reason, deleted_at', { count: 'exact' })
+        .order('created_at', { ascending: false });
+      const query = applyStatusFilter(q ? base.ilike('content', ilikePattern(q)) : base);
       const { data, count, error } = await query.range(from, to);
       if (error) { setMsg('心愿加载失败：' + adminErrorMessage(error)); setLoading(false); return; }
       nextTotal = count ?? 0;
@@ -186,7 +207,11 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         extra: `开启于 ${r.open_at} · ${r.is_public ? '公开' : '私密'}`,
         photoPath: null,
       }));
-      const filtered = statusFilter === 'all' ? all : all.filter(row => statusOf(row) === statusFilter);
+      // wo55-207：胶囊在 RPC 返回的全部元数据里本地过滤（标题/附加信息/作者/隐藏原因）
+      const searched = q
+        ? all.filter(row => [row.title, row.extra, row.authorId ?? '', row.hidden_reason ?? ''].join(' ').toLocaleLowerCase().includes(q.toLocaleLowerCase()))
+        : all;
+      const filtered = statusFilter === 'all' ? searched : searched.filter(row => statusOf(row) === statusFilter);
       nextTotal = filtered.length;
       nextRows = filtered.slice(from, to + 1);
     }
@@ -197,7 +222,8 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
     void loadNames(nextRows.map(row => row.authorId));
   }
 
-  useEffect(() => { void load(); }, [kind, statusFilter, page]);
+  // wo55-207：搜索关键字变化时重新加载（搜索时回到第 1 页由输入框 onChange 保证）
+  useEffect(() => { void load(); }, [kind, statusFilter, page, query]);
 
   function switchKind(next: Kind) {
     setKind(next);
@@ -252,8 +278,53 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
     await load();
   }
 
+  // wo55-208：批量隐藏/删除，逐条调现有 admin_moderate_content RPC，汇总成功/失败数
+  async function batchModerate(selected: ContentRow[], action: 'hide' | 'delete') {
+    if (!selected.length || batchBusy) return;
+    let reason: string | null = null;
+    if (action === 'hide') {
+      reason = await promptDialog(`批量隐藏这 ${selected.length} 条内容？成员将看不到它们（作者本人仍可见并会看到隐藏提示）。可填写统一的隐藏原因：`, {
+        placeholder: '隐藏原因（可留空）',
+        confirmText: '确认隐藏',
+      });
+      if (reason === null) return;
+    } else {
+      // wo55-208：批量删除前站内二次确认
+      const ok = await confirmDialog(`批量删除这 ${selected.length} 条内容？这是软删除，成员将看不到它们，之后可逐条撤销删除。`, {
+        danger: true,
+        confirmText: '确认删除',
+      });
+      if (!ok) return;
+    }
+    setBatchBusy(true);
+    setMsg('');
+    let okCount = 0;
+    let failCount = 0;
+    for (const row of selected) {
+      const { error } = await supabase.rpc('admin_moderate_content', {
+        p_kind: kind,
+        p_id: String(row.id),
+        p_action: action,
+        p_reason: reason ?? undefined,
+      });
+      if (error) failCount++;
+      else okCount++;
+    }
+    setBatchBusy(false);
+    setMsg(`批量${action === 'hide' ? '隐藏' : '删除'}完成：成功 ${okCount} 条${failCount ? `，失败 ${failCount} 条` : ''}。`);
+    await load();
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const kindLabel = KINDS.find(([k]) => k === kind)?.[1] ?? '';
+  // wo55-207：搜索框占位文案按集合区分搜索字段
+  const searchPlaceholder = kind === 'album_photo'
+    ? '搜索相册照片说明文字…'
+    : kind === 'timeline'
+      ? '搜索时间线标题或内容…'
+      : kind === 'wish'
+        ? '搜索心愿内容…'
+        : '搜索时光胶囊标题…';
 
   return (
     <div>
@@ -269,6 +340,16 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             </button>
           ))}
         </div>
+        {/* wo55-207：集合 chips 下方加全库搜索框；搜索时回到第 1 页 */}
+        <label className="admin-pro-table-search" style={{ width: '100%', marginTop: 10 }} data-wo="wo55-207">
+          <span aria-hidden="true">搜</span>
+          <input
+            value={query}
+            onChange={e => { setQuery(e.target.value); setPage(0); }}
+            placeholder={searchPlaceholder}
+            aria-label={`搜索${kindLabel}`}
+          />
+        </label>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
           {STATUS_FILTERS.map(([s, label]) => (
             <button key={s} type="button" className={['admin-pro-chip', statusFilter === s ? 'is-active' : ''].join(' ')} aria-pressed={statusFilter === s} style={btnStyle} onClick={() => switchStatus(s)}>
@@ -284,7 +365,13 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
       {loading && <section className="admin-pro-panel"><p style={mut}>正在加载{kindLabel}…</p></section>}
       {!loading && (
         <section className="admin-pro-panel">
+          {/* wo55-208：表格上方批量栏（AdminProTable 内置：勾选当前页 + 已选 N 条 + 操作按钮）；key 保证切页/切集合/改搜索后勾选清空 */}
           <AdminProTable<ContentRow>
+            key={`${kind}-${statusFilter}-${page}-${query}`}
+            batchActions={[
+              { label: '批量隐藏', run: (selected) => void batchModerate(selected, 'hide') },
+              { label: '批量删除', run: (selected) => void batchModerate(selected, 'delete') },
+            ]}
             columns={[
               { key: 'content', label: '内容', render: row => {
                 const thumb = row.photoPath ? photoUrls[row.photoPath] : undefined;
@@ -343,8 +430,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             ]}
             rows={rows}
             rowKey={row => `${kind}-${row.id}`}
-            searchKeys={row => [row.title, row.summary, row.extra, names[row.authorId ?? ''] ?? ''].join(' ')}
-            searchPlaceholder={`搜索当前页的${kindLabel}：标题、内容或作者…`}
+            // wo55-207：当前页搜索已由上方的服务端搜索框替代，这里不再只搜当前页 20 条
             pageSize={PAGE_SIZE}
             emptyText={`没有符合条件的${kindLabel}`}
             ariaLabel={`${kindLabel}列表`}

@@ -33,6 +33,9 @@ export default function AdminCommunicationCenter({
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // wo55-221 只看已选收件人：开关打开后成员列表只显示已勾选的成员，
+  // 方便复核 100 人以内的收件名单；开关旁显示已选人数。
+  const [onlySelected, setOnlySelected] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   // 与弹窗广播共用同一模板库（broadcast_templates，Novu 式统一模板模型）：
   // 只取标题与正文预填定向消息编写器，收件人与发送渠道仍各走各的现有逻辑。
@@ -80,8 +83,11 @@ export default function AdminCommunicationCenter({
 
   const shownMembers = useMemo(() => {
     const q = memberQuery.trim().toLocaleLowerCase();
-    return members.filter(person => !q || `${person.name} ${person.username} ${person.id}`.toLocaleLowerCase().includes(q));
-  }, [members, memberQuery]);
+    const selected = new Set(selectedIds);
+    return members.filter(person =>
+      (!onlySelected || selected.has(person.id))
+      && (!q || `${person.name} ${person.username} ${person.id}`.toLocaleLowerCase().includes(q)));
+  }, [members, memberQuery, onlySelected, selectedIds]);
 
   const chosenRecipients = useMemo(() => {
     const selected = new Set(selectedIds);
@@ -172,6 +178,12 @@ export default function AdminCommunicationCenter({
                   return [...next];
                 })}>选择当前筛选</button>
                 <button type="button" className="mini ghost" onClick={() => setSelectedIds([])}>清空选择</button>
+                {/* wo55-221 只看已选收件人开关：打开后列表只显示已勾选成员，方便复核收件名单。 */}
+                <button type="button" className="mini ghost" data-wo="wo55-221"
+                  aria-pressed={onlySelected}
+                  onClick={() => setOnlySelected(value => !value)}>
+                  {onlySelected ? '只看已选：开' : '只看已选：关'}（已选 {selectedIds.length} 人）
+                </button>
                 <button type="button" className="mini" disabled={!selectedIds.length}
                   onClick={() => setComposerOpen(true)}>编写成员消息</button>
               </div>

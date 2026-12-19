@@ -114,6 +114,27 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ word: string; level: string }[] | null>(null);
   const [riskList, setRiskList] = useState<any[]>([]);
+  // wo55-211 命中记录按来源类型与是否已解决筛选。
+  const [hitKindFilter, setHitKindFilter] = useState('all');
+  const [hitResolvedFilter, setHitResolvedFilter] = useState('all');
+
+  // wo55-211 各筛选选项在最近 50 条里的条数，切筛选时显示。
+  const hitKindCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: hits.length };
+    (['post', 'comment', 'love', 'song'] as const).forEach(k => {
+      counts[k] = hits.filter(h => h.source_kind === k).length;
+    });
+    return counts;
+  }, [hits]);
+  const hitResolvedCounts = useMemo(() => ({
+    all: hits.length,
+    unresolved: hits.filter(h => !h.resolved_at).length,
+    resolved: hits.filter(h => h.resolved_at).length,
+  }), [hits]);
+  const filteredHits = useMemo(() => hits.filter(h =>
+    (hitKindFilter === 'all' || h.source_kind === hitKindFilter) &&
+    (hitResolvedFilter === 'all' || (hitResolvedFilter === 'resolved' ? !!h.resolved_at : !h.resolved_at)),
+  ), [hits, hitKindFilter, hitResolvedFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -350,10 +371,39 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         <h3 className="admin-pro-panel-title">自动防护命中记录</h3>
         <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}>最近 {hits.length} 条</span>
       </div>
+      {/* wo55-211 按来源类型与是否已解决筛选最近 50 条命中记录，chips 上显示各选项条数。 */}
+      <div data-wo="wo55-211" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        {([['all', '全部来源'], ['post', '帖子'], ['comment', '评论'], ['love', '表白'], ['song', '歌声']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={hitKindFilter === key}
+            onClick={() => setHitKindFilter(key)}
+            className={'admin-pro-chip' + (hitKindFilter === key ? ' is-active' : '')}
+          >
+            {label}（{hitKindCounts[key] ?? 0}）
+          </button>
+        ))}
+      </div>
+      <div data-wo="wo55-211" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        {([['all', '全部状态'], ['unresolved', '待处理'], ['resolved', '已解决']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={hitResolvedFilter === key}
+            onClick={() => setHitResolvedFilter(key)}
+            className={'admin-pro-chip' + (hitResolvedFilter === key ? ' is-active' : '')}
+          >
+            {label}（{hitResolvedCounts[key] ?? 0}）
+          </button>
+        ))}
+      </div>
       {hits.length === 0
         ? <p className="admin-pro-panel-sub">暂无命中记录。</p>
+        : filteredHits.length === 0
+        ? <p className="admin-pro-panel-sub">没有符合筛选条件的命中记录。</p>
         : <div style={{ display: 'grid', gap: 8 }}>
-          {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
+          {filteredHits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13 }}>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</strong>
               <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#d97706', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>

@@ -106,6 +106,19 @@ const button: React.CSSProperties = {
   cursor: 'pointer',
 };
 
+// wo55-216 常用跳转快捷选：点选填入跳转输入框，仍可手改。
+// 路径均已在 src/App.tsx 路由表核对真实存在：/me/notifications（通知中心，
+// 本文件默认值）、/explore（发现页）、/board（动态墙）、/events（活动）、
+// /feed（动态发现，挂 Discover 组件）。/discover 在路由表里不存在（无匹配
+// 路由会 fallback 到 /home），故不列入。
+const LINK_PRESETS = [
+  { path: '/me/notifications', label: '通知中心' },
+  { path: '/explore', label: '发现页' },
+  { path: '/board', label: '动态墙' },
+  { path: '/events', label: '活动' },
+  { path: '/feed', label: '动态发现' },
+] as const;
+
 export default function AdminMemberMessageComposer({ recipients, onClose, setMsg, initialTitle, initialBody }: Props) {
   useScrollLock(true);
   const [title, setTitle] = useState(initialTitle ?? '');
@@ -234,6 +247,22 @@ export default function AdminMemberMessageComposer({ recipients, onClose, setMsg
             onChange={event => setLink(event.target.value)}
             placeholder="/me/notifications"
             style={field} />
+          {/* wo55-216 常用跳转快捷选：点选填入输入框，仍可手改。 */}
+          <div data-wo="wo55-216" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: -2 }}>
+            {LINK_PRESETS.map(preset => (
+              <button key={preset.path} type="button"
+                onClick={() => setLink(preset.path)}
+                aria-pressed={link.trim() === preset.path}
+                style={{
+                  ...button,
+                  borderColor: link.trim() === preset.path ? '#ec4899' : '#d9d9d9',
+                  background: link.trim() === preset.path ? '#fce7f3' : '#ffffff',
+                  fontWeight: link.trim() === preset.path ? 700 : 500,
+                }}>
+                {preset.label} · {preset.path}
+              </button>
+            ))}
+          </div>
           <p style={{ ...muted, margin: '-3px 0 0' }}>只接受站内路径，不会把成员跳转到外部网站。</p>
         </div>
         </div>

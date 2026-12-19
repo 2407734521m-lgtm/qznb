@@ -93,6 +93,9 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   const [applications, setApplications] = useState<RecruitApplication[]>([]);
   const [positionFilter, setPositionFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项开关。
+  const [appSearch, setAppSearch] = useState('');
+  const [dupOnly, setDupOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -179,14 +182,50 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
 
   const pendingCount = stats?.pending ?? 0;
 
+  // wo55-210 同一邮箱投同一职位出现 2 份以上视为重复投递，只按内存 applications 算。
+  const duplicateKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    applications.forEach(a => {
+      const key = `${a.qq_email.trim().toLowerCase()}|${a.position_id}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    return new Set([...counts.entries()].filter(([, n]) => n >= 2).map(([k]) => k));
+  }, [applications]);
+  const duplicateSummary = useMemo(() => {
+    const byEmail = new Map<string, { positions: Set<number>; total: number }>();
+    applications.forEach(a => {
+      const key = `${a.qq_email.trim().toLowerCase()}|${a.position_id}`;
+      if (!duplicateKeys.has(key)) return;
+      const entry = byEmail.get(a.qq_email) ?? { positions: new Set<number>(), total: 0 };
+      entry.positions.add(a.position_id);
+      entry.total += 1;
+      byEmail.set(a.qq_email, entry);
+    });
+    return [...byEmail.entries()].map(([email, v]) => ({ email, positionCount: v.positions.size, total: v.total }));
+  }, [applications, duplicateKeys]);
+  const duplicateTotal = useMemo(
+    () => applications.filter(a => duplicateKeys.has(`${a.qq_email.trim().toLowerCase()}|${a.position_id}`)).length,
+    [applications, duplicateKeys],
+  );
+  // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项时只留重复投递。
+  const visibleApplications = useMemo(() => {
+    const q = appSearch.trim().toLowerCase();
+    return applications.filter(a => {
+      if (q && !a.name.toLowerCase().includes(q) && !a.qq_email.toLowerCase().includes(q)) return false;
+      if (dupOnly && !duplicateKeys.has(`${a.qq_email.trim().toLowerCase()}|${a.position_id}`)) return false;
+      return true;
+    });
+  }, [applications, appSearch, dupOnly, duplicateKeys]);
+
   const fullPositions = useMemo(
     () => positions.filter(p => p.is_open && (p.approved_count + (p.holder_names ?? []).length) >= p.quota),
     [positions],
   );
 
   const pendingVisible = useMemo(
-    () => applications.filter(a => a.status === 'pending'),
-    [applications],
+    // wo55-209/wo55-210 全选只针对当前筛选后可见的待审核申请。
+    () => visibleApplications.filter(a => a.status === 'pending'),
+    [visibleApplications],
   );
 
   const positionOptions = useMemo(
@@ -718,7 +757,28 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             ]}
             onChange={setStatusFilter}
             buttonText={statusFilter === 'all' ? '全部状态' : STATUS_LABEL[statusFilter as 'pending' | 'approved' | 'rejected']} />
+          {/* wo55-209 按姓名/QQ 邮箱搜索已加载的申请。 */}
+          <input
+            data-wo="wo55-209"
+            value={appSearch}
+            onChange={e => setAppSearch(e.target.value)}
+            placeholder="按姓名或 QQ 邮箱搜索"
+            aria-label="按姓名或 QQ 邮箱搜索申请"
+            style={{ flex: '1 1 200px', minWidth: 180, font: 'inherit', fontSize: 13.5, padding: '9px 11px', border: '1px solid #d5dae0', borderRadius: 10, boxSizing: 'border-box' }}
+          />
         </div>
+        {/* wo55-210 同一邮箱对同一职位投 2 份以上时提示，并可只看重复项。 */}
+        {duplicateSummary.length > 0 && (
+          <div className="admin-pro-callout" data-wo="wo55-210" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13.5, marginBottom: 10 }}>
+            <span>
+              发现重复投递：{duplicateSummary.map(d => `${d.email}（${d.positionCount} 个职位、共 ${d.total} 份）`).join('；')}。
+            </span>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              <input type="checkbox" checked={dupOnly} onChange={e => setDupOnly(e.target.checked)} />
+              只看重复项（{duplicateTotal} 份）
+            </label>
+          </div>
+        )}
         {pendingVisible.length > 0 && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, marginBottom: 8 }}>
             <input
@@ -743,7 +803,9 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
         )}
         {applications.length === 0 ? (
           <p className="admin-pro-panel-sub">没有符合条件的申请。</p>
-        ) : applications.map(app => {
+        ) : visibleApplications.length === 0 ? (
+          <p className="admin-pro-panel-sub">没有符合搜索或筛选条件的申请。</p>
+        ) : visibleApplications.map(app => {
           const draft = interviewDrafts[app.id] ?? { at: toDateTimeLocal(app.interview_at), note: app.interview_note ?? '' };
           const interviewEditorOpen = interviewOpen[app.id] ?? false;
           return (

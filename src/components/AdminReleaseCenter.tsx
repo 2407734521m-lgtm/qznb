@@ -47,6 +47,9 @@ export default function AdminReleaseCenter() {
   // github-release-monitor 的卡片与列表呈现思路（只借版式，不搬代码、不引后端；
   // 该项目为 AGPL-3.0-only，与本站闭源/自研代码不兼容，故只参考交互、不复制源码）。
   const [workflowFilter, setWorkflowFilter] = useState<'all' | 'deploy' | 'other'>('all');
+  // wo55-219 运行记录按结论筛选：成功/失败/已取消/进行中，按内存 runs 的
+  // conclusion/status 过滤（GitHub Actions API 返回）；各选项显示条数。
+  const [conclusionFilter, setConclusionFilter] = useState<'all' | 'success' | 'failure' | 'cancelled' | 'running'>('all');
   const [sortNewest, setSortNewest] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const buildSha = import.meta.env.VITE_GIT_COMMIT_SHA || '';
@@ -86,15 +89,29 @@ export default function AdminReleaseCenter() {
 
   // 仓库筛选排序：按工作流筛选，按时间排序。
   const isDeployRun = (run: WorkflowRun) => run.name === 'Deploy to GitHub Pages' || run.path?.endsWith('/deploy.yml');
+  // wo55-219 按结论筛选：进行中 = status 未 completed，其余按 conclusion。
+  const isConclusionMatch = (run: WorkflowRun) => {
+    if (conclusionFilter === 'all') return true;
+    if (conclusionFilter === 'running') return run.status !== 'completed';
+    return run.status === 'completed' && run.conclusion === conclusionFilter;
+  };
+  const conclusionCounts = useMemo(() => ({
+    all: runs.length,
+    success: runs.filter(run => run.status === 'completed' && run.conclusion === 'success').length,
+    failure: runs.filter(run => run.status === 'completed' && run.conclusion === 'failure').length,
+    cancelled: runs.filter(run => run.status === 'completed' && run.conclusion === 'cancelled').length,
+    running: runs.filter(run => run.status !== 'completed').length,
+  }), [runs]);
   const filteredRuns = useMemo(() => {
     const list = workflowFilter === 'all' ? runs : workflowFilter === 'deploy' ? runs.filter(isDeployRun) : runs.filter(run => !isDeployRun(run));
-    const sorted = [...list].sort((a, b) => {
+    const byConclusion = list.filter(isConclusionMatch);
+    const sorted = [...byConclusion].sort((a, b) => {
       const ta = new Date(a.run_started_at || a.updated_at).getTime();
       const tb = new Date(b.run_started_at || b.updated_at).getTime();
       return sortNewest ? tb - ta : ta - tb;
     });
     return sorted;
-  }, [runs, workflowFilter, sortNewest]);
+  }, [runs, workflowFilter, conclusionFilter, sortNewest]);
 
   return <div className="admin-release-page" style={{ display: 'grid', gap: 12 }}>
     <section className="admin-pro-panel">
@@ -164,6 +181,26 @@ export default function AdminReleaseCenter() {
             onClick={() => setWorkflowFilter(value)}
           >
             {label}
+          </button>
+        ))}
+      </div>
+      {/* wo55-219 按结论筛选：成功/失败/已取消/进行中，各选项显示条数。 */}
+      <div data-wo="wo55-219" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {([
+          ['all', '全部结论', conclusionCounts.all],
+          ['success', '成功', conclusionCounts.success],
+          ['failure', '失败', conclusionCounts.failure],
+          ['cancelled', '已取消', conclusionCounts.cancelled],
+          ['running', '进行中', conclusionCounts.running],
+        ] as const).map(([value, label, count]) => (
+          <button
+            key={value}
+            type="button"
+            className={'admin-pro-chip' + (conclusionFilter === value ? ' is-active' : '')}
+            aria-pressed={conclusionFilter === value}
+            onClick={() => setConclusionFilter(value)}
+          >
+            {label}（{count}）
           </button>
         ))}
       </div>

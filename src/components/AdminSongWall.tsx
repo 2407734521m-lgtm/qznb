@@ -56,6 +56,8 @@ export default function AdminSongWall({ setMsg }: { setMsg: (s: string) => void 
   const [rows, setRows] = useState<Song[]>([]);
   const [filter, setFilter] = useState('published');
   const [busy, setBusy] = useState<string | null>(null);
+  // wo55-206：按标题/描述/投稿账号搜已加载的最近 200 条
+  const [query, setQuery] = useState('');
   async function load() {
     const { data, error } = await supabase.from('song_posts').select('*').order('created_at', { ascending: false }).limit(200);
     if (error) { setMsg('歌声墙管理不可用：请检查管理员数据库权限。'); return; }
@@ -76,7 +78,13 @@ export default function AdminSongWall({ setMsg }: { setMsg: (s: string) => void 
     hidden: rows.filter(r => r.status === 'hidden').length,
     rejected: rows.filter(r => r.status === 'rejected').length,
   };
-  const shown = filter === 'all' ? rows : rows.filter(r => r.status === filter);
+  // wo55-206：先按状态筛，再在已加载的最近 200 条里按标题/描述/投稿账号搜
+  const shown = (() => {
+    const byStatus = filter === 'all' ? rows : rows.filter(r => r.status === filter);
+    const q = query.trim().toLocaleLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter(r => [r.title, r.description, r.author_id].filter(Boolean).join(' ').toLocaleLowerCase().includes(q));
+  })();
   return <section>
     <div className="admin-pro-stat-grid">
       <AdminStatCard label="待审核" value={counts.pending} unit="条" hint="点卡切换到待审核" deltaInvert onClick={() => setFilter('pending')} />
@@ -89,7 +97,21 @@ export default function AdminSongWall({ setMsg }: { setMsg: (s: string) => void 
         <div><h3 className="admin-pro-panel-title">歌声墙审核</h3><p className="admin-pro-panel-sub">投稿默认匿名并立即公开；管理员可在这里试听、隐藏或拒绝不合规作品。</p></div>
         <span className="admin-pro-panel-count">共 {rows.length} 条</span>
       </div>
+      {/* wo55-206：搜索框在筛选 chips 上方，只搜已加载的最近 200 条 */}
+      <label className="admin-pro-table-search" style={{ width: '100%', marginBottom: 10 }} data-wo="wo55-206">
+        <span aria-hidden="true">搜</span>
+        <input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="搜索标题、描述或投稿账号 ID"
+          aria-label="搜索歌声投稿"
+        />
+      </label>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[['pending', '待审核'], ['published', '已发布'], ['hidden', '已隐藏'], ['rejected', '未通过'], ['all', '全部']].map(([v, l]) => <button key={v} type="button" className={['admin-pro-chip', filter === v ? 'is-active' : ''].join(' ')} aria-pressed={filter === v} onClick={() => setFilter(v)}>{l} {v === 'all' ? rows.length : rows.filter(p => p.status === v).length}</button>)}</div>
+      {/* wo55-206：说明已加载范围，写法照表白墙「最多读取最近 500 条」 */}
+      <p className="admin-pro-panel-note" data-wo="wo55-206">
+        当前显示 {shown.length} 条 · 已加载最近 200 条
+      </p>
     </section>
     <div style={{ display: 'grid', gap: 10 }}>{shown.map(song => <ReviewSong key={song.id} song={song} busy={busy} onStatus={(id, status) => void setStatus(id, status)} />)}</div>
     {!shown.length && <section className="admin-pro-panel"><p className="admin-pro-empty">这个分类暂时没有投稿。</p></section>}

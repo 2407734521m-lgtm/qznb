@@ -165,7 +165,17 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 back.fillText(children, w / 2, mid)
                 return
               }
-              const tw = back.measureText(children).width + 12
+              const textW = back.measureText(children).width
+              // A word that fits the badge reads better still and centred: the
+              // loop below would tile it two or three times and clip the last
+              // copy at the rim ("New ▪ New ▪ …" on a 64px badge). Only words
+              // too wide for the badge keep the flowing marquee.
+              if (textW + 12 <= w) {
+                back.textAlign = 'center'
+                back.fillText(children, w / 2, mid)
+                return
+              }
+              const tw = textW + 12
               back.textAlign = 'left'
               for (let x = -((offset % 1) * tw) - tw; x < w + tw; x += tw) {
                 back.fillStyle = ink

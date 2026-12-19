@@ -48,7 +48,7 @@
   vertical-align: middle;
 }
 .admin-shell-v3 .admin-workspace-inner tbody tr { transition: background .15s ease; }
-.admin-shell-v3 .admin-workspace-inner tbody tr:hover { background: rgba(22, 119, 255, .035); }
+.admin-shell-v3 .admin-workspace-inner tbody tr:hover { background: rgba(236, 72, 153, .035); }
 
 /* ---------- 筛选 / 输入 ---------- */
 .admin-shell-v3 .admin-workspace-inner :is(input, select) {
@@ -75,7 +75,7 @@
   color: rgba(31, 42, 58, .35);
 }
 .admin-shell-v3 .admin-workspace-inner :is(input, select, textarea):focus {
-  border-color: rgba(22, 119, 255, .55);
+  border-color: rgba(236, 72, 153, .55);
   box-shadow: 0 0 0 3px var(--kb4-blue-soft);
   outline: none;
 }
@@ -91,7 +91,7 @@
   color: #fff;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(22, 119, 255, .22);
+  box-shadow: 0 4px 12px rgba(236, 72, 153, .22);
 }
 .admin-shell-v3 .admin-workspace-inner :is(button.ghost, button.bc-ghost) {
   min-height: 38px;

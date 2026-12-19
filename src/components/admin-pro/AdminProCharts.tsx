@@ -1,15 +1,15 @@
 /**
  * 纯 SVG 图表（自研，不装 recharts）。
- * 配色走 Ant Design Pro 官方原版：主文字 rgba(0,0,0,0.88)、主色 #1677ff、浅灰网格 #f0f0f0，
- * 辅色沿用 antd 预设色：绿 #52c41a、青 #13c2c2、粉 #eb2f96、紫 #722ed1。
+ * 配色走青春马卡龙：主文字 #43304d、主色 #ec4899、浅粉网格 rgba(236,72,153,.12)，
+ * 辅色马卡龙色板：粉 #ec4899、薄荷 #2dbe96、紫 #a78bfa、浅粉 #f472b6、紫罗兰 #7c5cd6。
  * 主图高 220px、图例放底部；窄屏只缩不溢出。
  */
 
-export const GROVE_INK = 'rgba(0,0,0,0.88)';
-export const GROVE_AMBER = '#1677ff';
-export const GROVE_GRID = '#f0f0f0';
-export const GROVE_MUTED = 'rgba(0,0,0,0.45)';
-export const CHART_COLORS = ['#1677ff', '#52c41a', '#13c2c2', '#eb2f96', '#722ed1'];
+export const GROVE_INK = '#43304d';
+export const GROVE_AMBER = '#ec4899';
+export const GROVE_GRID = 'rgba(236,72,153,.12)';
+export const GROVE_MUTED = '#9a84a8';
+export const CHART_COLORS = ['#ec4899', '#2dbe96', '#a78bfa', '#f472b6', '#7c5cd6'];
 
 export function Sparkline({ data, color = GROVE_AMBER }: { data: number[]; color?: string }) {
   const w = 100;

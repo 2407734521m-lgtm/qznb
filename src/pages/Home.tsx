@@ -277,7 +277,11 @@ export default function Home() {
         const ids = new Set<string>();
         nextFeed.forEach((x: FeedPost) => ids.add(x.author_id));
         if (ids.size) {
-          const { data: dir, error: directoryError } = await supabase.rpc('member_directory', { q: '', lim: 100, skip: 0 });
+          // 审计第 2 批：lim 100 → 50。member_directory 服务端本就按
+          // least(lim, 50) 截断（001_init.sql），传 100 是误导参数；行为不变。
+          // 注意：该 RPC 按 created_at 顺序返回成员、不按作者 id 过滤，班级人数
+          // 超过 50 后部分作者名会查不到，真修需给 RPC 加 ids 过滤（改库，另立批）。
+          const { data: dir, error: directoryError } = await supabase.rpc('member_directory', { q: '', lim: 50, skip: 0 });
           if (!live) return;
           if (directoryError) {
             setLoadError('成员资料暂时无法加载，请稍后重试。');

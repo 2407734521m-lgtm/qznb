@@ -1493,7 +1493,10 @@ function Shell() {
       } finally { checking = false; }
     };
     void validate();
-    const timer = window.setInterval(() => { void validate(); }, 5 * 1000);
+    // 审计第 2 批：5 秒 → 30 秒。无 token 时 validate() 不发请求（只读 sessionStorage），
+    // 有 token 时 30 秒才复核一次；切回页面时 focus/visibilitychange 会立即再验一次，
+    // 维护权限被收回后最长 30 秒踢出，仍在可接受范围。
+    const timer = window.setInterval(() => { void validate(); }, 30 * 1000);
     const onFocus = () => { void validate(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
@@ -1519,8 +1522,10 @@ function Shell() {
       }
     };
     void refreshSiteConfig(true);
-    // 定时维护由数据库按当前时间计算；每 15 秒刷新，使已打开页面也能准时切换。
-    const timer = window.setInterval(() => { void refreshSiteConfig(false); }, 15_000);
+    // 定时维护由数据库按当前时间计算；每 60 秒刷新，使已打开页面也能准时切换。
+    // 审计第 2 批：15 秒 → 60 秒。定时维护的切换、游客会话 epoch 变化最长晚 60 秒生效；
+    // 切页时 effect 会重新拉一次，focus 时维护校验另有 30 秒轮询兜底。
+    const timer = window.setInterval(() => { void refreshSiteConfig(false); }, 60_000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [loc.pathname]);
   useEffect(() => { setShowLogin(false); }, [session]);

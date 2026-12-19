@@ -485,3 +485,14 @@
     transition: none !important;
   }
 }
+
+/* 2026-12-19 录屏 B3：输入文字在 tg-dm 下钉死深色（白底输入框上白字
+   会整段隐形）。特异性高于 Chat.polish.css 的深色壁纸分支，且
+   styles-chat-telegram.css 在 Chat.tsx 里后加载，同特异性也赢。 */
+.tg-dm.im-page .im-input-wrap > textarea.im-input {
+  color: var(--tg-ink, #111b21) !important;
+  caret-color: var(--tg-blue, #3390ec) !important;
+}
+.tg-dm.im-page .im-input-wrap > textarea.im-input::placeholder {
+  color: #8a94a6 !important;
+}

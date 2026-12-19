@@ -1,0 +1,46 @@
+/* Roshan089/telegram（MIT）列表组件的样式入口。
+ * 只引 Tailwind utilities（preflight 已在 tailwind.config.js 里关掉，
+ * 不重置全站样式）；下面是 Roshan Sidebar 里那段 <style jsx> 的等效
+ * 普通 CSS（styled-jsx 在 Vite 下不工作，视觉效果保持一致）。 */
+@tailwind utilities;
+
+.roshan-sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+.roshan-sidebar:hover::-webkit-scrollbar-thumb {
+  background-color: darkgrey;
+  border-radius: 10px;
+}
+
+/* 本站功能件落在深色 Roshan 列表里时的配色（只改字色/底色，不改布局）：
+   已隐藏入口、新建群聊按钮、空态——否则深字会陷进 #333 底里看不见。
+   特异性压过 Friends.tg-mobile.css 的移动端规则（上一轮自研样式），
+   不让两套样式打架；桌面列表不用 Roshan，不受影响。 */
+.im-inbox.chatcn-inbox:not(.im-inbox--embedded) .roshan-sidebar .friends-hidden-entry {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+.im-inbox.chatcn-inbox:not(.im-inbox--embedded) .roshan-sidebar .friends-hidden-entry-title {
+  color: #fff;
+}
+.im-inbox.chatcn-inbox:not(.im-inbox--embedded) .roshan-sidebar .friends-hidden-entry-sub {
+  color: rgba(255, 255, 255, .6);
+}
+.roshan-sidebar .chatcn-group-create-row button {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .16);
+  color: #fff;
+}
+.roshan-sidebar .im-inbox-empty {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.roshan-sidebar .im-inbox-empty-title,
+.roshan-sidebar .chatcn-empty-groups strong {
+  color: #fff;
+}
+.roshan-sidebar .im-inbox-empty-copy,
+.roshan-sidebar .chatcn-empty-groups span {
+  color: rgba(255, 255, 255, .65);
+}

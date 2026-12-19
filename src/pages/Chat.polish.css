@@ -7431,3 +7431,90 @@
 .im-page.im-page .im-bubble.theirs::after {
   display: none !important;
 }
+
+/* --- 25. 顶栏展开/收起不再双名字（2026-12-19 录屏）---
+   根因：Chat.tsx 顶栏里同时挂着两个 .im-stack-layer（展开态大头像 +
+   名字药丸 + 私信信息，和收起态小胶囊），但全站没有任何一条 CSS 管
+   这两个图层怎么显隐/叠放——它们一直在文档流里上下排列，各自都渲染
+   了一遍头像首字母和名字，大“1”下面又一个小“1”。
+   修法（只动呈现，不动 Chat.tsx 的展开/收起逻辑与计时器）：
+   两层叠在同一位置交叉淡入淡出，同一时刻只有一层可见（另一层
+   visibility:hidden + pointer-events:none，读屏也不会读到两遍）。
+   展开态显示 expanded、收起态（.im-head--compact）显示 capsule（横排）。
+   Roshan 的组件清单里没有顶栏，这段是本站自己的修法、不是抄 Roshan。 --- */
+.im-page .im-contact-stack .im-stack-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  transition: opacity 200ms ease, visibility 200ms ease;
+}
+.im-page .im-contact-stack .im-stack-capsule,
+.im-page .im-contact-stack .im-stack-capsule--leaving {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.im-page .im-head--compact .im-contact-stack .im-stack-expanded {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.im-page .im-head--compact .im-contact-stack .im-stack-capsule {
+  position: static;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-contact-stack .im-stack-layer {
+    transition: none !important;
+  }
+}
+
+/* --- 26. 输入框长粘贴不再顶成高大空框（2026-12-19 录屏）---
+   根因有三：① 自适应高度上限 156px，一次长粘贴直接顶满；② 输入框
+   与发送键的容器是 align-items:center，框一长高，＋/Aa/计时器挤在
+   框顶、发送键飘在框外中间；③ 深色壁纸分支曾把输入文字写成白色，
+   而 Telegram 白底输入框是强制白底，白字白底下粘贴的文字看不见、
+   只剩一个空框（Chat.tsx 已把上限收到 112px，这里只动对齐与字色）。
+   修法：输入区与框内控件一律贴底对齐（Telegram 做法），发送键/麦克
+   风也贴底；输入文字颜色在 tg-dm 下用最高特异性钉死深色。
+   Roshan 的组件清单里没有输入条，这段是本站自己的修法、不是抄 Roshan。 --- */
+.im-page .im-composer {
+  align-items: flex-end !important;
+}
+.im-page .im-input-wrap {
+  align-items: flex-end !important;
+}
+.im-page .im-input-wrap > .im-plus,
+.im-page .im-input-wrap > .im-format-btn,
+.im-page .im-input-wrap > .im-timer {
+  align-self: flex-end !important;
+  margin-bottom: 8px !important;
+}
+.im-page .im-composer > .im-send,
+.im-page .im-composer > .im-mic {
+  align-self: flex-end !important;
+}
+
+/* --- 27. 日期小牌不再被超高气泡盖住（2026-12-19 录屏 B4）---
+   主因是 B4 的裸链接整段原文进气泡（已在 richText 里缩短显示）；
+   这里再给小牌一道保障：实底 + 相对定位提层级，万一再有超长内容
+   滚过，小牌也始终画在气泡文字上面、可读。 --- */
+.im-page .im-day {
+  position: relative;
+  z-index: 1;
+}

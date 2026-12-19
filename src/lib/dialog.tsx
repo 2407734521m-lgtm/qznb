@@ -164,6 +164,10 @@ const rowStyle: React.CSSProperties = { display: 'flex', gap: 10, marginTop: 18 
 // 169 呈现升级：按钮视觉走 fx3-dialog.css（主按钮浅暖橙渐变、danger 莓红、取消描边），
 // 这里只保留语义 class（admin-dialog-* 供既有样式层识别）+ fx3 class。
 const CANCEL_CLASS = 'admin-dialog-cancel fx3-dialog-btn fx3-dialog-btn-cancel';
+// 取消按钮行内样式（与 fx3-dialog.css 的取消规则同值，双保险）：
+// 用户手机 App 里的离线包可能比当前仓库旧、缺那条 CSS 规则，行内样式
+// 不依赖样式表版本也能保证深字配不透明白底；新鲜包里两者一致、不打架。
+const CANCEL_STYLE: React.CSSProperties = { color: '#1f2a3a', background: '#eef1f5', border: '1px solid #d9dee5' };
 const PRIMARY_CLASS = 'admin-dialog-primary fx3-dialog-btn fx3-dialog-btn-primary';
 const DANGER_CLASS = 'admin-dialog-danger fx3-dialog-btn fx3-dialog-btn-danger';
 
@@ -196,7 +200,7 @@ function PromptBody({ req }: { req: PromptReq }) {
         }}
       />
       <div style={rowStyle}>
-        <button type="button" className={CANCEL_CLASS} onClick={() => done(null)}>{req.cancelText}</button>
+        <button type="button" className={CANCEL_CLASS} style={CANCEL_STYLE} onClick={() => done(null)}>{req.cancelText}</button>
         <button type="button" className={PRIMARY_CLASS} onClick={() => done(text)}>{req.confirmText}</button>
       </div>
     </>
@@ -290,7 +294,7 @@ export function DialogHost() {
                   />
                 </div>
                 <div style={rowStyle}>
-                  <button type="button" className={CANCEL_CLASS}
+                  <button type="button" className={CANCEL_CLASS} style={CANCEL_STYLE}
                     onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
                 </div>
               </>
@@ -299,7 +303,7 @@ export function DialogHost() {
                 {r.danger && <DangerIcon />}
                 <div style={msgStyle}>{r.message}</div>
                 <div style={rowStyle}>
-                  <button type="button" className={CANCEL_CLASS}
+                  <button type="button" className={CANCEL_CLASS} style={CANCEL_STYLE}
                     onClick={() => { r.resolve(false); advance(); }}>{r.cancelText}</button>
                   <button type="button" className={r.danger ? DANGER_CLASS : PRIMARY_CLASS}
                     onClick={() => { r.resolve(true); advance(); }}>{r.confirmText}</button>

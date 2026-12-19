@@ -185,11 +185,15 @@
 }
 .qz-ios26-dialog-card button.fx3-dialog-btn-danger:active { filter: brightness(.96); }
 
-/* 取消按钮：描边 */
+/* 取消按钮：描边 + 不透明白底 + 深字（2026-12-19 录屏：卡片在深色
+   模式下走深玻璃底，旧的半透明白底 rgba(255,255,255,.72) 在深底上
+   透成浅灰、字再浅就看不见；改不透明底、字加粗，深/浅卡片都可读。
+   对比度：#1f2a3a on #eef1f5 ≈ 13:1。 */
 .qz-ios26-dialog-card button.fx3-dialog-btn-cancel {
-  color: var(--qz-ink, #202733) !important;
-  background: rgba(255, 255, 255, .72) !important;
-  border: 1px solid var(--qz-line-strong, #d9dee5) !important;
+  color: #1f2a3a !important;
+  font-weight: 650 !important;
+  background: #eef1f5 !important;
+  border: 1px solid #d9dee5 !important;
   box-shadow: none !important;
 }
 .qz-ios26-dialog-card button.fx3-dialog-btn-cancel:active { background: rgba(32, 39, 51, .05) !important; }

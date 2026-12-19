@@ -820,7 +820,9 @@ export default function LoveWall() {
               <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#202632' }}>匿名发布</span>
               <span style={{ display: 'block', fontSize: 12, color: '#606673', marginTop: 2, lineHeight: 1.5 }}>{anon ? '开启：墙上显示为「匿名同学」，不显示你的名字' : '关闭：墙上会显示你的名字'}</span>
             </span>
-            <Checkbox checked={anon} onChange={setAnon} />
+            {/* 上游 Checkbox 的默认 label 是英文 "Remember this device"；行里已有「匿名发布」
+                文字，这里传空 label，不渲染它自带的英文。 */}
+            <Checkbox checked={anon} onChange={setAnon} label="" />
           </label>
           <div style={{ margin: '6px 0 12px', fontSize: 12, color: '#606673', lineHeight: 1.6 }}>开关默认按个人中心的隐私设置（表白墙隐藏姓名），每次发帖都能单独改；只影响新帖子。</div>
           {formErr && <p role="status" style={{ color: '#b3261e', fontSize: 12, lineHeight: 1.6 }}>{formErr}</p>}

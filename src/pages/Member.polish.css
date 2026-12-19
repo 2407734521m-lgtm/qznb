@@ -122,6 +122,26 @@
   cursor: pointer;
 }
 
+/* 成员页徽章裁切修：上游 GlassBadge 本体固定 64px 宽（w-16），称号文案「游戏名 · 段位」
+   （如「无畏契约 · 神话」）比它长，流转文字在 64px 窗口里只能露出一截（手机上只看到
+   「话 · 无畏」）。徽章本体、utils CSS 与生成器不归本处改（演示页徽章问题另有第二轮修复），
+   只在成员页把徽章宿主按文案宽度展开；回退跑马灯原本是 4 份重复文案，压成 1 份静止的，
+   宿主宽度才等于一份文案宽，玻璃画布重测后整段文案都能流过。 */
+.member-profile-page .mp-badge-glass-btn > [data-glass-host] {
+  width: max-content;
+  max-width: 100%;
+}
+.member-profile-page .mp-badge-glass-btn [data-glass-marquee] > span:nth-child(n+2) {
+  display: none;
+}
+.member-profile-page .mp-badge-glass-btn [data-glass-marquee] {
+  animation: none;
+}
+.member-profile-page .mp-badge-glass-btn [data-glass-fallback] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .member-profile-page .mp-badge-row .gbadge {
   padding: 6px 12px;
   border: 1px solid rgba(160, 220, 235, .35);

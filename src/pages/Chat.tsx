@@ -3876,7 +3876,8 @@ function ChatInner() {
                           if (await requestVoiceCall()) setShowDetails(false);
                         })();
                       }}>
-                      <span className="im-profile-action-icon">
+                      {/* 图标不用旧的 .im-profile-action-icon：它是 64px 大圆，会从 32px 高的玻璃药丸里上下溢出、压住按钮边缘；图标尺寸走组件自带的 [&_svg]:size-4。 */}
+                      <span>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z" />
                         </svg>
@@ -3885,7 +3886,7 @@ function ChatInner() {
                     </GlassButtonGroupItem>
                     <GlassButtonGroupItem disabled={!peer}
                       onClick={() => { if (peer) { setShowDetails(false); nav('/members/' + peer.id); } }}>
-                      <span className="im-profile-action-icon">
+                      <span>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <circle cx="12" cy="7" r="4" /><path d="M4.5 21v-1.5a7.5 7.5 0 0 1 15 0V21Z" />
                         </svg>
@@ -3894,7 +3895,7 @@ function ChatInner() {
                     </GlassButtonGroupItem>
                     <GlassDropdownMenuTrigger asChild>
                       <GlassButtonGroupItem aria-label="更多">
-                        <span className="im-profile-action-icon">
+                        <span>
                           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
                           </svg>

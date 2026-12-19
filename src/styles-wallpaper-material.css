@@ -214,7 +214,26 @@ html[data-wallpaper-active="1"] .topnav a[aria-current="page"] {
    .tabbar 已无渲染处，其壁纸覆盖一并撤掉，免得复活时又被壁纸带偏。 */
 
 /* ---- 浮层面板 ---- */
-html[data-wallpaper-active="1"] .qz-ios26-dialog-card,
+/* 确认弹窗不跟壁纸取色（2026-12-19 撤回弹窗黑底根因）：深壁纸下
+   --wp-surface-strong / --wp-ink 都是深色，卡片被带成黑底、字也变浅，
+   取消和确认都看不清。按 Dock 固定白色的先例：弹窗卡片在壁纸激活时
+   也钉死浅色不透明白底 + 深色字；卡片里的 token 一并钉回浅色默认，
+   否则行内 var(--qz-ink) 还会从壁纸取浅字、白底配浅字照样看不见。
+   按钮不动：主按钮浅暖橙渐变、danger 莓红、取消不透明白底深字都走
+   fx3-dialog.css 的 !important 规则，与这里不打架。 */
+html[data-wallpaper-active="1"] .qz-ios26-dialog-card {
+  --qz-ink: #202733;
+  --qz-muted: #737d8b;
+  --qz-line: #e7eaee;
+  --qz-line-strong: #d9dee5;
+  --qz-surface: #ffffff;
+  --qz-surface-soft: #f6f7f9;
+  --qz-accent: #526b8c;
+  --qz-danger: #bd5d68;
+  background: #ffffff !important;
+  border-color: #e7eaee !important;
+  color: #202733 !important;
+}
 html[data-wallpaper-active="1"] .global-search-panel {
   background: var(--wp-surface-strong) !important;
   border-color: var(--wp-border) !important;

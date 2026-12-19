@@ -24,7 +24,30 @@ export const INVISIBLE_SPOILER_CLOSE = '\u2064';
 const SPOILER_PLACEHOLDER_PREFIX = '\uE000qznb-spoiler-';
 const SPOILER_PLACEHOLDER_SUFFIX = '\uE001';
 const INLINE_PATTERN_SOURCE =
-  '(\\uE000qznb-spoiler-\\d+\\uE001|\\*\\*[^*]+?\\*\\*|__[^_]+?__|~~[^~]+?~~|\\+\\+[^+]+?\\+\\+|`[^`\\n]+?`|\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^\\s)]+\\)|@\\[[^\\]\\n]+\\]\\([^)\\s]+\\))';
+  '(\\uE000qznb-spoiler-\\d+\\uE001|\\*\\*[^*]+?\\*\\*|__[^_]+?__|~~[^~]+?~~|\\+\\+[^+]+?\\+\\+|`[^`\\n]+?`|\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^\\s)]+\\)|@\\[[^\\]\\n]+\\]\\([^)\\s]+\\)|https?:\\/\\/[^\\s<>\\[\\]()，。；：！？）】》、]+)';
+
+// 裸链接显示缩短（2026-12-19 录屏 B4）：抖音分享链接原文 400 多字，
+// 之前当纯文本整段塞进蓝气泡，气泡几十行高、还盖住日期小牌；现在裸链接
+// 也渲染成可点链接，但只显示“域名 + 截断路径”（点开仍是完整原链接）。
+// 末尾的中英文标点不算链接的一部分。Roshan 的组件清单里没有消息 /
+// 链接渲染，这段是本站自己的修法、不是抄 Roshan。
+export function shortenUrlForDisplay(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname + parsed.search;
+    const text = path === '/' ? parsed.host : parsed.host + path;
+    if (text.length <= 42) return text;
+    return text.slice(0, 20) + '…' + text.slice(-18);
+  } catch {
+    return url.length > 42 ? url.slice(0, 20) + '…' + url.slice(-18) : url;
+  }
+}
+
+function splitBareUrl(token: string): { url: string; trailing: string } {
+  let end = token.length;
+  while (end > 0 && '.,;:!?)]}，。；：！？）】》、'.includes(token[end - 1])) end -= 1;
+  return { url: token.slice(0, end), trailing: token.slice(end) };
+}
 
 function parseInline(text: string, handlers: RichTextHandlers, keyPrefix: string, spoilers: string[], allowSpoiler = true): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -73,6 +96,15 @@ function parseInline(text: string, handlers: RichTextHandlers, keyPrefix: string
           {label}
         </button>,
       );
+    } else if (token.startsWith('http://') || token.startsWith('https://')) {
+      // 裸链接：href 与 title 保留完整 URL，显示用缩短版（见 shortenUrlForDisplay）。
+      const { url, trailing } = splitBareUrl(token);
+      nodes.push(
+        <a key={key} className="im-link" href={url} target="_blank" rel="noopener noreferrer" title={url}>
+          {shortenUrlForDisplay(url)}
+        </a>,
+      );
+      if (trailing) nodes.push(trailing);
     } else {
       // [文字](链接)：只认 http/https（正则已限定），点开走新窗口。
       const label = token.slice(1, token.indexOf(']'));

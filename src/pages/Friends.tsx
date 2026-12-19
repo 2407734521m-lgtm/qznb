@@ -20,6 +20,12 @@ import { readCachedUserPreferences } from '../lib/userPreferences';
 import { stripRichText } from '../lib/richText';
 import GlassTabs from '../components/glass/GlassTabs';
 import GlassSearch from '../components/glass/GlassSearch';
+import RoshanSidebar from '../components/telegram/RoshanSidebar';
+import type { RoshanRowData } from '../components/telegram/RoshanMessagelist';
+import RoshanSwitchButton from '../components/telegram/RoshanSwitchButton';
+import { BsBookmark, BsPerson } from 'react-icons/bs';
+import { FiSettings } from 'react-icons/fi';
+import { MdDoneAll, MdGroupAdd, MdOutlineMarkEmailUnread } from 'react-icons/md';
 
 type Friend = {
   id: string;
@@ -112,6 +118,7 @@ function LongPressWrap({ onLongPress, children }: { onLongPress: () => void; chi
       timerRef.current = null;
     }
   };
+
   return (
     <div
       onPointerDown={event => {
@@ -1099,6 +1106,55 @@ export default function Friends({ embedded = false, activeConversationId = null 
         .some(value => (value ?? '').toLocaleLowerCase().includes(normalizedQuery));
     });
 
+  // Roshan 手机列表（2026-12-19，用户定原样搬 Roshan089/telegram）：
+  // 只在手机独立私信页（≤768px、非桌面两栏嵌入）的私信 tab 用；桌面、
+  // 会话页、其他 tab 一律走原有列表。深色是原样搬的结果，见组件内注释。
+  const isMobileList = useIsMobileList();
+  const useRoshanMobileList = isMobileList && !embedded;
+  const roshanRows: RoshanRowData[] = useMemo(() => visibleConversations.map(conversation => {
+    const draft = draftPreviewMap.get(conversation.conversation_id);
+    const preview = draft ?? (conversation.last_message_sender_id === me && conversation.last_message_id ? '我：' : '') + (conversation.is_group && conversation.last_message_sender_id !== me ? '成员：' : '') + previewText(conversation, me);
+    return {
+      key: conversation.conversation_id,
+      avatarPath: conversation.is_group ? (conversation.group_avatar_path ?? null) : conversation.avatar_path,
+      avatarFallback: (conversation.group_name ?? conversation.display_name ?? conversation.username ?? '同').trim().charAt(0) || '同',
+      isGroup: Boolean(conversation.is_group),
+      name: conversation.group_name ?? conversation.display_name ?? conversation.username,
+      // 草稿红色“草稿”前缀（Roshan 没有草稿，用它的行样式承载本站功能）。
+      preview: draft ? (<><span style={{ color: '#e5484d' }}>草稿 </span>{draft}</>) : preview,
+      time: formatInboxTime(conversation.last_message_at, conversation.conversation_created_at),
+      unreadCount: Number(conversation.unread_count) || 0,
+      pinned: Boolean(conversation.pinned_at),
+      muted: conversation.muted,
+      active: embedded && activeConversationId === conversation.conversation_id,
+      onOpen: () => openConversation(conversation),
+      onLongPress: () => setActionTarget(conversation),
+      onHide: () => swipeHideConversation(conversation, conversations.findIndex(item => item.conversation_id === conversation.conversation_id)),
+    };
+  }), [visibleConversations, draftPreviewMap, me, embedded, activeConversationId, conversations]);
+  // 汉堡菜单只放本站真功能（Roshan 原菜单的 Saved Messages / Night Mode /
+  // Animations / Telegram Features / Report Bug 本站没有，不假装有）。
+  const roshanMenuItems = [
+    { key: 'discover', icon: <BsPerson />, label: '找人', onClick: () => setTab('discover') },
+    { key: 'create-group', icon: <MdGroupAdd />, label: '新建群聊', onClick: () => setShowCreateGroup(true) },
+    {
+      key: 'unread-only', icon: <MdOutlineMarkEmailUnread />, label: '仅看未读',
+      toggle: <RoshanSwitchButton checked={conversationFilter === 'unread'} onChange={next => switchFilter(next ? 'unread' : 'all')} label="仅看未读" />,
+    },
+    { key: 'mark-all-read', icon: <MdDoneAll />, label: '全部标记为已读', onClick: () => { void markAllConversationsRead(); } },
+    { key: 'hidden', icon: <BsBookmark />, label: '已隐藏的会话', onClick: openHiddenConversations },
+    { key: 'settings', icon: <FiSettings />, label: '设置', onClick: () => nav('/me/settings/notifications') },
+  ];
+  const conversationEmptyState = (
+    <div className="im-inbox-empty chatcn-empty-groups">
+      <strong>{conversationFilter === 'groups' ? '还没有群聊' : conversationFilter === 'unread' ? '没有未读消息' : '还没有聊天记录'}</strong>
+      <span>{conversationFilter === 'groups' ? '创建群聊并邀请好友，就可以在这里开始多人交流。' : conversationFilter === 'unread' ? '新的未读消息会自动出现在这里。' : '和好友开启一次对话，最近消息会自动显示在这里。'}</span>
+      {conversationFilter === 'groups'
+        ? <button type="button" className="im-inbox-primary" onClick={() => setShowCreateGroup(true)}>创建群聊</button>
+        : <button type="button" className="im-inbox-primary" onClick={() => { setTab('friends'); switchFilter('all'); }}>选择好友开始聊天</button>}
+    </div>
+  );
+
   return (
     <div className={'page im-inbox chatcn-inbox tg-dm' + (embedded ? ' im-inbox--embedded' : '')}>
       <style>{`
@@ -1366,6 +1422,10 @@ export default function Friends({ embedded = false, activeConversationId = null 
 
       {/* LiquidGlass 第一批：收件箱搜索换成 GlassSearch（过滤模式，无下拉；
           过滤逻辑仍走 query/searchTerm，不动目录搜索 RPC）。 */}
+      {/* Roshan 手机私信列表自带搜索条（MUI InputBase）：只在它生效时才
+          藏掉上面这条 GlassSearch，避免同一页出现两个搜索框；搜索词
+          走同一份 query，两边互通。 */}
+      {!(useRoshanMobileList && section === 'private' && tab === 'messages') && (
       <GlassSearch
         query={query}
         onQueryChange={setQuery}
@@ -1373,6 +1433,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
         placeholder={section === 'private' ? '搜索聊天' : '搜索消息标题或内容'}
         className="glass-search--full glass-force-light"
       />
+      )}
 
       {section === 'private' ? (
         <>
@@ -1464,7 +1525,43 @@ export default function Friends({ embedded = false, activeConversationId = null 
         </div>
       ) : (
         <>
-          {tab === 'messages' && (
+          {tab === 'messages' && (useRoshanMobileList ? (
+            showInboxSkeleton ? <RowSkeleton count={4} /> : (
+              <RoshanSidebar
+                query={query}
+                onQueryChange={setQuery}
+                searchPlaceholder="搜索聊天"
+                menuItems={roshanMenuItems}
+                rows={roshanRows}
+                loading={loading}
+                empty={conversationEmptyState}
+                listHeader={!loading && visibleConversations.length > 0 && conversationFilter === 'groups' ? (
+                  <div className="chatcn-group-create-row">
+                    <button type="button" onClick={() => setShowCreateGroup(true)}>
+                      <span aria-hidden="true">＋</span> 新建群聊
+                    </button>
+                  </div>
+                ) : undefined}
+                listFooter={(
+                  <button type="button" className="friends-hidden-entry" onClick={openHiddenConversations}>
+                    <span className="friends-hidden-entry-title">已隐藏的会话</span>
+                    <span className="friends-hidden-entry-sub">查看并恢复之前隐藏的会话</span>
+                  </button>
+                )}
+                wrapRow={(row, rowElement) => (
+                  <LongPressWrap onLongPress={() => row.onLongPress?.()}>
+                    <GlassSwipeListRow
+                      mode="wrap" showToggle={false}
+                      actions={[{ id: 'hide', label: '隐藏', destructive: true }]}
+                      onAction={action => { if (action.id === 'hide') row.onHide?.(); }}
+                    >
+                      {rowElement}
+                    </GlassSwipeListRow>
+                  </LongPressWrap>
+                )}
+              />
+            )
+          ) : (
             <div className="im-inbox-list im-conversation-list">
               {!showInboxSkeleton && !loading && visibleConversations.length > 0 && conversationFilter === 'groups' && (
                 <div className="chatcn-group-create-row">
@@ -1474,13 +1571,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
                 </div>
               )}
               {showInboxSkeleton ? <RowSkeleton count={4} /> : loading ? null : visibleConversations.length === 0 ? (
-                <div className="im-inbox-empty chatcn-empty-groups">
-                  <strong>{conversationFilter === 'groups' ? '还没有群聊' : conversationFilter === 'unread' ? '没有未读消息' : '还没有聊天记录'}</strong>
-                  <span>{conversationFilter === 'groups' ? '创建群聊并邀请好友，就可以在这里开始多人交流。' : conversationFilter === 'unread' ? '新的未读消息会自动出现在这里。' : '和好友开启一次对话，最近消息会自动显示在这里。'}</span>
-                  {conversationFilter === 'groups'
-                    ? <button type="button" className="im-inbox-primary" onClick={() => setShowCreateGroup(true)}>创建群聊</button>
-                    : <button type="button" className="im-inbox-primary" onClick={() => { setTab('friends'); switchFilter('all'); }}>选择好友开始聊天</button>}
-                </div>
+                conversationEmptyState
               ) : visibleConversations.map(conversation => (
                 <LongPressWrap key={conversation.conversation_id} onLongPress={() => setActionTarget(conversation)}>
                 {/* LiquidGlass 第二批：左滑由“滑过即隐藏”改成“左滑露操作、点隐藏才执行”，
@@ -1518,7 +1609,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
                 <span className="friends-hidden-entry-sub">查看并恢复之前隐藏的会话</span>
               </button>
             </div>
-          )}
+          ))}
 
           {tab === 'friends' && (
             <div className="im-inbox-list">

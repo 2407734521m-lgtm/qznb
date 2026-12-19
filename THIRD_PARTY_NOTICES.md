@@ -459,3 +459,39 @@ SOFTWARE.
   - `src/pages/Friends.tsx` — `tgAvatarColor()` 按人 id 稳定取 7 色纯色字母头像（只在手机上通过 `--im-avatar-bg` 生效），`useIsMobileList()` 与新样式同断点；`src/pages/Friends.chatcn.css` 的 `.im-list-avatar` 改走 `var(--im-avatar-bg, <原紫渐变>)`，未设时桌面一字不动。
 - License: 无上游代码复制，故不附上游许可全文；结构思路来源见上。
 - Not used: `iamsufiyan560/telegram_UI_CLONE`（备选，nazmul 的列表结构已够用，未对照）；`skiddgoddamn/telegram-native-ui`（任务定不采用）。
+
+## Telegram 手机私信列表 — Roshan089/telegram（MIT，原样使用其列表组件与样式）
+
+- Repository: https://github.com/Roshan089/telegram
+- Pinned commit: b3267872ba98c1f9925cc038d0025526485406ca；License: MIT（协调员 2026-12-19 核实；该提交的仓库根目录未见 LICENSE 文件，下面的 MIT 全文按 MIT 标准文本附录，版权行以仓库所有者计）。
+- Verbatim sources ported to TypeScript (only wiring changed, not the look):
+  - `src/component/Sidebar.js` → `src/components/telegram/RoshanSidebar.tsx` — 侧栏结构、汉堡菜单、MUI `InputBase` 搜索条、MUI `List` 菜单、深色底 `bg-dark_theme`（#333）、搜索条 `bg-neutral-700`、灰字白名；原版 `<style jsx>`（styled-jsx，Vite 下不工作）等效换成 `src/components/telegram/roshan.css` 里的普通 CSS；原版 `h-full` + `overflow-y-auto` 内滚动去掉（本站私信页本身滚动）；原版 axios 拉演示 API 与 Previous/Next 分页不要（本站会话一次全量加载、无分页，`Typography` 因此未引入）；原版汉堡菜单里的 Saved Messages / Night Mode / Animations / Telegram Features / Report Bug 是 Roshan 演示应用的菜单、本站没有对应功能，不假装有——菜单只放本站真功能（找人、新建群聊、仅看未读、全部已读、已隐藏的会话、设置），菜单视觉沿用原版。
+  - `src/component/Messagelist.js` → `src/components/telegram/RoshanMessagelist.tsx` — 行排版、圆头像、未读徽标；原版毛病在接线层修掉：`chat.id` 不再既当 img src 又当预览文字（头像接本站头像 URL、预览接最后一条消息、时间接本站时间、未读数接本站未读数）、未读为 0 不渲染徽标、stray 的 `onc` 属性去掉、头像与首字母圆盘不再同时叠加渲染。
+  - `src/component/SwitchButton.js` → `src/components/telegram/RoshanSwitchButton.tsx` — Tailwind 类一字不动，只从不受控改成受控（接“仅看未读”开关）。
+  - `tailwind.config.js`（`dark_theme: #333333`、`primary: #8C8C8C`）→ 根目录 `tailwind.config.js`（content 只扫 `src/components/telegram/`，`corePlugins.preflight: false`，不重置全站样式）；`src/index.css` 的 `@tailwind base/components/utilities` 不用，只引 `@tailwind utilities`（见 `roshan.css`）。
+- Wiring in `src/pages/Friends.tsx`: 只在手机独立私信页（≤768px、非桌面两栏嵌入）的私信 tab 渲染 `RoshanSidebar`；桌面两栏、会话内部（`Chat.tsx`）、找人 / 好友 / 请求 / 黑名单 tab 一律不动；搜索词与本站 `query` 共用；草稿红色“草稿”前缀、置顶/免打扰小标记、群聊行、长按菜单（置顶/免打扰/隐藏）、左滑隐藏 + 5 秒撤销、已隐藏会话找回、新建群聊，全部保留并接在 Roshan 行上；Roshan 没有“私信/好友/请求/黑名单”页签，页签仍走本站原有 `im-inbox-tabs`。
+- **深色说明**：原样搬就是深色（#333 底、灰字白名），与本站“私信冷调白底蓝按钮”规矩和仓库 `AGENTS.md` 的 white-first 冲突；用户 2026-12-19 亲口定“原样搬、不改样子”，故按原样搬、未擅自改浅色。
+- New dependencies: `@mui/material` ^6（`List` / `InputBase`，Roshan 原版用 v5；v5 的 peer 要求 React ^17/18，与本站 React 19.3.1 冲突，故用支持 React 19 的 v6，API 相同）、`@emotion/react` + `@emotion/styled`（MUI 依赖）、`react-icons` ^5（`RxHamburgerMenu` / `TfiSearch` 与汉堡菜单图标）、`tailwindcss` ^3 + `postcss` + `autoprefixer`（dev，仅供 Roshan 组件）。
+- Not copied: Roshan 的 `App.js`（两栏壳，本站已有）、`constant/index.js` 的演示数据与 `axios` 拉取、分页控件；`nazmul-nhb/telegram-ui-ux-nazmul` 无许可证，代码一行未抄（见上一条）。
+
+MIT License
+
+Copyright (c) Roshan089
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

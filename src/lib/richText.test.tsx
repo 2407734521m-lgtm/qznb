@@ -4,6 +4,7 @@ import {
   formatTodayZh,
   normalizeLinkUrl,
   renderRichText,
+  shortenUrlForDisplay,
   stripRichText,
   unwrapRichText,
 } from './richText';
@@ -178,5 +179,37 @@ describe('InvisibleInk（剧透盖着时的读屏与 Tab 保护：初始态）',
     const out = html('||@[千](abc-123) 你好||');
     expect(out).toContain('class="im-mention"');
     expect(out).toContain('tabindex="-1"');
+  });
+});
+
+describe('裸链接缩短显示（2026-12-19 录屏 B4）', () => {
+  const longUrl = 'https://www.iesdouyin.com/share/note/7712434763935668838/?region=CN&mid=764150291127153418&u_code=f3habmeml23k47&did=MS4wLjABAAAAkDp_NS6gYpEuoHb-q4PrlYFQzy2dhcPv4gqw1DQGOKiW2vVV0n3dP6Tz7ds2ar&iid=MS4wLjABAAAAP4ngnPMk1eO5xoNyOdzcKbiYLWiiPshgAJbjkl_F1Vo-3LuzN0DIHlFlWKpit2CbI&with_sec_did=1&share_sign=0dMdnZoalNjDSw126B8rFzQZiafm9dxyRul_4xP_7c-';
+  it('长裸链接只显示域名 + 截断路径，href 仍是完整原链接', () => {
+    const out = html('看看这个 ' + longUrl + ' 好看吗');
+    // href/title 里是完整 URL（& 在 HTML 属性里转义成 &amp;，只断言到第一个 & 之前）。
+    expect(out).toContain('href="https://www.iesdouyin.com/share/note/7712434763935668838/?region=CN');
+    expect(out).toContain('title="https://www.iesdouyin.com/share/note/7712434763935668838/?region=CN');
+    // 可见文字只有缩短版：不含完整长串，带 … 截断符。
+    expect(out).toContain('www.iesdouyin.com/sh');
+    expect(out).toContain('…');
+    expect(out).not.toContain('>https://www.iesdouyin.com/share/note/7712434763935668838/');
+    expect(out).not.toContain('share_sign=0dMdnZoalNjDSw126B8rFzQZiafm9dxyRul_4xP_7c-</a>');
+  });
+
+  it('短裸链接只去协议、整段显示', () => {
+    expect(shortenUrlForDisplay('https://qianzhi.pw/')).toBe('qianzhi.pw');
+    expect(shortenUrlForDisplay('https://qianzhi.pw/signature/')).toBe('qianzhi.pw/signature/');
+  });
+
+  it('末尾标点不算进链接', () => {
+    const out = html('看 https://qianzhi.pw/signature/，好吗？');
+    expect(out).toContain('href="https://qianzhi.pw/signature/"');
+    expect(out).toContain('</a>，好吗？');
+  });
+
+  it('[文字](链接) 的写法不受裸链接分支影响', () => {
+    const out = html('[官网](https://qianzhi.pw/signature/)');
+    expect(out).toContain('>官网</a>');
+    expect(out).not.toContain('qianzhi.pw/signature/</a>');
   });
 });

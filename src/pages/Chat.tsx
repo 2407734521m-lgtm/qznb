@@ -22,7 +22,7 @@ import { confirmDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import LinkDialog from '../components/LinkDialog';
 import GlassSearch from '../components/glass/GlassSearch';
-import { formatTodayZh, renderRichText, stripRichText, unwrapRichText, INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE } from '../lib/richText';
+import { formatTodayZh, renderRichText, shortenUrlForDisplay, stripRichText, unwrapRichText, INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE } from '../lib/richText';
 import OptionSheet from '../components/OptionSheet';
 import DisappearingCustomDialog, { formatDisappearingDuration } from '../components/DisappearingCustomDialog';
 import type { ChatMessage } from '../types/message';
@@ -2582,10 +2582,12 @@ function ChatInner() {
   }
 
   // 文本改变后自适应高度；同时恢复格式化后的选区，让 Android 选区手柄继续可用。
+  // 上限 112px（约 4 行，2026-12-19 录屏：旧的 156px 让一次长粘贴把输入框
+  // 顶成高大空框；超长粘贴框内滚动，不再顶高整条输入区）。
   useEffect(() => {
     const el = inputRef.current;
     if (el) {
-      const maxHeight = 156;
+      const maxHeight = 112;
       el.style.height = 'auto';
       el.style.height = `${Math.max(48, Math.min(el.scrollHeight, maxHeight))}px`;
       el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
@@ -4175,7 +4177,7 @@ function ChatInner() {
               {sharedLinkItems.length > 0 && (
                 <div className="im-profile-shared-links">
                   {sharedLinkItems.slice(-8).reverse().map(item => (
-                    <a key={item.key} href={item.url} target="_blank" rel="noreferrer">{item.url}</a>
+                    <a key={item.key} href={item.url} target="_blank" rel="noreferrer" title={item.url}>{shortenUrlForDisplay(item.url)}</a>
                   ))}
                 </div>
               )}

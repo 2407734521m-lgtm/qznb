@@ -16,6 +16,8 @@ import AdminStatCard from './admin-pro/AdminStatCard';
 const SORT_OPTIONS = [
   { value: 'newest', label: '最新注册' },
   { value: 'recent_login', label: '最近上线' },
+  // wo55-153 最久未活跃：按最后活跃升序，最久没上线（含从未上线）的在前。
+  { value: 'least_recent_login', label: '最久未活跃' },
   { value: 'oldest', label: '最早注册' },
 ] as const;
 
@@ -43,6 +45,18 @@ function stamp(value: string | null) {
   if (!value) return '暂无记录';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '暂无记录' : date.toLocaleString();
+}
+
+// wo55-151 顶替说明：注册来源落不了地——admin_member_accounts 返回字段里
+// 没有来源/入班方式（见 supabase/migrations/20261108003905_app_release_management.sql
+// 的 returns table），invite_codes 表也没有 used_by/核销记录、profiles 也没有
+// 来源列，无法区分邀请码注册与直接注册；且本批不新增迁移、不新增 RPC。
+// 顶替为同类可做的「最近使用平台」筛选：复用已返回的真实字段
+// client_platform（mobile=移动端软件、web=网页版、其余=待识别）。
+type MemberPlatform = 'mobile' | 'web' | 'unknown';
+function platformOf(account: Account): MemberPlatform {
+  return account.client_platform === 'mobile' ? 'mobile'
+    : account.client_platform === 'web' ? 'web' : 'unknown';
 }
 
 // wo55-118 从 QQ 邮箱推导 QQ 号：账号没有独立 QQ 字段，仅当邮箱形如
@@ -151,7 +165,9 @@ export default function AdminAccountManagement({
   }, [extQ]);
   const [status, setStatus] = useState<'all' | 'active' | 'disabled'>('all');
   const [roleFilter, setRoleFilter] = useState<'all' | 'member' | 'admin' | 'super_admin'>('all');
-  const [sortBy, setSortBy] = useState<'newest' | 'recent_login' | 'oldest'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'recent_login' | 'least_recent_login' | 'oldest'>('newest');
+  // wo55-151 顶替：按最近使用平台筛选（见文件顶部 platformOf 说明）。
+  const [platformFilter, setPlatformFilter] = useState<'all' | MemberPlatform>('all');
   // wo55-116 入班日期范围筛选：起止日期用站内 DateTimeField（滚轮弹层，
   // 不用原生日期选择器）；只按 created_at 前端过滤，空值表示不限。
   const [joinedFrom, setJoinedFrom] = useState('');
@@ -258,6 +274,13 @@ export default function AdminAccountManagement({
   // 只覆盖已查过的当前页成员，未查过的成员暂计入未禁言。
   const mutedCount = useMemo(() => rows.filter(r => mutedById[r.id]).length, [rows, mutedById]);
 
+  // wo55-151 顶替：最近使用平台人数（platformOf 口径，含待识别）。
+  const platformCounts = useMemo(() => {
+    const counts: Record<MemberPlatform, number> = { mobile: 0, web: 0, unknown: 0 };
+    rows.forEach(r => { counts[platformOf(r)]++; });
+    return counts;
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     // wo55-116 起止日期按 created_at 比较（只比较日期部分，含起止当天）。
@@ -267,6 +290,8 @@ export default function AdminAccountManagement({
       if (status === 'active' && !r.joined) return false;
       if (status === 'disabled' && r.joined) return false;
       if (roleFilter !== 'all' && r.role !== roleFilter) return false;
+      // wo55-151 顶替：按最近使用平台筛选（platformOf 口径）。
+      if (platformFilter !== 'all' && platformOf(r) !== platformFilter) return false;
       // wo55-136 禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径）。
       if (muteFilter === 'muted' && !mutedById[r.id]) return false;
       if (muteFilter === 'unmuted' && mutedById[r.id]) return false;
@@ -289,12 +314,14 @@ export default function AdminAccountManagement({
     };
     return matched.sort((a, b) => {
       if (sortBy === 'recent_login') return time(lastSeenAt(b)) - time(lastSeenAt(a));
+      // wo55-153 最久未活跃在前：最后活跃升序；从未上线（时间为 0）在最前。
+      if (sortBy === 'least_recent_login') return time(lastSeenAt(a)) - time(lastSeenAt(b));
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds]);
+  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -540,13 +567,19 @@ export default function AdminAccountManagement({
     setSortBy(current => current === 'newest' ? 'oldest' : 'newest');
   }
 
+  // wo55-153 最后活跃升序/降序一键切换：只在 最近上线 / 最久未活跃 之间翻转；
+  // 当前是注册时间排序时切到最近上线（再按一次切最久未活跃）。
+  function toggleLastSeenSort() {
+    setSortBy(current => current === 'recent_login' ? 'least_recent_login' : 'recent_login');
+  }
+
   function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected') {
     if (!accounts.length) {
       setMsg(scope === 'selected' ? '当前筛选中没有已选成员。' : '当前筛选没有可导出的账号。');
       return;
     }
     const exportRows = [
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线'],
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线', '禁言状态', '备注'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -555,6 +588,13 @@ export default function AdminAccountManagement({
         account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
         account.created_at,
         lastSeenAt(account) || '',
+        // wo55-152 导出含禁言状态与备注：禁言状态复用 wo55-120 的 mutedById
+        // 徽标口径（只含禁言期内）；已查过且无禁言记「未禁言」，还没查过的
+        // 成员（禁言状态只按当前页查）如实记「未核查」，不编造；备注取
+        // wo55-134 存本机的那份（localStorage 键 qznb-admin-member-notes）。
+        mutedById[account.id]
+          ?? (mutedCheckedRef.current.has(account.id) ? '未禁言' : '未核查'),
+        memberNotes[account.id] ?? '',
       ]),
     ];
     const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
@@ -564,7 +604,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条基础账号记录，不包含邮箱、联系方式或账号 ID。');
+    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含禁言状态与备注），不包含邮箱、联系方式或账号 ID。');
     void alog('member_export', { count: accounts.length, scope: scope + '_basic_fields' });
   }
 
@@ -983,6 +1023,14 @@ export default function AdminAccountManagement({
           <button key={value} type="button" className={['admin-pro-chip', roleFilter === value ? 'is-active' : ''].join(' ')}
             aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}（{value === 'all' ? rows.length : roleCounts[value]}）</button>)}
       </div>
+      {/* wo55-151 顶替（注册来源无真实字段，见文件顶部 platformOf 说明）：
+          按最近使用平台筛选 chips，人数按 platformOf 口径计数。 */}
+      <div className="admin-pro-table-filter" role="group" aria-label="最近使用平台">
+        <span className="admin-pro-table-filter-label">使用平台</span>
+        {([['all', '全部平台'], ['mobile', '移动端软件'], ['web', '网页版'], ['unknown', '待识别']] as const).map(([value, label]) =>
+          <button key={value} type="button" className={['admin-pro-chip', platformFilter === value ? 'is-active' : ''].join(' ')}
+            aria-pressed={platformFilter === value} onClick={() => setPlatformFilter(value)}>{label}（{value === 'all' ? rows.length : platformCounts[value]}）</button>)}
+      </div>
       {/* wo55-136 按禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径，
           只含禁言期内）；人数按 mutedById 计数，未查过的成员暂计入未禁言。 */}
       <div className="admin-pro-table-filter" role="group" aria-label="禁言状态">
@@ -1020,6 +1068,11 @@ export default function AdminAccountManagement({
         <button type="button" className="mini ghost" onClick={toggleCreatedSort}
           aria-label="切换注册时间升序降序">
           注册时间：{sortBy === 'oldest' ? '最早在前 ↑' : '最新在前 ↓'}
+        </button>
+        {/* wo55-153 最后活跃升序/降序切换按钮：只在 最近上线 / 最久未活跃 间翻转。 */}
+        <button type="button" className="mini ghost" onClick={toggleLastSeenSort}
+          aria-label="切换最后活跃升序降序">
+          最后活跃：{sortBy === 'least_recent_login' ? '最久未活跃在前 ↑' : '最近在前 ↓'}
         </button>
       </div>
       {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}

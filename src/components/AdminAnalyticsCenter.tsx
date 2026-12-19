@@ -62,6 +62,9 @@ type MemberAccountRow = {
   username: string;
   display_name: string | null;
   role: string;
+  // wo55-161 留存分组用：最新版 admin_member_accounts（20261108003905
+  // 迁移）返回 profiles.created_at；旧版若没返回，按缺失处理、不编造。
+  created_at: string | null;
   last_sign_in_at: string | null;
   presence_updated_at: string | null;
 };
@@ -71,8 +74,16 @@ type MemberActivity = {
   username: string;
   display_name: string | null;
   role: string;
+  created_at: string | null;
   last_seen_at: string | null;
 };
+
+/** 注册日期所在周的周一（UTC 日期），wo55-161 留存按注册周分组用。 */
+function weekMonday(iso: string): string {
+  const d = new Date(iso);
+  const diff = (d.getUTCDay() + 6) % 7;
+  return new Date(d.getTime() - diff * 86400 * 1000).toISOString().slice(0, 10);
+}
 
 /** 角色中文名，沿用 AdminAccountManagement 的口径。 */
 function roleLabel(role: string) {
@@ -143,6 +154,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
         username: row.username,
         display_name: row.display_name,
         role: row.role,
+        created_at: row.created_at ?? null,
         last_seen_at: lastSeenAt(row),
       })));
     }
@@ -219,6 +231,67 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       dormantTop: dormant.slice(0, 10),
       topActive,
     };
+  }, [activity]);
+
+  // wo55-160：周环比卡。本周 = series 最后 7 天求和，上周 = 再往前 7 天
+  // 求和（复用同一份 series，不再调 RPC）；审核提交量 = 举报 + 反馈提交数，
+  // 接口没有「已处理审核数」，不编造。区间不足 14 天时上周对比写「未统计」。
+  const weekOverWeek = useMemo(() => {
+    if (series.length < 7) return null;
+    const last7 = series.slice(-7);
+    const prev7 = series.length >= 14 ? series.slice(-14, -7) : null;
+    const sum = (items: DailyPoint[], get: (item: DailyPoint) => number) =>
+      items.reduce((acc, item) => acc + get(item), 0);
+    const build = (label: string, get: (item: DailyPoint) => number, invert: boolean) => {
+      const current = sum(last7, get);
+      const prev = prev7 ? sum(prev7, get) : null;
+      const diff = prev === null ? null : current - prev;
+      const pct = prev === null || prev === 0 || diff === null ? null : (diff / prev) * 100;
+      return { label, current, prev, diff, pct, invert, spark: last7.map(get) };
+    };
+    return [
+      build('新增成员', item => item.signups, false),
+      build('新增动态', item => item.posts, false),
+      build('新增举报', item => item.reports ?? 0, true),
+      build('新增反馈', item => item.feedbacks ?? 0, true),
+      build('审核提交量', item => (item.reports ?? 0) + (item.feedbacks ?? 0), true),
+    ];
+  }, [series]);
+
+  // wo55-161：成员留存简表。admin_member_accounts 返回注册日期 created_at
+  // 与最后活跃时间（登录与心跳两者较晚者），按注册周分组算留存；活跃口径
+  // 与 wo55-088/089/090 一致（近 7/30 天内有活跃记录），但这里按注册周
+  // 分组，不与活跃 Top 榜、沉寂提醒重复。注册日期缺失的成员不进分组、只计数说明。
+  const retentionCohorts = useMemo(() => {
+    if (!activity) return null;
+    const withCreated = activity.filter(member => member.created_at);
+    const missingCreated = activity.length - withCreated.length;
+    const groups = new Map<string, MemberActivity[]>();
+    withCreated.forEach(member => {
+      const week = weekMonday(member.created_at as string);
+      const list = groups.get(week) ?? [];
+      list.push(member);
+      groups.set(week, list);
+    });
+    const now = Date.now();
+    const cohorts = [...groups.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 8)
+      .map(([weekStart, members]) => {
+        const activeWithin = (days: number) => members.filter(member =>
+          member.last_seen_at && now - Date.parse(member.last_seen_at) <= days * 86400 * 1000).length;
+        const active7 = activeWithin(7);
+        const active30 = activeWithin(30);
+        return {
+          weekStart,
+          total: members.length,
+          active7,
+          active30,
+          rate7: members.length ? (active7 / members.length) * 100 : 0,
+          rate30: members.length ? (active30 / members.length) * 100 : 0,
+        };
+      });
+    return { cohorts, missingCreated };
   }, [activity]);
 
   // wo55-090：跳到成员管理（accounts）页签。Admin.tsx 的 switchTab 是唯一切页点，
@@ -536,6 +609,28 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             />
           </section>
 
+          {/* wo55-160：周环比卡。本周 vs 上周关键指标；区间不足 14 天时
+              上周对比写「未统计」，不编造；举报/反馈上涨标坏色（deltaInvert）。 */}
+          {weekOverWeek && (
+            <section className="admin-pro-panel" aria-label="周环比">
+              <h3 className="admin-pro-panel-title">周环比</h3>
+              <p className="admin-pro-panel-sub">本周 = 近 7 天求和；上周 = 再往前 7 天求和。审核提交量 = 举报 + 反馈提交数；已处理审核数接口未提供，不在这里编造。</p>
+              <div className="admin-pro-stat-grid" style={{ marginTop: 12 }}>
+                {weekOverWeek.map(metric => (
+                  <AdminStatCard
+                    key={metric.label}
+                    label={`本周${metric.label}`}
+                    value={<DotDigits value={metric.current.toLocaleString()} size="md" />}
+                    deltaPct={metric.pct}
+                    deltaInvert={metric.invert}
+                    deltaLabel={metric.prev === null ? '上周对比未统计（区间不足 14 天）' : `上周 ${metric.prev} · 变化 ${metric.diff !== null && metric.diff >= 0 ? '+' : ''}${metric.diff}`}
+                    spark={metric.spark}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* wo55-109/110/111：本周周报。只读展示区，可滚动；复制与下载只在已生成周报后可用。 */}
           <section className="admin-pro-panel" aria-label="本周周报">
             <div className="admin-pro-panel-head">
@@ -624,6 +719,46 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
               </section>
             </div>
           ) : null}
+
+          {/* wo55-161：成员留存简表。按注册周分组，近 7/30 天仍活跃的占比；
+              注册日期与最后活跃时间取自超管专用的 admin_member_accounts，
+              注册日期缺失的成员不进分组。 */}
+          {activity ? (
+            <section className="admin-pro-panel" aria-label="成员留存简表">
+              <h3 className="admin-pro-panel-title">成员留存简表</h3>
+              <p className="admin-pro-panel-sub">按注册周分组：该周注册的成员中，近 7 天 / 近 30 天内仍有活跃记录（登录或在线心跳）的占比。注册不久的周留存天然偏高，仅作参考。</p>
+              {retentionCohorts && retentionCohorts.cohorts.length > 0 ? (
+                <>
+                  <AdminProTable
+                    ariaLabel="成员留存简表"
+                    columns={[
+                      { key: 'weekStart', label: '注册周', text: row => `${row.weekStart.slice(5)} 当周` },
+                      { key: 'total', label: '该周注册', numeric: true, text: row => String(row.total) },
+                      { key: 'active7', label: '近 7 天仍活跃', numeric: true, text: row => String(row.active7) },
+                      { key: 'rate7', label: '7 天留存率', numeric: true, text: row => `${row.rate7.toFixed(1)}%` },
+                      { key: 'active30', label: '近 30 天仍活跃', numeric: true, text: row => String(row.active30) },
+                      { key: 'rate30', label: '30 天留存率', numeric: true, text: row => `${row.rate30.toFixed(1)}%` },
+                    ]}
+                    rows={retentionCohorts.cohorts}
+                    rowKey={row => row.weekStart}
+                    pageSize={8}
+                    emptyText="暂无留存数据"
+                  />
+                  {retentionCohorts.missingCreated > 0 && (
+                    <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>另有 {retentionCohorts.missingCreated} 人无注册日期，未计入分组。</p>
+                  )}
+                </>
+              ) : (
+                <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>留存未统计：成员账号接口未返回注册日期。</p>
+              )}
+            </section>
+          ) : (
+            <section className="admin-pro-panel">
+              {activityError
+                ? <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>留存数据读取失败：{activityError}</p>
+                : <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>正在汇总成员留存数据…</p>}
+            </section>
+          )}
 
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">每日内容活动趋势</h3>
@@ -719,7 +854,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       <section className="admin-pro-panel">
         <h3 className="admin-pro-panel-title" style={{ fontSize: 13 }}>统计口径</h3>
         <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>
-          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。举报与反馈趋势只计每日提交数量，不展示内容与提交人；累计注册曲线按区间末日注册总数往前按每日新增倒推。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。成员活跃度另取自超管专用的 admin_member_accounts，按最后活跃时间（登录时间与在线心跳两者较晚者）统计，仅超管可见，不展示邮箱与内容。
+          “内容活跃成员”按当日有发布动态、评论、上传照片、普通留言、发送聊天、表白墙或歌声墙内容的不同账号去重。它不等于登录活跃人数。举报与反馈趋势只计每日提交数量，不展示内容与提交人；累计注册曲线按区间末日注册总数往前按每日新增倒推。所有统计只返回聚合数值，不包含账号 ID、邮箱、聊天内容或帖子正文。成员活跃度另取自超管专用的 admin_member_accounts，按最后活跃时间（登录时间与在线心跳两者较晚者）统计，仅超管可见，不展示邮箱与内容。周环比口径：本周为近 7 天求和，上周为再往前 7 天求和，区间不足 14 天时上周对比写「未统计」；审核提交量为举报与反馈提交数之和，已处理审核数接口未提供。成员留存简表口径：按注册周（UTC 周一分组）统计该周注册成员中近 7 天 / 近 30 天内仍有活跃记录的占比，注册日期缺失的成员不计入分组。
         </p>
       </section>
     </div>

@@ -241,6 +241,9 @@ export default function AdminWorkspace({
   });
   const [preferences, setPreferences] = useState<AdminPreferences>(loadAdminPreferences);
   const [recordResults, setRecordResults] = useState<RecordResult[]>([]);
+  // wo55-162：搜索结果按类型分组计数，点类型只看该类（null = 全部类型）；
+  // 换搜索词时自动恢复全部类型（见下方 query 的 useEffect）。
+  const [recordGroupFilter, setRecordGroupFilter] = useState<string | null>(null);
   const [recordSearching, setRecordSearching] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showBackTop, setShowBackTop] = useState(false);
@@ -278,6 +281,16 @@ export default function AdminWorkspace({
     return next;
   });
   const enabledScopeCount = SEARCH_SCOPES.filter(scope => searchScopes[scope.key] !== false).length;
+  // wo55-162：各类型命中数（按 recordResults 的 group 字段分组计数），
+  // 按搜索范围开关的 16 类顺序排，只显示有命中的类型；招聘记录含申请与职位两项。
+  const recordGroupCounts = useMemo(() => SEARCH_SCOPES.map(scope => {
+    const count = recordResults.filter(item => item.group === scope.label).length;
+    return { label: scope.label, count };
+  }).filter(entry => entry.count > 0), [recordResults]);
+  // wo55-162：按类型过滤后的结果（键盘导航、渲染与导出都以这份为准）。
+  const displayedRecordResults = useMemo(() => (
+    recordGroupFilter ? recordResults.filter(item => item.group === recordGroupFilter) : recordResults
+  ), [recordResults, recordGroupFilter]);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
@@ -828,7 +841,8 @@ export default function AdminWorkspace({
     };
   }, [paletteOpen]);
 
-  useEffect(() => { setActiveIndex(0); }, [query]);
+  // wo55-162：换搜索词时分组过滤自动恢复全部类型，避免新结果被旧过滤藏掉。
+  useEffect(() => { setActiveIndex(0); setRecordGroupFilter(null); }, [query]);
 
   function toggleFavorite(id: string) {
     setFavoriteIds(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id].slice(-8));
@@ -880,13 +894,14 @@ export default function AdminWorkspace({
   }
 
   // wo55-150：导出当前命令面板搜索结果 CSV（分类、标题、说明、目标页签；目标页签取 tabs 里的页签名）。
+  // wo55-162：导出以当前分组过滤后的可见结果为准。
   function exportRecordResultsCsv() {
-    if (!recordResults.length) return;
+    if (!displayedRecordResults.length) return;
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const tabLabel = (tab: string) => tabs.find(item => item[0] === tab)?.[1] ?? tab;
     const lines = [
       ['分类', '标题', '说明', '目标页签'].map(csvCell).join(','),
-      ...recordResults.map(item => [item.group, item.label, item.description, tabLabel(item.tab)].map(csvCell).join(',')),
+      ...displayedRecordResults.map(item => [item.group, item.label, item.description, tabLabel(item.tab)].map(csvCell).join(',')),
     ];
     const stamp = new Date().toISOString().slice(0, 10);
     const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
@@ -1017,7 +1032,8 @@ export default function AdminWorkspace({
   }
 
   function handleCommandKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    const total = commandActions.length + recordResults.length + matchingItems.length;
+    // wo55-162：键盘导航按分组过滤后的可见结果计数（与渲染同一份列表）。
+    const total = commandActions.length + displayedRecordResults.length + matchingItems.length;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex(index => Math.min(index + 1, Math.max(0, total - 1)));
@@ -1029,10 +1045,10 @@ export default function AdminWorkspace({
       // wo55-112：回车执行搜索时记一条最近搜索。
       recordRecentSearch(query);
       if (commandActions[activeIndex]) commandActions[activeIndex].run();
-      else if (recordResults[activeIndex - commandActions.length]) {
-        chooseRecord(recordResults[activeIndex - commandActions.length]);
-      } else if (matchingItems[activeIndex - commandActions.length - recordResults.length]) {
-        choose(matchingItems[activeIndex - commandActions.length - recordResults.length].id);
+      else if (displayedRecordResults[activeIndex - commandActions.length]) {
+        chooseRecord(displayedRecordResults[activeIndex - commandActions.length]);
+      } else if (matchingItems[activeIndex - commandActions.length - displayedRecordResults.length]) {
+        choose(matchingItems[activeIndex - commandActions.length - displayedRecordResults.length].id);
       }
     }
   }
@@ -1326,9 +1342,11 @@ export default function AdminWorkspace({
             <p style={{ margin: 0, padding: '8px 16px 0', fontSize: 12, color: '#7a6a55' }}>
               / 搜索 · Ctrl/⌘ K 搜索 · g 字母跳页 · Alt+数字开收藏 · ? 帮助
             </p>
-            {/* wo55-145 搜索范围开关：按记录分类点选启用/禁用，禁用分类的查询不发请求；选择存 localStorage，默认全启用。 */}
+            {/* wo55-145 搜索范围开关：按记录分类点选启用/禁用，禁用分类的查询不发请求；选择存 localStorage，默认全启用。
+                wo55-163 搜索范围记忆上次选择：上面 searchScopes 的存取逻辑（初始化读 qznb-admin-search-scopes、
+                变化时写回）就是 wo55-145 已落地的记忆实现，本批只补可见文案「记住上次范围」，让行为可被核对。 */}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="搜索范围">
-              <span style={{ fontSize: 12, color: '#7a6a55' }}>搜索范围：已启用 {enabledScopeCount} / {SEARCH_SCOPES.length} 类</span>
+              <span style={{ fontSize: 12, color: '#7a6a55' }}>搜索范围：已启用 {enabledScopeCount} / {SEARCH_SCOPES.length} 类 · 记住上次范围，下次打开自动恢复</span>
               {SEARCH_SCOPES.map(scope => (
                 <button key={scope.key} type="button"
                   className={['admin-pro-chip', searchScopes[scope.key] !== false ? 'is-active' : ''].join(' ')}
@@ -1355,15 +1373,31 @@ export default function AdminWorkspace({
                 title={recentSearches.length ? '导出最近搜索词与搜索时间为 CSV' : '暂无搜索历史可导出'}>导出搜索历史 CSV</button>
             </div>
             <div className="admin-command-results">
-              {/* wo55-150 搜索结果导出 CSV：导出当前 recordResults（分类、标题、说明、目标页签）；无结果时禁用并提示。 */}
+              {/* wo55-150 搜索结果导出 CSV：导出当前 recordResults（分类、标题、说明、目标页签）；无结果时禁用并提示。
+                  wo55-162：导出与计数都以分组过滤后的可见结果为准。 */}
               {query.trim().length >= 2 && (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="mini ghost" disabled={!recordResults.length}
+                  <button type="button" className="mini ghost" disabled={!displayedRecordResults.length}
                     onClick={exportRecordResultsCsv}
-                    title={recordResults.length ? '导出当前搜索结果为 CSV' : '暂无搜索结果可导出'}>
-                    导出搜索结果 CSV{recordResults.length ? `（${recordResults.length} 条）` : ''}
+                    title={displayedRecordResults.length ? '导出当前搜索结果为 CSV' : '暂无搜索结果可导出'}>
+                    导出搜索结果 CSV{displayedRecordResults.length ? `（${displayedRecordResults.length} 条）` : ''}
                   </button>
-                  {!recordSearching && recordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {recordResults.length} 条记录</span>}
+                  {!recordSearching && recordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {displayedRecordResults.length} 条记录{recordGroupFilter ? `（只看${recordGroupFilter}，全部 ${recordResults.length} 条）` : ''}</span>}
+                </div>
+              )}
+              {/* wo55-162 分组计数：结果顶部显示各类型命中数（如表白记录 3 · 举报记录 2），点类型只看该类，再点恢复全部；只显示有命中的类型。 */}
+              {query.trim().length >= 2 && !recordSearching && recordGroupCounts.length > 0 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }} role="group" aria-label="搜索结果按类型分组计数">
+                  <span style={{ fontSize: 12, color: '#7a6a55' }}>分组计数：</span>
+                  {recordGroupCounts.map(entry => (
+                    <button key={entry.label} type="button"
+                      className={['admin-pro-chip', recordGroupFilter === entry.label ? 'is-active' : ''].join(' ')}
+                      aria-pressed={recordGroupFilter === entry.label}
+                      onClick={() => setRecordGroupFilter(current => current === entry.label ? null : entry.label)}
+                      title={recordGroupFilter === entry.label ? '点按恢复看全部类型' : `点按只看${entry.label}`}>
+                      {entry.label} {entry.count}
+                    </button>
+                  ))}
                 </div>
               )}
               {commandActions.map((item, index) => (
@@ -1378,7 +1412,8 @@ export default function AdminWorkspace({
                 </button>
               ))}
               {recordSearching && <div className="admin-command-empty">正在搜索全部记录…</div>}
-              {recordResults.map((item, index) => {
+              {/* wo55-162：渲染分组过滤后的可见结果，与键盘导航同一份列表。 */}
+              {displayedRecordResults.map((item, index) => {
                 const absoluteIndex = commandActions.length + index;
                 return (
                   <button type="button" key={item.id}
@@ -1392,7 +1427,7 @@ export default function AdminWorkspace({
                 );
               })}
               {matchingItems.map((item, index) => {
-                const absoluteIndex = commandActions.length + recordResults.length + index;
+                const absoluteIndex = commandActions.length + displayedRecordResults.length + index;
                 return (
                   <button type="button" key={item.id}
                     className={['admin-command-result', absoluteIndex === activeIndex ? 'is-active' : ''].join(' ')}
@@ -1404,7 +1439,7 @@ export default function AdminWorkspace({
                   </button>
                 );
               })}
-              {!commandActions.length && !recordResults.length && !matchingItems.length && !recordSearching && (
+              {!commandActions.length && !displayedRecordResults.length && !matchingItems.length && !recordSearching && (
                 <div className="admin-command-empty">没有找到匹配的功能、动作或记录</div>
               )}
             </div>

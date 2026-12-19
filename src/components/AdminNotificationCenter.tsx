@@ -35,7 +35,9 @@ const typeLabels: Record<string, string> = {
 };
 
 // wo55-023 跳转路径常用预设（站内相对路径，点选填入，仍可手动改）。
-const linkPresets = ['/me/notifications', '/discover', '/board', '/events', '/chat'];
+// 路径均已在 src/App.tsx 路由表核对真实存在：/discover 不存在（无匹配路由
+// 会 fallback 到 /home），发现页的正确路由是 /explore（同 wo55-216 的核对结论）。
+const linkPresets = ['/me/notifications', '/explore', '/board', '/events', '/chat'];
 
 // wo55-147/149：收件人显示名（profiles 映射优先，取不到时用 people 列表兜底，再取不到用 ID 前 8 位）。
 function recipientDisplayName(id: string, profiles: Record<string, Profile>, people: Profile[]) {

@@ -11,6 +11,7 @@ import { preloadRoute } from '../lib/routePreload';
 import { confirmDialog } from '../lib/dialog';
 import ChatConversationItem from '../components/chatcn/ChatConversationItem';
 import './Friends.chatcn.css';
+import '../styles-chat-telegram.css';
 import { showUndoToast } from '../components/SwipeToDelete';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
@@ -261,7 +262,12 @@ function insertAt<T>(list: T[], item: T, index: number): T[] {
   return next;
 }
 
-export default function Friends() {
+export default function Friends({ embedded = false, activeConversationId = null }: {
+  // Telegram 两栏：桌面会话页左侧复用同一份列表，不另起数据。
+  // /chat/:cid 上没有 tab 参数，默认就是私信 tab，不用另传。
+  embedded?: boolean;
+  activeConversationId?: number | null;
+} = {}) {
   const nav = useNavigate();
   const reduceMotion = useReducedMotion();
   const [searchParams] = useSearchParams();
@@ -1057,7 +1063,7 @@ export default function Friends() {
     });
 
   return (
-    <div className="page im-inbox chatcn-inbox">
+    <div className={'page im-inbox chatcn-inbox tg-dm' + (embedded ? ' im-inbox--embedded' : '')}>
       <style>{`
         .im-inbox{position:relative;isolation:isolate;width:100%;height:100%;min-height:0;max-width:none;margin:0;padding:18px 16px 28px!important;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:transparent!important}
         .im-inbox:before{content:'';position:absolute;z-index:-1;pointer-events:none;inset:0;background:none}
@@ -1457,11 +1463,13 @@ export default function Friends() {
                   <ChatConversationItem
                     title={conversation.group_name ?? conversation.display_name ?? conversation.username}
                     avatar={conversation.is_group ? <GroupConversationAvatar size={58} /> : <ProfileAvatar asSpan size={58} person={{ id: conversation.other_profile_id, username: conversation.username, display_name: conversation.display_name, avatar_path: conversation.avatar_path }} />}
-                    preview={draftPreviewMap.get(conversation.conversation_id) ? '[草稿] ' + draftPreviewMap.get(conversation.conversation_id) : (conversation.last_message_sender_id === me && conversation.last_message_id ? '我：' : '') + (conversation.is_group && conversation.last_message_sender_id !== me ? '成员：' : '') + previewText(conversation, me)}
+                    preview={draftPreviewMap.get(conversation.conversation_id) ?? (conversation.last_message_sender_id === me && conversation.last_message_id ? '我：' : '') + (conversation.is_group && conversation.last_message_sender_id !== me ? '成员：' : '') + previewText(conversation, me)}
                     time={formatInboxTime(conversation.last_message_at, conversation.conversation_created_at)}
                     unreadCount={Number(conversation.unread_count) || 0}
                     pinned={Boolean(conversation.pinned_at)}
                     muted={conversation.muted}
+                    active={embedded && activeConversationId === conversation.conversation_id}
+                    isDraft={draftPreviewMap.has(conversation.conversation_id)}
                     onPointerDown={() => preloadRoute('/chat')}
                     onClick={() => openConversation(conversation)}
                   />

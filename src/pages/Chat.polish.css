@@ -5344,8 +5344,9 @@
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--chat-bg);
-  color: var(--chat-text);
+  /* 搜索层固定使用浅色表面，不跟随深色壁纸切换成白字。 */
+  background: #F7FAFF;
+  color: #282B30;
 }
 .im-page.im-page .im-message-search-bar {
   display: flex;
@@ -5437,7 +5438,7 @@
 }
 .im-page.im-page .im-search-summary {
   display: block;
-  color: var(--chat-muted);
+  color: #3D4653;
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -5644,14 +5645,15 @@
 .im-page.im-page .im-profile-hero {
   padding-inline: 0;
 }
-/* 搜索关键词高亮：醒目黄底、零内边距，连续文本无视觉间隔 */
+/* 搜索关键词高亮：高对比暖黄色，文字颜色继承摘要正文，连续文本无间隔。 */
 .im-page.im-page .im-search-mark {
   display: inline;
   padding: 0;
   margin: 0;
   border-radius: 2px;
   color: inherit;
-  background: #ffe58a;
+  background: #FFD54F;
+  font-weight: 750;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }

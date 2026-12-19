@@ -57,6 +57,13 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // wo55-185：按申请人筛选（站内 OptionSheet；'' = 全部申请人），与
   // 上面 filter 状态筛选叠加生效。
   const [applicantFilter, setApplicantFilter] = useState('');
+  // wo55-198：审批按目标类型筛选（'all' = 全部类型），与申请人筛选、
+  // 状态筛选叠加生效；只有 delete_member_account / set_role 两类。
+  const [actionTypeFilter, setActionTypeFilter] = useState<'all' | ApprovalRequest['action_type']>('all');
+  // wo55-197：审批按提交时间排序切换：'default' 走原规则（待办按到期升
+  // 序、已办按提交降序），'newest' / 'oldest' 按提交时间排；待我审批置
+  // 顶（wo55-168）不受排序切换影响。
+  const [approvalSort, setApprovalSort] = useState<'default' | 'newest' | 'oldest'>('default');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -114,24 +121,71 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     ];
   }, [rows]);
 
+  // wo55-198：目标类型计数从全部审批记录派生（与状态卡同口径）。
+  const actionTypeCounts = useMemo(() => {
+    const counts: Record<ApprovalRequest['action_type'], number> = { delete_member_account: 0, set_role: 0 };
+    rows.forEach(item => { counts[item.action_type]++; });
+    return counts;
+  }, [rows]);
+
   const visible = useMemo(() => {
     // wo55-185：申请人筛选与状态筛选叠加（先按申请人、再按状态）。
     const byApplicant = applicantFilter ? rows.filter(item => item.requester_id === applicantFilter) : [...rows];
-    const list = filter === 'all' ? byApplicant : byApplicant.filter(item => item.status === filter);
+    const byStatus = filter === 'all' ? byApplicant : byApplicant.filter(item => item.status === filter);
+    // wo55-198：目标类型筛选与申请人/状态筛选叠加。
+    const list = actionTypeFilter === 'all' ? byStatus : byStatus.filter(item => item.action_type === actionTypeFilter);
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
     list.sort((a, b) => {
       const rankA = isActionableForMe(a) ? 0 : 1;
       const rankB = isActionableForMe(b) ? 0 : 1;
       if (rankA !== rankB) return rankA - rankB;
+      // wo55-197：非默认排序时按提交时间排；默认走原规则。
+      if (approvalSort === 'newest') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      if (approvalSort === 'oldest') return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
       if (filter === 'pending') return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
     return list;
-  }, [rows, filter, applicantFilter, isActionableForMe]);
+  }, [rows, filter, applicantFilter, actionTypeFilter, approvalSort, isActionableForMe]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
+
+  // wo55-196 审批记录导出 CSV（写法照 AdminReviewCenter wo55-138：
+  // Blob + '\uFEFF' + '\r\n'）：导出当前筛选下的审批记录（申请人/
+  // 状态/目标类型筛选都生效）；处理人/处理时间/处理备注只在已处理项
+  // 上有值，待处理项留空，不编造。
+  function exportApprovalsCsv() {
+    if (!visible.length) { setMsg('当前没有审批记录可导出。'); return; }
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const lines = [['申请', '目标', '申请人', '状态', '原因', '提交时间', '到期时间', '处理人', '处理时间', '处理备注'].map(escapeCell).join(',')];
+    visible.forEach(item => {
+      lines.push([
+        actionLabel(item),
+        item.target_name,
+        item.requester_name,
+        statusLabel[item.status],
+        item.reason,
+        new Date(item.created_at).toLocaleString(),
+        new Date(item.expires_at).toLocaleString(),
+        item.decided_by_name || '',
+        item.decided_at ? new Date(item.decided_at).toLocaleString() : '',
+        item.decision_note ?? '',
+      ].map(escapeCell).join(','));
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-approvals-' + stamp + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出 ${visible.length} 条审批记录。`);
+  }
 
   async function decide(item: ApprovalRequest, approve: boolean) {
     if (item.status !== 'pending') return;
@@ -214,6 +268,32 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             <button type="button" className="mini ghost" onClick={() => setApplicantFilter('')}>恢复全部申请人</button>
           )}
         </div>
+        {/* wo55-198：按目标类型筛选（chips，计数从全部审批记录派生）；
+            与申请人筛选、状态卡的状态筛选叠加生效。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-198">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>按目标类型筛选：</span>
+          <button type="button" className={'mini' + (actionTypeFilter === 'all' ? '' : ' ghost')} onClick={() => setActionTypeFilter('all')}>
+            {`全部类型（${rows.length}）`}
+          </button>
+          <button type="button" className={'mini' + (actionTypeFilter === 'delete_member_account' ? '' : ' ghost')} onClick={() => setActionTypeFilter('delete_member_account')}>
+            {`永久删除成员账号（${actionTypeCounts.delete_member_account}）`}
+          </button>
+          <button type="button" className={'mini' + (actionTypeFilter === 'set_role' ? '' : ' ghost')} onClick={() => setActionTypeFilter('set_role')}>
+            {`调整成员角色（${actionTypeCounts.set_role}）`}
+          </button>
+        </div>
+        {/* wo55-197 审批按提交时间排序切换：默认走原规则（待办按到期升序、
+            已办按提交降序），点按切到最新在前、再点最早在前、再点回默认；
+            待我审批置顶不受影响。wo55-196 导出当前筛选下的审批记录。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>审批排序：</span>
+          <button type="button" className="mini ghost" title="点击切换提交时间排序" onClick={() => setApprovalSort(v => v === 'default' ? 'newest' : v === 'newest' ? 'oldest' : 'default')}>
+            {approvalSort === 'default' ? '默认排序' : approvalSort === 'newest' ? '提交最新在前' : '提交最早在前'}
+          </button>
+          <button type="button" className="mini ghost" data-wo="wo55-196" disabled={visible.length === 0} onClick={exportApprovalsCsv}>
+            {`导出审批记录 CSV（${visible.length} 条）`}
+          </button>
+        </div>
         {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : (
           <AdminProTable<ApprovalRequest>
             columns={[
@@ -267,7 +347,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
           />
         )}

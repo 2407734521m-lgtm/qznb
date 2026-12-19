@@ -242,6 +242,12 @@ export default function AdminAccountManagement({
   const [noteDraft, setNoteDraft] = useState('');
   // wo55-135 只看重复 QQ 开关：只显示 QQ 号对应 2 个及以上成员的成员。
   const [onlyDupQq, setOnlyDupQq] = useState(false);
+  // wo55-188 按备注关键词搜索：只匹配本机备注（wo55-134 口径）的内容，
+  // 没有备注的成员不命中；与「只看有备注」开关可叠加使用。
+  const [noteKeyword, setNoteKeyword] = useState('');
+  // wo55-190 只看从未上线成员：lastSeenAt 无记录（登录时间与在线心跳均无），
+  // 与 wo55-153「最久未活跃在前」排序不同——本项是筛选，只留从未上线的成员。
+  const [onlyNeverOnline, setOnlyNeverOnline] = useState(false);
   // wo55-136 按禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径，
   // 只含禁言期内）；未禁言 = 其余成员。
   const [muteFilter, setMuteFilter] = useState<'all' | 'muted' | 'unmuted'>('all');
@@ -318,6 +324,44 @@ export default function AdminAccountManagement({
     }).length;
   }, [rows]);
 
+  // wo55-190 从未上线人数：lastSeenAt 无记录的成员数。
+  const neverOnlineCount = useMemo(() => rows.filter(r => !lastSeenAt(r)).length, [rows]);
+
+  // wo55-189 沉寂成员：30 天未上线（含从未上线），口径复用 lastSeenAt
+  //（登录时间与在线心跳较晚者）；计数与一键导出共用这份名单。
+  const DORMANT_DAYS = 30;
+  const dormantMembers = useMemo(() => {
+    const cutoff = Date.now() - DORMANT_DAYS * 864e5;
+    return rows.filter(r => {
+      const seen = lastSeenAt(r);
+      if (!seen) return true;
+      const t = Date.parse(seen);
+      return !Number.isFinite(t) || t < cutoff;
+    });
+  }, [rows]);
+
+  // wo55-191 按注册月份分组计数：created_at 的 Asia/Shanghai 年月
+  //（YYYY-MM），倒序排列；created_at 无效的成员不计入任何月份。
+  const monthGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    rows.forEach(r => {
+      const created = Date.parse(r.created_at);
+      if (!Number.isFinite(created)) return;
+      const key = shanghaiDateKey(new Date(created)).slice(0, 7);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [rows]);
+
+  // wo55-191 月份对应的起止日期（当月 1 日至当月最后一天），点月份 chips
+  // 与判定当前选中月份共用。
+  function monthRange(monthKey: string): { from: string; to: string } {
+    const [y, m] = monthKey.split('-').map(Number);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay)}` };
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     // wo55-116 起止日期按 created_at 比较（只比较日期部分，含起止当天）。
@@ -337,6 +381,12 @@ export default function AdminAccountManagement({
       if (muteFilter === 'unmuted' && mutedById[r.id]) return false;
       // wo55-134 只看有备注：备注按成员 id 存本机，空备注不算有备注。
       if (onlyNoted && !(memberNotes[r.id] ?? '').trim()) return false;
+      // wo55-188 按备注关键词搜索：只匹配本机备注内容（不区分大小写），
+      // 没有备注的成员不命中；关键词为空时不过滤。
+      const noteQ = noteKeyword.trim().toLocaleLowerCase();
+      if (noteQ && !(memberNotes[r.id] ?? '').toLocaleLowerCase().includes(noteQ)) return false;
+      // wo55-190 只看从未上线：lastSeenAt 无记录的成员才留。
+      if (onlyNeverOnline && lastSeenAt(r)) return false;
       // wo55-135 只看重复 QQ：只留 QQ 号对应 2 个及以上成员的成员。
       if (onlyDupQq && !dupQqIds.has(r.id)) return false;
       const created = Date.parse(r.created_at);
@@ -361,9 +411,9 @@ export default function AdminAccountManagement({
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined]);
+  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined, noteKeyword, onlyNeverOnline]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined, noteKeyword, onlyNeverOnline]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -615,13 +665,13 @@ export default function AdminAccountManagement({
     setSortBy(current => current === 'recent_login' ? 'least_recent_login' : 'recent_login');
   }
 
-  function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected') {
+  function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected' | 'dormant') {
     if (!accounts.length) {
-      setMsg(scope === 'selected' ? '当前筛选中没有已选成员。' : '当前筛选没有可导出的账号。');
+      setMsg(scope === 'selected' ? '当前筛选中没有已选成员。' : scope === 'dormant' ? '当前没有沉寂成员。' : '当前筛选没有可导出的账号。');
       return;
     }
     const exportRows = [
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线', '最后活跃', '禁言状态', '备注'],
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '最近上线', '最后活跃', '禁言状态', '备注'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -629,6 +679,9 @@ export default function AdminAccountManagement({
         account.joined ? '权限正常' : '班级权限已暂停',
         account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
         account.created_at,
+        // wo55-187 导出加「入班天数」列：复用 wo55-172 的 daysSinceJoined
+        // 口径（created_at 上海日期起算到今天）；created_at 无效填「未统计」，不编造。
+        (() => { const days = daysSinceJoined(account.created_at); return days === null ? '未统计' : String(days); })(),
         lastSeenAt(account) || '',
         // wo55-171 最后活跃列：复用 lastSeenAt 口径（登录时间与在线心跳
         // 较晚者），无记录填「从未上线」。
@@ -649,7 +702,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含禁言状态与备注），不包含邮箱、联系方式或账号 ID。');
+    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、禁言状态与备注），不包含邮箱、联系方式或账号 ID。');
     void alog('member_export', { count: accounts.length, scope: scope + '_basic_fields' });
   }
 
@@ -675,6 +728,8 @@ export default function AdminAccountManagement({
       '账号状态': account.joined ? '权限正常' : '班级权限已暂停',
       '最近使用平台': account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
       '注册时间': account.created_at,
+      // wo55-187 JSON 同口径加「入班天数」字段，created_at 无效填「未统计」。
+      '入班天数': (() => { const days = daysSinceJoined(account.created_at); return days === null ? '未统计' : days; })(),
       '最近上线': lastSeenAt(account) || '',
       // wo55-171 JSON 同口径加 last_active 字段，无记录填「从未上线」。
       'last_active': lastSeenAt(account) || '从未上线',
@@ -702,6 +757,48 @@ export default function AdminAccountManagement({
   async function exportFilteredCsv() {
     if (!(await confirmLargeExport(filtered.length, '当前筛选'))) return;
     exportFiltered();
+  }
+
+  // wo55-189 沉寂成员一键导出 CSV：只导 dormantMembers（30 天未上线，
+  // 含从未上线），与当前筛选无关；超过 200 条同样先确认；无沉寂成员
+  // 时按钮已禁用，这里再拦一次并明示。
+  async function exportDormantCsv() {
+    if (!dormantMembers.length) {
+      setMsg('当前没有沉寂成员（30 天未上线，含从未上线）。');
+      return;
+    }
+    if (!(await confirmLargeExport(dormantMembers.length, '沉寂成员'))) return;
+    exportAccounts(dormantMembers, 'dormant');
+  }
+
+  // wo55-191 点月份 chips 把入班日期范围设为当月：与 wo55-170 只看今日
+  // 注册互斥（打开今日开关时起止日期已清空，这里反向关掉今日开关，
+  // 避免两者叠加筛空）。
+  function applyMonthFilter(monthKey: string) {
+    const range = monthRange(monthKey);
+    setOnlyTodayJoined(false);
+    setJoinedFrom(range.from);
+    setJoinedTo(range.to);
+    setMsg(`已按 ${monthKey} 月筛选入班日期（${range.from} 至 ${range.to}），点「清除日期」可取消。`);
+  }
+
+  // wo55-192 一键清空全部筛选：搜索、状态、角色、平台、禁言状态、备注
+  // 关键词、日期范围与全部开关、排序一起恢复默认；只影响本页显示，不动数据。
+  function clearAllFilters() {
+    setQuery('');
+    setStatus('all');
+    setRoleFilter('all');
+    setPlatformFilter('all');
+    setMuteFilter('all');
+    setOnlyNoted(false);
+    setOnlyDupQq(false);
+    setOnlyTodayJoined(false);
+    setJoinedFrom('');
+    setJoinedTo('');
+    setNoteKeyword('');
+    setOnlyNeverOnline(false);
+    setSortBy('newest');
+    setMsg('已清空全部筛选与排序，恢复默认列表。');
   }
 
   async function exportSelectedCsv() {
@@ -1093,6 +1190,14 @@ export default function AdminAccountManagement({
           aria-pressed={onlyNoted} onClick={() => setOnlyNoted(v => !v)}>只看有备注{onlyNoted ? '（已开启）' : ''}</button>
         <button type="button" className={['admin-pro-chip', onlyDupQq ? 'is-active' : ''].join(' ')}
           aria-pressed={onlyDupQq} onClick={() => setOnlyDupQq(v => !v)}>只看重复 QQ{onlyDupQq ? '（已开启）' : ''}</button>
+        {/* wo55-190 只看从未上线：lastSeenAt 无记录的成员；人数按全量成员计数。 */}
+        <button type="button" className={['admin-pro-chip', onlyNeverOnline ? 'is-active' : ''].join(' ')}
+          aria-pressed={onlyNeverOnline} onClick={() => setOnlyNeverOnline(v => !v)}>只看从未上线（{neverOnlineCount}）{onlyNeverOnline ? '（已开启）' : ''}</button>
+        {/* wo55-188 按备注关键词搜索：只匹配本机备注内容；没有备注的成员不命中。 */}
+        <input value={noteKeyword} onChange={(e) => setNoteKeyword(e.target.value)}
+          placeholder="按备注关键词搜索" aria-label="按备注关键词搜索成员"
+          style={{ width: 180, minHeight: 36, boxSizing: 'border-box', fontSize: 12.5, padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(0,0,0,.18)' }} />
+        {noteKeyword.trim() && <button type="button" className="mini ghost" onClick={() => setNoteKeyword('')}>清除备注关键词</button>}
       </div>
       {/* wo55-116 入班日期范围筛选：起止用站内 DateTimeField（滚轮弹层），
           按注册时间前端过滤；只填一边时另一边不限。 */}
@@ -1131,11 +1236,20 @@ export default function AdminAccountManagement({
           aria-label="切换最后活跃升序降序">
           最后活跃：{sortBy === 'least_recent_login' ? '最久未活跃在前 ↑' : '最近在前 ↓'}
         </button>
+        {/* wo55-192 一键清空全部筛选：搜索、状态、角色、平台、禁言状态、备注
+            关键词、日期范围与全部开关、排序一起恢复默认。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-192" onClick={clearAllFilters}>清空全部筛选</button>
       </div>
       {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
       <div className="admin-pro-actions-row">
         <button type="button" className="mini" data-wo="wo55-171" onClick={() => void exportFilteredCsv()}>导出当前筛选 CSV</button>
         <button type="button" className="mini ghost" data-wo="wo55-171" onClick={() => void exportFilteredJson()}>导出当前筛选 JSON</button>
+        {/* wo55-189 沉寂成员一键导出 CSV：30 天未上线（含从未上线），与当前
+            筛选无关；无沉寂成员时禁用；超过 200 条先确认（复用 wo55-068）。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-189" disabled={dormantMembers.length === 0}
+          onClick={() => void exportDormantCsv()}>
+          导出沉寂成员 CSV（{dormantMembers.length}）
+        </button>
         {/* wo55-117 导出已选成员 CSV（常驻按钮）：无选中时禁用并提示，
             有选中时只导出选中行；导出逻辑复用已有的 exportSelectedCsv。 */}
         <button type="button" className="mini ghost" disabled={selected.size === 0} onClick={() => void exportSelectedCsv()}>
@@ -1150,6 +1264,23 @@ export default function AdminAccountManagement({
         <button type="button" className="mini ghost" onClick={() => setSelected(new Set(filtered.filter(account => account.role === 'member' && account.id !== me).map(account => account.id)))}>选择筛选结果</button>
         <button type="button" className="mini ghost" onClick={() => setSelected(new Set())}>清空选择</button>
       </div>
+      {/* wo55-191 按注册月份分组计数：created_at 的 Asia/Shanghai 年月倒序；
+          点月份把入班日期范围设为当月（与只看今日注册互斥）；当前月份高亮。 */}
+      {monthGroups.length > 0 && <div className="admin-pro-note-block" style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 13, fontWeight: 750 }}>按注册月份分组（{monthGroups.length} 个月）</div>
+        <p className="admin-pro-panel-note" style={{ margin: '6px 0 0' }}>点月份只看当月入班的成员；会关掉「只看今日注册」，按当月起止日期筛选，点「清除日期」可取消。</p>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+          {monthGroups.map(([month, count]) => {
+            const range = monthRange(month);
+            const active = joinedFrom === range.from && joinedTo === range.to;
+            return (
+              <button key={month} type="button" data-wo="wo55-191"
+                className={['admin-pro-chip', active ? 'is-active' : ''].join(' ')}
+                aria-pressed={active} onClick={() => applyMonthFilter(month)}>{month}（{count}）</button>
+            );
+          })}
+        </div>
+      </div>}
       {filtered.some(account => selected.has(account.id)) && <div className="admin-pro-table-batch" role="status">
         <span>当前筛选已选 {filtered.filter(account => selected.has(account.id)).length} 个</span>
         <button type="button" className="mini" onClick={() => {

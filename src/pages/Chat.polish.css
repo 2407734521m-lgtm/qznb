@@ -1720,6 +1720,11 @@
   cursor: pointer;
 }
 .im-page .im-profile-setting-row:last-child { border-bottom: 0; }
+/* 液态玻璃第二批：消失时长下拉换 GlassSelect。外层固定 w-64 太宽会把行
+   标题挤没，cap 到 200px；label 传空串，行里已有“消失的私信”标题，
+   空 label 藏掉不重复占行高。 */
+.im-page .im-disappearing-select { max-width: 200px; }
+.im-page .im-disappearing-select > :first-child:empty { display: none; }
 .im-page .im-profile-setting-row-static { cursor: default; }
 .im-page .im-profile-settings-note { margin: 0 2px 14px; color: #83909c; font-size: 11px; line-height: 1.6; }
 .im-page .im-disappearing-banner { padding: 8px 16px; background: rgba(42,157,159,.09); color: #247a7c; font-size: 12px; line-height: 1.5; text-align: center; }

@@ -278,6 +278,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const [localTemplatePick, setLocalTemplatePick] = useState('');
   const [nowPublishing, setNowPublishing] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // wo55-227 定时队列排序切换：'soonest' = 最近发布在前（发布时间升序，
+  // 默认），'latest' = 最晚发布在前（降序）；只切展示顺序，不改定时数据。
+  const [scheduleSort, setScheduleSort] = useState<'soonest' | 'latest'>('soonest');
   // wo55-103~105 公告批量操作：勾选 + 批量撤回/改定时 + 结果汇总。
   const [selectedBroadcastIds, setSelectedBroadcastIds] = useState<number[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -746,20 +749,31 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   }
 
   // wo55-124 导出当前筛选的广播历史为 CSV：时间、类型、标题、可见范围、状态。
+  // wo55-228：再加送达数、已读数、点击数、阅读率四列，取行上已有的
+  // deliveryStats（与 wo55-142 汇总卡同口径：已读/送达）；没有该行
+  // 送达记录时四列留空，不编造。
   function exportHistoryCsv() {
     if (!filteredHistoryList.length) {
       setMsg('当前筛选没有可导出的广播历史。');
       return;
     }
     const exportRows = [
-      ['发布时间', '类型', '标题', '可见范围', '状态'],
-      ...filteredHistoryList.map(row => [
-        new Date(row.created_at).toLocaleString(),
-        KIND_LABEL[row.kind] ?? row.kind,
-        row.title || '（无标题）',
-        AUDIENCE_LABEL[row.audience] ?? row.audience,
-        stateOf(row),
-      ]),
+      ['发布时间', '类型', '标题', '可见范围', '状态', '送达数', '已读数', '点击数', '阅读率'],
+      ...filteredHistoryList.map(row => {
+        const stats = deliveryStats[row.id];
+        const readRate = stats && stats.received > 0 ? `${Math.round((stats.viewed / stats.received) * 100)}%` : '';
+        return [
+          new Date(row.created_at).toLocaleString(),
+          KIND_LABEL[row.kind] ?? row.kind,
+          row.title || '（无标题）',
+          AUDIENCE_LABEL[row.audience] ?? row.audience,
+          stateOf(row),
+          stats ? String(stats.received) : '',
+          stats ? String(stats.viewed) : '',
+          stats ? String(stats.clicks) : '',
+          readRate,
+        ];
+      }),
     ];
     const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -1292,10 +1306,16 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   const nowDate = new Date();
   // wo55-140 待发送队列：starts_at 在未来且未撤回的公告（与 wo55-086 的
   // isScheduled 同一判定），按发布时间升序排；每分钟跟 nowMs 刷新。
-  const scheduledQueue = useMemo(() => list
-    .filter(row => isScheduled(row))
-    .sort((a, b) => new Date(a.starts_at as string).getTime() - new Date(b.starts_at as string).getTime()),
-    [list, nowMs]);
+  // wo55-227：排序方向由 scheduleSort 控制，默认最近发布在前；只切
+  // 展示顺序，不改定时数据。
+  const scheduledQueue = useMemo(() => {
+    const queue = list.filter(row => isScheduled(row));
+    queue.sort((a, b) => {
+      const diff = new Date(a.starts_at as string).getTime() - new Date(b.starts_at as string).getTime();
+      return scheduleSort === 'soonest' ? diff : -diff;
+    });
+    return queue;
+  }, [list, nowMs, scheduleSort]);
   // wo55-142 广播阅读率汇总：复用已有的 deliveryStats 聚合全部历史，
   // 不新查表；无送达时平均阅读率显示「暂无数据」，不编造数字。
   const deliveryTotals = useMemo(() => {
@@ -1598,7 +1618,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <h3 className="admin-pro-panel-title">待发送队列</h3>
             <p className="admin-pro-panel-sub">已预约但还没到发布时间的公告，到点自动生效；也可以点「立即发布」提前发出。</p>
           </div>
-          <span className="admin-pro-panel-count">共 {scheduledQueue.length} 条</span>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span className="admin-pro-panel-count">共 {scheduledQueue.length} 条</span>
+            {/* wo55-227 定时队列排序切换：只切展示顺序，不改定时数据。 */}
+            <button type="button" className="mini ghost" data-wo="wo55-227" title="点击切换定时队列排序" onClick={() => setScheduleSort(v => v === 'soonest' ? 'latest' : 'soonest')}>
+              {scheduleSort === 'soonest' ? '最近发布在前' : '最晚发布在前'}
+            </button>
+          </span>
         </div>
         {scheduledQueue.length === 0 ? (
           <p className="admin-pro-empty" style={{ margin: 0 }}>暂无待发送的定时公告</p>
@@ -1724,7 +1750,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               buttonStyle={SHEET_BTN}
             />
           </span>
-          <button type="button" className="mini ghost" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
+          {/* wo55-228：导出 CSV 已加送达数/已读数/点击数/阅读率四列（见 exportHistoryCsv）。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-228" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
           {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all') && (
             <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); }}>清除筛选</button>
           )}

@@ -140,6 +140,10 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   // wo55-109/110/111：本周周报文本（只读展示；由下方 buildWeeklyReport 按已有
   // series 生成，不新增 RPC、不编造数字，取不到的项写「未统计」）。
   const [weeklyReport, setWeeklyReport] = useState<string | null>(null);
+  // wo55-232：今日日报文本（只读展示；由下方 buildDailyReport 按已有
+  // totals/series/审核量结论/留存简表生成，不新增 RPC、不编造数字，
+  // 取不到的项写「未统计」）。
+  const [dailyReport, setDailyReport] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -419,6 +423,104 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       }
       ta.remove();
     }
+  }
+
+  // wo55-232：今日日报。口径：今日 = series 最后 1 天；累计数取 totals；
+  // 审核量结论复用 wo55-144 的判定（今日举报+反馈 vs 前 7 天日均，超 2 倍
+  // 才算异常）；留存要点取 wo55-161 的留存简表；取不到的项写「未统计」。
+  function buildDailyReport() {
+    if (!series.length || !totals) return;
+    const today = series[series.length - 1];
+    const day = today.day.slice(0, 10);
+    const num = (v: number | null | undefined) => v === null || v === undefined ? '未统计' : String(v);
+    // 审核量结论：与 wo55-144 同口径（series 不足 8 天时无法对比，写「未统计」）。
+    let reviewLine = '审核量提醒：未统计（统计区间不足 8 天，无法与前 7 天日均对比）';
+    if (series.length >= 8) {
+      const todayCount = (today.reports ?? 0) + (today.feedbacks ?? 0);
+      const prevTotal = series.slice(-8, -1).reduce((sum, item) => sum + (item.reports ?? 0) + (item.feedbacks ?? 0), 0);
+      const avg = prevTotal / 7;
+      reviewLine = todayCount > avg * 2
+        ? `审核量提醒：今日举报与反馈 ${todayCount} 条，明显高于前 7 天日均 ${avg.toFixed(1)} 条，请留意审核队列`
+        : `审核量提醒：今日举报与反馈 ${todayCount} 条，未超过前 7 天日均 ${avg.toFixed(1)} 条的 2 倍，无异常提醒`;
+    }
+    // 留存要点：取 wo55-161 已算好的留存简表（最新注册周的 30 天留存率）。
+    let retentionLine = '留存简表：未统计（成员账号接口未返回注册日期）';
+    if (retentionCohorts && retentionCohorts.cohorts.length > 0) {
+      const latest = retentionCohorts.cohorts[0];
+      retentionLine = `留存简表：共 ${retentionCohorts.cohorts.length} 个注册周；最新一周（${latest.weekStart} 当周）注册 ${latest.total} 人，近 30 天仍活跃 ${latest.active30} 人，30 天留存率 ${latest.rate30.toFixed(1)}%`;
+    }
+    const lines = [
+      '# 今日日报（Class Memory 数据分析）',
+      '',
+      `日期：${day}`,
+      `生成时间：${new Date().toLocaleString()}`,
+      '',
+      '## 今日关键数',
+      `- 新增成员：${today.signups} 人`,
+      `- 新增动态：${today.posts} 条`,
+      `- 新增评论：${today.comments} 条`,
+      `- 新增照片：${today.photos} 张`,
+      `- 聊天消息：${today.chat_messages} 条`,
+      `- 表白墙内容：${today.love_wall_posts} 条`,
+      `- 歌声墙内容：${today.song_posts} 条`,
+      `- 公告留言：${today.board_messages} 条`,
+      `- 新增举报：${today.reports ?? 0} 条`,
+      `- 新增反馈：${today.feedbacks ?? 0} 条`,
+      `- 今日内容活跃成员：${today.content_active_members} 人（去重人数）`,
+      '',
+      '## 累计数',
+      `- 注册成员总数：${num(totals.members)} 人`,
+      `- 近 7 天新增成员：${num(totals.new_members_7d)} 人`,
+      `- 近 30 天新增成员：${num(totals.new_members_30d)} 人`,
+      `- 近 7 天内容活跃成员：${num(totals.content_active_7d)} 人`,
+      `- 近 30 天内容活跃成员：${num(totals.content_active_30d)} 人`,
+      '',
+      '## 审核与留存',
+      `- ${reviewLine}`,
+      `- ${retentionLine}`,
+      '- 已处理审核数：未统计（数据分析接口只返回举报与反馈的提交数，未提供已处理审核数）',
+      '',
+      '口径：今日为趋势数据最后 1 天；内容活跃成员按当日有发布、评论、上传或发送消息的不同账号去重，不是登录人数。',
+    ];
+    setDailyReport(lines.join('\n'));
+  }
+
+  // wo55-232：复制今日日报（剪贴板不可用时用临时文本域兜底，照 wo55-110 的写法）。
+  async function copyDailyReport() {
+    if (!dailyReport) return;
+    try {
+      await navigator.clipboard.writeText(dailyReport);
+      setMsg('已复制今日日报。');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = dailyReport;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制今日日报。');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
+  // wo55-232：下载今日日报 .md（浏览器本地生成，照 wo55-110 的写法；文件名 qznb-daily-YYYY-MM-DD.md）。
+  function downloadDailyReport() {
+    if (!dailyReport || !series.length) return;
+    const day = series[series.length - 1].day.slice(0, 10);
+    const blob = new Blob([dailyReport], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `qznb-daily-${day}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // wo55-110：下载周报 .md（浏览器本地生成，照 wo55-064 的 CSV 导出写法）。
@@ -711,6 +813,27 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             )}
           </section>
 
+          {/* wo55-232：今日日报。仿照本周周报（wo55-109/110/111）的生成/复制/
+              下载写法；内容用前端已加载的真实数据，取不到的项写「未统计」。 */}
+          <section className="admin-pro-panel" aria-label="今日日报" data-wo="wo55-232">
+            <div className="admin-pro-panel-head">
+              <div>
+                <h3 className="admin-pro-panel-title">今日日报</h3>
+                <p className="admin-pro-panel-sub">按已有趋势数据汇总今日关键数、累计数、审核量提醒与留存要点；取不到的项写「未统计」，不编造。</p>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button className="mini" type="button" disabled={loading || !series.length} onClick={buildDailyReport}>生成今日日报</button>
+                <button className="mini ghost" type="button" disabled={!dailyReport} onClick={() => void copyDailyReport()}>复制日报</button>
+                <button className="mini ghost" type="button" disabled={!dailyReport} onClick={downloadDailyReport}>下载日报 .md</button>
+              </div>
+            </div>
+            {dailyReport ? (
+              <pre style={{ margin: '10px 0 0', maxHeight: 320, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 13, lineHeight: 1.7, fontFamily: 'inherit' }}>{dailyReport}</pre>
+            ) : (
+              <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>点「生成今日日报」后在这里查看今日汇总。</p>
+            )}
+          </section>
+
           {/* wo55-088：成员活跃度统计卡。口径：按最后活跃时间统计（登录时间与在线心跳两者较晚者；无记录按不活跃计）。 */}
           {activityStats ? (
             <section className="admin-pro-stat-grid" aria-label="成员活跃度">
@@ -813,12 +936,29 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                       导出留存 CSV
                     </button>
                   </div>
+                  {/* wo55-231 成员留存趋势图：横轴注册周、纵轴近 30 天活跃占比
+                      （rate30，与简表同口径）；复用站内已有的 BarChart（纯 SVG，
+                      与「内容增长」同一套实现），不引入新图表库；按注册周正序画，
+                      最新一周在最右。 */}
+                  <div style={{ marginTop: 14 }} data-wo="wo55-231">
+                    <h4 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: 'rgba(0,0,0,0.88)' }}>留存趋势（近 30 天活跃占比）</h4>
+                    <p className="admin-pro-panel-sub" style={{ margin: '0 0 8px' }}>各注册周的成员中，近 30 天内仍有活跃记录的占比（纵轴为百分比）。</p>
+                    <BarChart
+                      labels={[...retentionCohorts.cohorts].reverse().map(cohort => cohort.weekStart.slice(5))}
+                      values={[...retentionCohorts.cohorts].reverse().map(cohort => Math.round(cohort.rate30 * 10) / 10)}
+                      ariaLabel="各注册周近 30 天活跃占比柱状图"
+                    />
+                  </div>
                   {retentionCohorts.missingCreated > 0 && (
                     <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>另有 {retentionCohorts.missingCreated} 人无注册日期，未计入分组。</p>
                   )}
                 </>
               ) : (
-                <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>留存未统计：成员账号接口未返回注册日期。</p>
+                <>
+                  <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>留存未统计：成员账号接口未返回注册日期。</p>
+                  {/* wo55-231：无留存数据时不画图，显示「暂无留存数据」。 */}
+                  <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }} data-wo="wo55-231">暂无留存数据</p>
+                </>
               )}
             </section>
           ) : (

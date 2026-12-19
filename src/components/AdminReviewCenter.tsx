@@ -868,7 +868,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                     {target && <span style={mut}> · 当前状态：{targetStateLabel(target)}</span>}
                   </div>
                   {target?.exists ? (
-                    <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: '#faf7ef', border: '1px solid #efe6d2' }}>
+                    <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: '#fafafa', border: '1px solid #f0f0f0' }}>
                       {appeal.target_type === 'capsule' ? (
                         <div style={{ fontSize: 13 }}>
                           胶囊标题：<b>{target.title || '（未开启）'}</b>

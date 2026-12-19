@@ -3,13 +3,13 @@
    No dependency, router, authentication, permission, or database changes. */
 
 .admin-shell-v3 {
-  --admin-ref-canvas: #f6f7f8;
+  --admin-ref-canvas: #f5f5f5;
   --admin-ref-surface: #ffffff;
   --admin-ref-line: #e8ebee;
   --admin-ref-ink: #252a30;
   --admin-ref-muted: #78818a;
-  --admin-ref-accent: #c39a43;
-  --admin-ref-accent-soft: #fff5df;
+  --admin-ref-accent: #1677ff;
+  --admin-ref-accent-soft: #e6f4ff;
   color: var(--admin-ref-ink);
   background: var(--admin-ref-canvas);
 }
@@ -146,7 +146,7 @@
 .admin-shell-v3 .admin-nav-pin:hover,
 .admin-shell-v3 .admin-nav-pin.is-pinned {
   color: #9b772f;
-  background: #fff5df;
+  background: #e6f4ff;
   border-color: #f1e4c5;
 }
 
@@ -383,7 +383,7 @@
 
 .admin-shell-v3 .admin-mobile-quick-item.is-active {
   color: #8f6c2c;
-  background: #fff5df;
+  background: #e6f4ff;
   border-radius: 11px;
 }
 
@@ -414,7 +414,7 @@
 
 .admin-shell-v3 .admin-command-result.is-active {
   color: #514323;
-  background: #fff5df;
+  background: #e6f4ff;
 }
 
 .admin-shell-v3 .admin-content {

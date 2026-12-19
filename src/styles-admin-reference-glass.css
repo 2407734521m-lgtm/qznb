@@ -236,7 +236,7 @@
       rule so they win over contrast.css).
    4. The todo "全部处理完了" line lost its success green: the same
       contrast.css rule forces every <p> inside a var(--admin-surface)
-      container to #526176 !important, beating the inline #2e7d4f.
+      container to #526176 !important, beating the inline #389e0d.
       Overview.tsx now tags that line .admin-overview-todo-done and this
       layer restores the green (5.0:1 on glass).
    5. prefers-reduced-transparency had no fallback anywhere: full blur
@@ -329,7 +329,7 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-metric-hint .admin-overview-positive {
-  color: #2e7d4f !important;
+  color: #389e0d !important;
 }
 
 /* Metric icon glyphs (9px bold single characters on tinted chips, were
@@ -360,7 +360,7 @@
 /* Todo success line: restore the green that styles-admin-contrast.css
    forced to #526176 (see the STEP 4 note above). */
 .admin-shell-v3 .admin-content .admin-overview-dashboard.admin-overview-reference-layout .admin-overview-todo-done {
-  color: #2e7d4f !important;
+  color: #389e0d !important;
 }
 
 /* ---- Opaque-white leftovers: make the 刷新 ghost buttons translucent
@@ -588,8 +588,8 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-healthy {
-  color: #2e7d4f !important;
-  background: rgba(46, 125, 79, .12) !important;
+  color: #389e0d !important;
+  background: rgba(56, 158, 13, .12) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-warning {
@@ -598,8 +598,8 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-unhealthy {
-  color: #b0404f !important;
-  background: rgba(176, 64, 79, .12) !important;
+  color: #cf1322 !important;
+  background: rgba(255, 77, 79, .12) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-waiting {

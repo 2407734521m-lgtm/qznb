@@ -222,11 +222,11 @@ export default function BoardMgr({ me, setMsg, isSuper }: { me: string; setMsg: 
           <OptionSheet title="登录弹窗次数" value={popupTimes} options={POPUP_OPTIONS} onChange={setPopupTimes}
             buttonText={POPUP_OPTIONS.find(o => o.value === popupTimes)?.label ?? '不弹窗'} buttonStyle={SHEET_BTN} />
           <span style={mut}>可见：</span>
-          <button className="mini" aria-pressed={audience === 'all'} style={audience === 'all' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('all')}>全部</button>
-          <button className="mini" aria-pressed={audience === 'app'} style={audience === 'app' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setAudience('app')}>仅软件版</button>
+          <button className="mini" aria-pressed={audience === 'all'} style={audience === 'all' ? { borderColor: 'rgba(22,119,255,.4)', color: '#1677ff', background: '#e6f4ff' } : undefined} onClick={() => setAudience('all')}>全部</button>
+          <button className="mini" aria-pressed={audience === 'app'} style={audience === 'app' ? { borderColor: 'rgba(22,119,255,.4)', color: '#1677ff', background: '#e6f4ff' } : undefined} onClick={() => setAudience('app')}>仅软件版</button>
           <span style={mut}>发布时间：</span>
-          <button className="mini" aria-pressed={scheduleMode === 'now'} style={scheduleMode === 'now' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('now')}>立即发布</button>
-          <button className="mini" aria-pressed={scheduleMode === 'later'} style={scheduleMode === 'later' ? { borderColor: 'rgba(34,49,74,.4)', color: '#22314a', background: '#f3ead6' } : undefined} onClick={() => setScheduleMode('later')}>定时发布</button>
+          <button className="mini" aria-pressed={scheduleMode === 'now'} style={scheduleMode === 'now' ? { borderColor: 'rgba(22,119,255,.4)', color: '#1677ff', background: '#e6f4ff' } : undefined} onClick={() => setScheduleMode('now')}>立即发布</button>
+          <button className="mini" aria-pressed={scheduleMode === 'later'} style={scheduleMode === 'later' ? { borderColor: 'rgba(22,119,255,.4)', color: '#1677ff', background: '#e6f4ff' } : undefined} onClick={() => setScheduleMode('later')}>定时发布</button>
         </div>
         {scheduleMode === 'later' && (
           <div style={{ marginTop: 8 }}>

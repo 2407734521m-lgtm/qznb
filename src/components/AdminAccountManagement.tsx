@@ -328,16 +328,16 @@ export default function AdminAccountManagement({
       <h3 className="admin-pro-panel-title">角色与权限矩阵</h3>
       <p className="admin-pro-panel-sub">角色决定能看到哪些菜单、能操作哪些账号；改角色走审批中心双人审批，不在本页直接改。普通成员不进入管理后台。</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.7fr)', gap: 0, fontSize: 12 }}>
-        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)' }}>能力</div>
-        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)', textAlign: 'center' }}>超级管理员</div>
-        <div style={{ color: '#7a6a55', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(43,33,19,.12)', textAlign: 'center' }}>内容管理员</div>
+        <div style={{ color: 'rgba(0,0,0,0.65)', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(0,0,0,.12)' }}>能力</div>
+        <div style={{ color: 'rgba(0,0,0,0.65)', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(0,0,0,.12)', textAlign: 'center' }}>超级管理员</div>
+        <div style={{ color: 'rgba(0,0,0,0.65)', fontWeight: 700, padding: '6px 4px', borderBottom: '1px solid rgba(0,0,0,.12)', textAlign: 'center' }}>内容管理员</div>
         {ROLE_MATRIX.map(row => (
           <div key={row.capability} style={{ display: 'contents' }}>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', lineHeight: 1.5 }}>{row.capability}</div>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', textAlign: 'center' }}>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(0,0,0,.06)', lineHeight: 1.5 }}>{row.capability}</div>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(0,0,0,.06)', textAlign: 'center' }}>
               <span className={['admin-pro-status-pill', row.superAdmin ? 'is-healthy' : 'is-error'].join(' ')}>{row.superAdmin ? '可' : '无'}</span>
             </div>
-            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(43,33,19,.06)', textAlign: 'center' }}>
+            <div style={{ padding: '7px 4px', borderBottom: '1px solid rgba(0,0,0,.06)', textAlign: 'center' }}>
               <span className={['admin-pro-status-pill', row.admin ? 'is-healthy' : 'is-error'].join(' ')}>{row.admin ? '可' : '无'}</span>
             </div>
           </div>
@@ -374,7 +374,7 @@ export default function AdminAccountManagement({
             aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}</button>)}
       </div>
       <div className="admin-pro-actions-row">
-        <span style={{ color: '#7a6a55', fontSize: 12.5 }}>排序</span>
+        <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>排序</span>
         <OptionSheet title="排序" value={sortBy} options={[...SORT_OPTIONS]}
           onChange={v => setSortBy(v as typeof sortBy)}
           buttonText={SORT_OPTIONS.find(o => o.value === sortBy)?.label ?? '最新注册'}
@@ -412,7 +412,7 @@ export default function AdminAccountManagement({
         <input type="checkbox" aria-label={'选择 ' + (r.display_name || r.username)} checked={selected.has(r.id)} onChange={event => setSelected(current => { const next = new Set(current); event.target.checked ? next.add(r.id) : next.delete(r.id); return next; })} disabled={r.id === me || r.role !== 'member'} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 14, fontWeight: 750, overflowWrap: 'anywhere' }}>{r.display_name || r.username}
-            <span style={{ color: '#7a6a55', fontSize: 12, marginLeft: 6 }}>{r.role === 'super_admin' ? '超级管理员' : r.role === 'admin' ? '内容管理员' : '成员'}</span>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12, marginLeft: 6 }}>{r.role === 'super_admin' ? '超级管理员' : r.role === 'admin' ? '内容管理员' : '成员'}</span>
           </div>
           <div className="admin-pro-cell-sub">@{r.username} · {r.real_name || '未填写真实姓名'}</div>
           <div className="admin-pro-cell-sub">{r.email || '未取得邮箱记录'}</div>

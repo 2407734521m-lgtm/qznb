@@ -73,7 +73,7 @@ const countItems: Array<[keyof Totals, string]> = [
  * 数据分析（仅超管；Admin.tsx 已按角色门控）。
  * 版式借 Ant Design Pro Analysis 页：顶部 4 指标卡 + 中部大趋势图 +
  * 下部占比图与排行表并排；图表借 recharts 的折线/面积/柱状/环形版式，
- * 用纯 SVG 手写（不装 recharts），配色改 Grove 浅色。
+ * 用纯 SVG 手写（不装 recharts），配色改 Ant Design Pro 原版浅色。
  * 数据全部来自只读聚合 admin_analytics_overview，不新增表。
  */
 export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: string) => void }) {
@@ -202,7 +202,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           ))}
         </div>
         {data && <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>统计区间：近 {data.days} 天 · 更新于 {new Date(data.generated_at).toLocaleString()}</p>}
-        {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+        {error && <p style={{ color: '#cf1322', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       </section>
 
       {loading && !data ? (

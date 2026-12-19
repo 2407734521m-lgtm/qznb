@@ -174,7 +174,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
         </div>
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>会话时长档位</div>
-          <div className="opsx-note">当前档位以琥珀色标出；会话时长取会话聚合口径——游客从进入开始计时，到期退出。</div>
+          <div className="opsx-note">当前档位以蓝色标出；会话时长取会话聚合口径——游客从进入开始计时，到期退出。</div>
           <div className="opsx-bars" role="img" aria-label={'当前游客会话有效期为' + (SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时')}>
             {SESSION_DURATIONS.map(option => {
               const current = Number(settings.guest_session_minutes || 60) === option.value;
@@ -196,7 +196,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
                 const enabled = settings[item.key] !== 'false';
                 return <div key={item.key} style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                  padding: '11px 12px', borderRadius: 12, border: '1px solid #e9e2d5', background: '#fffdf8',
+                  padding: '11px 12px', borderRadius: 12, border: '1px solid #f0f0f0', background: '#ffffff',
                 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 700 }}>{item.label}</div>
@@ -222,7 +222,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
               })}
             </div>
 
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 5 }}>游客会话有效期</div>
               <p className="admin-pro-panel-sub" style={{ margin: '0 0 9px' }}>从游客进入时开始计时，到期自动退出；浏览期间不会自动延长。关闭浏览器标签页也会结束本次游客身份。</p>
               <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
@@ -240,7 +240,7 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
               <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>当前有效期：{SESSION_DURATIONS.find(x => x.value === Number(settings.guest_session_minutes || 60))?.label || '1 小时'}</p>
             </div>
 
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#fffdf8', border: '1px solid #e9e2d5' }}>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 5 }}>定时开放游客入口</div>
               <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>按当前设备时区设置。计划启用后，只有在开始与结束时间之间允许游客进入；到期自动关闭，不需要管理员在线。</p>
               <label className="admin-pro-panel-sub">开放开始时间</label>

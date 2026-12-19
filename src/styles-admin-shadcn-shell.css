@@ -9,8 +9,8 @@
    重新写；不引入 Tailwind、不引入 Radix / shadcn、不引入 Clerk
    （本站用 Supabase Auth）。
    配色：冷白纸面——底 #f7f8f8、卡片 #ffffff、墨色 #1f2a3a、
-   灰字 #7a8894、描边 #e5e8ea、印泥红 #b0404f（只用于退出、错误等
-   危险态与激活点缀）。
+   灰字 #7a8894、描边 #e5e8ea、错误红 #cf1322（只用于退出、错误等
+   危险态）、重点蓝 #1677ff（激活点缀）。
    作用域：只在 .admin-shell-v3 的壳层（AdminWorkspace 渲染的侧边栏 /
    顶栏 / 页头 / 内容画布 / 命令面板 / 移动端快捷栏）与 Admin.tsx 的
    反馈 Toast 生效，不动 27 个 Tab 的功能与数据逻辑、不动主站、
@@ -53,9 +53,9 @@
   flex-basis: 32px;
   height: 32px;
   border-radius: 8px;
-  border-color: #b0404f;
+  border-color: #ff4d4f;
   color: #ffffff;
-  background: #b0404f;
+  background: #ff4d4f;
   font-size: 14px;
   box-shadow: none;
 }
@@ -102,7 +102,7 @@
 .admin-shell-v3 .admin-nav-item-row { gap: 2px; }
 .admin-shell-v3 .admin-nav-pin { color: #9aa7b4; border-radius: 6px; }
 .admin-shell-v3 .admin-nav-pin:hover,
-.admin-shell-v3 .admin-nav-pin.is-pinned { color: #b0404f; background: #faf0f1; border-color: #f0d5d8; }
+.admin-shell-v3 .admin-nav-pin.is-pinned { color: #1677ff; background: #e6f4ff; border-color: #bae0ff; }
 
 /* 收起轨：68px 宽、图标按钮 36px 方正，与 shadcn-admin 图标模式同宽 */
 .admin-shell-v3 .admin-workspace.is-collapsed .admin-sidebar { padding-inline: 8px; }
@@ -128,10 +128,10 @@
   border: 1px solid #e5e8ea;
   border-radius: 8px;
   background: #ffffff;
-  color: #b0404f;
+  color: #cf1322;
   font-size: 12px;
 }
-.admin-shell-v3 .admin-sidebar-logout:hover { background: #fdf2f2; border-color: #eccdd0; color: #93333f; }
+.admin-shell-v3 .admin-sidebar-logout:hover { background: #fff1f0; border-color: #ffccc7; color: #cf1322; }
 .admin-shell-v3 .admin-sidebar-close { border-color: #e5e8ea; background: #ffffff; color: #5b6b7c; }
 
 /* ===== 3. 顶栏：h-16（64px）、实心白底 + 细底描边（不恢复半透明与模糊） ===== */
@@ -183,7 +183,7 @@
   font-size: 12px;
   box-shadow: none;
 }
-.admin-shell-v3 .admin-console-logout:hover { color: #b0404f; background: #fdf2f2; border-color: #eccdd0; }
+.admin-shell-v3 .admin-console-logout:hover { color: #cf1322; background: #fff1f0; border-color: #ffccc7; }
 
 /* ===== 4. 内容区：max-w-7xl 居中（shadcn-admin Main），页头标题 + 描述 ===== */
 .admin-shell-v3 .admin-workspace-content { width: min(100%, 1280px); color: #1f2a3a; }
@@ -208,12 +208,12 @@
 .admin-shell-v3 .admin-member-search-control input { color: #1f2a3a !important; }
 .admin-shell-v3 .admin-member-search-control input::placeholder { color: #9aa7b4; }
 .admin-shell-v3 .admin-member-search-control button {
-  background: #b0404f;
-  border-color: #b0404f;
+  background: #ff4d4f;
+  border-color: #ff4d4f;
   border-radius: 8px;
   color: #ffffff;
 }
-.admin-shell-v3 .admin-member-search-control button:hover { background: #93333f; }
+.admin-shell-v3 .admin-member-search-control button:hover { background: #f5222d; }
 
 /* ===== 5. 命令面板 / 遮罩 / 移动端快捷栏：冷白 ===== */
 .admin-shell-v3 .admin-sidebar-scrim { background: rgba(31, 42, 58, .32); }
@@ -256,7 +256,7 @@
   background: rgba(255, 255, 255, .97);
   box-shadow: 0 18px 46px rgba(31, 42, 58, .14), 0 2px 8px rgba(31, 42, 58, .05);
 }
-.admin-toast--error .admin-toast-icon { background: #b0404f; }
+.admin-toast--error .admin-toast-icon { background: #ff4d4f; }
 .admin-toast--info .admin-toast-icon { background: #7a8894; }
 .admin-toast-copy strong { color: #1f2a3a; }
 .admin-toast-copy span { color: #5b6b7c; }
@@ -264,7 +264,7 @@
 .admin-toast-close:hover { color: #1f2a3a; background: #f0f1f2; }
 
 /* 钉死：paper §12/§13 为压掉主包 ios26 玻璃，用 !important 把侧边栏与顶栏
-   底色钉在暖纸 #fffdf9；本站去模糊的决定保留（顶栏仍用实心白，不恢复
+   底色钉在暖纸色；本站去模糊的决定保留（顶栏仍用实心白，不恢复
    半透明与模糊），只把底色从暖纸改钉到冷白 #ffffff。 */
 .admin-shell-v3 .admin-workspace .admin-sidebar {
   background: #ffffff !important;

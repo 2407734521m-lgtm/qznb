@@ -125,7 +125,7 @@
 /* ---- (a5) Selected state (aria-pressed): amber fill everywhere, so a
    selected filter / toggle reads the same on every page. Same doubled
    specificity as paper.css's navy selected rule, later file wins; the
-   .mini variant beats paper's pale #f3ead6 selected tint the same way.
+   .mini variant beats paper's pale #e6f4ff selected tint the same way.
    (Inline selected backgrounds — account / download filters, board
    audience toggles — lose to this !important rule; their values were
    also updated in the components so the code reads true.) ---- */

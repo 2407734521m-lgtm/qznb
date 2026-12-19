@@ -14,8 +14,8 @@ type MessageTemplate = { id: number; name: string; title: string | null; body: s
 // 渠道切换 chips + 各渠道面板；模板库与收件人口径共用逻辑一字不动。
 // 共享件：admin-pro-panel + admin-pro-chip + admin-pro-list。
 const sheetBtn: React.CSSProperties = {
-  padding: '8px 10px', borderRadius: 10, border: '1px solid #e2dccd',
-  background: '#fff', color: '#2b2113', fontSize: 13.5,
+  padding: '8px 10px', borderRadius: 10, border: '1px solid #d9d9d9',
+  background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5,
 };
 
 export default function AdminCommunicationCenter({
@@ -181,7 +181,7 @@ export default function AdminCommunicationCenter({
                   <label key={person.id} className="admin-pro-list-row" style={{ cursor: 'pointer' }}>
                     <input type="checkbox" checked={selectedIds.includes(person.id)} onChange={() => toggleMember(person.id)} />
                     <strong>{person.name}</strong>
-                    <span style={{ fontSize: 11, color: '#7a6a55', flexShrink: 0 }}>@{person.username || '—'}</span>
+                    <span style={{ fontSize: 11, color: 'rgba(0,0,0,0.65)', flexShrink: 0 }}>@{person.username || '—'}</span>
                   </label>
                 ))}
                 {!loadingMembers && shownMembers.length === 0 && <p className="admin-pro-empty">没有符合条件的成员。</p>}

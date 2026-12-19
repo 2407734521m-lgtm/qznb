@@ -121,10 +121,10 @@ type ClientStats = {
   versions: { kind: string; version: string; count: number }[];
 };
 const CLIENT_SEGMENTS: [string, string][] = [
-  ['用户端应用', '#D97831'],
-  ['网页版', '#5DBE63'],
-  ['管理端应用', '#A2C8D2'],
-  ['未识别客户端', '#E3DCCF'],
+  ['用户端应用', '#1677ff'],
+  ['网页版', '#52c41a'],
+  ['管理端应用', '#13c2c2'],
+  ['未识别客户端', '#d9d9d9'],
 ];
 function ClientStatsCard() {
   const reduce = useReducedMotion();
@@ -189,8 +189,8 @@ type PatrolLatest = {
 
 function CrossSiteStat({ label, value }: { label: string; value: number }) {
   return <div>
-    <strong style={{ fontSize: 20, color: '#2b2113' }}>{value.toLocaleString('zh-CN')}</strong>
-    <div style={{ fontSize: 12, color: '#7a6a55', marginTop: 2 }}>{label}</div>
+    <strong style={{ fontSize: 20, color: 'rgba(0,0,0,0.88)' }}>{value.toLocaleString('zh-CN')}</strong>
+    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', marginTop: 2 }}>{label}</div>
   </div>;
 }
 
@@ -263,12 +263,12 @@ function NeteaseStatusCard() {
     {!status && !err && <p className="admin-pro-empty">正在读取…</p>}
     {status && (status.bound
       ? <>
-          <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
+          <p style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)', margin: '8px 0 4px' }}>
             已绑定{status.nickname ? <> · <strong>{status.nickname}</strong></> : null}
           </p>
           {status.updated_at && <p style={mut}>绑定更新于 {timeAgo(status.updated_at)}（{new Date(status.updated_at).toLocaleString()}）</p>}
         </>
-      : <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>未绑定</p>)}
+      : <p style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)', margin: '8px 0 4px' }}>未绑定</p>)}
     <p className="admin-pro-panel-note" style={{ marginTop: 8 }}>签到与播放状态见巡查汇报。</p>
     <p className="admin-pro-panel-note" style={{ marginTop: 4 }}>
       <a href="https://music.qianzhi.pw" target="_blank" rel="noreferrer">打开音乐站</a>
@@ -301,7 +301,7 @@ function PatrolStatusCard() {
     {patrol && !latest && <p className="admin-pro-empty">暂无巡查记录</p>}
     {patrol && latest && (
       <>
-        <p style={{ fontSize: 14, color: '#2b2113', margin: '8px 0 4px' }}>
+        <p style={{ fontSize: 14, color: 'rgba(0,0,0,0.88)', margin: '8px 0 4px' }}>
           最近一轮 {timeAgo(latest.ran_at)}（{new Date(latest.ran_at).toLocaleTimeString()}）
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, margin: '8px 0 4px' }}>
@@ -663,7 +663,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           </div>
           <AreaChart
             labels={trendLabels}
-            series={[{ key: 'members', label: '每日新增成员', color: '#D97831', values: st.dPro as number[] }]}
+            series={[{ key: 'members', label: '每日新增成员', color: '#1677ff', values: st.dPro as number[] }]}
             ariaLabel="近 30 天每日新增成员趋势"
           />
         </motion.section>
@@ -772,7 +772,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           columns={[
             {
               key: 'name', label: '名称',
-              render: row => (<><strong>{row.name}</strong><br /><small style={{ color: '#7a6a55' }}>{row.sub}</small></>),
+              render: row => (<><strong>{row.name}</strong><br /><small style={{ color: 'rgba(0,0,0,0.65)' }}>{row.sub}</small></>),
             },
             { key: 'updated', label: '最近更新', text: row => row.updated },
             { key: 'response', label: '响应', text: row => row.response },

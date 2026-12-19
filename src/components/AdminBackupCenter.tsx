@@ -172,7 +172,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
         <div className="admin-pro-callout-title">当前组织为 Supabase Free 套餐</div>
         <div className="admin-pro-panel-sub" style={{ marginTop: 4 }}>Free 套餐不包含每日自动数据库备份，本站已自建每晚自动备份（导出后做恢复对账，文件存私有桶，保留 14 天）。自动备份只含数据库与 Storage 对象计数清单，照片、音频等文件本体仍需单独备份。升级套餐后应重新核对备份能力。</div>
       </div>
-      {error && <p style={{ color: '#b42336', fontSize: 12.5 }}>读取失败：{error}</p>}
+      {error && <p style={{ color: '#cf1322', fontSize: 12.5 }}>读取失败：{error}</p>}
       {data && <p className="admin-pro-panel-sub" style={{ marginTop: 8 }}>数据采样时间：{new Date(data.generated_at).toLocaleString()}</p>}
     </section>
 
@@ -218,11 +218,11 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
 
       <section className="admin-pro-panel">
         <h3 className="admin-pro-panel-title">自动备份（每晚 03:30）</h3>
-        {autoError && <p style={{ color: '#b42336', fontSize: 12.5 }}>自动备份状态读取失败：{autoError}</p>}
+        {autoError && <p style={{ color: '#cf1322', fontSize: 12.5 }}>自动备份状态读取失败：{autoError}</p>}
         {!auto && !autoError && <p className="admin-pro-panel-sub">正在读取自动备份状态…</p>}
         {auto && !auto.latest && <p className="admin-pro-panel-sub">暂无自动备份记录。首次运行在今晚 03:30，或在 GitHub Actions 里手动触发 Nightly DB backup。</p>}
         {auto && auto.latest && <>
-          {auto.stale && <div style={{ marginBottom: 9, padding: 10, borderRadius: 12, border: '1px solid #b4233655', background: '#b4233612', color: '#b42336', fontSize: 12.5, fontWeight: 700 }}>
+          {auto.stale && <div style={{ marginBottom: 9, padding: 10, borderRadius: 12, border: '1px solid #ff4d4f55', background: '#ff4d4f12', color: '#cf1322', fontSize: 12.5, fontWeight: 700 }}>
             已超过 48 小时没有成功的自动备份，请检查 GitHub Actions 的 Nightly DB backup 运行记录。
           </div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '9px 0', borderBottom: '1px solid #f8fafc' }}>
@@ -236,7 +236,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
               </div>
               {auto.latest.detail && <div style={{ fontSize: 12, marginTop: 4, overflowWrap: 'anywhere' }}>{auto.latest.detail}</div>}
             </div>
-            <span style={{ fontSize: 10.5, flexShrink: 0, color: auto.latest.status === 'success' ? '#16835d' : '#b42336' }}>
+            <span style={{ fontSize: 10.5, flexShrink: 0, color: auto.latest.status === 'success' ? '#16835d' : '#cf1322' }}>
               {auto.latest.status === 'success' ? '已验证可恢复' : '需关注'}
             </span>
           </div>
@@ -247,7 +247,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
           {auto.recent.length > 1 && <div style={{ marginTop: 8 }}>
             {auto.recent.slice(1).map(run => <div key={run.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '7px 0', borderBottom: '1px solid #f8fafc' }}>
               <span style={{ fontSize: 12 }}>{new Date(run.started_at).toLocaleString()}</span>
-              <span style={{ fontSize: 12, color: run.status === 'success' ? '#16835d' : '#b42336' }}>
+              <span style={{ fontSize: 12, color: run.status === 'success' ? '#16835d' : '#cf1322' }}>
                 {autoStatusNames[run.status] ?? run.status}{run.reconcile_ok != null ? ` · 对账${run.reconcile_ok ? '通过' : '未通过'}` : ''}
               </span>
             </div>)}

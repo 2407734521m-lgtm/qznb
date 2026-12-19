@@ -280,15 +280,15 @@ export default function AdminAppClickStats({ setMsg }: { setMsg: (s: string) => 
         <p className="admin-pro-panel-sub">最近 100 条明细中的分布（样本），不是全量统计。</p>
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
-            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: '#2b2113' }}>入口</h4>
+            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(0,0,0,0.88)' }}>入口</h4>
             <HBarList items={sampleTop(rows, 'source')} ariaLabel="按入口分布（样本）" />
           </div>
           <div>
-            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: '#2b2113' }}>设备</h4>
+            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(0,0,0,0.88)' }}>设备</h4>
             <HBarList items={sampleTop(rows, 'device_label')} ariaLabel="按设备分布（样本）" />
           </div>
           <div>
-            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: '#2b2113' }}>来源平台</h4>
+            <h4 style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(0,0,0,0.88)' }}>来源平台</h4>
             <HBarList items={sampleTop(rows, 'client_platform')} ariaLabel="按来源平台分布（样本）" />
           </div>
         </div>

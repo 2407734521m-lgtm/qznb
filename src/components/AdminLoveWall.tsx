@@ -185,7 +185,7 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
             {statusLabel[p.status] || p.status || '未知状态'}
           </span>
           <span className="admin-pro-status-pill is-waiting">{p.is_anonymous ? '匿名投稿' : '署名投稿'}</span>
-          <time style={{ marginLeft: 'auto', color: '#7a6a55', fontSize: 11 }}>{new Date(p.created_at).toLocaleString()}</time>
+          <time style={{ marginLeft: 'auto', color: 'rgba(0,0,0,0.65)', fontSize: 11 }}>{new Date(p.created_at).toLocaleString()}</time>
         </div>
 
         <div className="admin-pro-feedback-body">{p.content}</div>
@@ -221,7 +221,7 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
           {p.status !== 'rejected' && <button className="mini danger" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'rejected')}>拒绝投稿</button>}
           {p.status !== 'pending' && <button className="mini ghost" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'pending')}>退回待审核</button>}
         </div>
-        {busy === p.id && <div style={{ color: '#7a6a55', fontSize: 11, marginTop: 8 }}>正在保存更改…</div>}
+        {busy === p.id && <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11, marginTop: 8 }}>正在保存更改…</div>}
       </article>; })}
     </section>}
   </section>;

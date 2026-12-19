@@ -1,6 +1,6 @@
 /* 管理后台 · 纸面主题（2026-11-08，去AI味第四批，用户点选「后台也改成纸面风」）
    在 Admin.tsx 里最后导入，压过 cinematic/unified/scaffold/tokens/pages/contrast。
-   思路与前台一致：暖纸底、墨色字、细线边、藏青主色、印泥红只做小点缀；
+   思路：画布浅灰、卡片纯白、细线边、主色蓝（antd 原版令牌），错误红只做小点缀；
    玻璃模糊、蓝青渐变、发光一律撤掉。布局与交互不动。 */
 
 /* ===== 1. 设计变量翻成纸面 ===== */
@@ -59,18 +59,18 @@
   border-color: rgba(34, 49, 74, .10);
   box-shadow: none;
 }
-.admin-shell-v3 .admin-nav-item.is-active:before { background: #b0404f; box-shadow: none; }
+.admin-shell-v3 .admin-nav-item.is-active:before { background: #1677ff; box-shadow: none; }
 .admin-shell-v3 .admin-nav-icon,
 .admin-shell-v3 .admin-nav-item.is-active .admin-nav-icon { color: #54687f; }
-.admin-shell-v3 .admin-nav-active-dot { background: #b0404f; box-shadow: none; }
+.admin-shell-v3 .admin-nav-active-dot { background: #1677ff; box-shadow: none; }
 .admin-shell-v3 .admin-sidebar-avatar {
   color: #22314a; background: #f3ead6; border-color: rgba(34, 49, 74, .14);
 }
 .admin-shell-v3 .admin-sidebar-logout {
-  color: #b0404f; background: #fdf1f1; border-color: rgba(176, 64, 79, .28);
+  color: #cf1322; background: #fff1f0; border-color: rgba(255, 77, 79, .28);
 }
 .admin-shell-v3 .admin-sidebar-logout:hover {
-  color: #93333f; background: #fbe7e8; border-color: rgba(176, 64, 79, .4);
+  color: #cf1322; background: #fff1f0; border-color: rgba(255, 77, 79, .4);
 }
 .admin-shell-v3 .admin-workspace-main { background: #f6f1e7; }
 .admin-shell-v3 .admin-console-topbar {
@@ -103,7 +103,7 @@
   color: #54687f; background: #faf6ec; border-color: rgba(34, 49, 74, .14);
 }
 .admin-shell-v3 .admin-console-logout { color: #6d6a5e; }
-.admin-shell-v3 .admin-console-logout:hover { color: #b0404f; background: #fdf1f1; }
+.admin-shell-v3 .admin-console-logout:hover { color: #cf1322; background: #fff1f0; }
 .admin-shell-v3 .admin-page-eyebrow { color: #a39a83; }
 .admin-shell-v3 .admin-page-heading h1 { color: #22314a; }
 .admin-shell-v3 .admin-page-heading p { color: #6d6a5e; }
@@ -122,7 +122,7 @@
 .admin-shell-v3 .admin-mobile-quick-item.is-active { color: #22314a; }
 .admin-shell-v3 .admin-mobile-quick-item.is-active .admin-mobile-quick-icon { background: #f3ead6; }
 .admin-shell-v3 .admin-dock {
-  background: #fffdf9 !important;
+  background: #ffffff !important;
   border-color: rgba(34, 49, 74, .14) !important;
   box-shadow: 0 -6px 20px rgba(60, 48, 20, .08) !important;
   -webkit-backdrop-filter: none;
@@ -219,9 +219,9 @@
 .admin-shell-v3 .admin-content button.danger,
 .admin-shell-v3 .admin-content .admin-announcements-page button.danger,
 .admin-shell-v3 .admin-content .admin-approvals-page button.danger {
-  color: #b0404f !important;
-  background: #fdf1f1 !important;
-  border: 1px solid rgba(176, 64, 79, .32) !important;
+  color: #cf1322 !important;
+  background: #fff1f0 !important;
+  border: 1px solid rgba(255, 77, 79, .32) !important;
 }
 .admin-shell-v3 .admin-content [aria-pressed="true"] {
   color: #22314a !important;
@@ -240,7 +240,7 @@
 
 /* ===== 7. 表单 ===== */
 .admin-shell-v3 .admin-search input {
-  background: #fffdf9 !important;
+  background: #ffffff !important;
   border-color: rgba(34, 49, 74, .16) !important;
   color: #22314a !important;
   -webkit-backdrop-filter: none;
@@ -272,7 +272,7 @@
 /* ===== 8. 批量操作条（原深青渐变）===== */
 .admin-shell-v3 .admin-account-batchbar-active,
 .admin-shell-v3 .admin-moderation-batchbar {
-  background: #faf6ec;
+  background: #fafafa;
   background-image: none;
   border-color: rgba(34, 49, 74, .18);
   box-shadow: 0 8px 20px rgba(60, 48, 20, .08);
@@ -327,7 +327,7 @@
 /* ===== 10. 内联渐变块一律压平（旧组件残留） ===== */
 .admin-shell-v3 .admin-content [style*="linear-gradient"] {
   background-image: none !important;
-  background-color: #fffdf9 !important;
+  background-color: #ffffff !important;
 }
 .admin-shell-v3 .admin-content [style*="linear-gradient"] h1,
 .admin-shell-v3 .admin-content [style*="linear-gradient"] h2,
@@ -358,7 +358,7 @@
 }
 .admin-shell-v3 .admin-workspace .admin-content .card {
   color: #22314a !important;
-  background: #fffdf9 !important;
+  background: #ffffff !important;
   background-image: none !important;
   border: 1px solid rgba(34, 49, 74, .14) !important;
   box-shadow: 0 16px 40px rgba(60, 48, 20, .12) !important;
@@ -377,17 +377,17 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-/* 手机快捷栏选中项：米色底（压掉 scaffold 媒体查询里的蓝青渐变 tint） */
+/* 手机快捷栏选中项：浅蓝底（压掉 scaffold 媒体查询里的蓝青渐变 tint） */
 .admin-shell-v3 .admin-mobile-quick-item.is-active {
   color: #22314a !important;
-  background: #f3ead6 !important;
+  background: #e6f4ff !important;
   background-image: none !important;
   border-color: rgba(34, 49, 74, .14) !important;
 }
 /* 批量操作条：pages 层同名规则是 (0,3,0) !important 淡蓝底，这里同级压回 */
 .admin-shell-v3 .admin-content .admin-account-batchbar-active,
 .admin-shell-v3 .admin-content .admin-moderation-batchbar {
-  background: #faf6ec !important;
+  background: #fafafa !important;
   background-image: none !important;
   border-color: rgba(34, 49, 74, .18) !important;
   box-shadow: 0 8px 20px rgba(60, 48, 20, .08) !important;
@@ -400,25 +400,25 @@
 }
 /* 设置/系统/分析页的浅蓝灰内嵌面板 */
 .admin-shell-v3 .admin-content .admin-settings-page [style*="#f8fafc"] {
-  background: #faf6ec !important;
+  background: #fafafa !important;
   border-color: rgba(34, 49, 74, .14) !important;
 }
 .admin-shell-v3 .admin-content .admin-analytics-page > section > div[style*="var(--admin-surface-muted"],
 .admin-shell-v3 .admin-content .admin-system-page [style*="var(--admin-surface-muted"] {
-  background: #faf6ec !important;
+  background: #fafafa !important;
   border-color: rgba(34, 49, 74, .14) !important;
 }
 /* 总览：分类数量行、在线指标行、范围标签 */
 .admin-shell-v3 .admin-content .admin-overview-category-list > div,
 .admin-shell-v3 .admin-content .admin-overview-online-metrics > div {
   color: #43536a !important;
-  background: #faf6ec !important;
+  background: #fafafa !important;
   border-color: rgba(34, 49, 74, .10) !important;
 }
 .admin-shell-v3 .admin-content .admin-overview-range-label,
 .admin-shell-v3 .admin-content .admin-overview-count {
   color: #6d6a5e !important;
-  background: #faf6ec !important;
+  background: #fafafa !important;
   border-color: rgba(34, 49, 74, .12) !important;
 }
 /* 总览快捷入口图标片：多彩统一纸面（与 pages 的 nth-child 规则同级） */
@@ -442,7 +442,7 @@
 }
 .admin-shell-v3 .admin-content .admin-accounts-page article > button:hover {
   color: #22314a !important;
-  background: #f7f2e4 !important;
+  background: #f5f5f5 !important;
   border-color: rgba(34, 49, 74, .32) !important;
 }
 /* 复选框/单选框着色（压掉 pages 的亮蓝 radio 与表单层亮蓝） */
@@ -477,7 +477,7 @@
   background-image: none !important;
   border-color: rgba(34, 49, 74, .4) !important;
 }
-/* 面板内按钮悬停：米纸底（逐字复刻 contrast 的 :is 面板选择器，靠重复类名抬优先级） */
+/* 面板内按钮悬停：浅灰底（逐字复刻 contrast 的 :is 面板选择器，靠重复类名抬优先级） */
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content :is(
   [style*="background: var(--admin-surface"],
   [style*="background:var(--admin-surface"],
@@ -493,13 +493,13 @@
   [style*="background: rgb(241, 245, 249)"]
 ) button:not(.pri):not(.danger):hover {
   color: #22314a !important;
-  background: #f7f2e4 !important;
+  background: #f5f5f5 !important;
   border-color: rgba(34, 49, 74, .32) !important;
 }
-/* 内容区其余按钮悬停统一米纸底，不再闪蓝 */
+/* 内容区其余按钮悬停统一浅灰底，不再闪蓝 */
 .admin-shell-v3.admin-shell-v3 .admin-content.admin-content button:hover:not(.pri):not(.danger):not(:disabled) {
   color: #22314a !important;
-  background-color: #f7f2e4 !important;
+  background-color: #f5f5f5 !important;
 }
 /* 各类遮罩彻底去模糊：抽屉 scrim、命令面板、成员弹窗、通用对话框、更多菜单底 */
 .admin-shell-v3 .admin-workspace .admin-sidebar-scrim,

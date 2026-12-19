@@ -147,7 +147,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         <p className="admin-pro-panel-note" style={{ marginTop: 0 }}>
           申请有效期为 72 小时，超时未处理自动过期，不会再被执行。批准时会重新检查目标账号状态，防止过期或目标已变化的申请被执行。驳回请写明原因，申请人改后可重新发起。
         </p>
-        {error && <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+        {error && <p style={{ color: '#cf1322', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       </section>
 
       <section className="admin-pro-panel" style={{ marginBottom: 12 }}>

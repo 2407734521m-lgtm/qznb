@@ -67,6 +67,10 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // 服务端筛选；file_size 单位为字节，空值不进任何一档，只在「全部大小」
   // 里出现；与状态/日期/成员/歌名/设备筛选叠加）。
   const [sizeFilter, setSizeFilter] = useState<'all' | 'small' | 'medium' | 'large'>('all');
+  // wo55-316：下载记录按下载时间排序切换（默认最新在前，与服务端查询的
+  // 默认顺序一致；只改当前页的展示顺序，不改服务端查询与分页，时间缺
+  // 失或非法时排最后）。
+  const [timeSortNewest, setTimeSortNewest] = useState(true);
   const [sizeCounts, setSizeCounts] = useState<Record<string, number>>({ all: 0, small: 0, medium: 0, large: 0 });
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
@@ -245,6 +249,21 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  // wo55-316：当前页下载记录按下载时间重排（只改展示顺序；时间缺失或
+  // 非法时排最后，不影响分页与服务端查询）。
+  const sortedRows = useMemo(() => {
+    return [...rows].sort((a, b) => {
+      const ta = new Date(a.created_at).getTime();
+      const tb = new Date(b.created_at).getTime();
+      const na = Number.isNaN(ta);
+      const nb = Number.isNaN(tb);
+      if (na && nb) return 0;
+      if (na) return 1;
+      if (nb) return -1;
+      return timeSortNewest ? tb - ta : ta - tb;
+    });
+  }, [rows, timeSortNewest]);
+
   // wo55-274：设备 chips 选项（按条数降序）；当前选中的设备即使在其他筛选
   // 下暂无记录也保留在选项里，避免筛选中途选项消失。全部设备的条数取各
   // 设备分组之和（前 1000 条内统计，见下方提示）。
@@ -378,6 +397,12 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
           >
             {autoRefresh ? '自动刷新：开（30 秒）' : '自动刷新：关'}
           </button>
+          {/* wo55-316：下载记录按下载时间排序切换（最新在前 / 最早在前；只改当前页展示顺序）。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-316" aria-pressed={!timeSortNewest}
+            onClick={() => setTimeSortNewest(v => !v)}
+            title="下载时间排序：切换下载记录按下载时间的排序（只改当前页展示顺序）">
+            {timeSortNewest ? '下载时间最新在前 ↓' : '下载时间最早在前 ↑'}
+          </button>
         </div>
       </div>
 
@@ -386,7 +411,8 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       {!loading && !err && rows.length === 0 && <div className="admin-pro-panel"><p className="admin-pro-panel-sub">暂无符合条件的记录。有人在下载页点过下载后，这里会出现记录。</p></div>}
 
       {/* 主列：成员 / 歌曲 / 时间 / 状态；次要列（歌 ID、大小、设备、原因）折叠进展开行。 */}
-      {rows.map(r => {
+      {/* wo55-316：列表按 sortedRows 渲染（下载时间排序只改当前页展示顺序）。 */}
+      {sortedRows.map(r => {
         const expanded = expandedId === r.id;
         return (
           <div key={r.id} className="admin-pro-panel">

@@ -99,6 +99,11 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   // wo55-273：申请列表按提交时间排序切换（默认新在前；只改展示顺序，
   // 与现有职位/状态筛选、搜索、只看重复项叠加）。
   const [appSortNewest, setAppSortNewest] = useState(true);
+  // wo55-315：申请列表按职位筛选 chips（从已加载申请派生职位，附各职位
+  // 条数；与上方 OptionSheet 的服务端职位筛选、状态筛选、姓名/邮箱搜索、
+  // 只看重复项、提交时间排序叠加；职位名取 position_title，缺失归为
+  // 「未注明职位」；只筛已加载申请，不改服务端查询）。
+  const [chipPosition, setChipPosition] = useState('all');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -212,11 +217,13 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   );
   // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项时只留重复投递。
   // wo55-273：再按提交时间排序（默认新在前，切换后旧在前）。
+  // wo55-315：再按职位 chips 点选过滤（只筛已加载申请）。
   const visibleApplications = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
     const list = applications.filter(a => {
       if (q && !a.name.toLowerCase().includes(q) && !a.qq_email.toLowerCase().includes(q)) return false;
       if (dupOnly && !duplicateKeys.has(`${a.qq_email.trim().toLowerCase()}|${a.position_id}`)) return false;
+      if (chipPosition !== 'all' && (a.position_title?.trim() ? a.position_title : '未注明职位') !== chipPosition) return false;
       return true;
     });
     return [...list].sort((a, b) => {
@@ -224,7 +231,16 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
       const tb = new Date(b.created_at).getTime();
       return appSortNewest ? tb - ta : ta - tb;
     });
-  }, [applications, appSearch, dupOnly, duplicateKeys, appSortNewest]);
+  }, [applications, appSearch, dupOnly, duplicateKeys, appSortNewest, chipPosition]);
+  // wo55-315：各职位在已加载申请里的条数（按条数降序；职位名缺失归为「未注明职位」）。
+  const chipPositionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    applications.forEach(a => {
+      const title = a.position_title?.trim() ? a.position_title : '未注明职位';
+      counts.set(title, (counts.get(title) ?? 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [applications]);
 
   const fullPositions = useMemo(
     () => positions.filter(p => p.is_open && (p.approved_count + (p.holder_names ?? []).length) >= p.quota),
@@ -781,6 +797,29 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             aria-label="按姓名或 QQ 邮箱搜索申请"
             style={{ flex: '1 1 200px', minWidth: 180, font: 'inherit', fontSize: 13.5, padding: '9px 11px', border: '1px solid #d5dae0', borderRadius: 10, boxSizing: 'border-box' }}
           />
+        </div>
+        {/* wo55-315：申请列表按职位筛选 chips（从已加载申请派生职位，附各职位条数；与服务端职位筛选/状态/搜索/只看重复项叠加）。 */}
+        <div data-wo="wo55-315" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }} role="group" aria-label="按职位筛选">
+          <span style={{ fontSize: 12.5, color: '#64748b' }}>按职位筛选：</span>
+          <button
+            type="button"
+            className={'admin-pro-chip' + (chipPosition === 'all' ? ' is-active' : '')}
+            aria-pressed={chipPosition === 'all'}
+            onClick={() => setChipPosition('all')}
+          >
+            全部职位（{applications.length}）
+          </button>
+          {chipPositionCounts.map(([title, count]) => (
+            <button
+              key={title}
+              type="button"
+              className={'admin-pro-chip' + (chipPosition === title ? ' is-active' : '')}
+              aria-pressed={chipPosition === title}
+              onClick={() => setChipPosition(title)}
+            >
+              {title}（{count}）
+            </button>
+          ))}
         </div>
         {/* wo55-210 同一邮箱对同一职位投 2 份以上时提示，并可只看重复项。 */}
         {duplicateSummary.length > 0 && (

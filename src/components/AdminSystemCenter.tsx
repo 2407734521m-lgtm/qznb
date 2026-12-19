@@ -452,6 +452,26 @@ export default function AdminSystemCenter({ setMsg, go }: {
     setMsg('系统巡检报告已导出；报告不包含成员邮箱、联系方式或个人资料。');
   }
 
+  // wo55-311：导出健康检查结果 CSV。复用已有 csvCell/downloadFile；
+  // 检查项、状态（转中文：正常/需核实/异常）、详情三列；无检查结果
+  // 时按钮禁用（见下方按钮 disabled），不导出空文件。
+  function exportChecksCsv() {
+    if (!dashboard || !dashboard.checks.length) {
+      setMsg('暂无检查结果，无法导出。');
+      return;
+    }
+    const rows: unknown[][] = [
+      ['检查项', '状态', '详情'],
+      ...dashboard.checks.map(check => [check.label, statusNames[check.status] ?? check.status, check.detail]),
+    ];
+    downloadFile(
+      'qznb-health-checks-' + new Date().toISOString().slice(0, 10) + '.csv',
+      '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n'),
+      'text/csv;charset=utf-8;',
+    );
+    setMsg(`已导出检查结果 CSV（共 ${dashboard.checks.length} 项）。`);
+  }
+
   const realtimeTone = presence.status === 'connected' ? 'good' : presence.status === 'connecting' ? 'warn' : 'bad';
   const guestTone = guestPresence.status === 'connected' ? 'good' : guestPresence.status === 'connecting' ? 'warn' : 'bad';
   const maintenanceTone: CheckStatus = dashboard?.maintenance.includes('维护进行中') || dashboard?.maintenance.includes('手动维护已开启') ? 'warn'
@@ -579,6 +599,8 @@ export default function AdminSystemCenter({ setMsg, go }: {
       ))}
       {dashboard && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
         <button type="button" className="mini" onClick={exportReport}>导出巡检报告</button>
+        {/* wo55-311：导出检查结果 CSV；无检查结果时禁用并提示。 */}
+        <button type="button" className="mini" data-wo="wo55-311" disabled={!dashboard.checks.length} title={dashboard.checks.length ? undefined : '暂无检查结果，无法导出'} onClick={exportChecksCsv}>导出检查结果 CSV</button>
         <button type="button" className="mini" onClick={() => go('logs')}>查看完整审计日志</button>
       </div>}
     </section>

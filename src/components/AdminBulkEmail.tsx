@@ -77,6 +77,21 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     () => statusFilter === 'all' ? history : history.filter(item => campaignBucket(item) === statusFilter),
     [history, statusFilter],
   );
+  // wo55-313：发送记录按收件人数排序切换（关 / 多在前 / 少在前）；收件
+  // 人数取记录已有的 selected_count，缺失（非数字）排最后；只改展示顺序，
+  // 与 wo55-258 的状态筛选叠加，不改导出（导出仍按 wo55-271 的筛选后顺序）。
+  const [countSort, setCountSort] = useState<'off' | 'desc' | 'asc'>('off');
+  const sortedHistory = useMemo(() => {
+    if (countSort === 'off') return filteredHistory;
+    return [...filteredHistory].sort((a, b) => {
+      const ca = typeof a.selected_count === 'number' ? a.selected_count : null;
+      const cb = typeof b.selected_count === 'number' ? b.selected_count : null;
+      if (ca === null && cb === null) return 0;
+      if (ca === null) return 1;
+      if (cb === null) return -1;
+      return countSort === 'desc' ? cb - ca : ca - cb;
+    });
+  }, [filteredHistory, countSort]);
   useEffect(() => {
     let live = true;
     supabase.from('profiles').select('id,username,display_name,real_name,created_at').order('created_at', { ascending: false }).limit(1000)
@@ -298,7 +313,17 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       {historyLoading && !history.length && <p className="admin-pro-empty">正在读取发送记录…</p>}
       {!historyLoading && !history.length && <p className="admin-pro-empty">暂无邮件发送记录。</p>}
       {!historyLoading && history.length > 0 && filteredHistory.length === 0 && <p className="admin-pro-empty">当前状态下暂无发送记录。</p>}
-      {filteredHistory.map(item => (
+      {/* wo55-313：发送记录按收件人数排序切换（关 → 多在前 → 少在前 → 关）；收件人数缺失的记录排最后。 */}
+      {filteredHistory.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
+          <button type="button" className="mini ghost" data-wo="wo55-313" aria-pressed={countSort !== 'off'}
+            onClick={() => setCountSort(v => v === 'off' ? 'desc' : v === 'desc' ? 'asc' : 'off')}
+            title="按收件人数排序发送记录；收件人数缺失的记录排最后">
+            {countSort === 'off' ? '收件人数排序' : countSort === 'desc' ? '收件人数多在前 ↓' : '收件人数少在前 ↑'}
+          </button>
+        </div>
+      )}
+      {sortedHistory.map(item => (
         <div key={item.id} className="admin-pro-feedback-item">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
             <strong style={{ fontSize: 13.5, minWidth: 0, overflowWrap: 'anywhere' }}>{item.subject}</strong>

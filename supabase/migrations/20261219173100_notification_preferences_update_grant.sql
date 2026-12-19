@@ -1,0 +1,11 @@
+-- 模块4第4批（隐私与账号设置）：补 profile_notification_preferences 的
+-- authenticated UPDATE 表授权（G-2）。
+-- 背景：该表只有列级 UPDATE 授权（preferences、profile_id 两列，见迁移
+-- 20261101121500 / 20261101121600），缺表级 UPDATE 授权
+-- （has_table_privilege('authenticated', ... , 'UPDATE') = false）。
+-- PostgREST upsert 的 UPDATE 分支在已有行时可能因此失败：首次保存走 INSERT
+-- 分支可用，第二次改偏好走 UPDATE 分支不可靠。按第 3 批修 G-1 的方式补齐
+-- 表级授权；行级仍由 profile_notification_preferences_update_own 策略
+-- （仅本人行）把关，不放宽任何行级权限。
+-- 回滚：revoke update on public.profile_notification_preferences from authenticated;
+grant update on public.profile_notification_preferences to authenticated;

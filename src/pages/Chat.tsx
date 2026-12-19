@@ -1,4 +1,3 @@
-import { LiquidGlass, type LiquidGlassHandle } from 'simple-liquid-glass';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, memo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import MessageList from '@chatscope/chat-ui-kit-react/dist/es/MessageList';
@@ -49,6 +48,8 @@ import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentat
 import { disintegrateElement } from '../lib/disintegrate';
 import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
 import './Chat.polish.css';
+import '../styles-chat-telegram.css';
+import Friends from './Friends';
 
 type ChatReaction = { message_id: number; profile_id: string; reaction: string; created_at: string };
 type ChatPeer = { id: string; username: string; display_name: string | null; avatar_path: string | null };
@@ -308,15 +309,15 @@ function canShowInlineMeta(body: string, hasReply: boolean) {
   // 隐形墨水未揭示时气泡内已有「滑动擦除 · 点按显示」提示，时间再塞进
   // 气泡内会与提示挤在一起被裁（2026-12-06 录屏 07:45 那条）；隐形消息
   // 的时间一律走气泡下方页脚。
+  // Telegram 风格：纯文本的时间一律贴气泡右下角（浮在末行右侧），
+  // 不再只限 4–18 字单行；媒体/回复消息仍走气泡下方页脚。
   if (getChatBubbleEffect(body) === 'invisible-ink') return false;
   return Boolean(content)
     && !hasReply
     && !content.startsWith('[[im-image:')
     && !content.startsWith('[[im-audio:')
     && !content.startsWith('[[im-video:')
-    && !content.includes('\n')
-    && Array.from(content).length >= 4
-    && Array.from(content).length <= 18;
+    && !content.startsWith('[[im-file:');
 }
 
 // 单个 emoji 放大显示（B8）：用 Intl.Segmenter 切分字素簇，不引新库。
@@ -844,9 +845,6 @@ function ChatInner() {
     if (pendingNewCountRef.current !== 0) updatePendingNewCount(() => 0);
   }, [updatePendingNewCount]);
   const [headerCompact, setHeaderCompact] = useState(false);
-  const [reducedTransparency, setReducedTransparency] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-transparency: reduce)').matches);
-  const inputGlassRef = useRef<LiquidGlassHandle | null>(null);
-  const glassBackdropRef = useRef<HTMLDivElement | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const hasMoreOlderRef = useRef(hasMoreOlder);
@@ -3332,6 +3330,12 @@ function ChatInner() {
     }
   }, [typingLabel]);
   const typingDisplayLabel = isGroup ? typingLabel : (typingLabel ? `${name} 正在输入…` : '');
+  // Telegram 风格顶栏状态行：正在输入优先；本站没有在线/最后上线数据，
+  // 不编造“在线”，1 对 1 显示 @用户名、群聊显示成员数。
+  const headerStatus = typingDisplayLabel
+    || (isGroup
+      ? (groupMembers.length > 0 ? groupMembers.length + ' 位成员' : '')
+      : (peer?.username ? '@' + peer.username : ''));
   const forwardSourceMessage = forwardingMessageId === null ? null : msgsById.get(forwardingMessageId) ?? null;
   const normalizedForwardSearch = forwardSearch.trim().toLocaleLowerCase();
   const filteredForwardTargets = forwardTargets.filter(target =>
@@ -3423,26 +3427,8 @@ function ChatInner() {
     };
   }, [chatWallpaper]);
 
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-transparency: reduce)');
-    const onChange = () => setReducedTransparency(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  const glassTone = forceLightBubbles ? 'light' : wallpaperTone;
-  const useLiquidGlass = !reducedTransparency;
-  const liquidGlassColor = glassTone === 'dark' ? 'rgba(30,30,34,0.42)' : 'rgba(255,255,255,0.34)';
-
-  // 场景快照可能在消息/壁纸就绪前拍下（输入胶囊会发灰），就绪与壁纸/收缩变化后主动刷新折射底图。
-  const hasMessages = msgs.length > 0;
-  useEffect(() => {
-    if (!useLiquidGlass) return;
-    const timer = setTimeout(() => {
-      void inputGlassRef.current?.refreshBackdrop();
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [useLiquidGlass, hasMessages, chatWallpaper, headerCompact]);
+  // Telegram 风格：输入区改扁平白条，不再用 WebGL 液态玻璃折射胶囊；
+  // 顶栏收缩、壁纸、气泡逻辑不受影响。
 
   // chatscope 渲染：按 5 分钟连组规则把消息攒成 MessageGroup，
   // 日期分隔与纯日期系统行用 MessageSeparator；气泡本体仍是本站
@@ -3507,6 +3493,12 @@ function ChatInner() {
           ? (groupReadMemberCount > 0 ? `已读 ${groupReadMemberCount} 人` : '已送达')
           : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id ? '已读' : '已送达'))
         : '';
+      // Telegram 双勾：每条自己消息都带，读过变实色；群聊只有最新一条能按
+      // 已读人数判定，其余按已送达显示（服务端不给逐条已读数，不编造）。
+      // 关掉「已读回执」偏好时不画双勾，与原文字回执同一开关。
+      const isRead = mine && userPreferences.chat.showReadReceipts && (isGroup
+        ? (m.id === latestOutgoingMessageId && groupReadMemberCount > 0)
+        : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id));
       const position = samePrevious && sameNext ? 'normal' : samePrevious ? 'last' : sameNext ? 'first' : 'single';
       const senderName = mine ? '我' : isGroup
         ? (groupMemberById.get(m.sender_id)?.display_name ?? groupMemberById.get(m.sender_id)?.username ?? '群成员')
@@ -3545,7 +3537,7 @@ function ChatInner() {
                 ) : (
                   <MessageContent onMentionClick={openMemberPage} body={displayBody} messageId={m.id} autoPlayMedia={autoPlayMediaId === m.id} onMediaEnded={handleMediaEnded} onMediaAutoplayBlocked={handleMediaAutoplayBlocked} />
                 )}
-                {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{receiptLabel ? ' · ' + receiptLabel : ''}</span>}
+                {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{mine && userPreferences.chat.showReadReceipts && <span className={'tg-checks' + (isRead ? ' is-read' : '')} aria-label={isRead ? '已读' : '已送达'}><SentIcon /></span>}{mine && isGroup && m.id === latestOutgoingMessageId && groupReadMemberCount > 0 && <span className="tg-read-count"> · 已读 {groupReadMemberCount} 人</span>}</span>}
                 {m.edited_at && !deleted && <div className="im-edited-mark">已编辑</div>}
                 {groups.length > 0 && <div className="im-reaction-groups">
                   {groups.map(groupItem => {
@@ -3556,6 +3548,7 @@ function ChatInner() {
               </div>
               {!inlineMeta && (showTime || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
                 {showTime && <span>{messageTimeLabel(m.created_at)}</span>}
+                {mine && userPreferences.chat.showReadReceipts && <span className={'tg-checks' + (isRead ? ' is-read' : '')} aria-label={isRead ? '已读' : '已送达'}><SentIcon /></span>}
                 {receiptLabel && <span>{receiptLabel}</span>}
               </div>}
             </div>
@@ -3648,6 +3641,13 @@ function ChatInner() {
                 onChange={value => void saveDisappearingOption(value)}
               />
             )}
+    </>
+  );
+
+  // Telegram 布局：麦克风/发送键不在输入框里，独立放在输入条右侧；
+  // 有文字时显示蓝圆发送键（纸飞机），无文字时显示麦克风。逻辑与原来一致。
+  const composerTrailing = (
+    <>
             {!text.trim() && !voiceDraft && <button
               type="button"
               className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
@@ -3667,17 +3667,20 @@ function ChatInner() {
               onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
               onPointerCancel={endSendButtonPress}
               onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
-              onClick={handleSendButtonClick}>↑</button>}
+              onClick={handleSendButtonClick}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15.96l-2.72 12.81c-.19.91-1.2 1.13-1.99.71l-5.2-3.87z" /></svg></button>}
     </>
   );
 
   return (
-    <div ref={pageRef} className={'im-page' + (useLiquidGlass ? ' im-glass-on' : '') + (headerCompact ? ' im-page--compact' : '')} data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
+    <div ref={pageRef} className={'im-page tg-dm' + (headerCompact ? ' im-page--compact' : '')} data-wallpaper-tone={forceLightBubbles ? 'light' : wallpaperTone} style={{
       '--im-wallpaper': chatWallpaper,
     } as React.CSSProperties}>
-      {useLiquidGlass && (
-        <div ref={glassBackdropRef} className="im-glass-backdrop" aria-hidden="true" style={{ background: chatWallpaper }} />
-      )}
+      {/* Telegram 两栏：桌面左侧复用同一份会话列表（Friends embedded），
+          手机上列表隐藏、只留会话页，走原有 /friends ↔ /chat/:cid 切换。 */}
+      <aside className="tg-dm-list" aria-label="会话列表">
+        <Friends embedded activeConversationId={cid ? Number(cid) : null} />
+      </aside>
+      <div className="tg-dm-conv">
       <header className={'im-head' + (headerCompact ? ' im-head--compact' : '')}>
         <button className="im-back" aria-label="返回会话列表" onClick={() => goBackOr(nav, '/friends')}>
           <span aria-hidden="true">‹</span>
@@ -3700,7 +3703,7 @@ function ChatInner() {
             <span className="im-encryption-title">私信信息</span>
             <span className="im-encryption-status"><span className="im-encryption-dot" aria-hidden="true" />经本站服务器转发</span>
           </span>
-          {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
+          {headerStatus && <span className={'im-sub' + (typingLabel ? ' is-typing' : '')}>{headerStatus}</span>}
           </span>
           {capsuleMounted && (
             <span className={'im-stack-layer im-stack-capsule im-capsule-bare' + (headerCompact ? '' : ' im-stack-capsule--leaving')}>
@@ -3716,7 +3719,7 @@ function ChatInner() {
             )}
             <span className="im-contact-chevron" aria-hidden="true">›</span>
           </span>
-          {typingLabel && <span className="im-sub">{typingDisplayLabel}</span>}
+          {headerStatus && <span className={'im-sub' + (typingLabel ? ' is-typing' : '')}>{headerStatus}</span>}
             </span>
           )}
         </button>
@@ -4145,7 +4148,7 @@ function ChatInner() {
               )}
               {sharedMediaCount === 0 && <div className="im-profile-empty">你们分享的照片、语音、链接和文件会显示在这里。</div>}
             </section>
-            <div className="im-profile-footer">聊天背景仅对你自己生效，不会改变对方的聊天界面。</div>
+            <div className="im-profile-footer">聊天背景仅对你自己生效，不会改变对方的聊天界面。消息经本站服务器转发。</div>
           </div>
         </section>
       </div>}
@@ -4519,30 +4522,9 @@ function ChatInner() {
           </div>
         )}
         <div className={'im-input-wrap' + (chatBlocked ? ' im-input-wrap--blocked' : '')}>
-          {useLiquidGlass ? (
-            <LiquidGlass
-              ref={inputGlassRef}
-              className="im-input-glass"
-              renderer="webgl"
-              autodetectquality
-              maxScale={1.35}
-              reveal="immediate"
-              radius={999}
-              blur={6}
-              dispersion={70}
-              aberrationIntensity={0.3}
-              saturation={180}
-              border={0.09}
-              glassColor={liquidGlassColor}
-              backdropRef={glassBackdropRef}
-              style={{ display: 'block', flex: '1 1 auto', minWidth: 0 }}
-            >
-              <span className="im-input-inner">{composerInner}</span>
-            </LiquidGlass>
-          ) : (<>
           {composerInner}
-        </>)}
         </div>
+        {composerTrailing}
         <VoiceGlow state={resolveVoiceGlow({ recording, focused: inputFocused })} />
       </form>
       <DisappearingCustomDialog
@@ -4581,6 +4563,7 @@ function ChatInner() {
         }}
         onClose={() => setEffectsPickerOpen(false)}
       />
+      </div>
     </div>
   );
 }

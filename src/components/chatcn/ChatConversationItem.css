@@ -222,6 +222,12 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* 草稿前缀：Telegram 惯例用红色标出（颜色由 styles-chat-telegram.css 统一定）。 */
+.chatcn-conversation-draft {
+  color: #d33;
+  font-weight: 600;
+}
+
 .chatcn-conversation-item.is-muted .chatcn-conversation-unread {
   background: #B4B4BA;
 }

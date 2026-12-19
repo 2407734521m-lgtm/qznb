@@ -10,6 +10,8 @@ export interface ChatConversationItemProps {
   isUnread?: boolean;
   pinned?: boolean;
   muted?: boolean;
+  active?: boolean;
+  isDraft?: boolean;
   onClick: () => void;
   onPointerDown?: () => void;
 }
@@ -28,16 +30,18 @@ export default function ChatConversationItem({
   isUnread = unreadCount > 0,
   pinned = false,
   muted = false,
+  active = false,
+  isDraft = false,
   onClick,
   onPointerDown,
 }: ChatConversationItemProps) {
   return (
     <button
       type="button"
-      className={'chatcn-conversation-item' + (isUnread ? ' is-unread' : '') + (pinned ? ' is-pinned' : '') + (muted ? ' is-muted' : '')}
+      className={'chatcn-conversation-item' + (isUnread ? ' is-unread' : '') + (pinned ? ' is-pinned' : '') + (muted ? ' is-muted' : '') + (active ? ' is-active' : '')}
       onPointerDown={onPointerDown}
       onClick={onClick}
-      aria-label={title + (pinned ? '，已置顶' : '') + (muted ? '，消息免打扰' : '') + (isUnread ? '，有未读消息' : '') + '，' + preview}
+      aria-label={title + (pinned ? '，已置顶' : '') + (muted ? '，消息免打扰' : '') + (isDraft ? '，草稿' : '') + (isUnread ? '，有未读消息' : '') + '，' + preview}
     >
       <span className="chatcn-conversation-avatar">{avatar}</span>
       <span className="chatcn-conversation-copy">
@@ -58,7 +62,7 @@ export default function ChatConversationItem({
           <time className="chatcn-conversation-time">{time}</time>
         </span>
         <span className="chatcn-conversation-preview-line">
-          <span className="chatcn-conversation-preview">{preview}</span>
+          <span className="chatcn-conversation-preview">{isDraft && <span className="chatcn-conversation-draft">草稿 </span>}{preview}</span>
           {unreadCount > 0 && (
             <span className="chatcn-conversation-unread" aria-label={unreadCount + ' 条未读'}>
               {unreadCount > 99 ? '99+' : unreadCount}

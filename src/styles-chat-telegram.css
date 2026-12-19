@@ -1,0 +1,433 @@
+/* ============================================================
+   Telegram 风格私信层（2026-12-19，工单：私信改 Telegram 样式）
+   底子：GitHub 项目 Roshan089/telegram（MIT）——只取界面结构思路
+   （左侧会话列表 + 右侧会话页、圆头像、蓝气泡、时间贴气泡右下角、
+   已读双勾、顶部名字 + 状态、底部输入框 + 附件/语音），样式全部
+   翻译成自研 CSS；Telegram Web A（Ajaxy/telegram-tt，GPL v3）只取
+   界面与动画思路，未搬代码。未装 Tailwind / Material UI，无新依赖。
+
+   作用域：只在挂了 .tg-dm 的私信两页生效（Chat.tsx 的 .im-page、
+   Friends.tsx 的 .im-inbox），不碰全局 token 与其他页面。
+   只改呈现：后端、权限、数据结构、删除/通话逻辑一律不动；
+   顶栏收缩、置顶/免打扰、会话内搜索、引用草稿、已隐藏找回、
+   黑色圆形↓新消息按钮、通话入口、自设背景、左滑删除 + 5 秒撤销、
+   dust 删除粒子、语音/图片/文件/已读回执/分页加载全部保留原逻辑。
+   动画只动 transform / opacity。
+   ============================================================ */
+
+.tg-dm {
+  --tg-blue: #3390ec;
+  --tg-blue-deep: #2b7cd3;
+  --tg-ink: #111b21;
+  --tg-muted: #707579;
+  --tg-line: #e3e8ee;
+  --tg-pressed: #f4f4f5;
+  --tg-selected: #e8f3fe;
+}
+
+/* ---------- 两栏骨架：桌面左列表右会话，手机只留会话 ---------- */
+.tg-dm-list {
+  display: none;
+}
+.tg-dm-conv {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--im-wallpaper, #fff);
+  background-size: cover;
+  background-position: center;
+}
+@media (min-width: 1024px) {
+  .tg-dm.im-page {
+    flex-direction: row !important;
+    background: #fff !important;
+  }
+  .tg-dm-list {
+    display: flex;
+    flex: none;
+    width: 360px;
+    min-height: 0;
+    border-right: 1px solid var(--tg-line);
+    background: #fff;
+    overflow: hidden;
+  }
+  .tg-dm-list .im-inbox {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+/* ---------- 气泡：自己蓝、对方白、圆角收尾 ---------- */
+.tg-dm.im-page .im-bubble {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 14px;
+  padding: 8px 12px 7px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+}
+.tg-dm.im-page.im-page .im-bubble.mine {
+  color: #fff !important;
+  background: var(--tg-blue) !important;
+  border: 0 !important;
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 1px 2px rgba(43, 124, 211, .35);
+}
+.tg-dm.im-page.im-page .im-bubble.theirs {
+  color: var(--tg-ink) !important;
+  background: #fff !important;
+  border: 1px solid var(--tg-line) !important;
+  border-bottom-left-radius: 4px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+}
+.tg-dm.im-page .im-bubble .im-inline-meta {
+  /* 时间 + 双勾贴气泡右下角：浮在末行右侧，正文绕排（Telegram 做法）。 */
+  float: right;
+  margin: 8px -2px 0 10px;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 1;
+}
+.tg-dm.im-page .im-inline-meta.mine {
+  color: rgba(255, 255, 255, .85);
+}
+.tg-dm.im-page .im-inline-meta.theirs {
+  color: var(--tg-muted);
+}
+.tg-dm .tg-checks {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+.tg-dm .tg-checks svg {
+  width: 16px;
+  height: 12px;
+}
+.tg-dm.im-page .im-inline-meta.mine .tg-checks {
+  color: rgba(255, 255, 255, .6);
+}
+.tg-dm.im-page .im-inline-meta.mine .tg-checks.is-read {
+  color: #fff;
+}
+.tg-dm.im-page .im-message-footer.mine .tg-checks {
+  color: #8a94a6;
+}
+.tg-dm.im-page .im-message-footer.mine .tg-checks.is-read {
+  color: var(--tg-blue);
+}
+.tg-dm .tg-read-count {
+  font-size: 11px;
+}
+/* 媒体/长文/回复消息的时间走气泡下方页脚：收紧，不再是大字灰条。 */
+.tg-dm.im-page .im-message-footer {
+  color: #8a94a6;
+  font-size: 11px;
+}
+.tg-dm.im-page .im-message-footer.mine {
+  color: #8a94a6;
+}
+
+/* 日期分隔：深色半透明药丸 + 白字（Telegram 做法），任何壁纸都可读。 */
+.tg-dm.im-page .im-day {
+  color: #fff !important;
+  background: rgba(51, 72, 96, .42) !important;
+  border-color: transparent !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- 顶栏：白圆钮 + 圆头像 + 名字 + 状态行 ---------- */
+.tg-dm.im-page .im-avatar {
+  border-radius: 50% !important;
+}
+.tg-dm.im-page.im-page .im-back,
+.tg-dm.im-page.im-page .im-video-call {
+  background: #fff !important;
+  border: 1px solid rgba(17, 27, 33, .08) !important;
+  color: #5b6b7a !important;
+  box-shadow: 0 2px 8px rgba(17, 27, 33, .08) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page .im-contact-name-pill {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.tg-dm.im-page .im-title {
+  font-size: 16px !important;
+  color: var(--tg-ink) !important;
+  text-shadow: none !important;
+}
+.tg-dm.im-page[data-wallpaper-tone="dark"] .im-title {
+  color: #fff !important;
+}
+.tg-dm.im-page .im-contact-stack .im-sub {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  color: var(--tg-muted) !important;
+}
+.tg-dm.im-page[data-wallpaper-tone="dark"] .im-contact-stack .im-sub {
+  color: rgba(255, 255, 255, .82) !important;
+}
+.tg-dm.im-page .im-contact-stack .im-sub.is-typing {
+  color: var(--tg-blue) !important;
+}
+.tg-dm.im-page[data-wallpaper-tone="dark"] .im-contact-stack .im-sub.is-typing {
+  color: #8ec2f7 !important;
+}
+/* 「经本站服务器转发」的说明移进会话资料页底部，不再占顶栏状态行。 */
+.tg-dm .im-encryption-meta {
+  display: none !important;
+}
+/* 收缩态胶囊：深色玻璃药丸改白底药丸，名字深色、状态灰字。 */
+.tg-dm.im-page.im-page .im-head--compact .im-contact-stack {
+  background: #fff !important;
+  border: 1px solid rgba(17, 27, 33, .08) !important;
+  box-shadow: 0 4px 16px rgba(17, 27, 33, .1) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page.im-page .im-head--compact .im-title {
+  color: var(--tg-ink) !important;
+}
+.tg-dm.im-page.im-page .im-head--compact .im-sub {
+  color: var(--tg-muted) !important;
+}
+.tg-dm.im-page.im-page .im-head--compact .im-sub.is-typing {
+  color: var(--tg-blue) !important;
+}
+
+/* ---------- 输入区：白底扁平条 + 圆角输入框 + 蓝圆发送键 ---------- */
+.tg-dm.im-page.im-page .im-composer {
+  margin: 0 !important;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom)) !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tg-line) !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page.im-page .im-input-wrap {
+  min-height: 44px !important;
+  border: 1px solid #dfe5ea !important;
+  border-radius: 20px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page.im-page .im-input-wrap:focus-within {
+  border-color: var(--tg-blue) !important;
+  box-shadow: 0 0 0 3px rgba(51, 144, 236, .14) !important;
+}
+.tg-dm.im-page .im-input {
+  color: var(--tg-ink) !important;
+}
+.tg-dm.im-page .im-input::placeholder {
+  color: #8a94a6 !important;
+}
+/* 输入框里的 ＋ / Aa / 钟表改成无底裸图标钮，颜色灰蓝。 */
+.tg-dm.im-page.im-page .im-plus,
+.tg-dm.im-page.im-page .im-format-btn,
+.tg-dm.im-page.im-page .im-timer,
+.tg-dm.im-page.im-page .im-mic:not(.recording) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--tg-muted) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page.im-page .im-mic {
+  border-radius: 50% !important;
+}
+/* 发送键：移出输入框、独立在右侧，44px 蓝圆 + 白纸飞机。 */
+.tg-dm.im-page.im-page .im-send {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  color: #fff !important;
+  background: var(--tg-blue) !important;
+  box-shadow: 0 2px 8px rgba(51, 144, 236, .35) !important;
+}
+.tg-dm.im-page.im-page .im-send:disabled {
+  opacity: .45;
+  box-shadow: none !important;
+}
+.tg-dm.im-page .im-send svg {
+  width: 20px;
+  height: 20px;
+}
+/* 回复横条 / 附件抽屉 / 格式栏：白底 + 蓝强调。 */
+.tg-dm.im-page .im-reply-banner {
+  background: #fff !important;
+  border-top: 1px solid var(--tg-line) !important;
+  color: var(--tg-ink) !important;
+}
+.tg-dm.im-page .im-reply-banner-main {
+  color: var(--tg-muted) !important;
+}
+.tg-dm.im-page .im-reply-banner button {
+  background: var(--tg-pressed) !important;
+  color: var(--tg-muted) !important;
+}
+.tg-dm.im-page .im-sticker-tray {
+  background: #fff !important;
+  border-top: 1px solid var(--tg-line) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page .im-sticker-choice {
+  background: var(--tg-pressed) !important;
+  border-color: transparent !important;
+}
+.tg-dm.im-page .im-format-bar {
+  background: #fff;
+  border-top: 1px solid var(--tg-line);
+}
+.tg-dm.im-page .im-forward-submit {
+  background: var(--tg-blue) !important;
+  border-color: var(--tg-blue) !important;
+}
+/* 新消息 ↓ 按钮保持黑色圆形（既定要求不动）。 */
+
+/* ---------- 会话列表：Telegram 行 ---------- */
+.tg-dm.im-inbox {
+  padding-top: 12px !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.tg-dm.im-inbox .im-inbox-head,
+.tg-dm.im-inbox .chatcn-inbox-search,
+.tg-dm.im-inbox .im-inbox-tabs {
+  margin-left: 16px !important;
+  margin-right: 16px !important;
+}
+.tg-dm.im-inbox .im-search {
+  height: 42px !important;
+  margin-bottom: 12px !important;
+  border-radius: 999px !important;
+  border-color: transparent !important;
+  background: var(--tg-pressed) !important;
+  box-shadow: none !important;
+}
+.tg-dm.im-inbox .im-search:focus-within {
+  border-color: rgba(51, 144, 236, .5) !important;
+  box-shadow: 0 0 0 3px rgba(51, 144, 236, .12) !important;
+}
+.tg-dm.im-inbox .im-inbox-tabs button.on {
+  background: var(--tg-blue) !important;
+  border-color: var(--tg-blue) !important;
+}
+.tg-dm.im-inbox .im-primary-tabs button.on {
+  color: var(--tg-blue) !important;
+}
+.tg-dm.im-inbox .im-primary-unread {
+  background: var(--tg-blue) !important;
+  box-shadow: 0 0 0 3px rgba(51, 144, 236, .12) !important;
+}
+/* 会话列表容器去卡片化：全宽平铺，分隔线由行自己画。 */
+.tg-dm.im-inbox .im-conversation-list {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item {
+  min-height: 72px;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: .5px solid rgba(17, 27, 33, .08);
+  border-radius: 0;
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item:last-child {
+  border-bottom: 0;
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item:active {
+  background: var(--tg-pressed);
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item.is-active {
+  background: var(--tg-selected);
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item.is-pinned {
+  background: var(--tg-pressed);
+}
+.tg-dm.im-inbox.chatcn-inbox .chatcn-conversation-item.is-active.is-pinned {
+  background: var(--tg-selected);
+}
+.tg-dm .chatcn-conversation-avatar {
+  width: 52px !important;
+  height: 52px !important;
+  flex-basis: 52px !important;
+  background: #eef1f4;
+  box-shadow: none !important;
+}
+.tg-dm .chatcn-conversation-item.is-unread .chatcn-conversation-avatar {
+  box-shadow: none !important;
+}
+.tg-dm .chatcn-conversation-copy {
+  gap: 4px;
+}
+.tg-dm .chatcn-conversation-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--tg-ink);
+  letter-spacing: 0;
+}
+.tg-dm .chatcn-conversation-item.is-unread .chatcn-conversation-title {
+  font-weight: 700;
+}
+.tg-dm .chatcn-conversation-time {
+  font-size: 12px;
+  color: var(--tg-muted);
+}
+.tg-dm .chatcn-conversation-preview {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--tg-muted);
+}
+.tg-dm .chatcn-conversation-item.is-unread .chatcn-conversation-preview {
+  color: var(--tg-ink);
+}
+.tg-dm .chatcn-conversation-unread {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  background: var(--tg-blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tg-dm .chatcn-conversation-item.is-muted .chatcn-conversation-unread {
+  background: #b4b4ba;
+}
+.tg-dm .chatcn-conversation-draft {
+  color: #d33;
+  font-weight: 600;
+}
+.tg-dm.im-inbox .friends-hidden-entry {
+  color: var(--tg-muted);
+}
+.tg-dm.im-inbox .im-inbox-primary {
+  background: var(--tg-blue) !important;
+  border-color: var(--tg-blue) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-dm .chatcn-conversation-item,
+  .tg-dm.im-page .im-bubble {
+    transition: none !important;
+  }
+}

@@ -93,6 +93,35 @@ const MOD_ACTION_LABELS: Record<string, string> = {
   hide: '隐藏', restore: '恢复显示', delete: '删除', undelete: '撤销删除',
 };
 const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
+// wo55-091 审核快捷回复模板：内置 4 条常用驳回语，点一条即填入批量驳回
+// 理由框（已有文字时换行追加，不覆盖）；自定义模板见 wo55-092。
+type ReviewReplyTemplate = { id: string; name: string; text: string; builtin?: boolean };
+const REVIEW_REPLY_TEMPLATES_BUILTIN: ReviewReplyTemplate[] = [
+  { id: 'builtin-1', name: '内容不合规', text: '内容不合规请修改后重投', builtin: true },
+  { id: 'builtin-2', name: '他人联系方式', text: '请勿发布他人联系方式', builtin: true },
+  { id: 'builtin-3', name: '广告引流', text: '请勿发布广告引流内容', builtin: true },
+  { id: 'builtin-4', name: '敏感信息', text: '内容含敏感信息请修改', builtin: true },
+];
+// wo55-092 自定义模板存本机 localStorage，内置模板不可删。
+const REVIEW_REPLY_TEMPLATES_KEY = 'qz-review-reply-templates';
+function loadCustomReplyTemplates(): ReviewReplyTemplate[] {
+  try {
+    const raw = localStorage.getItem(REVIEW_REPLY_TEMPLATES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is ReviewReplyTemplate => !!t && typeof t === 'object'
+        && typeof (t as ReviewReplyTemplate).id === 'string'
+        && typeof (t as ReviewReplyTemplate).text === 'string'
+        && (t as ReviewReplyTemplate).text.trim().length > 0)
+      .map(t => ({
+        id: t.id,
+        name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 20) : t.text.trim().slice(0, 12),
+        text: t.text.trim().slice(0, 200),
+      }));
+  } catch { return []; }
+}
 const HIT_ACTION_LABEL: Record<string, string> = { hidden: '已隐藏', blocked: '已拒绝', rate_limited: '限流隐藏' };
 const CONTACT_STATUS_LABEL: Record<string, string> = {
   selected: '今日处理中', pending: '候选中', not_found: '未找到', completed: '已完成', closed: '今日名额已用完',
@@ -174,6 +203,47 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // 防护/藏帖每条都要单独确认或填备注，不进批量，仍逐条处理。
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
+  // wo55-093 批量驳回统一理由：批量栏里的理由输入框，提交时应用到本次
+  // 批量驳回的全部条目；批量通过不受影响，不读这个值。
+  const [batchRejectReason, setBatchRejectReason] = useState('');
+  // wo55-092 自定义快捷回复模板（本机 localStorage，见文件顶部常量）。
+  const [customReplyTemplates, setCustomReplyTemplates] = useState<ReviewReplyTemplate[]>(() => loadCustomReplyTemplates());
+  const [replyTemplateManageOpen, setReplyTemplateManageOpen] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateText, setNewTemplateText] = useState('');
+  const allReplyTemplates = [...REVIEW_REPLY_TEMPLATES_BUILTIN, ...customReplyTemplates];
+  // wo55-091 点模板填入批量驳回理由框：空框直接填，已有文字换行追加，
+  // 同一条已在框里时不重复追加。
+  function applyReplyTemplate(text: string) {
+    setBatchRejectReason(current => {
+      const clean = current.trim();
+      if (!clean) return text;
+      if (clean.split('\n').some(line => line.trim() === text)) return current;
+      return current.replace(/\s+$/, '') + '\n' + text;
+    });
+  }
+  // wo55-092 新增自定义模板：站内小输入框起名 + 写内容，不用 prompt。
+  function addCustomReplyTemplate() {
+    const name = newTemplateName.trim().slice(0, 20);
+    const text = newTemplateText.trim().slice(0, 200);
+    if (!name || !text) { setMsg('新增模板：请先填写模板名称和内容。'); return; }
+    const next = [...customReplyTemplates, { id: 'custom-' + Date.now().toString(36), name, text }];
+    setCustomReplyTemplates(next);
+    try { localStorage.setItem(REVIEW_REPLY_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* 本机存不下只影响模板，不阻断审核 */ }
+    setNewTemplateName('');
+    setNewTemplateText('');
+    setMsg(`已新增快捷回复模板「${name}」。`);
+  }
+  // wo55-092 删除自定义模板：站内确认；内置模板没有删除入口，不可删。
+  async function deleteCustomReplyTemplate(id: string) {
+    const target = customReplyTemplates.find(t => t.id === id);
+    if (!target) return;
+    if (!(await confirmDialog(`删除自定义模板「${target.name}」？删除后点模板时不再出现。`, { danger: true, confirmText: '确认删除' }))) return;
+    const next = customReplyTemplates.filter(t => t.id !== id);
+    setCustomReplyTemplates(next);
+    try { localStorage.setItem(REVIEW_REPLY_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    setMsg(`已删除自定义模板「${target.name}」。`);
+  }
   const batchable = (item: Item) => item.kind === 'love' || item.kind === 'song' || item.kind === 'game' || item.kind === 'report';
   // 反馈与申诉也可勾选进批量（走各自的批量入口），其余四类只可逐条处理。
   const selectable = (item: Item) => batchable(item) || item.kind === 'feedback' || item.kind === 'appeal';
@@ -337,6 +407,12 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     if (!selectedBatchable.length || batchBusy) return;
     const verb = approve ? '通过' : '驳回';
     if (!(await confirmDialog(`确认批量${verb}选中的 ${selectedBatchable.length} 条待办？反馈与申诉不在此批量范围内。`, { danger: !approve, confirmText: `确认批量${verb}` }))) return;
+    // wo55-093 批量驳回统一理由：取批量栏理由框的值；未填理由时先用站内
+    // 确认框问一次「不填理由直接批量驳回？」再执行；批量通过不读理由。
+    const reason = approve ? '' : batchRejectReason.trim().slice(0, 500);
+    if (!approve && !reason) {
+      if (!(await confirmDialog('不填理由直接批量驳回？', { danger: true, confirmText: '直接批量驳回' }))) return;
+    }
     setBatchBusy(true);
     let success = 0;
     const fails: { label: string; id: string | number; reason: string }[] = [];
@@ -344,22 +420,30 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       let error: unknown = null;
       if (item.kind === 'love') {
         ({ error } = await supabase.from('love_wall_posts').update({ status: approve ? 'published' : 'rejected', updated_at: new Date().toISOString() }).eq('id', item.row.id));
+        // wo55-093 表白表没有理由字段，统一理由记进审计日志，不动状态流转。
+        if (!error && !approve && reason) await alog('love_reject', { id: item.row.id, reason, batch: true });
       } else if (item.kind === 'song') {
         ({ error } = await supabase.from('song_posts').update({ status: approve ? 'published' : 'rejected', updated_at: new Date().toISOString() }).eq('id', item.row.id));
+        // wo55-093 歌声表没有理由字段，统一理由记进审计日志，不动状态流转。
+        if (!error && !approve && reason) await alog('song_reject', { id: item.row.id, reason, batch: true });
       } else if (item.kind === 'game') {
         ({ error } = await supabase.rpc('review_game_profile', { pid: item.row.profile_id, approve }));
-        if (!error) await alog(approve ? 'game_approve' : 'game_reject', { pid: item.row.profile_id, batch: true });
+        // wo55-093 段位 RPC 没有理由参数，统一理由随原有审计日志记下。
+        if (!error) await alog(approve ? 'game_approve' : 'game_reject', { pid: item.row.profile_id, batch: true, ...(!approve && reason ? { reason } : {}) });
       } else if (item.kind === 'report') {
-        ({ error } = await supabase.from('reports').update({ status: approve ? 'done' : 'rejected', handled_at: new Date().toISOString() }).eq('id', item.row.id));
-        if (!error) await alog('report_handle', { id: item.row.id, result: approve ? 'done' : 'rejected', batch: true });
+        // wo55-093 举报有 handle_note 字段（与单条驳回同字段），统一理由写进去。
+        ({ error } = await supabase.from('reports').update({ status: approve ? 'done' : 'rejected', ...(!approve && reason ? { handle_note: reason } : {}), handled_at: new Date().toISOString() }).eq('id', item.row.id));
+        if (!error) await alog('report_handle', { id: item.row.id, result: approve ? 'done' : 'rejected', batch: true, ...(!approve && reason ? { note: reason } : {}) });
       }
       if (error) fails.push({ label: KIND_META[item.kind].label, id: item.row.id, reason: adminErrorMessage(error) });
       else success++;
     }
     setBatchBusy(false);
     setSelected(new Set());
+    // wo55-093 本次批量驳回用完的理由清空，避免下次误用到另一批条目。
+    if (!approve) setBatchRejectReason('');
     await load(true);
-    setMsg(`批量${verb}完成：成功 ${success} 条，失败 ${fails.length} 条。${failDetail(fails)}`);
+    setMsg(`批量${verb}完成：成功 ${success} 条，失败 ${fails.length} 条。${!approve && reason ? '统一驳回理由已随本次批量驳回记录。' : ''}${failDetail(fails)}`);
   }
 
   // wo55-042 批量反馈：一次统一处理说明，逐条调 admin_update_feedback
@@ -731,6 +815,73 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
               <button className="mini ghost" disabled={batchBusy} onClick={() => setSelected(new Set())}>清空选择</button>
             )}
           </span>
+          {/* wo55-091 / wo55-093 批量驳回统一理由 + 快捷回复模板：只在选了
+              表白 / 歌声 / 段位 / 举报可批量驳回的条目时出现；批量通过不读它。 */}
+          {selectedBatchable.length > 0 && (
+            <div style={{ flexBasis: '100%' }}>
+              <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', margin: '2px 0 5px' }}>
+                批量驳回理由（将应用到本次批量驳回的全部 {selectedBatchable.length} 条，可留空）
+              </label>
+              <textarea
+                value={batchRejectReason}
+                onChange={e => setBatchRejectReason(e.target.value.slice(0, 500))}
+                rows={2}
+                maxLength={500}
+                disabled={batchBusy}
+                placeholder="批量驳回时统一填写的理由，例如：内容不合规请修改后重投"
+                style={{ width: '100%', boxSizing: 'border-box' }}
+              />
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
+                <span style={{ fontSize: 12 }}>快捷回复：</span>
+                {allReplyTemplates.map(t => (
+                  <button key={t.id} type="button" className="mini ghost" disabled={batchBusy}
+                    title={t.text} onClick={() => applyReplyTemplate(t.text)}>
+                    {t.name}
+                  </button>
+                ))}
+                <button type="button" className="mini ghost" disabled={batchBusy}
+                  onClick={() => setReplyTemplateManageOpen(v => !v)}>
+                  {replyTemplateManageOpen ? '收起模板管理' : '管理模板'}
+                </button>
+              </div>
+              {/* wo55-092 模板管理：新增自定义模板（站内输入框起名 + 写内容，
+                  不用 prompt）、删除自定义模板（站内确认）；内置模板不可删。 */}
+              {replyTemplateManageOpen && (
+                <div style={{ marginTop: 8, padding: '10px 12px', borderRadius: 10, background: '#faf7ef', border: '1px solid #efe6d2' }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>快捷回复模板管理</div>
+                  <div style={{ ...mut, marginTop: 3 }}>内置 4 条不可删；自定义模板只存在这台设备（localStorage）。</div>
+                  {customReplyTemplates.length === 0 ? (
+                    <div style={{ ...mut, marginTop: 8 }}>还没有自定义模板，在下面新增一条。</div>
+                  ) : customReplyTemplates.map(t => (
+                    <div key={t.id} className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', padding: '7px 0', borderTop: '1px solid #efe6d2' }}>
+                      <div style={{ minWidth: 0, flex: 1, fontSize: 13 }}>
+                        <b>{t.name}</b>
+                        <span style={mut}> · {t.text}</span>
+                      </div>
+                      <button type="button" className="mini danger" disabled={batchBusy} onClick={() => void deleteCustomReplyTemplate(t.id)}>删除</button>
+                    </div>
+                  ))}
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    <input
+                      value={newTemplateName}
+                      onChange={e => setNewTemplateName(e.target.value.slice(0, 20))}
+                      maxLength={20}
+                      placeholder="模板名称（最多 20 字）"
+                      style={{ flex: '0 1 150px' }}
+                    />
+                    <input
+                      value={newTemplateText}
+                      onChange={e => setNewTemplateText(e.target.value.slice(0, 200))}
+                      maxLength={200}
+                      placeholder="模板内容（最多 200 字）"
+                      style={{ flex: '1 1 220px' }}
+                    />
+                    <button type="button" className="mini" disabled={batchBusy} onClick={() => addCustomReplyTemplate()}>新增模板</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

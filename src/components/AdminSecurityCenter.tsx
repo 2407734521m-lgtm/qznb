@@ -13,6 +13,24 @@ type ModerationHit = Database['public']['Tables']['moderation_hits']['Row'];
 
 const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
 const HIT_ACTION_LABEL: Record<string, string> = { hidden: '已隐藏', blocked: '已拒绝', rate_limited: '限流隐藏' };
+// wo55-094 角色权限矩阵：✓=有，—=无。口径逐项核对过真实门控，不凭空编造：
+// 进后台 main.tsx isAdmin（admin/super_admin 可进）；改角色 set_role 与删成员
+// delete_member 服务端只认 super_admin（迁移 001_init.sql、012_admin_delete_member_account.sql）；
+// 审核 admin_moderate_content 与广播 ab_ins 允许 admin/super_admin；操作日志 a_sel
+// 允许 admin/super_admin；邀请码管理仅超管（InviteTab isSuper 门控，管理员页签可见但不可管理）；
+// 站点设置页签仅超管（Admin.tsx TABS_ALL）。
+const ROLE_MATRIX: Array<{ cap: string; super_admin: boolean; admin: boolean; member: boolean; guest: boolean; note?: string }> = [
+  { cap: '进管理后台', super_admin: true, admin: true, member: false, guest: false },
+  { cap: '改成员角色', super_admin: true, admin: false, member: false, guest: false },
+  { cap: '审核内容', super_admin: true, admin: true, member: false, guest: false },
+  { cap: '发广播', super_admin: true, admin: true, member: false, guest: false },
+  { cap: '管邀请码', super_admin: true, admin: false, member: false, guest: false, note: '管理员页签可见、不可管理' },
+  { cap: '看操作日志', super_admin: true, admin: true, member: false, guest: false },
+  { cap: '改站点设置', super_admin: true, admin: false, member: false, guest: false },
+  { cap: '删成员', super_admin: true, admin: false, member: false, guest: false },
+];
+const ROLE_MATRIX_HEADERS = ['超级管理员', '管理员', '成员', '游客'];
+const MATRIX_CELL: React.CSSProperties = { padding: '8px 6px', fontSize: 13, textAlign: 'center', borderTop: '1px solid rgba(43,33,19,.08)', whiteSpace: 'nowrap' };
 const LEVEL_OPTIONS = [
   { value: 'hide', label: '隐藏（命中后先藏起来，可放行）' },
   { value: 'block', label: '直接拒绝（发布时报错拦下）' },
@@ -593,6 +611,38 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         </div>)}
       </div>}
       <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>审计列表仅展示操作类型、操作者和时间，不返回原始 detail，避免泄露操作对象或个人信息。</p>
+    </section>
+
+    {/* wo55-094 角色权限矩阵一览：只读展示，不改任何权限逻辑。 */}
+    <section className="admin-pro-panel">
+      <h3 className="admin-pro-panel-title">角色权限矩阵</h3>
+      <p className="admin-pro-panel-sub" style={{ marginTop: 0 }}>只读一览：各角色在后台关键能力上的有无。口径以页签门控与服务端校验为准：后台入口认 admin/super_admin；改角色与删成员服务端只认 super_admin；审核与发广播、看操作日志允许 admin/super_admin；邀请码管理与站点设置仅超管。</p>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 480 }}>
+          <thead>
+            <tr>
+              <th style={{ ...MATRIX_CELL, textAlign: 'left', borderTop: 'none', color: '#7a6a55', fontSize: 12.5 }}>能力</th>
+              {ROLE_MATRIX_HEADERS.map(h => <th key={h} style={{ ...MATRIX_CELL, borderTop: 'none', color: '#7a6a55', fontSize: 12.5 }}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {ROLE_MATRIX.map(row => (
+              <tr key={row.cap}>
+                <td style={{ ...MATRIX_CELL, textAlign: 'left', fontWeight: 600 }}>
+                  {row.cap}
+                  {row.note && <div style={{ fontSize: 11.5, color: '#7a6a55', fontWeight: 400 }}>{row.note}</div>}
+                </td>
+                {[row.super_admin, row.admin, row.member, row.guest].map((has, i) => (
+                  <td key={i} style={{ ...MATRIX_CELL, color: has ? '#067647' : '#b42336', fontWeight: has ? 700 : 400 }}>
+                    {has ? '✓' : '—'}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>成员与游客均进不了管理后台；管理员能进后台，但看不到仅超管页签（设置、安全防护、账号管理等）。本表只展示，不改任何权限逻辑。</p>
     </section>
   </div>;
 }

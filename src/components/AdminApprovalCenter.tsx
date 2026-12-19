@@ -76,6 +76,11 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 序、已办按提交降序），'newest' / 'oldest' 按提交时间排；待我审批置
   // 顶（wo55-168）不受排序切换影响。
   const [approvalSort, setApprovalSort] = useState<'default' | 'newest' | 'oldest'>('default');
+  // wo55-278：审批待办按剩余期限分档筛选：'all' = 全部待办，'soon' = 24
+  // 小时内到期，'later' = 24 小时以上，'overdue' = 已过有效期仍待审批；
+  // 只对待审批项分档（已处理/已过期项不进分档）；点分档时自动把状态切
+  // 到「待审批」，避免与其他状态叠加筛空。
+  const [deadlineBucket, setDeadlineBucket] = useState<'all' | 'soon' | 'later' | 'overdue'>('all');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -143,6 +148,22 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     [me],
   );
 
+  // wo55-278：待审批项按剩余期限分档计数（剩余 = expires_at − 现在；
+  // 已过有效期的待审批项单计「已过期」，不并入 24 小时内到期）。
+  const deadlineCounts = useMemo(() => {
+    const now = Date.now();
+    const counts = { all: 0, soon: 0, later: 0, overdue: 0 };
+    rows.forEach(item => {
+      if (item.status !== 'pending') return;
+      counts.all++;
+      const remain = new Date(item.expires_at).getTime() - now;
+      if (!Number.isFinite(remain) || remain < 0) counts.overdue++;
+      else if (remain < 24 * 3600 * 1000) counts.soon++;
+      else counts.later++;
+    });
+    return counts;
+  }, [rows]);
+
   // wo55-185：申请人选项从当前 rows 派生（按 requester_id 去重）；
   // 显示申请人名，取不到用 ID 前 8 位；括号里是该申请人的申请数。
   const applicantOptions = useMemo(() => {
@@ -196,9 +217,18 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     const list = handlerFilter === '' ? byType
       : handlerFilter === '__undecided__' ? byType.filter(item => !item.decided_by_name)
       : byType.filter(item => item.decided_by_name === handlerFilter);
+    // wo55-278：剩余期限分档只对待审批项生效（已处理/已过期项不进分档；
+    // 点分档时状态已自动切到「待审批」，见下方 chips 的 onClick）。
+    const byDeadline = deadlineBucket === 'all' ? list : list.filter(item => {
+      if (item.status !== 'pending') return false;
+      const remain = new Date(item.expires_at).getTime() - Date.now();
+      if (deadlineBucket === 'overdue') return !Number.isFinite(remain) || remain < 0;
+      if (deadlineBucket === 'soon') return Number.isFinite(remain) && remain >= 0 && remain < 24 * 3600 * 1000;
+      return Number.isFinite(remain) && remain >= 24 * 3600 * 1000;
+    });
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
-    list.sort((a, b) => {
+    byDeadline.sort((a, b) => {
       const rankA = isActionableForMe(a) ? 0 : 1;
       const rankB = isActionableForMe(b) ? 0 : 1;
       if (rankA !== rankB) return rankA - rankB;
@@ -208,8 +238,8 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       if (filter === 'pending') return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-    return list;
-  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe]);
+    return byDeadline;
+  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe, deadlineBucket]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -471,6 +501,24 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             {`待审批（${statusCounts.pending}）`}
           </button>
         </div>
+        {/* wo55-278 审批待办按剩余期限分档筛选 chips：24 小时内到期 / 24 小时
+            以上 / 已过期，附条数；只对待审批项分档，点分档时自动把状态切到
+            「待审批」；「全部待办」只清分档、不改状态。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-278">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>剩余期限：</span>
+          <button type="button" className={'mini' + (deadlineBucket === 'all' ? '' : ' ghost')} onClick={() => setDeadlineBucket('all')}>
+            {`全部待办（${deadlineCounts.all}）`}
+          </button>
+          <button type="button" className={'mini' + (deadlineBucket === 'soon' ? '' : ' ghost')} onClick={() => { setDeadlineBucket('soon'); setFilter('pending'); }}>
+            {`24 小时内到期（${deadlineCounts.soon}）`}
+          </button>
+          <button type="button" className={'mini' + (deadlineBucket === 'later' ? '' : ' ghost')} onClick={() => { setDeadlineBucket('later'); setFilter('pending'); }}>
+            {`24 小时以上（${deadlineCounts.later}）`}
+          </button>
+          <button type="button" className={'mini' + (deadlineBucket === 'overdue' ? '' : ' ghost')} onClick={() => { setDeadlineBucket('overdue'); setFilter('pending'); }}>
+            {`已过期（${deadlineCounts.overdue}）`}
+          </button>
+        </div>
         {/* wo55-197 审批按提交时间排序切换：默认走原规则（待办按到期升序、
             已办按提交降序），点按切到最新在前、再点最早在前、再点回默认；
             待我审批置顶不受影响。wo55-196 导出当前筛选下的审批记录。 */}
@@ -552,7 +600,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={deadlineBucket !== 'all' ? '该剩余期限分档下没有待审批申请。' : handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
             batchActions={[
               // wo55-266：批量通过（与 wo55-250 批量驳回并列，勾选后出现在表格上方）。

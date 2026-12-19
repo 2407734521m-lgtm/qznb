@@ -196,6 +196,43 @@ export default function AdminReleaseCenter() {
     window.setTimeout(() => setExportNote(''), 5000);
   }
 
+  // wo55-280：导出当前筛选/搜索后的可见运行记录 CSV（与 wo55-240「导出
+  // 全部」并存，另加一个按钮、不改原按钮行为；列与原导出同口径，行取
+  // filteredRuns——即当前工作流/结论筛选 + 搜索关键词 + 耗时/时间排序后
+  // 的可见列表；无可见记录时按钮禁用）。
+  function exportFilteredRunsCsv() {
+    if (!filteredRuns.length) return;
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['工作流', '运行编号', '结论', '状态', '开始时间', '更新时间', '耗时', '分支', '提交', '提交说明', '详情链接'].map(csvCell).join(','),
+      ...filteredRuns.map(run => [
+        run.name,
+        String(run.run_number),
+        run.conclusion ?? '',
+        run.status,
+        run.run_started_at ? new Date(run.run_started_at).toLocaleString() : '',
+        run.updated_at ? new Date(run.updated_at).toLocaleString() : '',
+        runDurationMs(run) === null ? '' : formatDuration(runDurationMs(run)),
+        run.head_branch,
+        shortSha(run.head_sha),
+        (run.head_commit?.message ?? '').split('\n')[0],
+        run.html_url,
+      ].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `运行记录-当前筛选-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportNote(`已导出当前筛选 ${filteredRuns.length} 条运行记录 CSV（原「导出运行记录 CSV」仍导全部，不受影响）。`);
+    window.setTimeout(() => setExportNote(''), 5000);
+  }
+
   return <div className="admin-release-page" style={{ display: 'grid', gap: 12 }}>
     <section className="admin-pro-panel">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
@@ -252,6 +289,12 @@ export default function AdminReleaseCenter() {
             onClick={exportRunsCsv}
             title={runs.length ? `导出当前内存中的 ${runs.length} 条运行记录为 CSV` : '暂无运行记录可导出'}>
             导出运行记录 CSV{runs.length ? `（${runs.length} 条）` : ''}
+          </button>
+          {/* wo55-280：只导当前筛选/搜索后的可见记录（与 wo55-240 导出全部并存；无可见记录时禁用）。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-280" disabled={!filteredRuns.length}
+            onClick={exportFilteredRunsCsv}
+            title={filteredRuns.length ? `只导出当前筛选/搜索后的 ${filteredRuns.length} 条可见运行记录为 CSV` : '当前筛选下没有可见的运行记录'}>
+            导出当前筛选 CSV{filteredRuns.length ? `（${filteredRuns.length} 条）` : ''}
           </button>
           <button className="mini ghost" onClick={() => setSortNewest(v => !v)}>
             {sortNewest ? '最新在前' : '最旧在前'}

@@ -315,6 +315,12 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // 其余直接取 audience 值（app/web/selected），'__other__' = AUDIENCE_LABEL
   // 之外的旧值；只做前端过滤，不改查询，导出 CSV 以它为准。
   const [historyAudience, setHistoryAudience] = useState('all');
+  // wo55-251（顶替 wo55-251 原项「复制为新广播」：wo55-141「复制为草稿」已把
+  // 标题/正文/可见范围填回新建表单，原项只差滚动到表单，故改做本项）：
+  // 广播历史按是否定时发送筛选：'all' = 不筛选，'scheduled' = 定时发送
+  // （starts_at 非空，不管是否已到时间；已提前发布的 starts_at 已清空，
+  // 算立即发送），'immediate' = 立即发送（starts_at 为空）。
+  const [historyScheduledFilter, setHistoryScheduledFilter] = useState<'all' | 'scheduled' | 'immediate'>('all');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
@@ -690,13 +696,15 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   }
 
   // wo55-123/124 广播历史前端过滤：类型 + 标题关键词；导出 CSV 也以它为准。
+  // wo55-252：关键词再搜正文（标题或正文含关键词即命中），与类型/发送人/
+  // 可见范围/状态筛选叠加；导出 CSV 也以它为准。
   // wo55-158：再按真实发送人（created_by）过滤，'__unknown__' 只看无发送人的旧记录。
   // wo55-199：可见范围筛选不在这里做，见下方 filteredHistoryList（与状态筛选同层）。
   const preStatusHistoryList = useMemo(() => {
     const q = historyTitleQuery.trim().toLocaleLowerCase();
     return list.filter(row =>
       (historyKind === 'all' || row.kind === historyKind)
-      && (!q || (row.title || '').toLocaleLowerCase().includes(q))
+      && (!q || (row.title || '').toLocaleLowerCase().includes(q) || (row.body || '').toLocaleLowerCase().includes(q))
       && (senderFilter === 'all'
         || (senderFilter === '__unknown__' ? !row.created_by : row.created_by === senderFilter)));
   }, [list, historyKind, historyTitleQuery, senderFilter]);
@@ -719,18 +727,31 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     return counts;
   }, [preStatusHistoryList]);
 
+  // wo55-251 各发送方式条数（按类型/标题/发送人筛选后的列表算，与筛选项
+  // 显示一致；定时 = starts_at 非空，立即 = starts_at 为空）。
+  const historyScheduledCounts = useMemo(() => {
+    const counts = { total: preStatusHistoryList.length, scheduled: 0, immediate: 0 };
+    preStatusHistoryList.forEach(row => { if (row.starts_at) counts.scheduled += 1; else counts.immediate += 1; });
+    return counts;
+  }, [preStatusHistoryList]);
+
   // wo55-176 广播历史按状态筛选：已撤回 = revoked；待发送复用 wo55-086
   // 的 isScheduled（starts_at 在未来且未撤回）；已生效 = 已过发布时间且
   // 未撤回（starts_at 为空或已过；已过期但未撤回的也算已生效）。
   // wo55-199：同层再按可见范围筛选（historyAudience，见上方状态注释）。
+  // wo55-251：同层再按是否定时发送筛选（historyScheduledFilter）：定时 =
+  // starts_at 非空（不管是否已到时间），立即 = starts_at 为空；与状态筛选
+  // 不同（状态里的「待发送」只算还没到时间的定时广播）。
   const filteredHistoryList = useMemo(() => {
     return preStatusHistoryList.filter(row =>
       (historyAudience === 'all'
         || (historyAudience === '__aud_all__' ? row.audience === 'all'
           : historyAudience === '__other__' ? !(row.audience in AUDIENCE_LABEL)
           : row.audience === historyAudience))
-      && (historyStatus === 'all' || historyStatusOf(row) === historyStatus));
-  }, [preStatusHistoryList, historyAudience, historyStatus]);
+      && (historyStatus === 'all' || historyStatusOf(row) === historyStatus)
+      && (historyScheduledFilter === 'all'
+        || (historyScheduledFilter === 'scheduled' ? !!row.starts_at : !row.starts_at)));
+  }, [preStatusHistoryList, historyAudience, historyStatus, historyScheduledFilter]);
 
   // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
   // 无 created_by 的旧记录单列「未知发送人」。
@@ -1682,8 +1703,10 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <AdminStatCard label="已过期" value={stateCounts.expired} unit="条" hint="过期后不再展示" />
           <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
         </div>
-        {/* wo55-123/124 广播历史筛选：按类型（站内 OptionSheet）+ 按标题关键词检索；
-            wo55-199 再加按可见范围筛选；只做前端过滤，不改查询；导出 CSV 以当前筛选结果为准。 */}
+        {/* wo55-123/124 广播历史筛选：按类型（站内 OptionSheet）+ 按标题或正文
+            关键词检索（wo55-252：标题或正文含关键词即命中）；wo55-199 再加按
+            可见范围筛选，wo55-176 按状态筛选，wo55-251 按是否定时发送筛选；
+            只做前端过滤，不改查询；导出 CSV 以当前筛选结果为准。 */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
           <OptionSheet
             value={historyKind}
@@ -1698,8 +1721,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             value={historyTitleQuery}
             onChange={e => setHistoryTitleQuery(e.target.value)}
             maxLength={60}
-            placeholder="按标题关键词检索"
-            aria-label="按标题关键词检索广播历史"
+            placeholder="按标题或正文关键词检索"
+            aria-label="按标题或正文关键词检索广播历史"
+            data-wo="wo55-252"
           />
           {/* wo55-158 按发送人筛选：按记录真实发送人字段 created_by 筛选（站内 OptionSheet，不用原生 select）；无发送人的旧记录单列「未知发送人」。 */}
           <OptionSheet
@@ -1750,10 +1774,29 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               buttonStyle={SHEET_BTN}
             />
           </span>
+          {/* wo55-251 广播历史按是否定时发送筛选（顶替原项「复制为新广播」，
+              见上方 state 注释）：全部 / 定时发送 / 立即发送；定时 = starts_at
+              非空（不管是否已到时间），立即 = starts_at 为空；条数按当前其他
+              筛选后的列表算。与状态筛选里的「待发送」不同（那只算还没到时间的
+              定时广播）。 */}
+          <span data-wo="wo55-251">
+            <OptionSheet
+              value={historyScheduledFilter}
+              options={[
+                { value: 'all', label: `全部发送方式（${historyScheduledCounts.total}）` },
+                { value: 'scheduled', label: `定时发送（${historyScheduledCounts.scheduled}）` },
+                { value: 'immediate', label: `立即发送（${historyScheduledCounts.immediate}）` },
+              ]}
+              onChange={v => setHistoryScheduledFilter(v as 'all' | 'scheduled' | 'immediate')}
+              buttonText={historyScheduledFilter === 'all' ? '发送方式：全部' : historyScheduledFilter === 'scheduled' ? `发送方式：定时发送（${historyScheduledCounts.scheduled}）` : `发送方式：立即发送（${historyScheduledCounts.immediate}）`}
+              title="按是否定时发送筛选"
+              buttonStyle={SHEET_BTN}
+            />
+          </span>
           {/* wo55-228：导出 CSV 已加送达数/已读数/点击数/阅读率四列（见 exportHistoryCsv）。 */}
           <button type="button" className="mini ghost" data-wo="wo55-228" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
-          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all') && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); }}>清除筛选</button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}

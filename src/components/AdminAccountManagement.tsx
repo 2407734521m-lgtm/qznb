@@ -19,7 +19,12 @@ const SORT_OPTIONS = [
   // wo55-153 最久未活跃：按最后活跃升序，最久没上线（含从未上线）的在前。
   { value: 'least_recent_login', label: '最久未活跃' },
   { value: 'oldest', label: '最早注册' },
+  // wo55-241 按禁言剩余时长：禁言中的成员在前按剩余升/降序，无禁言排最后。
+  { value: 'mute_remaining_asc', label: '禁言剩余最短在前' },
+  { value: 'mute_remaining_desc', label: '禁言剩余最长在前' },
 ] as const;
+
+type LastActiveBucket = 'all' | 'd7' | 'd8_30' | 'over30' | 'never';
 
 type Account = {
   id: string;
@@ -53,6 +58,13 @@ function stamp(value: string | null) {
 // 来源列，无法区分邀请码注册与直接注册；且本批不新增迁移、不新增 RPC。
 // 顶替为同类可做的「最近使用平台」筛选：复用已返回的真实字段
 // client_platform（mobile=移动端软件、web=网页版、其余=待识别）。
+
+// wo55-243 头像字段说明：admin_member_accounts 返回表里没有头像字段
+//（见 20261108003905 迁移的 returns table），任务所写的 avatar_url 是
+// netease_account_links 的列、与成员头像无关；profiles 表的头像列是
+// avatar_path（AdminMemberModal 同口径直读）。本页直读
+// profiles.id/avatar_path，走已有 p_sel 策略（admin/super_admin 可读
+// 全部行），不新增迁移、不新增 RPC；只在用户第一次点头像筛选时查一次。
 type MemberPlatform = 'mobile' | 'web' | 'unknown';
 function platformOf(account: Account): MemberPlatform {
   return account.client_platform === 'mobile' ? 'mobile'
@@ -89,6 +101,41 @@ function daysSinceJoined(createdAt: string): number | null {
 function joinedDaysLabel(createdAt: string): string {
   const days = daysSinceJoined(createdAt);
   return days === null ? '暂无记录' : `入班 ${days} 天`;
+}
+
+// wo55-246 注册距今文案：与注册时间列并存；30 天内按天、30 天及以上按月，
+// 0 天显示「今天注册」；created_at 无效时返回「暂无记录」，不编造。
+function joinedAgoLabel(createdAt: string): string {
+  const days = daysSinceJoined(createdAt);
+  if (days === null) return '暂无记录';
+  if (days === 0) return '今天注册';
+  if (days < 30) return `${days} 天前`;
+  return `${Math.floor(days / 30)} 个月前`;
+}
+
+// wo55-244 最后活跃距今天数：lastSeenAt 口径（登录时间与在线心跳较晚者），
+// 无记录返回 null（从未上线）；天数向下取整。
+function lastActiveDaysAgo(account: Account): number | null {
+  const seen = lastSeenAt(account);
+  if (!seen) return null;
+  const t = Date.parse(seen);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 864e5));
+}
+
+// wo55-241 禁言剩余时长文案：expiresAt 为到期毫秒时间戳，null 表示长期禁言，
+// undefined 表示还没查到到期时间（不显示剩余）；到期或不足 1 分钟显示「即将到期」。
+function muteRemainingLabel(expiresAt: number | null | undefined): string {
+  if (expiresAt === undefined) return '';
+  if (expiresAt === null) return '长期';
+  const ms = expiresAt - Date.now();
+  if (ms <= 60000) return '即将到期';
+  const mins = Math.floor(ms / 60000);
+  if (mins < 60) return `剩 ${mins} 分钟`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `剩 ${hours} 小时${mins % 60 ? ` ${mins % 60} 分钟` : ''}`;
+  const days = Math.floor(hours / 24);
+  return `剩 ${days} 天${hours % 24 ? ` ${hours % 24} 小时` : ''}`;
 }
 
 // wo55-067 导入校验预览的类型：只校验、不写库。
@@ -189,7 +236,7 @@ export default function AdminAccountManagement({
   }, [extQ]);
   const [status, setStatus] = useState<'all' | 'active' | 'disabled'>('all');
   const [roleFilter, setRoleFilter] = useState<'all' | 'member' | 'admin' | 'super_admin'>('all');
-  const [sortBy, setSortBy] = useState<'newest' | 'recent_login' | 'least_recent_login' | 'oldest'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'recent_login' | 'least_recent_login' | 'oldest' | 'mute_remaining_asc' | 'mute_remaining_desc'>('newest');
   // wo55-151 顶替：按最近使用平台筛选（见文件顶部 platformOf 说明）。
   const [platformFilter, setPlatformFilter] = useState<'all' | MemberPlatform>('all');
   // wo55-116 入班日期范围筛选：起止日期用站内 DateTimeField（滚轮弹层，
@@ -251,6 +298,16 @@ export default function AdminAccountManagement({
   // wo55-136 按禁言状态筛选：禁言中 = mutedById 里有该成员（wo55-120 口径，
   // 只含禁言期内）；未禁言 = 其余成员。
   const [muteFilter, setMuteFilter] = useState<'all' | 'muted' | 'unmuted'>('all');
+  // wo55-241 禁言到期时间：成员 id → 到期毫秒时间戳，null 表示长期禁言；
+  // 与 mutedById 由同一份 admin_member_moderation 查询结果填入（不新查表、
+  // 不新 RPC），只覆盖已查过的当前页成员。
+  const [muteExpiresById, setMuteExpiresById] = useState<Record<string, number | null>>({});
+  // wo55-243 只看有头像 / 无头像：头像按 profiles.avatar_path 是否为空；
+  // avatarById 为 null 表示还没查过（点第一次才查，见 ensureAvatarMap）。
+  const [avatarFilter, setAvatarFilter] = useState<'all' | 'with' | 'without'>('all');
+  const [avatarById, setAvatarById] = useState<Record<string, boolean> | null>(null);
+  // wo55-244 按最后活跃距今天数分档：7 天内 / 8–30 天 / 超 30 天 / 从未上线。
+  const [lastActiveBucket, setLastActiveBucket] = useState<LastActiveBucket>('all');
   // wo55-067 导入校验预览：只做前端校验与预览，不写库、不调写入 RPC。
   const [importResult, setImportResult] = useState<ImportValidation | null>(null);
   // wo55-081 导入写入模式开关：dry 干跑只校验预览；real 正式导入逐行生成邀请码。
@@ -273,6 +330,24 @@ export default function AdminAccountManagement({
   }, [setMsg]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // wo55-243 头像信息懒加载：只在用户第一次点头像筛选时查一次 profiles
+  // 的 id/avatar_path（走已有 p_sel 策略，不新查 admin_member_accounts 的
+  // 字段）；之后复用本机缓存，不重复请求；查失败提示一次、筛选不生效。
+  async function ensureAvatarMap() {
+    if (avatarById) return;
+    try {
+      const { data, error } = await supabase.from('profiles').select('id, avatar_path').limit(1000);
+      if (error) throw error;
+      const map: Record<string, boolean> = {};
+      ((data ?? []) as Array<{ id: string; avatar_path: string | null }>).forEach(row => {
+        map[row.id] = Boolean(row.avatar_path && row.avatar_path.trim());
+      });
+      setAvatarById(map);
+    } catch {
+      setMsg('头像信息读取失败，有头像筛选未生效，请稍后重试。');
+    }
+  }
 
   // wo55-134 备注改动即写回本机 localStorage，不写库。
   useEffect(() => {
@@ -326,6 +401,27 @@ export default function AdminAccountManagement({
 
   // wo55-190 从未上线人数：lastSeenAt 无记录的成员数。
   const neverOnlineCount = useMemo(() => rows.filter(r => !lastSeenAt(r)).length, [rows]);
+
+  // wo55-244 最后活跃分档人数：按 lastActiveDaysAgo 口径计数（全量成员）。
+  const lastActiveBucketCounts = useMemo(() => {
+    const counts = { d7: 0, d8_30: 0, over30: 0, never: 0 };
+    rows.forEach(r => {
+      const days = lastActiveDaysAgo(r);
+      if (days === null) counts.never++;
+      else if (days <= 7) counts.d7++;
+      else if (days <= 30) counts.d8_30++;
+      else counts.over30++;
+    });
+    return counts;
+  }, [rows]);
+
+  // wo55-243 有头像 / 无头像人数：avatarById 未加载时为 null（chips 上不显示人数）。
+  const avatarCounts = useMemo(() => {
+    if (!avatarById) return null;
+    let withAvatar = 0;
+    rows.forEach(r => { if (avatarById[r.id]) withAvatar++; });
+    return { withAvatar, withoutAvatar: rows.length - withAvatar };
+  }, [rows, avatarById]);
 
   // wo55-189 沉寂成员：30 天未上线（含从未上线），口径复用 lastSeenAt
   //（登录时间与在线心跳较晚者）；计数与一键导出共用这份名单。
@@ -387,6 +483,20 @@ export default function AdminAccountManagement({
       if (noteQ && !(memberNotes[r.id] ?? '').toLocaleLowerCase().includes(noteQ)) return false;
       // wo55-190 只看从未上线：lastSeenAt 无记录的成员才留。
       if (onlyNeverOnline && lastSeenAt(r)) return false;
+      // wo55-243 只看有头像 / 无头像：按 profiles.avatar_path 是否为空；
+      // avatarById 还没查到时不过滤，等查到后自动按新值重算。
+      if (avatarFilter !== 'all' && avatarById) {
+        if (avatarFilter === 'with' && !avatarById[r.id]) return false;
+        if (avatarFilter === 'without' && avatarById[r.id]) return false;
+      }
+      // wo55-244 按最后活跃距今天数分档：7 天内 / 8–30 天 / 超 30 天 / 从未上线。
+      if (lastActiveBucket !== 'all') {
+        const days = lastActiveDaysAgo(r);
+        if (lastActiveBucket === 'd7' && !(days !== null && days <= 7)) return false;
+        if (lastActiveBucket === 'd8_30' && !(days !== null && days > 7 && days <= 30)) return false;
+        if (lastActiveBucket === 'over30' && !(days !== null && days > 30)) return false;
+        if (lastActiveBucket === 'never' && days !== null) return false;
+      }
       // wo55-135 只看重复 QQ：只留 QQ 号对应 2 个及以上成员的成员。
       if (onlyDupQq && !dupQqIds.has(r.id)) return false;
       const created = Date.parse(r.created_at);
@@ -409,11 +519,29 @@ export default function AdminAccountManagement({
       // wo55-153 最久未活跃在前：最后活跃升序；从未上线（时间为 0）在最前。
       if (sortBy === 'least_recent_login') return time(lastSeenAt(a)) - time(lastSeenAt(b));
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
+      // wo55-241 按禁言剩余时长排序：禁言中的成员在前、按剩余时长升/降序；
+      // 长期禁言（expires_at 为空）与到期时间未查到的禁言成员按剩余无限长算，
+      // 排在禁言组末尾；未禁言（含未查过的成员，wo55-120 口径）排最后并在
+      // 组内按最新注册；升/降序只影响禁言组内部顺序。
+      if (sortBy === 'mute_remaining_asc' || sortBy === 'mute_remaining_desc') {
+        const remaining = (account: Account): number | null => {
+          if (!mutedById[account.id]) return null;
+          const exp = muteExpiresById[account.id];
+          if (exp === undefined || exp === null) return Infinity;
+          return Math.max(0, exp - Date.now());
+        };
+        const ra = remaining(a);
+        const rb = remaining(b);
+        if (ra === null && rb === null) return time(b.created_at) - time(a.created_at);
+        if (ra === null) return 1;
+        if (rb === null) return -1;
+        return sortBy === 'mute_remaining_asc' ? ra - rb : rb - ra;
+      }
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined, noteKeyword, onlyNeverOnline]);
+  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, muteExpiresById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, avatarById, lastActiveBucket]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined, noteKeyword, onlyNeverOnline]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, lastActiveBucket]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -432,6 +560,9 @@ export default function AdminAccountManagement({
     void (async () => {
       const now = Date.now();
       const found: Record<string, string> = {};
+      // wo55-241 同步记下每人的禁言到期时间（长期禁言记 null），供禁言剩余
+      // 时长排序与行内剩余文案用；与 found 同一批次写回。
+      const expires: Record<string, number | null> = {};
       for (const id of targets) {
         mutedCheckedRef.current.add(id);
         try {
@@ -445,6 +576,8 @@ export default function AdminAccountManagement({
           if (active) {
             found[id] = active.action_type === 'chat_mute' ? '私聊禁言中'
               : active.action_type === 'interaction_suspend' ? '互动受限' : '禁言中';
+            const exp = active.expires_at ? Date.parse(active.expires_at) : NaN;
+            expires[id] = Number.isFinite(exp) ? exp : null;
           }
         } catch {
           // 查不到就当没有禁言，不打断列表展示。
@@ -452,6 +585,7 @@ export default function AdminAccountManagement({
       }
       if (!cancelled && Object.keys(found).length > 0) {
         setMutedById(current => ({ ...current, ...found }));
+        setMuteExpiresById(current => ({ ...current, ...expires }));
       }
     })();
     return () => { cancelled = true; };
@@ -665,13 +799,21 @@ export default function AdminAccountManagement({
     setSortBy(current => current === 'recent_login' ? 'least_recent_login' : 'recent_login');
   }
 
+  // wo55-241 禁言剩余时长升序/降序一键切换：只在 禁言剩余最短在前 /
+  // 禁言剩余最长在前 之间翻转；当前是其他排序时切到最短在前。
+  function toggleMuteRemainingSort() {
+    setSortBy(current => current === 'mute_remaining_asc' ? 'mute_remaining_desc' : 'mute_remaining_asc');
+  }
+
   function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected' | 'dormant') {
     if (!accounts.length) {
       setMsg(scope === 'selected' ? '当前筛选中没有已选成员。' : scope === 'dormant' ? '当前没有沉寂成员。' : '当前筛选没有可导出的账号。');
       return;
     }
     const exportRows = [
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '最近上线', '最后活跃', '禁言状态', '备注'],
+      // wo55-242 顶替说明：导出成员 JSON 已存在（wo55-065），本项顶替为 CSV
+      // 增加「账号 ID」列：追加在末尾，不动原有列顺序；JSON 导出仍不含账号 ID。
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '最近上线', '最后活跃', '禁言状态', '备注', '账号 ID'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -693,6 +835,7 @@ export default function AdminAccountManagement({
         mutedById[account.id]
           ?? (mutedCheckedRef.current.has(account.id) ? '未禁言' : '未核查'),
         memberNotes[account.id] ?? '',
+        account.id,
       ]),
     ];
     const csv = '\uFEFF' + exportRows.map(row => row.map(value => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
@@ -702,7 +845,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、禁言状态与备注），不包含邮箱、联系方式或账号 ID。');
+    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、禁言状态、备注与账号 ID），不包含邮箱、联系方式。');
     void alog('member_export', { count: accounts.length, scope: scope + '_basic_fields' });
   }
 
@@ -797,6 +940,9 @@ export default function AdminAccountManagement({
     setJoinedTo('');
     setNoteKeyword('');
     setOnlyNeverOnline(false);
+    // wo55-243/244 本批新增的两个筛选开关也一起恢复默认（头像缓存不清，下次直接用）。
+    setAvatarFilter('all');
+    setLastActiveBucket('all');
     setSortBy('newest');
     setMsg('已清空全部筛选与排序，恢复默认列表。');
   }
@@ -1143,7 +1289,7 @@ export default function AdminAccountManagement({
       <div className="admin-pro-panel-head">
         <div>
           <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>账号列表</h2>
-          <p className="admin-pro-panel-sub">搜索、筛选与排序只影响本页显示；导出不含邮箱、联系方式或账号 ID。</p>
+          <p className="admin-pro-panel-sub">搜索、筛选与排序只影响本页显示；导出不含邮箱、联系方式（CSV 另含账号 ID）。</p>
         </div>
         <button type="button" className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
       </div>
@@ -1183,6 +1329,14 @@ export default function AdminAccountManagement({
           <button key={value} type="button" className={['admin-pro-chip', muteFilter === value ? 'is-active' : ''].join(' ')}
             aria-pressed={muteFilter === value} onClick={() => setMuteFilter(value)}>{label}（{value === 'all' ? rows.length : value === 'muted' ? mutedCount : rows.length - mutedCount}）</button>)}
       </div>
+      {/* wo55-244 按最后活跃距今天数分档筛选：7 天内 / 8–30 天 / 超 30 天 /
+          从未上线；人数按全量成员计数，与 wo55-190 只看从未上线可叠加。 */}
+      <div className="admin-pro-table-filter" role="group" aria-label="最后活跃">
+        <span className="admin-pro-table-filter-label">最后活跃</span>
+        {([['all', '全部成员', rows.length], ['d7', '7 天内', lastActiveBucketCounts.d7], ['d8_30', '8–30 天', lastActiveBucketCounts.d8_30], ['over30', '超 30 天', lastActiveBucketCounts.over30], ['never', '从未上线', lastActiveBucketCounts.never]] as Array<[LastActiveBucket, string, number]>).map(([value, label, count]) =>
+          <button key={value} type="button" data-wo="wo55-244" className={['admin-pro-chip', lastActiveBucket === value ? 'is-active' : ''].join(' ')}
+            aria-pressed={lastActiveBucket === value} onClick={() => setLastActiveBucket(value)}>{label}（{count}）</button>)}
+      </div>
       {/* wo55-134/135 更多筛选开关：只看有备注（本机备注）、只看重复 QQ。 */}
       <div className="admin-pro-table-filter" role="group" aria-label="更多筛选">
         <span className="admin-pro-table-filter-label">更多筛选</span>
@@ -1193,6 +1347,15 @@ export default function AdminAccountManagement({
         {/* wo55-190 只看从未上线：lastSeenAt 无记录的成员；人数按全量成员计数。 */}
         <button type="button" className={['admin-pro-chip', onlyNeverOnline ? 'is-active' : ''].join(' ')}
           aria-pressed={onlyNeverOnline} onClick={() => setOnlyNeverOnline(v => !v)}>只看从未上线（{neverOnlineCount}）{onlyNeverOnline ? '（已开启）' : ''}</button>
+        {/* wo55-243 只看有头像 / 无头像：按 profiles.avatar_path 是否为空；
+            点第一次才查头像信息（查到后 chips 上补人数），与现有筛选叠加；
+            再点同一项恢复全部。 */}
+        <button type="button" data-wo="wo55-243" className={['admin-pro-chip', avatarFilter === 'with' ? 'is-active' : ''].join(' ')}
+          aria-pressed={avatarFilter === 'with'}
+          onClick={() => { setAvatarFilter(v => v === 'with' ? 'all' : 'with'); void ensureAvatarMap(); }}>只看有头像{avatarCounts ? `（${avatarCounts.withAvatar}）` : ''}</button>
+        <button type="button" data-wo="wo55-243" className={['admin-pro-chip', avatarFilter === 'without' ? 'is-active' : ''].join(' ')}
+          aria-pressed={avatarFilter === 'without'}
+          onClick={() => { setAvatarFilter(v => v === 'without' ? 'all' : 'without'); void ensureAvatarMap(); }}>只看无头像{avatarCounts ? `（${avatarCounts.withoutAvatar}）` : ''}</button>
         {/* wo55-188 按备注关键词搜索：只匹配本机备注内容；没有备注的成员不命中。 */}
         <input value={noteKeyword} onChange={(e) => setNoteKeyword(e.target.value)}
           placeholder="按备注关键词搜索" aria-label="按备注关键词搜索成员"
@@ -1236,6 +1399,13 @@ export default function AdminAccountManagement({
           aria-label="切换最后活跃升序降序">
           最后活跃：{sortBy === 'least_recent_login' ? '最久未活跃在前 ↑' : '最近在前 ↓'}
         </button>
+        {/* wo55-241 禁言剩余时长升序/降序切换按钮：只在 禁言剩余最短在前 /
+            禁言剩余最长在前 间翻转；无禁言成员排最后（禁言状态只按当前页查询）。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-241" onClick={toggleMuteRemainingSort}
+          aria-label="切换禁言剩余时长升序降序">
+          禁言剩余：{sortBy === 'mute_remaining_desc' ? '最长在前 ↓' : '最短在前 ↑'}
+        </button>
+        <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>禁言剩余排序时，无禁言成员排最后</span>
         {/* wo55-192 一键清空全部筛选：搜索、状态、角色、平台、禁言状态、备注
             关键词、日期范围与全部开关、排序一起恢复默认。 */}
         <button type="button" className="mini ghost" data-wo="wo55-192" onClick={clearAllFilters}>清空全部筛选</button>
@@ -1479,8 +1649,10 @@ export default function AdminAccountManagement({
           {r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版'}
         </span>}
         {/* wo55-120 禁言中徽标：只读 mutedById（复用已有 admin_member_moderation
-            查询结果），禁言中的成员行才显示；无禁言时不占位。 */}
-        {mutedById[r.id] && <span className="admin-pro-status-pill is-waiting">{mutedById[r.id]}</span>}
+            查询结果），禁言中的成员行才显示；无禁言时不占位。
+            wo55-241 徽标后附剩余时长（长期禁言显示「长期」，到期时间未查到
+            时不附剩余）。 */}
+        {mutedById[r.id] && <span className="admin-pro-status-pill is-waiting">{mutedById[r.id]}{muteRemainingLabel(muteExpiresById[r.id]) ? ` · ${muteRemainingLabel(muteExpiresById[r.id])}` : ''}</span>}
         <span className={['admin-pro-status-pill', r.joined ? 'is-healthy' : 'is-error'].join(' ')}>
           {r.joined ? '正常' : '已禁用'}
         </span>
@@ -1488,6 +1660,8 @@ export default function AdminAccountManagement({
 
       <div className="admin-pro-detail-list" style={{ marginTop: 10 }}>
         <div className="admin-pro-detail-row"><span>注册时间</span><span>{stamp(r.created_at)}</span></div>
+        {/* wo55-246 注册距今：与注册时间列并存，30 天内按天、30 天及以上按月。 */}
+        <div className="admin-pro-detail-row"><span>注册距今</span><span data-wo="wo55-246">{joinedAgoLabel(r.created_at)}</span></div>
         {/* wo55-172 入班天数：按 created_at 起算到今天的天数，纯前端展示。 */}
         <div className="admin-pro-detail-row"><span>入班天数</span><span data-wo="wo55-172">{joinedDaysLabel(r.created_at)}</span></div>
         <div className="admin-pro-detail-row"><span>最近上线</span><span>{stamp(lastSeenAt(r))}</span></div>
@@ -1557,6 +1731,12 @@ export default function AdminAccountManagement({
         setModerationId(null);
         mutedCheckedRef.current.delete(id);
         setMutedById(current => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        // wo55-241 到期时间与徽标同步清除，等重查结果回来再填。
+        setMuteExpiresById(current => {
           const next = { ...current };
           delete next[id];
           return next;

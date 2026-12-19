@@ -261,7 +261,7 @@ export default function AdminWorkspace({
     try { const value = JSON.parse(localStorage.getItem('qznb-admin-favorites') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []; } catch { return []; }
   });
   const [recentIds, setRecentIds] = useState<string[]>(() => {
-    try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string').slice(0, 5) : []; } catch { return []; }
+    try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent') || '[]'); return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string').slice(0, 8) : []; } catch { return []; }
   });
   // wo55-112：最近搜索词（与 qznb-admin-recent 最近访问分开存，只存查询词）。
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
@@ -878,8 +878,10 @@ export default function AdminWorkspace({
     setFavoriteIds(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id].slice(-8));
   }
 
+  // wo55-245：最近打开的页签最多记 8 条（原来 5 条），与命令面板历史共用
+  // 同一份 recentIds；只在 choose() 切页签时记（见 recordRecent 调用处）。
   function recordRecent(id: string) {
-    setRecentIds(previous => [id, ...previous.filter(value => value !== id)].slice(0, 5));
+    setRecentIds(previous => [id, ...previous.filter(value => value !== id)].slice(0, 8));
   }
 
   // wo55-112：记一条最近搜索（去重、最新在前、最多 8 条；不足 2 字不记，
@@ -919,6 +921,20 @@ export default function AdminWorkspace({
     if (!(await confirmDialog('确定要清空最近搜索吗？只清除搜索记录，不影响最近访问。', { confirmText: '清空' }))) return;
     setRecentSearches([]);
     setRecentSearchTimes({});
+  }
+
+  // wo55-245 命令面板「最近打开的页签」：复用已有的 recentIds（本机
+  // localStorage qznb-admin-recent，最多 8 条，只在 choose() 切页签时记）；
+  // 已下线的页签 id 过滤掉，不显示死入口。
+  const recentTabItems = useMemo(() => {
+    const byId = new Map(availableItems.map(item => [item.id, item]));
+    return recentIds.map(id => byId.get(id)).filter((item): item is { id: string; label: string; href: string | undefined } => Boolean(item));
+  }, [availableItems, recentIds]);
+
+  // wo55-245 清空最近打开的页签（站内确认；只清页签记录，不动最近搜索）。
+  async function clearRecentTabs() {
+    if (!(await confirmDialog('确定要清空最近打开的页签吗？只清除页签记录，不影响最近搜索。', { confirmText: '清空' }))) return;
+    setRecentIds([]);
   }
 
   // wo55-146：导出最近搜索历史 CSV（搜索词 + 搜索时间；老词没有时间时该列留空，不编造）。
@@ -1454,6 +1470,23 @@ export default function AdminWorkspace({
               <button type="button" className="mini ghost" disabled={!recentSearches.length} onClick={exportRecentSearchesCsv}
                 title={recentSearches.length ? '导出最近搜索词与搜索时间为 CSV' : '暂无搜索历史可导出'}>导出搜索历史 CSV</button>
             </div>
+            {/* wo55-245 命令面板「最近打开的页签」历史：复用 recentIds（本机
+                localStorage qznb-admin-recent，最多 8 条，只在切页签时记）；
+                无搜索词时显示，点选直接跳转（走 choose，与面板内点选一致），
+                带一键清空；只清页签记录，不动最近搜索。 */}
+            {query.trim() === '' && (
+              <div data-wo="wo55-245" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="最近打开的页签">
+                <span style={{ fontSize: 12, color: '#7a6a55' }}>最近打开的页签</span>
+                {recentTabItems.length === 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>暂无最近打开的页签</span>}
+                {recentTabItems.map(item => (
+                  <button key={item.id} type="button" className="admin-pro-chip"
+                    onClick={() => choose(item.id)} title={`打开${item.label}`}>{item.label}</button>
+                ))}
+                {recentTabItems.length > 0 && (
+                  <button type="button" className="mini ghost" onClick={() => void clearRecentTabs()}>清空</button>
+                )}
+              </div>
+            )}
             <div className="admin-command-results">
               {/* wo55-233：搜索结果视图切换（全部 / 仅记录 / 仅快捷动作；默认全部。
                   仅记录只显示记录，快捷动作与导航匹配都不显示；仅快捷动作只显示

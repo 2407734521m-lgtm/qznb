@@ -167,6 +167,34 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   const restoreScopeCounts = { all: restoreRuns.length, database: restoreRuns.length, storage: 0 };
   const visibleRestoreRuns = restoreScopeFilter === 'storage' ? [] : restoreRuns;
 
+  // wo55-256：恢复点列表一键导出 CSV。列：备份时间、范围、大小、sha256 前 12 位、
+  // 文件路径；取已有内存列表（当前范围筛选后的可见恢复点），缺失字段留空、不编造。
+  function exportRestoreRunsCsv() {
+    if (!visibleRestoreRuns.length) { setMsg('当前范围内没有恢复点可导出。'); return; }
+    const csvCell = (v: string) => '"' + v.replace(/"/g, '""') + '"';
+    const lines = [
+      ['备份时间', '范围', '大小', 'sha256（前 12 位）', '文件路径'].map(csvCell).join(','),
+      ...visibleRestoreRuns.map(run => [
+        run.started_at ? new Date(run.started_at).toLocaleString() : '',
+        scopeNames.database,
+        run.file_size != null ? formatBytes(run.file_size) : '',
+        run.sha256 ? run.sha256.slice(0, 12) : '',
+        run.file_path ?? '',
+      ].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '恢复点列表-' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg('已导出当前范围内的 ' + visibleRestoreRuns.length + ' 个恢复点为 CSV。');
+  }
+
   // 恢复演练（St0r 的“定时恢复演练 + checksum 校验”思路，只借版式与流程）：
   // 本站没有一键恢复接口，演练 = 两次站内确认后，给出该恢复点的恢复手册
   //（文件路径、sha256、行数与对账结果），由管理员在临时库用 pg_restore 验证，
@@ -296,6 +324,7 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
         <h3 className="admin-pro-panel-title">恢复点浏览</h3>
         <p className="admin-pro-panel-sub">每条成功的自动备份就是一个恢复点。恢复演练先在临时库验证，不直接覆盖生产；演练前会两次确认。</p>
         {/* wo55-239：恢复点按备份范围筛选 chips（全部 / 数据库导出 / Storage 对象导出，附各范围条数；只影响展示）。 */}
+        {/* wo55-256：恢复点列表一键导出 CSV（当前范围筛选后的可见恢复点）。 */}
         <div data-wo="wo55-239" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} role="group" aria-label="按备份范围筛选恢复点">
           {([
             ['all', '全部'],
@@ -312,6 +341,16 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
               {label}（{restoreScopeCounts[value]}）
             </button>
           ))}
+          <button
+            type="button"
+            className="mini ghost"
+            data-wo="wo55-256"
+            disabled={!visibleRestoreRuns.length}
+            title={visibleRestoreRuns.length ? `导出当前范围内的 ${visibleRestoreRuns.length} 个恢复点为 CSV` : '当前范围内暂无恢复点可导出'}
+            onClick={exportRestoreRunsCsv}
+          >
+            导出恢复点 CSV{visibleRestoreRuns.length ? `（${visibleRestoreRuns.length} 条）` : ''}
+          </button>
         </div>
         {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : visibleRestoreRuns.length === 0 ? <p className="admin-pro-panel-sub">该范围内暂无恢复点。自动备份只做数据库导出；Storage 对象需另外导出，见下方人工备份登记。</p> : visibleRestoreRuns.map(run => (
           <div key={run.id} className="opsx-task-row">

@@ -8,6 +8,23 @@ import {
   prefersReducedMotion,
 } from './disintegrate';
 
+/**
+ * 粒子库桩：remove() 一律抛错，模拟 SnapDOM 快照失败。
+ * 只有快照失败那条测试会走到这里（其余测试在 WebGL2 不可用时
+ * 就走淡出降级，根本不加载粒子库）。
+ */
+vi.mock('vanilla-disintegrate/snapdom', () => ({
+  default: class MockDisintegrator {
+    constructor(_options: unknown) {}
+    remove(): never {
+      throw new Error('snapshot failed (mock)');
+    }
+  },
+  configureParticleContexts: vi.fn(),
+  createParticleEffect: vi.fn(() => ({})),
+  particlePresets: { dust: {} },
+}));
+
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -98,5 +115,33 @@ describe('disintegrateElement 降级与回调', () => {
     document.body.appendChild(el);
     await expect(disintegrateElement(el)).resolves.toBeUndefined();
     expect(el.isConnected).toBe(true);
+  });
+});
+
+/** 快照失败的可观测性：此前 catch 静默吞掉、直接 resolve，测不出来。 */
+describe('disintegrateElement 快照失败', () => {
+  /** jsdom 的 canvas 桩：假装 WebGL2 可用，走到粒子库那条路。 */
+  function stubWebGL2Available() {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          getExtension: () => ({ loseContext: () => {} }),
+        }) as any,
+    );
+    expect(isWebGL2Available()).toBe(true);
+  }
+
+  it('快照抛错时仍 resolve、提交恰好一次，并记 console.warn', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    stubWebGL2Available();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const onCommit = vi.fn();
+    // 桩粒子库的 remove() 抛错（模拟 SnapDOM 抓快照失败）。
+    await expect(disintegrateElement(el, { onCommit })).resolves.toBeUndefined();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalled();
   });
 });

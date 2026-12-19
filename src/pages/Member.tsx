@@ -21,6 +21,7 @@ import { profileTiltReady, useTiltCard } from '../components/fx/TiltCard';
 import OrbitingCircles, { selectOrbitPeople } from '../components/fx/OrbitingCircles';
 import ContainerScroll from '../components/fx/ContainerScroll';
 import { parseSocial } from '../data/social';
+import { addFavorite, isFavorited, unfavoriteWithUndo } from '../lib/favorites';
 import type { Dir } from '../lib/transition';
 import './Member.polish.css';
 import type { MemberListItem } from '../types/profile';
@@ -51,6 +52,15 @@ export default function Member() {
   const [upMsg, setUpMsg] = useState('');
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [fstat, setFstat] = useState<RelationshipState | null>(null);
+  // 收藏态（favorites 表，target_type='member'）：null 为未加载。
+  const [favorited, setFavorited] = useState<boolean | null>(null);
+  // 收藏态的 ref 镜像：撤销窗口到期时再判一次——5 秒内又重新收藏过
+  // 就跳过删除，别把刚插回去的行删掉。
+  const favoritedRef = useRef(false);
+  const setFav = (value: boolean) => {
+    favoritedRef.current = value;
+    setFavorited(value);
+  };
   // A7：loadFriend 失败时 fstat 保持 null，原先一直显示“正在读取好友状态…”且只能整页刷新；
   // 现记一次失败态，给用户一个重试入口。
   const [fstatFailed, setFstatFailed] = useState(false);
@@ -141,6 +151,16 @@ export default function Member() {
   }
   useEffect(() => { loadFriend(); }, [id, uid]);
   useEffect(() => {
+    if (!uid || uid === id) { favoritedRef.current = false; setFavorited(null); return; }
+    let alive = true;
+    isFavorited(uid, 'member', id).then(value => {
+      if (!alive) return;
+      favoritedRef.current = value;
+      setFavorited(value);
+    });
+    return () => { alive = false; };
+  }, [id, uid]);
+  useEffect(() => {
     supabase.rpc('game_badges', preview ? { p_as_visitor: true } : {}).then(({ data }) => {
       const rows = ((data ?? []) as Array<{ profile_id: string; game_name: string; game_uid: string | null; rank: string | null }>);
       setAllBadges(rows);
@@ -206,6 +226,28 @@ export default function Member() {
     setFbusy(false);
     if (error) return setUpMsg('打开聊天失败：' + error.message);
     nav(`/chat/${data}`, { state: { name } });
+  }
+
+  async function toggleFavorite() {
+    if (!uid || isMe) return;
+    if (favorited) {
+      // 取消收藏：主页留在原地，只走 5 秒撤销链路（与我的收藏同一套）；
+      // 粒子不播——remove() 的语义是元素离场。库里还没删，点撤销即恢复。
+      unfavoriteWithUndo({
+        profileId: uid,
+        targetType: 'member',
+        targetId: id,
+        onRemoveFromView: () => setFav(false),
+        onRestoreView: () => setFav(true),
+        shouldCommit: () => !favoritedRef.current,
+        onCommitFailed: () => { setFav(true); setUpMsg('取消收藏失败，请稍后重试。'); },
+      });
+      return;
+    }
+    const { error } = await addFavorite(uid, 'member', id);
+    if (error) return setUpMsg('收藏失败：' + error.message);
+    setFav(true);
+    setUpMsg('已收藏 ✓ 可在「我的 → 我的收藏」里查看。');
   }
 
   async function relationshipAction(action: 'remove_friend' | 'block_member' | 'unblock_member') {
@@ -462,6 +504,12 @@ export default function Member() {
               <span className="mp-act-circle">{actIcon(<><path d="M5 5h14v11H9l-4 4V5Z" /><path d="M9 9h6M9 12h4" /></>)}</span>
               <span className="mp-act-label">匿名提问</span>
             </Link>
+          )}
+          {!isMe && uid && (
+            <button type="button" className="mp-act" onClick={() => void toggleFavorite()} aria-pressed={!!favorited}>
+              <span className="mp-act-circle">{actIcon(<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />)}</span>
+              <span className="mp-act-label">{favorited ? '已收藏' : '收藏'}</span>
+            </button>
           )}
           {selfView && (
             <Link to="/questions" className="mp-act">

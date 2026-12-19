@@ -14,6 +14,7 @@ import { useThumbSignedUrls, uploadMedia, uploadMediaWithProgress, downscaleImag
 import { timeAgo } from '../lib/time';
 import { withRetry } from '../lib/retry';
 import { fetchMembersByIds } from '../lib/memberDirectory';
+import { addFavorite, unfavoriteWithUndo } from '../lib/favorites';
 import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import type { ProfileSummary as Profile } from '../types/profile';
 import type { FeedPost as Post, FeedComment as Cmt } from '../types/content';
@@ -217,6 +218,15 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   const postImageUrls = useThumbSignedUrls('media', posts.map(p => p.image_url), '480');
   const [likes, setLikes] = useState<Record<number, number>>({});
   const [liked, setLiked] = useState<Record<number, boolean>>({});
+  // 收藏态：帖子 id → 是否已收藏（favorites 表，target_type='post'）。
+  const [favorited, setFavorited] = useState<Record<number, boolean>>({});
+  // 收藏态的 ref 镜像：撤销窗口到期时再判一次——5 秒内用户又重新收藏过
+  // 就跳过删除，别把刚插回去的行删掉。
+  const favoritedRef = useRef<Record<number, boolean>>({});
+  const setFav = (id: number, value: boolean) => {
+    favoritedRef.current = { ...favoritedRef.current, [id]: value };
+    setFavorited(current => ({ ...current, [id]: value }));
+  };
   // 点赞爆裂：仅记录最近一次「未赞→已赞」成功的帖子，播完即清（纯视觉，不动点赞数据逻辑）。
   const [likeBurst, setLikeBurst] = useState<{ id: number; key: number } | null>(null);
   // fx4 310 碎纸机：删除请求成功后置位播碎纸动画，动画期间帖子仍留在列表里
@@ -338,6 +348,13 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
     (lk ?? []).forEach((r: any) => { cnt[r.post_id] = (cnt[r.post_id] || 0) + 1; if (r.profile_id === me) mine[r.post_id] = true; });
     if (append) { setLikes(current => ({ ...current, ...cnt })); setLiked(current => ({ ...current, ...mine })); }
     else { setLikes(cnt); setLiked(mine); }
+    // 收藏态与点赞同一批拉取：只读自己的 favorites 行（RLS f_sel）。
+    const { data: fv } = await supabase.from('favorites').select('target_id')
+      .eq('profile_id', me).eq('target_type', 'post').in('target_id', pids.map(String));
+    const fav: Record<number, boolean> = {};
+    (fv ?? []).forEach((r: any) => { fav[Number(r.target_id)] = true; });
+    if (append) { favoritedRef.current = { ...favoritedRef.current, ...fav }; setFavorited(current => ({ ...current, ...fav })); }
+    else { favoritedRef.current = fav; setFavorited(fav); }
     const { data: cs } = await supabase.from('comments').select('*').is('deleted_at', null).in('post_id', pids).order('created_at');
     const cm: Record<number, Cmt[]> = {}; const aids = new Set<string>();
     (cs ?? []).forEach((c: any) => { (cm[c.post_id] = cm[c.post_id] || []).push(c); aids.add(c.author_id); });
@@ -512,6 +529,31 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       setLikeBurst({ id: p.id, key: Date.now() });
     }
     load();
+  }
+
+  async function toggleFavorite(p: Post) {
+    if (favorited[p.id]) {
+      // 取消收藏：卡片留在列表里，只走 5 秒撤销链路（与我的收藏同一套）。
+      // 粒子不播——remove() 的语义是元素离场，播在留下的卡片上会把它
+      // 置为 pointer-events:none；库里还没删，点撤销即恢复收藏态。
+      unfavoriteWithUndo({
+        profileId: me,
+        targetType: 'post',
+        targetId: String(p.id),
+        onRemoveFromView: () => setFav(p.id, false),
+        onRestoreView: () => setFav(p.id, true),
+        shouldCommit: () => !favoritedRef.current[p.id],
+        onCommitFailed: () => {
+          setFav(p.id, true);
+          toast.error('取消收藏失败，请稍后重试');
+        },
+      });
+      return;
+    }
+    const { error } = await addFavorite(me, 'post', String(p.id));
+    if (error) { toast.error('收藏失败，请稍后重试'); return; }
+    setFav(p.id, true);
+    toast.success('已收藏，可在「我的 → 我的收藏」里查看');
   }
 
   async function voteForImpression(p: Post, optionId: number) {
@@ -980,6 +1022,14 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
                 controlsId={`${section}-comments-${p.id}`}
                 onToggle={() => setOpenCmt(current => ({ ...current, [p.id]: !open }))}
               />
+              <button
+                type="button"
+                className="mini ghost"
+                aria-pressed={!!favorited[p.id]}
+                onClick={() => void toggleFavorite(p)}
+              >
+                {favorited[p.id] ? '已收藏' : '收藏'}
+              </button>
               <span className="fx4-tweet__spacer" aria-hidden="true" />
               {p.author_id === me && <button className="mini ghost" onClick={() => beginEditPost(p)}>编辑</button>}
               {p.author_id !== me && <button className="mini ghost" onClick={() => reportPost(p)}>举报</button>}

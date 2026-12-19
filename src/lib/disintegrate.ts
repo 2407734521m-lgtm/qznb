@@ -9,7 +9,8 @@
  * 1. 元素不存在/不可见/已不在文档里 → 直接提交，不播动画。
  * 2. 用户要求减弱动效 → 直接提交，不播动画。
  * 3. WebGL2 不可用 → WAAPI 淡出 + 轻微上浮（只动 opacity/transform），再提交。
- * 4. 粒子库中途抛错/快照失败/分块加载失败 → 提交仍执行，绝不卡住、不黑屏。
+ * 4. 粒子库中途抛错/快照失败/分块加载失败 → 记 console.warn，走 300ms
+ *    淡出兜底（用户能看到行在消失），提交仍执行，绝不无声 resolve、不卡住、不黑屏。
  * 5. 动画收尾超时（2.5s）→ 不再等它，先放行后续流程。
  *
  * 批量：同时跑的动画按 40ms 错开起播（9 条一起删也不一次全爆），
@@ -207,7 +208,8 @@ export async function disintegrateElement(
     try {
       const disintegrator = await loadDisintegrator();
       if (!disintegrator || !sharedModule) {
-        // 分块加载失败：退回淡出，提交仍执行。
+        // 分块加载失败：记一条可观测的警告，退回淡出，提交仍执行。
+        console.warn('[disintegrate] particle chunk failed to load, falling back to fade');
         await fadeOut(element);
         commitOnce();
         return;
@@ -233,8 +235,11 @@ export async function disintegrateElement(
         setTimeout(resolve, FINISH_TIMEOUT_MS);
       });
       await Promise.race([operation.finished.then(() => undefined), timeout]);
-    } catch {
-      // 库抛错（快照失败、上下文丢失等）：提交仍执行，绝不卡住。
+    } catch (error) {
+      // 库抛错（快照失败、上下文丢失等）：先记一条可观测的警告，再走
+      // 300ms 淡出兜底——用户能看到行在消失，提交仍执行，绝不无声 resolve。
+      console.warn('[disintegrate] particle failed, falling back to fade', error);
+      await fadeOut(element);
       commitOnce();
     }
   } finally {

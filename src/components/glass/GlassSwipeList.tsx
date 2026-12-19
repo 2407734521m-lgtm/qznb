@@ -174,12 +174,14 @@ export function GlassSwipeListRow({
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const suppressClickRef = useRef(false);
   const gestureRef = useRef({
     pointerId: -1,
     startX: 0,
     startY: 0,
     startOffset: 0,
     offset: 0,
+    maxDx: 0,
     decided: false,
     active: false,
     reveal: 0,
@@ -229,7 +231,17 @@ export function GlassSwipeListRow({
     if (!event.isPrimary) return;
     if (gestureRef.current.pointerId !== -1) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    if ((event.target as Element | null)?.closest?.(INTERACTIVE_SELECTOR)) return;
+    suppressClickRef.current = false;
+    const target = event.target as Element | null;
+    const interactive = target?.closest?.(INTERACTIVE_SELECTOR);
+    if (interactive) {
+      // 会话行本身就是一个 <button>（整行点按打开会话）：从行根元素起拖
+      // 是左滑手势，只有嵌在行内的更小控件（卡片里的查看 / 删除按钮等）
+      // 才让路。旧版一刀切拦掉所有交互元素，整行是按钮时手势根本起不来，
+      // 桌面鼠标拖拽左滑 180px 无位移、无隐藏按钮（触屏走同一路径也被拦）。
+      const rowRoot = surfaceRef.current?.querySelector('.glass-swipe-surface-content > *') ?? null;
+      if (interactive !== rowRoot) return;
+    }
     const reveal = measureReveal();
     if (reveal <= 0) return;
     // 从当前 transform 读出现偏移（原库 begin 口径）：手指中途抓住正在
@@ -249,6 +261,7 @@ export function GlassSwipeListRow({
       startY: event.clientY,
       startOffset,
       offset: startOffset,
+      maxDx: 0,
       decided: false,
       active: false,
       reveal,
@@ -279,6 +292,7 @@ export function GlassSwipeListRow({
     }
     if (!g.active) return;
     if (event.pointerType === 'mouse') event.preventDefault();
+    g.maxDx = Math.max(g.maxDx, Math.abs(dx));
     const next = Math.min(g.reveal, Math.max(0, g.startOffset - dx));
     g.offset = next;
     setOffset(next);
@@ -292,6 +306,10 @@ export function GlassSwipeListRow({
       setDragging(false);
       return;
     }
+    // 拖过阈值后松手会紧跟一个 click：桌面鼠标拖拽没有触屏那种
+    // pointer capture 后的天然抑制，不拦就会在左滑开操作区的同时
+    // 把会话点开。只在真的拖动过时抑制，普通点按不受影响。
+    if (g.maxDx > SWIPE_AXIS_THRESHOLD_PX) suppressClickRef.current = true;
     setDragging(false);
     setOffset(0);
     // 判定用手势对象里实时记的 offset，不用 state（pointermove 的 setState
@@ -304,6 +322,16 @@ export function GlassSwipeListRow({
     gestureRef.current.pointerId = -1;
     setDragging(false);
     setOffset(0);
+  }
+
+  function handleClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+    // 拖过阈值后跟随的那个 click 在这里拦掉，别误触行里的按钮；
+    // 标记在下一次 pointerdown 时清掉，不会吞掉后面的正常点按。
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }
 
   function handlePointerLeave(event: ReactPointerEvent<HTMLDivElement>) {
@@ -358,6 +386,7 @@ export function GlassSwipeListRow({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onPointerLeave={handlePointerLeave}
+          onClickCapture={handleClickCapture}
         >
           <div className="glass-swipe-surface-content">{children}</div>
           {showToggle && mode === 'list' && actionsCount > 0 && (

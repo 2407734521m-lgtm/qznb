@@ -90,11 +90,20 @@
   line-height: 1;
   opacity: 1;
 }
-.tg-dm.im-page .im-inline-meta.mine {
-  color: rgba(255, 255, 255, .85);
+.tg-dm.im-page.im-page .im-inline-meta.mine {
+  /* 白字在蓝气泡上本来就可读；加 !important 是为了压住
+     Chat.polish.css 里那条按深色玻璃气泡写的白字 !important，
+     让两边颜色都不再依赖样式表顺序。 */
+  color: rgba(255, 255, 255, .85) !important;
+  text-shadow: none !important;
 }
-.tg-dm.im-page .im-inline-meta.theirs {
-  color: var(--tg-muted);
+.tg-dm.im-page.im-page .im-inline-meta.theirs {
+  /* 缺陷 1 根因：Chat.polish.css 的 .im-inline-meta 白字 !important
+     压住了本站的灰字（无 !important），白字贴在白气泡上看不见。
+     深灰字 + !important 盖回去，白气泡上约 4.8:1 可读；
+     text-shadow 是给照片上白字准备的，深字不需要。 */
+  color: var(--tg-muted) !important;
+  text-shadow: none !important;
 }
 .tg-dm .tg-checks {
   display: inline-flex;
@@ -298,6 +307,51 @@
 .tg-dm.im-page .im-forward-submit {
   background: var(--tg-blue) !important;
   border-color: var(--tg-blue) !important;
+}
+/* ---------- 缺陷 4：深色壁纸不许染输入条 ----------
+   壁纸 tone 一变深，Chat.polish.css 里带 [data-wallpaper-tone="dark"]
+   的深色规则（特异性最高 0,5,0）就压过上面那条白条规则（0,4,0），
+   输入条变回深色半透明黑条；输入框文字与占位符也被同源深色规则
+   翻成白字/浅字，白底上看不见。下面这组与深色规则同特异性或更高、
+   且明确写死白底深字，任何 tone 下输入条都是扁平白条；
+   壁纸只留在消息区。 */
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-composer {
+  background: #fff !important;
+  border-top: 1px solid var(--tg-line) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap {
+  background: #fff !important;
+  border-color: #dfe5ea !important;
+  box-shadow: none !important;
+}
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-input-wrap:focus-within {
+  border-color: var(--tg-blue) !important;
+  box-shadow: 0 0 0 3px rgba(51, 144, 236, .14) !important;
+}
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-input {
+  color: var(--tg-ink) !important;
+}
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-input::placeholder {
+  color: #8a94a6 !important;
+}
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-plus,
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-format-btn,
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-timer,
+.tg-dm.im-page.im-page[data-wallpaper-tone="dark"] .im-mic:not(.recording) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--tg-muted) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 输入区上方的旧玻璃渐隐层（深色是深灰渐变 + 模糊）一并去掉：
+   扁平白条上方不再留一条深色雾带。 */
+.tg-dm.im-page.im-page .im-composer::before {
+  content: none !important;
 }
 /* 新消息 ↓ 按钮保持黑色圆形（既定要求不动）。 */
 

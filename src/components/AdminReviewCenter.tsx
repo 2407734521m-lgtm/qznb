@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { getSignedUrls, useSignedUrl } from '../lib/media';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import { isMissingFunctionError } from '../lib/dbColumns';
 import type { Database } from '../lib/database.types';
 
 type LoveRow = Database['public']['Tables']['love_wall_posts']['Row'];
@@ -12,6 +13,18 @@ type ReportRow = Database['public']['Tables']['reports']['Row'];
 type FbRow = Database['public']['Tables']['feedbacks']['Row'];
 type AppealRow = Database['public']['Tables']['appeals']['Row'];
 type GameRow = { id: number; profile_id: string; game_name: string; rank: string | null; game_uid: string | null; status: string; created_at: string };
+type ContactRow = Database['public']['Tables']['authorized_request_queue']['Row'];
+type HitRow = Database['public']['Tables']['moderation_hits']['Row'];
+type ApprovalRow = {
+  id: string; action_type: 'delete_member_account' | 'set_role'; target_user_id: string; target_name: string;
+  requester_id: string; requester_name: string; requested_role: string | null; reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired'; created_at: string; expires_at: string;
+  decided_at: string | null; decided_by_name: string; decision_note: string | null;
+};
+type HiddenPostRow = {
+  id: number; author_id: string; content: string | null; section: string | null;
+  created_at: string; moderation_status: string; hidden_reason: string | null; hidden_at: string | null;
+};
 type LoveMedia = { id: string; path: string; kind: string; url?: string };
 type AppealTarget = {
   exists: boolean;
@@ -42,14 +55,18 @@ type RecentOp = {
   irreversible_reason: string;
 };
 
-type Kind = 'love' | 'song' | 'game' | 'report' | 'feedback' | 'appeal';
+type Kind = 'love' | 'song' | 'game' | 'report' | 'feedback' | 'appeal' | 'approval' | 'contact' | 'hit' | 'hiddenPost';
 type Item =
   | { kind: 'love'; key: string; at: string; pos: number; row: LoveRow }
   | { kind: 'song'; key: string; at: string; pos: number; row: SongRow }
   | { kind: 'game'; key: string; at: string; pos: number; row: GameRow }
   | { kind: 'report'; key: string; at: string; pos: number; row: ReportRow }
   | { kind: 'feedback'; key: string; at: string; pos: number; row: FbRow }
-  | { kind: 'appeal'; key: string; at: string; pos: number; row: AppealRow };
+  | { kind: 'appeal'; key: string; at: string; pos: number; row: AppealRow }
+  | { kind: 'approval'; key: string; at: string; pos: number; row: ApprovalRow }
+  | { kind: 'contact'; key: string; at: string; pos: number; row: ContactRow }
+  | { kind: 'hit'; key: string; at: string; pos: number; row: HitRow }
+  | { kind: 'hiddenPost'; key: string; at: string; pos: number; row: HiddenPostRow };
 
 const KIND_META: Record<Kind, { label: string; color: string; bg: string; tab: string; tabLabel: string }> = {
   love: { label: '表白', color: '#c2437e', bg: '#fdeef4', tab: 'loveWall', tabLabel: '表白墙' },
@@ -58,9 +75,14 @@ const KIND_META: Record<Kind, { label: string; color: string; bg: string; tab: s
   report: { label: '举报', color: '#c23a3a', bg: '#fdeeee', tab: 'moderate', tabLabel: '审核' },
   feedback: { label: '反馈', color: '#1f66b3', bg: '#e8f1fd', tab: 'feedback', tabLabel: '反馈' },
   appeal: { label: '申诉', color: '#8a5a12', bg: '#fdf3e7', tab: 'contentManager', tabLabel: '内容管理' },
+  approval: { label: '审批', color: '#6d28d9', bg: '#f1eafd', tab: 'approvals', tabLabel: '审批中心' },
+  contact: { label: '开盒', color: '#0e7490', bg: '#e6f4f8', tab: 'authorizedRequests', tabLabel: '开盒队列' },
+  hit: { label: '防护', color: '#b45309', bg: '#fdf3e7', tab: 'security', tabLabel: '安全防护' },
+  hiddenPost: { label: '藏帖', color: '#b42318', bg: '#fdeeee', tab: 'moderate', tabLabel: '审核' },
 };
 const FILTERS: ['all' | Kind, string][] = [
   ['all', '全部待办'], ['love', '表白'], ['song', '歌声'], ['game', '段位'], ['report', '举报'], ['feedback', '反馈'], ['appeal', '申诉'],
+  ['approval', '审批'], ['contact', '开盒'], ['hit', '防护'], ['hiddenPost', '藏帖'],
 ];
 
 const APPEAL_TARGET_LABELS: Record<string, string> = {
@@ -70,6 +92,14 @@ const APPEAL_TARGET_LABELS: Record<string, string> = {
 const MOD_ACTION_LABELS: Record<string, string> = {
   hide: '隐藏', restore: '恢复显示', delete: '删除', undelete: '撤销删除',
 };
+const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
+const HIT_ACTION_LABEL: Record<string, string> = { hidden: '已隐藏', blocked: '已拒绝', rate_limited: '限流隐藏' };
+const CONTACT_STATUS_LABEL: Record<string, string> = {
+  selected: '今日处理中', pending: '候选中', not_found: '未找到', completed: '已完成', closed: '今日名额已用完',
+};
+const approvalActionLabel = (item: ApprovalRow) => item.action_type === 'delete_member_account'
+  ? '永久删除成员账号'
+  : '调整成员角色为' + (item.requested_role === 'admin' ? '内容管理员' : '普通成员');
 function targetStateLabel(target: AppealTarget): string {
   if (!target.exists) return '目标已不存在';
   if (target.deleted) return '已被删除';
@@ -105,7 +135,8 @@ function SongItem({ song, busy, onStatus }: { song: SongRow; busy: boolean; onSt
   );
 }
 
-// 审核中心：把表白/歌声/段位/举报/反馈/申诉六个待办队列合到一页，按提交时间从早到晚排，
+// 审核中心：把表白/歌声/段位/举报/反馈/申诉六个待办队列与审批/开盒/
+// 防护命中/被藏动态四个其他队列合到一页，按提交时间从早到晚排，
 // 在一处审完。各队列的操作沿用各自原栏目的写法（同表、同 RPC、同状态值），
 // 原栏目保留不动，历史与已处理内容仍在原栏目查看。
 export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
@@ -130,22 +161,57 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [replyText, setReplyText] = useState<Record<number, string>>({});
   const [replyBusy, setReplyBusy] = useState(false);
   const [appeals, setAppeals] = useState<AppealRow[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRow[]>([]);
+  const [contacts, setContacts] = useState<ContactRow[]>([]);
+  const [hits, setHits] = useState<HitRow[]>([]);
+  const [hiddenPosts, setHiddenPosts] = useState<HiddenPostRow[]>([]);
   const [appealTargets, setAppealTargets] = useState<Record<number, AppealTarget>>({});
   const [recentOps, setRecentOps] = useState<RecentOp[]>([]);
   const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
-  const [todoExtra, setTodoExtra] = useState<Record<string, number> | null>(null);
   // 批量操作（refine 跨来源待审列表 + 批量通过/驳回的交互思路，MIT，
-  // 只借交互、不引框架）：只覆盖表白/歌声/段位/举报四类；反馈要填处理
-  // 说明、申诉要填回复，不进批量，仍逐条处理。
+  // 只借交互、不引框架）：表白/歌声/段位/举报批量通过/驳回；反馈批量标记
+  // 已处理（统一处理说明）、申诉批量通过/驳回（统一回复）。审批/开盒/
+  // 防护/藏帖每条都要单独确认或填备注，不进批量，仍逐条处理。
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
   const batchable = (item: Item) => item.kind === 'love' || item.kind === 'song' || item.kind === 'game' || item.kind === 'report';
+  // 反馈与申诉也可勾选进批量（走各自的批量入口），其余四类只可逐条处理。
+  const selectable = (item: Item) => batchable(item) || item.kind === 'feedback' || item.kind === 'appeal';
   function toggleSelect(key: string) {
     setSelected(current => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key); else next.add(key);
       return next;
     });
+  }
+  // wo55-040 全选本类：当前筛选分类下全部可勾选项；筛选为「全部」时取
+  // 已选条目（无已选则取列表首条可勾选项）所属的类。
+  function selectAllKind() {
+    let kind: Kind | null = filter === 'all' ? null : filter;
+    if (!kind) {
+      const first = items.find(item => selectable(item) && selected.has(item.key))
+        ?? items.find(item => selectable(item));
+      kind = first ? first.kind : null;
+    }
+    if (!kind) return;
+    const keys = items.filter(item => item.kind === kind && selectable(item)).map(item => item.key);
+    if (!keys.length) return;
+    setSelected(current => new Set([...current, ...keys]));
+    setMsg(`已全选${KIND_META[kind as Kind].label}类 ${keys.length} 条。`);
+  }
+  // wo55-041 全选本页：当前列表（当前筛选下）全部可勾选项。
+  function selectAllPage() {
+    const keys = items.filter(item => selectable(item)).map(item => item.key);
+    if (!keys.length) return;
+    setSelected(current => new Set([...current, ...keys]));
+    setMsg(`已全选本页 ${keys.length} 条。`);
+  }
+  // 失败明细：种类 + 编号 + 原因，最多列 10 条，其余只计条数。
+  function failDetail(fails: { label: string; id: string | number; reason: string }[]): string {
+    if (!fails.length) return '';
+    const shown = fails.slice(0, 10).map(f => `${f.label}#${f.id}：${f.reason}`).join('\n');
+    const extra = fails.length > 10 ? `\n另有 ${fails.length - 10} 条失败未列出。` : '';
+    return `\n失败明细：\n${shown}${extra}`;
   }
   async function loadOps() {
     const { data, error } = await supabase.rpc('admin_recent_moderation_ops', { p_limit: 20 });
@@ -154,13 +220,19 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
 
   async function load(quiet = false) {
     if (!quiet) setLoading(true);
-    const [lv, sg, gm, rp, fb, ap] = await Promise.all([
+    // 其他队列四类就地取数（角色门控与原栏目一致：审批与防护命中仅超管，
+    // 开盒与被藏动态所有管理员可见），按提交时间混进同一条待办列表。
+    const [lv, sg, gm, rp, fb, ap, av, ct, ht, hp] = await Promise.all([
       supabase.from('love_wall_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('song_posts').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('game_profiles').select('id, profile_id, game_name, rank, game_uid, status, created_at').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('reports').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
       supabase.from('feedbacks').select('id, name, contact, content, kind, status, created_at, user_id, admin_note, handled_at').in('status', ['open', 'in_progress']).order('created_at', { ascending: true }).limit(100),
       supabase.from('appeals').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100),
+      isSuper ? supabase.rpc('admin_sensitive_action_requests') : Promise.resolve({ data: [], error: null }),
+      supabase.from('authorized_request_queue').select('*').in('status', ['selected', 'pending']).order('created_at', { ascending: true }).limit(100),
+      isSuper ? supabase.from('moderation_hits').select('*').is('resolved_at', null).order('created_at', { ascending: true }).limit(100) : Promise.resolve({ data: [], error: null }),
+      supabase.from('posts').select('id, author_id, content, section, created_at, moderation_status, hidden_reason, hidden_at').eq('moderation_status', 'hidden').order('created_at', { ascending: true }).limit(100),
     ]);
     const loveRows = (lv.data ?? []) as LoveRow[];
     const fbRows = (fb.data ?? []) as FbRow[];
@@ -171,6 +243,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     setReports((rp.data ?? []) as ReportRow[]);
     setFeedbacks(fbRows);
     setAppeals(appealRows);
+    setApprovals(((av.data ?? []) as ApprovalRow[]).filter(x => x.status === 'pending'));
+    setContacts((ct.data ?? []) as ContactRow[]);
+    setHits((ht.data ?? []) as HitRow[]);
+    setHiddenPosts((hp.data ?? []) as HiddenPostRow[]);
     setNoteDrafts(Object.fromEntries(fbRows.map(f => [f.id, f.admin_note ?? ''])));
 
     if (appealRows.length) {
@@ -209,6 +285,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     ((rp.data ?? []) as ReportRow[]).forEach(x => { if (x.reporter_id) ids.add(x.reporter_id); });
     fbRows.forEach(x => { if (x.user_id) ids.add(x.user_id); });
     appealRows.forEach(x => ids.add(x.profile_id));
+    ((ct.data ?? []) as ContactRow[]).forEach(x => ids.add(x.profile_id));
+    ((ht.data ?? []) as HitRow[]).forEach(x => { if (x.author_id) ids.add(x.author_id); });
+    ((hp.data ?? []) as HiddenPostRow[]).forEach(x => ids.add(x.author_id));
     if (ids.size) {
       const { data: dir } = await supabase.rpc('member_directory', { q: '', lim: 200, skip: 0 });
       const mp: Record<string, string> = {};
@@ -217,12 +296,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     } else setNames({});
     if (!quiet) setLoading(false);
   }
-  async function loadTodoExtra() {
-    const { data, error } = await supabase.rpc('admin_todo_counts');
-    if (!error && data && typeof data === 'object') setTodoExtra(data as Record<string, number>);
-  }
-
-  useEffect(() => { void load(); void loadTodoExtra(); }, []);
+  useEffect(() => { void load(); }, []);
 
   const items = useMemo<Item[]>(() => {
     const all: Item[] = [
@@ -232,25 +306,40 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       ...reports.map((row, i) => ({ kind: 'report' as const, key: 'report-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...feedbacks.map((row, i) => ({ kind: 'feedback' as const, key: 'fb-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...appeals.map((row, i) => ({ kind: 'appeal' as const, key: 'appeal-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...approvals.map((row, i) => ({ kind: 'approval' as const, key: 'approval-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...contacts.map((row, i) => ({ kind: 'contact' as const, key: 'contact-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...hits.map((row, i) => ({ kind: 'hit' as const, key: 'hit-' + row.id, at: row.created_at, pos: i + 1, row })),
+      ...hiddenPosts.map((row, i) => ({ kind: 'hiddenPost' as const, key: 'hiddenPost-' + row.id, at: row.created_at, pos: i + 1, row })),
     ];
     all.sort((a, b) => a.at.localeCompare(b.at));
     return filter === 'all' ? all : all.filter(x => x.kind === filter);
-  }, [love, songs, games, reports, feedbacks, appeals, filter]);
+  }, [love, songs, games, reports, feedbacks, appeals, approvals, contacts, hits, hiddenPosts, filter]);
 
   const counts: Record<'all' | Kind, number> = {
-    all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length,
+    all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
+      + approvals.length + contacts.length + hits.length + hiddenPosts.length,
     love: love.length, song: songs.length, game: games.length, report: reports.length, feedback: feedbacks.length, appeal: appeals.length,
+    approval: approvals.length, contact: contacts.length, hit: hits.length, hiddenPost: hiddenPosts.length,
   };
 
   const selectedBatchable = items.filter(item => batchable(item) && selected.has(item.key));
+  const selectedFeedback = items.filter(item => item.kind === 'feedback' && selected.has(item.key));
+  const selectedAppeal = items.filter(item => item.kind === 'appeal' && selected.has(item.key));
+  const selectableInView = items.filter(item => selectable(item));
+  const selectAllKindLabel = (() => {
+    if (filter !== 'all') return `全选本类（${KIND_META[filter].label}）`;
+    const first = items.find(item => selectable(item) && selected.has(item.key))
+      ?? items.find(item => selectable(item));
+    return first ? `全选本类（${KIND_META[first.kind].label}）` : '全选本类';
+  })();
 
   async function batchDecide(approve: boolean) {
     if (!selectedBatchable.length || batchBusy) return;
     const verb = approve ? '通过' : '驳回';
-    if (!(await confirmDialog(`确认批量${verb}选中的 ${selectedBatchable.length} 条待办？反馈与申诉不在批量范围内。`, { danger: !approve, confirmText: `确认批量${verb}` }))) return;
+    if (!(await confirmDialog(`确认批量${verb}选中的 ${selectedBatchable.length} 条待办？反馈与申诉不在此批量范围内。`, { danger: !approve, confirmText: `确认批量${verb}` }))) return;
     setBatchBusy(true);
     let success = 0;
-    let failed = 0;
+    const fails: { label: string; id: string | number; reason: string }[] = [];
     for (const item of selectedBatchable) {
       let error: unknown = null;
       if (item.kind === 'love') {
@@ -264,12 +353,72 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         ({ error } = await supabase.from('reports').update({ status: approve ? 'done' : 'rejected', handled_at: new Date().toISOString() }).eq('id', item.row.id));
         if (!error) await alog('report_handle', { id: item.row.id, result: approve ? 'done' : 'rejected', batch: true });
       }
-      if (error) failed++; else success++;
+      if (error) fails.push({ label: KIND_META[item.kind].label, id: item.row.id, reason: adminErrorMessage(error) });
+      else success++;
     }
     setBatchBusy(false);
     setSelected(new Set());
     await load(true);
-    setMsg(`批量${verb}完成：成功 ${success} 条，失败 ${failed} 条。`);
+    setMsg(`批量${verb}完成：成功 ${success} 条，失败 ${fails.length} 条。${failDetail(fails)}`);
+  }
+
+  // wo55-042 批量反馈：一次统一处理说明，逐条调 admin_update_feedback
+  // 标记已处理；逐条失败不中断整批，结束报成功/失败数与失败明细。
+  async function batchFeedback() {
+    if (!selectedFeedback.length || batchBusy) return;
+    const note = await promptDialog(`批量标记已处理：选中的 ${selectedFeedback.length} 条反馈将统一写入下面这条处理说明（可留空）。`, {
+      placeholder: '统一处理说明（可留空，最多 500 字）', confirmText: '开始批量处理',
+    });
+    if (note === null) return;
+    const cleanNote = note.trim().slice(0, 500) || undefined;
+    setBatchBusy(true);
+    let success = 0;
+    const fails: { label: string; id: string | number; reason: string }[] = [];
+    for (const item of selectedFeedback) {
+      if (item.kind !== 'feedback') continue;
+      const { error } = await supabase.rpc('admin_update_feedback', {
+        p_feedback_id: item.row.id, p_status: 'done', p_admin_note: cleanNote,
+      });
+      if (error) fails.push({ label: '反馈', id: item.row.id, reason: adminErrorMessage(error) });
+      else success++;
+    }
+    setBatchBusy(false);
+    setSelected(new Set());
+    await load(true);
+    setMsg(`批量标记已处理完成：成功 ${success} 条，失败 ${fails.length} 条。${failDetail(fails)}`);
+  }
+
+  // wo55-043 批量申诉：一次统一回复，逐条调 admin_decide_appeal；纪律申诉
+  // 非超管不能通过，跳过并在结果里注明。
+  async function batchAppeal(approve: boolean) {
+    if (!selectedAppeal.length || batchBusy) return;
+    const verb = approve ? '通过' : '驳回';
+    const reply = await promptDialog(`批量${verb}申诉：选中的 ${selectedAppeal.length} 条申诉将统一写入下面这条回复（申诉人可见，可留空）。`, {
+      placeholder: '统一回复（可留空，最多 500 字）', confirmText: `开始批量${verb}`,
+    });
+    if (reply === null) return;
+    const cleanReply = reply.trim().slice(0, 500) || undefined;
+    setBatchBusy(true);
+    let success = 0;
+    const fails: { label: string; id: string | number; reason: string }[] = [];
+    const skipped: { label: string; id: string | number; reason: string }[] = [];
+    for (const item of selectedAppeal) {
+      if (item.kind !== 'appeal') continue;
+      if (approve && item.row.target_type === 'discipline' && !isSuper) {
+        skipped.push({ label: '申诉', id: item.row.id, reason: '纪律申诉须超管通过，已跳过' });
+        continue;
+      }
+      const { error } = await supabase.rpc('admin_decide_appeal', {
+        p_id: item.row.id, p_approve: approve, p_reply: cleanReply,
+      });
+      if (error) fails.push({ label: '申诉', id: item.row.id, reason: adminErrorMessage(error) });
+      else success++;
+    }
+    setBatchBusy(false);
+    setSelected(new Set());
+    await load(true);
+    const skipText = skipped.length ? `\n跳过 ${skipped.length} 条：\n${skipped.slice(0, 10).map(s => `申诉#${s.id}：${s.reason}`).join('\n')}` : '';
+    setMsg(`批量${verb}申诉完成：成功 ${success} 条，失败 ${fails.length} 条。${failDetail(fails)}${skipText}`);
   }
 
   async function loveSetStatus(p: LoveRow, status: string) {
@@ -379,6 +528,126 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     await load(true);
   }
 
+  // wo55-044 审批就地处理：写法与 AdminApprovalCenter.decide 一致
+  //（批准先确认、驳回须填 ≥3 字原因、本人不能处理自己的申请）。
+  async function approvalDecide(item: ApprovalRow, approve: boolean) {
+    if (busyKey) return;
+    if (item.requester_id === me) {
+      setMsg('这是你发起的申请，需要由另一位超级管理员处理；本人不能批准或拒绝自己的申请。');
+      return;
+    }
+    let note = '';
+    if (approve) {
+      if (!(await confirmDialog(
+        '批准后将立即执行「' + approvalActionLabel(item) + '」。请先核对申请人、对象和原因。此操作可能不可逆。',
+        { danger: item.action_type === 'delete_member_account', confirmText: '批准并执行' },
+      ))) return;
+    } else {
+      const value = await promptDialog('填写拒绝原因（至少 3 个字）', { placeholder: '说明拒绝原因' });
+      if (!value || value.trim().length < 3) {
+        setMsg('未处理：请填写至少 3 个字的拒绝原因。');
+        return;
+      }
+      note = value.trim();
+    }
+    setBusyKey('approval-' + item.id);
+    const { error } = await supabase.rpc('admin_decide_sensitive_action', {
+      p_request_id: item.id, p_approve: approve, p_note: note,
+    });
+    setBusyKey(null);
+    if (error) {
+      const selfApproval = error.message.toLowerCase().includes('requester cannot approve their own request');
+      setMsg(selfApproval
+        ? '这是你发起的申请，需要由另一位超级管理员处理；本人不能批准或拒绝自己的申请。'
+        : (approve ? '审批执行失败：' : '拒绝申请失败：') + adminErrorMessage(error));
+      return;
+    }
+    setMsg(approve ? '审批通过，操作已由数据库执行。' : '已拒绝该审批申请。');
+    await load(true);
+  }
+
+  // wo55-045 开盒就地处理：写法与 AdminAuthorizedRequests.resolve 一致
+  //（先填备注、再二次确认；新签名不存在时退回旧签名并如实告知备注未存）。
+  async function contactResolve(item: ContactRow, found: boolean) {
+    if (busyKey) return;
+    const note = await promptDialog(found ? '标记为已完成，可留备注（申请人可见的处理说明）：' : '标记为未找到并通知申请人、递补下一位，可留备注：', {
+      placeholder: '备注（可留空）', confirmText: '下一步',
+    });
+    if (note === null) return;
+    const prompt = found ? '确认将这项申请标记为已完成？' : '确认标记为未找到，并通知申请人、递补下一位？';
+    if (!(await confirmDialog(prompt, { danger: !found, confirmText: found ? '确认完成' : '确认未找到' }))) return;
+    setBusyKey('contact-' + item.id);
+    const trimmedNote = note.trim().slice(0, 500) || null;
+    let result = await (supabase as any).rpc('admin_resolve_authorized_request', {
+      p_request_id: item.id, p_found: found, p_note: trimmedNote,
+    });
+    let noteDropped = false;
+    if (result.error && isMissingFunctionError(result.error)) {
+      noteDropped = trimmedNote !== null;
+      result = await (supabase as any).rpc('admin_resolve_authorized_request', {
+        p_request_id: item.id, p_found: found,
+      });
+    }
+    const { data, error } = result;
+    setBusyKey(null);
+    if (error) { setMsg('处理失败：' + adminErrorMessage(error)); return; }
+    setMsg(((data as any)?.message || (found ? '申请已完成。' : '已标记未找到并处理递补。'))
+      + (noteDropped ? '（备注未保存：数据库迁移尚未执行，请执行迁移后重新备注。）' : ''));
+    await load(true);
+  }
+
+  // wo55-046 防护命中就地处理：写法与 AdminSecurityCenter 一致（放行恢复
+  // 走 admin_moderate_content，其余只标记已解决并记审计）。
+  async function hitRestore(hit: HitRow) {
+    if (busyKey || !hit.source_id) return;
+    if (!(await confirmDialog('放行恢复这条内容？恢复后其他同学可以重新看到。', { confirmText: '确认放行' }))) return;
+    setBusyKey('hit-' + hit.id);
+    const { error } = await supabase.rpc('admin_moderate_content', {
+      p_kind: hit.source_kind, p_id: hit.source_id, p_action: 'restore',
+    });
+    setBusyKey(null);
+    if (error) { setMsg('放行失败：' + adminErrorMessage(error)); return; }
+    setMsg('已放行恢复，该条命中记录已标记解决。');
+    await load(true);
+  }
+  async function hitMarkHandled(hit: HitRow) {
+    if (busyKey) return;
+    setBusyKey('hit-' + hit.id);
+    const { error } = await supabase.from('moderation_hits')
+      .update({ resolved_at: new Date().toISOString(), resolved_by: me })
+      .eq('id', hit.id);
+    setBusyKey(null);
+    if (error) { setMsg('标记失败：' + adminErrorMessage(error)); return; }
+    await alog('moderation_hit_handled', { hitId: hit.id, kind: hit.source_kind, action: hit.action });
+    setMsg('已标记为已处理。');
+    await load(true);
+  }
+
+  // wo55-047 被自动藏起的动态就地处理：恢复走 Moderate.restoreModerated
+  // 的 admin_moderate_content，彻底删除走 Moderate.delPost 的双重确认。
+  async function hiddenPostRestore(post: HiddenPostRow) {
+    if (busyKey) return;
+    if (!(await confirmDialog('恢复显示这条内容？恢复后其他同学可以重新看到，相关命中记录会标记为已解决。', { confirmText: '确认恢复' }))) return;
+    setBusyKey('hiddenPost-' + post.id);
+    const { error } = await supabase.rpc('admin_moderate_content', { p_kind: 'post', p_id: String(post.id), p_action: 'restore' });
+    setBusyKey(null);
+    if (error) { setMsg('失败：' + adminErrorMessage(error)); return; }
+    setMsg('已恢复显示。');
+    await load(true);
+  }
+  async function hiddenPostDelete(post: HiddenPostRow) {
+    if (busyKey) return;
+    if (!(await confirmDialog('彻底删除这条帖子？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
+    if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
+    setBusyKey('hiddenPost-' + post.id);
+    const { error } = await supabase.from('posts').delete().eq('id', post.id);
+    setBusyKey(null);
+    if (error) { setMsg('失败：' + adminErrorMessage(error)); return; }
+    await alog('post_delete', { id: post.id });
+    setMsg('帖子已彻底删除。');
+    await load(true);
+  }
+
   async function undoOp(op: RecentOp) {
     if (undoBusyId !== null) return;
     if (!(await confirmDialog(`撤销这条操作？「${opLabel(op)}」将恢复到操作前的状态。`, { confirmText: '确认撤销' }))) return;
@@ -398,10 +667,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       <div style={card}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h3 style={{ ...h3, margin: 0 }}>审核中心</h3>
-          <button className="mini ghost" disabled={loading} onClick={() => { void load(); void loadTodoExtra(); }}>{loading ? '加载中…' : '刷新'}</button>
+          <button className="mini ghost" disabled={loading} onClick={() => { void load(); }}>{loading ? '加载中…' : '刷新'}</button>
         </div>
         <p style={{ ...mut, margin: '6px 0 0' }}>
-          表白、歌声、段位、举报、反馈、申诉的待办都在这里，按提交时间从早到晚排，在一处审完。
+          表白、歌声、段位、举报、反馈、申诉、审批、开盒、防护命中、被藏动态的待办都在这里，按提交时间从早到晚排，在一处审完。
           {counts.all > 0 ? ` 当前共 ${counts.all} 件待办。` : ' 当前没有待办。'}
           已处理的历史仍在各原栏目里查看。
         </p>
@@ -420,38 +689,48 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         )}
       </div>
 
-      {selectedBatchable.length > 0 && (
+      {selectableInView.length > 0 && (
         <div className="rv-batchbar">
-          <span>已选 <strong>{selectedBatchable.length}</strong> 条可批量处理的待办（表白 / 歌声 / 段位 / 举报）</span>
-          <span className="rv-batch-actions">
-            <button className="mini" disabled={batchBusy} onClick={() => void batchDecide(true)}>
-              {batchBusy ? '处理中…' : '批量通过'}
-            </button>
-            <button className="mini ghost" disabled={batchBusy} onClick={() => void batchDecide(false)}>
-              {batchBusy ? '处理中…' : '批量驳回'}
-            </button>
-            <button className="mini ghost" disabled={batchBusy} onClick={() => setSelected(new Set())}>清空选择</button>
+          <span>
+            {selectedBatchable.length + selectedFeedback.length + selectedAppeal.length > 0
+              ? <>已选 <strong>{selectedBatchable.length + selectedFeedback.length + selectedAppeal.length}</strong> 条可批量处理的待办
+                  {selectedBatchable.length > 0 && `（表白 / 歌声 / 段位 / 举报 ${selectedBatchable.length}）`}
+                  {selectedFeedback.length > 0 && `（反馈 ${selectedFeedback.length}）`}
+                  {selectedAppeal.length > 0 && `（申诉 ${selectedAppeal.length}）`}</>
+              : '批量处理：勾选条目，或点「全选本页」/「全选本类」。审批、开盒、防护、藏帖须逐条处理。'}
           </span>
-        </div>
-      )}
-
-      {todoExtra && (todoExtra.approvals + todoExtra.contact_requests + todoExtra.moderation_hits + todoExtra.hidden_posts) > 0 && (
-        <div style={card}>
-          <h3 style={{ ...h3, margin: 0 }}>其他队列</h3>
-          <p style={{ ...mut, margin: '6px 0 0' }}>这几类待办在各自栏目处理，这里汇总计数，点「去处理」直达。</p>
-          <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
-            {([
-              ['approvals', '审批（删号 / 改角色）', 'approvals'],
-              ['contact_requests', '开盒申请（查看联系方式）', 'authorizedRequests'],
-              ['moderation_hits', '防护命中（待复核）', 'security'],
-              ['hidden_posts', '被自动藏起的动态', 'moderate'],
-            ] as [string, string, string][]).filter(([key]) => (todoExtra[key] ?? 0) > 0).map(([key, label, tab]) => (
-              <div key={key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 13.5 }}>{label} <strong style={{ color: '#D97831' }}>{todoExtra[key]}</strong> 件</span>
-                <button className="mini" onClick={() => go(tab)}>去处理</button>
-              </div>
-            ))}
-          </div>
+          <span className="rv-batch-actions">
+            <button className="mini ghost" disabled={batchBusy} onClick={() => selectAllKind()}>{selectAllKindLabel}</button>
+            <button className="mini ghost" disabled={batchBusy} onClick={() => selectAllPage()}>全选本页</button>
+            {selectedBatchable.length > 0 && (
+              <>
+                <button className="mini" disabled={batchBusy} onClick={() => void batchDecide(true)}>
+                  {batchBusy ? '处理中…' : '批量通过'}
+                </button>
+                <button className="mini ghost" disabled={batchBusy} onClick={() => void batchDecide(false)}>
+                  {batchBusy ? '处理中…' : '批量驳回'}
+                </button>
+              </>
+            )}
+            {selectedFeedback.length > 0 && (
+              <button className="mini" disabled={batchBusy} onClick={() => void batchFeedback()}>
+                {batchBusy ? '处理中…' : '批量标记已处理'}
+              </button>
+            )}
+            {selectedAppeal.length > 0 && (
+              <>
+                <button className="mini" disabled={batchBusy} onClick={() => void batchAppeal(true)}>
+                  {batchBusy ? '处理中…' : '批量通过申诉'}
+                </button>
+                <button className="mini ghost" disabled={batchBusy} onClick={() => void batchAppeal(false)}>
+                  {batchBusy ? '处理中…' : '批量驳回申诉'}
+                </button>
+              </>
+            )}
+            {(selectedBatchable.length + selectedFeedback.length + selectedAppeal.length) > 0 && (
+              <button className="mini ghost" disabled={batchBusy} onClick={() => setSelected(new Set())}>清空选择</button>
+            )}
+          </span>
         </div>
       )}
 
@@ -468,7 +747,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
               <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg, borderRadius: 999, padding: '2px 9px' }}>{meta.label}</span>
               <span style={mut}>排队第 {item.pos} 位 · {timeAgo(item.at)}</span>
             </div>
-            {batchable(item) && (
+            {selectable(item) && (
               <label className="admin-moderation-item-select">
                 <input type="checkbox" checked={selected.has(item.key)} onChange={() => toggleSelect(item.key)} />
                 <span>加入批量处理</span>
@@ -618,6 +897,87 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                       {isDiscipline ? '通过并解除限制' : '通过并恢复'}
                     </button>
                     <button className="mini ghost" disabled={busy} onClick={() => void appealDecide(appeal, false)}>驳回</button>
+                  </div>
+                </>
+              );
+            })()}
+
+            {item.kind === 'approval' && (() => {
+              const a = item.row;
+              const expiringSoon = new Date(a.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
+              return (
+                <>
+                  <div style={{ fontSize: 13.5, marginTop: 7 }}>
+                    <b>{approvalActionLabel(a)}</b>
+                    <span style={mut}> · 目标 {a.target_name} · 申请人 {a.requester_name}</span>
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 3 }}>原因：{a.reason}</div>
+                  <div style={mut}>到期：{new Date(a.expires_at).toLocaleString()}{expiringSoon ? '（24 小时内过期，请尽快处理）' : ''}</div>
+                  {a.requester_id === me && <div style={{ ...mut, marginTop: 4 }}>这是你发起的申请，需要由另一位超级管理员处理。</div>}
+                  <div style={rowBtn}>
+                    <button className="mini" disabled={busy || a.requester_id === me} onClick={() => void approvalDecide(a, true)}>
+                      {busy ? '处理中…' : '批准并执行'}
+                    </button>
+                    <button className="mini danger" disabled={busy || a.requester_id === me} onClick={() => void approvalDecide(a, false)}>拒绝申请</button>
+                  </div>
+                </>
+              );
+            })()}
+
+            {item.kind === 'contact' && (() => {
+              const c = item.row;
+              return (
+                <>
+                  <div style={{ fontSize: 13.5, marginTop: 7 }}>
+                    <b>{c.request_type}</b>
+                    <span style={mut}> · {CONTACT_STATUS_LABEL[c.status] ?? c.status} · 申请人 {nameOf(c.profile_id)}{c.contact ? ` · ${c.contact}` : ''}</span>
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 3, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.description}</div>
+                  <div style={mut}>申请日期：{c.request_date}{c.resolution_note ? ` · 处理备注：${c.resolution_note}` : ''}</div>
+                  <div style={rowBtn}>
+                    <button className="mini" disabled={busy} onClick={() => void contactResolve(c, true)}>{busy ? '处理中…' : '标记完成'}</button>
+                    <button className="mini ghost" disabled={busy} onClick={() => void contactResolve(c, false)}>未找到 / 递补</button>
+                  </div>
+                </>
+              );
+            })()}
+
+            {item.kind === 'hit' && (() => {
+              const hit = item.row;
+              const canRestore = (hit.action === 'hidden' || hit.action === 'rate_limited') && !!hit.source_id;
+              return (
+                <>
+                  <div style={{ fontSize: 13.5, marginTop: 7 }}>
+                    <b>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</b>
+                    <span style={mut}> · 待处理</span>
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 3 }}>
+                    {hit.author_id ? nameOf(hit.author_id) : '未知作者'}
+                    {hit.matched_word ? ` · 命中词「${hit.matched_word}」` : ''}
+                    {hit.action === 'rate_limited' ? ' · 连发限流' : ''}
+                  </div>
+                  <div style={rowBtn}>
+                    {canRestore
+                      ? <button className="mini" disabled={busy} onClick={() => void hitRestore(hit)}>{busy ? '处理中…' : '放行恢复'}</button>
+                      : <button className="mini ghost" disabled={busy} onClick={() => void hitMarkHandled(hit)}>{busy ? '处理中…' : '标记已处理'}</button>}
+                  </div>
+                </>
+              );
+            })()}
+
+            {item.kind === 'hiddenPost' && (() => {
+              const p = item.row;
+              return (
+                <>
+                  <div style={{ fontSize: 13.5, marginTop: 7 }}>
+                    <b>{p.section === 'daily' ? '日常' : '动态'}</b> #{p.id}
+                    <span style={mut}> · 作者 {nameOf(p.author_id)}{p.hidden_at ? ` · 藏于 ${timeAgo(p.hidden_at)}` : ''}</span>
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 3, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(p.content || '').slice(0, 200)}</div>
+                  {p.hidden_reason && <div style={{ ...mut, marginTop: 3 }}>被藏原因：{p.hidden_reason}</div>}
+                  <div style={rowBtn}>
+                    <button className="mini" disabled={busy} onClick={() => void hiddenPostRestore(p)}>{busy ? '处理中…' : '恢复显示'}</button>
+                    <button className="mini danger" disabled={busy} onClick={() => void hiddenPostDelete(p)}>彻底删除</button>
                   </div>
                 </>
               );

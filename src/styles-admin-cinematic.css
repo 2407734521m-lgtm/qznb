@@ -78,7 +78,7 @@
 }
 .admin-shell-v3 .admin-content .admin-email-glass .admin-email-panel:before{
   content:"";position:absolute;inset:0 0 auto;height:1px;pointer-events:none;z-index:-1;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),rgba(190,215,255,.35),transparent);
+  background:none;
 }
 .admin-shell-v3 .admin-content .admin-email-glass input:not([type=checkbox]),
 .admin-shell-v3 .admin-content .admin-email-glass textarea{
@@ -99,7 +99,7 @@
 .admin-shell-v3 .admin-content .admin-email-glass textarea::placeholder{color:rgba(207,218,242,.53)}
 .admin-shell-v3 .admin-content .admin-email-glass button{
   min-height:30px;border-radius:999px;
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .admin-shell-v3 .admin-content .admin-email-glass button[disabled]{filter:saturate(.65)}
 .admin-shell-v3 .admin-content .admin-email-glass .admin-email-panel>div[style*="max-height"]{

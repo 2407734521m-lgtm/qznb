@@ -126,8 +126,8 @@
 /* ---------- 弹窗 / 抽屉 ---------- */
 .admin-shell-v3 .admin-modal-overlay {
   background: rgba(15, 23, 42, .45) !important;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: 16px;
   box-sizing: border-box;
   overscroll-behavior: contain;
@@ -147,8 +147,8 @@
 /* ---------- 命令面板（cmdk 外观规格，实现保留） ---------- */
 .admin-shell-v3 .admin-command-overlay {
   background: rgba(15, 23, 42, .45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: 16px;
   box-sizing: border-box;
 }

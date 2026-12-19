@@ -28,6 +28,7 @@
     "@supabase/supabase-js": "^2.119.0",
     "@tanstack/react-virtual": "^3.14.26",
     "@use-gesture/react": "^10.3.1",
+    "@zumer/snapdom": "^3.10.2",
     "cmdk": "^1.1.1",
     "framer-motion": "^14.12.0",
     "glisse": "^1.0.2",
@@ -39,6 +40,7 @@
     "react-router-dom": "^7.18.5",
     "simple-liquid-glass": "^5.7.3",
     "sonner": "^2.0.8",
+    "vanilla-disintegrate": "^1.6.1",
     "vaul": "^1.1.2",
     "wavesurfer.js": "^7.12.12"
   },

@@ -6,6 +6,7 @@ import { fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
 import BackButton from '../components/BackButton';
 import { showUndoToast } from '../components/SwipeToDelete';
+import { disintegrateElement } from '../lib/disintegrate';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 
@@ -27,6 +28,8 @@ export default function MeFavorites() {
   // 首屏骨架只显示一次：切分类会重复拉取，那时列表留在原地不闪骨架。
   const [initialLoading, setInitialLoading] = useState(true);
   const showSkeleton = useDelayedLoading(initialLoading);
+  // 每行外层 motion.div 的节点：粒子动画要抓整行的快照。
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
   // 撤销/提交发生在 toast 的 5 秒窗口里，那时用户可能已切了分类；
   // 用 ref 记当前分类，只在还在同一分类下才动当前列表。
   const tabRef = useRef(tab);
@@ -59,6 +62,8 @@ export default function MeFavorites() {
   useEffect(() => { load(tab); }, [tab, postSection]);
 
   async function unFav(targetId: string) {
+    // 按钮取消收藏：先播粒子，播完（或降级/失败）才走原来的立即删除。
+    await disintegrateElement(rowRefs.current.get(targetId));
     const { error } = await supabase.from('favorites').delete()
       .eq('profile_id', me).eq('target_type', tab).eq('target_id', targetId);
     if (!error) load(tab); else setMsg('取消失败：' + error.message);
@@ -81,25 +86,29 @@ export default function MeFavorites() {
   }
 
   /**
-   * 左滑取消收藏（延迟提交）：先只在界面上拿掉；
-   * 5 秒内点 toast 上的“撤销”就放回原位，不点才真正删 favorites 行。
+   * 左滑取消收藏（延迟提交）：先播粒子，库在动画开始时调 onCommit 把条目
+   * 从界面拿掉并弹出 5 秒撤销 toast；5 秒内点“撤销”就放回原位，
+   * 不点才真正删 favorites 行。数据删除时机与原来完全一致。
    */
   function swipeUnfav(r: any, index: number) {
     const capturedTab = tab;
     const capturedSection = postSection;
-    setItems(prev => prev.filter(item => item.target_id !== r.target_id));
-    showUndoToast({
-      message: '已取消收藏',
-      onUndo: () => {
-        // 已切到别的分类就不原地恢复：那行还在库里，切回来时 load 会重新拉出。
-        if (tabRef.current !== capturedTab) return;
-        if (capturedTab === 'post' && postSectionRef.current !== capturedSection) return;
-        setItems(prev => insertAt(prev, r, index));
-      },
-      onCommit: () => {
-        void commitUnfav(r, capturedTab, capturedSection, index);
-      },
-    });
+    const commit = () => {
+      setItems(prev => prev.filter(item => item.target_id !== r.target_id));
+      showUndoToast({
+        message: '已取消收藏',
+        onUndo: () => {
+          // 已切到别的分类就不原地恢复：那行还在库里，切回来时 load 会重新拉出。
+          if (tabRef.current !== capturedTab) return;
+          if (capturedTab === 'post' && postSectionRef.current !== capturedSection) return;
+          setItems(prev => insertAt(prev, r, index));
+        },
+        onCommit: () => {
+          void commitUnfav(r, capturedTab, capturedSection, index);
+        },
+      });
+    };
+    void disintegrateElement(rowRefs.current.get(r.target_id), { onCommit: commit });
   }
 
   return (
@@ -120,7 +129,8 @@ export default function MeFavorites() {
       {!initialLoading && items.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--mut)', padding: '36px 14px' }}>还没有收藏</div>}
       <MotionConfig reducedMotion="user">
         {items.map((r, index) => (
-          <motion.div key={r.target_id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}>
+          <motion.div key={r.target_id} layout initial={false} transition={{ duration: 0.25, ease: 'easeOut' }}
+            ref={node => { if (node) rowRefs.current.set(r.target_id, node); else rowRefs.current.delete(r.target_id); }}>
             {/* LiquidGlass 第二批：左滑由“滑过即取消”改成“左滑露操作、点取消收藏才执行”，
                 提交仍走 swipeUnfav 的 5 秒撤销窗口。 */}
             <GlassSwipeListRow

@@ -46,6 +46,7 @@ import { findNextChatMediaMessageId } from '../lib/chatPlayback';
 import { formatVoiceDuration, getVoiceCancelProgress, MAX_VOICE_RECORDING_SECONDS, resolveVoiceRecordingFormat } from '../lib/chatVoiceRecording';
 import { parseChatDateOnlyLabel } from '../lib/chatDateSeparator';
 import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentation';
+import { disintegrateElement } from '../lib/disintegrate';
 import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
 import './Chat.polish.css';
 
@@ -2937,6 +2938,10 @@ function ChatInner() {
   async function withdrawMessage(messageId: number) {
     const ok = await confirmDialog('确定撤回这条消息吗？撤回后对话双方都无法再查看原内容。', { confirmText: '确认撤回', danger: true });
     if (!ok) return;
+    // 先播粒子再调撤回 RPC：气泡原地不动，动画播完（或降级/失败）才真撤回；
+    // RPC 失败时气泡还在原位，只报失败，不丢消息。
+    const bubble = document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
+    await disintegrateElement(bubble);
     const { error: deleteError } = await supabase.rpc('delete_chat_message', {
       p_message_id: messageId,
     });

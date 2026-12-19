@@ -393,3 +393,59 @@ SOFTWARE.
     palettes are kept verbatim with transparent canvas backgrounds; off-screen/scroll pause via the shared
     dgLoop gate, reduced-motion renders a single static frame.
 - License: MIT
+
+## Vanilla Disintegrate + SnapDOM — 删除粒子（dust 预设）
+
+- Repository: https://github.com/uvarov-frontend/vanilla-disintegrate
+- Packages: `vanilla-disintegrate@1.6.1` + `@zumer/snapdom@3.10.2`（npm 安装；SnapDOM 为 `vanilla-disintegrate/snapdom` 入口的可选 peer）
+- License verified 2026-12-19 via the npm packages: MIT License (MIT).
+- Local adaptations:
+  - 只取 `dust` 预设（标称 850ms）做删除粒子，不用上游音频（`sound: false`，不拉音频文件）；封装在 `src/lib/disintegrate.ts`，三处落点共用：私信撤回（`src/pages/Chat.tsx`）、我的动态删帖（`src/pages/MePosts.tsx`）、我的收藏取消收藏（`src/pages/MeFavorites.tsx`）。
+  - 只换呈现、不改删除逻辑：列表类用库的 `detach` 回调在动画开始时把条目从界面拿掉并弹出原有的 5 秒撤销 toast，真删库仍走撤销窗口到期提交；私信撤回不传提交回调，气泡原地不动，动画播完再调原有撤回 RPC，失败时气泡还在。
+  - WebGL2 不可用时先退回本站 WAAPI 淡出 + 轻微上浮（只动 opacity/transform），库内另配了淡出快照画布的 fallback 兜底；减弱动效直接提交不播动画；快照失败/超时（2.5s）仍提交，绝不卡住、不黑屏。
+  - 手机（粗指针）取样步长放宽（particleSize 6 + 更紧的渲染预算），批量删除按 40ms 错峰起播，WebGL2 上下文池上限 2 个；列表合拢仍走调用方现有的 framer-motion layout 动画，库的 reflow 与后台快照预备都关掉。
+- License: MIT
+
+MIT License
+
+Copyright (c) 2026 Yury Uvarov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License
+
+Copyright (c) 2025 ZumerLab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

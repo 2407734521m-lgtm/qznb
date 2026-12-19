@@ -63,6 +63,11 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // 缺失的归为「未知设备」，内部键 '__unknown__'）。
   const [deviceFilter, setDeviceFilter] = useState('all');
   const [deviceCounts, setDeviceCounts] = useState<Record<string, number>>({});
+  // wo55-279：下载记录按文件大小分档筛选（<10MB / 10–50MB / >50MB，
+  // 服务端筛选；file_size 单位为字节，空值不进任何一档，只在「全部大小」
+  // 里出现；与状态/日期/成员/歌名/设备筛选叠加）。
+  const [sizeFilter, setSizeFilter] = useState<'all' | 'small' | 'medium' | 'large'>('all');
+  const [sizeCounts, setSizeCounts] = useState<Record<string, number>>({ all: 0, small: 0, medium: 0, large: 0 });
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({ all: 0, success: 0, failed: 0, unavailable: 0 });
@@ -78,7 +83,10 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // wo55-274：再按设备筛选（device_label 精确匹配；未知设备 = device_label
   // 为空或缺失）。cols 供设备分组统计复用同一筛选口径（不含设备筛选本身，
   // 见下方 skipDevice）。
-  const buildQuery = useCallback((status: string, head = false, cols?: string, skipDevice = false) => {
+  // wo55-279：再按文件大小分档筛选（file_size 单位为字节：small <10MB，
+  // medium 10–50MB，large >50MB；空值不进任何一档）；大小分档统计复用
+  // 同一筛选口径（不含大小筛选本身，见下方 skipSize）。
+  const buildQuery = useCallback((status: string, head = false, cols?: string, skipDevice = false, skipSize = false) => {
     let query = supabase.from('music_download_logs').select(cols ?? (head ? 'id' : COLUMNS), { count: 'exact', head });
     if (status !== 'all') query = query.eq('status', status);
     if (dateFrom) query = query.gte('created_at', new Date(dateFrom + 'T00:00:00').toISOString());
@@ -90,8 +98,13 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       if (deviceFilter === '__unknown__') query = query.or('device_label.is.null,device_label.eq.');
       else query = query.eq('device_label', deviceFilter);
     }
+    if (!skipSize && sizeFilter !== 'all') {
+      if (sizeFilter === 'small') query = query.lt('file_size', 10 * 1024 * 1024);
+      else if (sizeFilter === 'medium') query = query.gte('file_size', 10 * 1024 * 1024).lt('file_size', 50 * 1024 * 1024);
+      else query = query.gte('file_size', 50 * 1024 * 1024);
+    }
     return query;
-  }, [dateFrom, dateTo, memberApplied, songApplied, deviceFilter]);
+  }, [dateFrom, dateTo, memberApplied, songApplied, deviceFilter, sizeFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -128,6 +141,20 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       nextDeviceCounts[key] = (nextDeviceCounts[key] ?? 0) + 1;
     });
     setDeviceCounts(nextDeviceCounts);
+    // wo55-279：文件大小分档条数（同一状态/日期/成员/歌名/设备筛选口径下，
+    // 不含大小筛选本身；只取前 1000 条的 file_size 分组统计，见下方提示；
+    // file_size 为空的记录只计入「全部大小」，不进三档）。
+    const { data: sizeData } = await buildQuery(filter, false, 'file_size', false, true).limit(1000);
+    if (!aliveRef.current) return;
+    const nextSizeCounts: Record<string, number> = { all: 0, small: 0, medium: 0, large: 0 };
+    ((sizeData ?? []) as { file_size?: number | null }[]).forEach(r => {
+      nextSizeCounts.all++;
+      if (r.file_size == null) return;
+      if (r.file_size < 10 * 1024 * 1024) nextSizeCounts.small++;
+      else if (r.file_size < 50 * 1024 * 1024) nextSizeCounts.medium++;
+      else nextSizeCounts.large++;
+    });
+    setSizeCounts(nextSizeCounts);
     setLoading(false);
   }, [buildQuery, filter, page]);
 
@@ -163,6 +190,12 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // wo55-274：切设备筛选时回到第 1 页。
   function changeDevice(next: string) {
     setDeviceFilter(next);
+    setPage(0);
+  }
+
+  // wo55-279：切文件大小分档时回到第 1 页。
+  function changeSize(next: 'all' | 'small' | 'medium' | 'large') {
+    setSizeFilter(next);
     setPage(0);
   }
 
@@ -262,7 +295,42 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
             </button>
           ))}
         </div>
-        {total > 1000 && <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>设备条数按当前筛选的前 1000 条统计；总数超过 1000 条时可能不完整。</p>}
+        {/* wo55-279：下载记录按文件大小分档筛选 chips（全部 + 三档，附条数；服务端筛选，与状态/日期/搜索/设备叠加；大小为空的记录不进任何一档）。 */}
+        <div data-wo="wo55-279" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按文件大小筛选下载记录">
+          <button
+            type="button"
+            aria-pressed={sizeFilter === 'all'}
+            onClick={() => changeSize('all')}
+            className={'admin-pro-chip' + (sizeFilter === 'all' ? ' is-active' : '')}
+          >
+            全部大小（{sizeCounts.all}）
+          </button>
+          <button
+            type="button"
+            aria-pressed={sizeFilter === 'small'}
+            onClick={() => changeSize('small')}
+            className={'admin-pro-chip' + (sizeFilter === 'small' ? ' is-active' : '')}
+          >
+            小于 10MB（{sizeCounts.small}）
+          </button>
+          <button
+            type="button"
+            aria-pressed={sizeFilter === 'medium'}
+            onClick={() => changeSize('medium')}
+            className={'admin-pro-chip' + (sizeFilter === 'medium' ? ' is-active' : '')}
+          >
+            10–50MB（{sizeCounts.medium}）
+          </button>
+          <button
+            type="button"
+            aria-pressed={sizeFilter === 'large'}
+            onClick={() => changeSize('large')}
+            className={'admin-pro-chip' + (sizeFilter === 'large' ? ' is-active' : '')}
+          >
+            大于 50MB（{sizeCounts.large}）
+          </button>
+        </div>
+        {total > 1000 && <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>设备与文件大小分档条数均按当前筛选的前 1000 条统计；总数超过 1000 条时可能不完整。</p>}
         <div className="opsx-filter-row">
           <div className="opsx-field">
             <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>开始日期</label>
@@ -297,7 +365,7 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
         <div className="opsx-filter-row">
           <button type="button" className="mini" onClick={applyMemberSearch}>搜索成员</button>
           <button type="button" className="mini" onClick={applySongSearch}>搜索歌名</button>
-          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setSongQuery(''); setSongApplied(''); setDateFrom(''); setDateTo(''); setDeviceFilter('all'); setPage(0); }}>清除筛选</button>
+          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setSongQuery(''); setSongApplied(''); setDateFrom(''); setDateTo(''); setDeviceFilter('all'); setSizeFilter('all'); setPage(0); }}>清除筛选</button>
           <button type="button" className="mini ghost" onClick={() => { setMsg && setMsg(''); void load(); }}>刷新</button>
           <button type="button" className="mini ghost" disabled={exporting} onClick={() => void exportCsv()}>
             {exporting ? '导出中…' : '导出 CSV'}

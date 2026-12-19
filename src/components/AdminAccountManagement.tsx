@@ -842,7 +842,9 @@ export default function AdminAccountManagement({
       // wo55-242 顶替说明：导出成员 JSON 已存在（wo55-065），本项顶替为 CSV
       // 增加「账号 ID」列：追加在末尾，不动原有列顺序；JSON 导出仍不含账号 ID。
       // wo55-261 再加「最后活跃距今天数」列（在「最后活跃」之后）。
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '最近上线', '最后活跃', '最后活跃距今天数', '禁言状态', '备注', '账号 ID'],
+      // wo55-277 再加「禁言剩余时长」列（在「禁言状态」之后）：复用
+      // wo55-241 的 muteRemainingLabel 口径。
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '最近上线', '最后活跃', '最后活跃距今天数', '禁言状态', '禁言剩余时长', '备注', '账号 ID'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -866,6 +868,12 @@ export default function AdminAccountManagement({
         // wo55-134 存本机的那份（localStorage 键 qznb-admin-member-notes）。
         mutedById[account.id]
           ?? (mutedCheckedRef.current.has(account.id) ? '未禁言' : '未核查'),
+        // wo55-277 禁言剩余时长列：禁言中填 muteRemainingLabel 文案（长期 /
+        // 即将到期 / 剩 X 天 X 小时）；禁言中但到期时间还没查到填「未统计」，
+        // 已查过且未禁言填「未禁言」，还没查过的成员如实记「未核查」，不编造。
+        mutedById[account.id]
+          ? (muteRemainingLabel(muteExpiresById[account.id]) || '未统计')
+          : (mutedCheckedRef.current.has(account.id) ? '未禁言' : '未核查'),
         memberNotes[account.id] ?? '',
         account.id,
       ]),
@@ -877,7 +885,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、最后活跃距今天数、禁言状态、备注与账号 ID），不包含邮箱、联系方式。');
+    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、最后活跃距今天数、禁言状态、禁言剩余时长、备注与账号 ID），不包含邮箱、联系方式。');
     void alog('member_export', { count: accounts.length, scope: scope + '_basic_fields' });
   }
 

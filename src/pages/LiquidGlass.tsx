@@ -383,7 +383,7 @@ function SwitchDemo() {
     <div className="lg-col-wide">
       <div className={night ? 'lg-night on' : 'lg-night'}>
         <p>{night ? '夜晚模式' : '白天模式'}</p>
-        <Switch checked={night} onChange={setNight} label="昼夜切换" />
+        <Switch checked={night} onChange={setNight} label="昼夜切换" size="lg" />
       </div>
       <Switch checked={on} onChange={setOn} label="新消息通知" description="有人@我时提醒我" />
       <Switch checked={quiet} onChange={setQuiet} label="上课免打扰" color="#30d158" />
@@ -555,7 +555,7 @@ function SearchDemo() {
     <div className="lg-col-wide">
       <GlassSearch
         label="站内搜索"
-        placeholder="搜动态、成员、文件…"
+        placeholder="搜索动态"
         layers={SEARCH_LAYERS}
         onAction={(item) => setPicked(`${item.label}（${item.description ?? '已选'}）`)}
       />
@@ -674,11 +674,21 @@ function DateReelDemo() {
   const label = useRef(`datereel-${Math.random().toString(36).slice(2)}`).current;
   const [send] = useState(createDateInputController);
   const [value, setValue] = useState<string | null>(null);
+  // 点按激活守卫：上游转盘会截获滚轮与触摸（wheel 一律 preventDefault），
+  // 默认不接手，页面正常滚动；点一下转盘区后再拨动。
+  const [reelActive, setReelActive] = useState(false);
   const when = value ? new Date(value) : null;
   return (
     <div className="lg-col">
       <span id={label} className="lg-sr-only">活动时间</span>
-      <GlassDateReel aria-labelledby={label} controller={send} defaultValue={atDays(1)} minuteStep={5} onValueChange={setValue} />
+      <div className="lg-reel-guard">
+        <GlassDateReel aria-labelledby={label} controller={send} defaultValue={atDays(1)} minuteStep={5} onValueChange={setValue} />
+        {!reelActive && (
+          <button type="button" className="lg-reel-guard-veil" onClick={() => setReelActive(true)} aria-label="点按激活日期转盘">
+            <span className="lg-reel-guard-hint">点一下激活转盘</span>
+          </button>
+        )}
+      </div>
       <div className="lg-row">
         <GlassButton size="sm" material="tinted" className="lg-tint-orange" onClick={() => send.setValue(atDays(0, new Date().getHours() + 1))}>
           一小时后

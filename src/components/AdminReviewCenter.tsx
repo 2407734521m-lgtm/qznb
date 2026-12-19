@@ -183,6 +183,12 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const [names, setNames] = useState<Record<string, string>>({});
   const [loveProfiles, setLoveProfiles] = useState<Record<string, { display_name: string | null; real_name: string | null; username: string }>>({});
   const [filter, setFilter] = useState<'all' | Kind>('all');
+  // wo55-137 举报目标类型筛选：只在当前筛选为举报时出现，从当前举报
+  // 列表的 target_type 值派生；切换种类筛选时回到全部。
+  const [reportTargetFilter, setReportTargetFilter] = useState<string>('all');
+  // wo55-139 待办按等待时长排序：默认最久等待在前（现有 at 升序），
+  // 切到最新在前时整队按 at 降序重排；批量栏与计数不受影响。
+  const [waitSortNewestFirst, setWaitSortNewestFirst] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
@@ -381,9 +387,14 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       ...hits.map((row, i) => ({ kind: 'hit' as const, key: 'hit-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...hiddenPosts.map((row, i) => ({ kind: 'hiddenPost' as const, key: 'hiddenPost-' + row.id, at: row.created_at, pos: i + 1, row })),
     ];
-    all.sort((a, b) => a.at.localeCompare(b.at));
-    return filter === 'all' ? all : all.filter(x => x.kind === filter);
-  }, [love, songs, games, reports, feedbacks, appeals, approvals, contacts, hits, hiddenPosts, filter]);
+    // wo55-139 默认最久等待在前（at 升序），切到最新在前时整队按 at 降序重排。
+    all.sort((a, b) => waitSortNewestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
+    const filtered = filter === 'all' ? all : all.filter(x => x.kind === filter);
+    // wo55-137 只筛举报项：其他种类不受影响。
+    return filter === 'report' && reportTargetFilter !== 'all'
+      ? filtered.filter(x => x.kind === 'report' && x.row.target_type === reportTargetFilter)
+      : filtered;
+  }, [love, songs, games, reports, feedbacks, appeals, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, waitSortNewestFirst]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -391,6 +402,16 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     love: love.length, song: songs.length, game: games.length, report: reports.length, feedback: feedbacks.length, appeal: appeals.length,
     approval: approvals.length, contact: contacts.length, hit: hits.length, hiddenPost: hiddenPosts.length,
   };
+
+  // wo55-137 从当前举报列表派生目标类型及数量，按数量从多到少排。
+  const reportTargetTypes = useMemo(() => {
+    const m = new Map<string, number>();
+    reports.forEach(r => {
+      const t = r.target_type || '（未填）';
+      m.set(t, (m.get(t) ?? 0) + 1);
+    });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [reports]);
 
   const selectedBatchable = items.filter(item => batchable(item) && selected.has(item.key));
   const selectedFeedback = items.filter(item => item.kind === 'feedback' && selected.has(item.key));
@@ -565,6 +586,38 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     } catch {
       setMsg('复制失败：这个浏览器不允许直接复制');
     }
+  }
+
+  // wo55-138 申诉批量导出 CSV（写法照 AdminNotificationCenter wo55-017：
+  // Blob + '\uFEFF' + '\r\n'）：导出当前申诉（appeals）全部字段要点，
+  // 申诉人用现有 nameOf 解析；没有的字段留空，不编造。
+  function exportAppealsCsv() {
+    if (!appeals.length) { setMsg('暂无申诉可导出。'); return; }
+    const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+    const appealStatusLabel = (s: string) => s === 'pending' ? '待处理' : s === 'approved' ? '已通过' : s === 'rejected' ? '已驳回' : s;
+    const lines = [['申诉人', '申诉目标类型', '目标 id', '状态', '提交时间', '申诉理由', '管理回复'].map(escapeCell).join(',')];
+    appeals.forEach(a => {
+      lines.push([
+        nameOf(a.profile_id),
+        APPEAL_TARGET_LABELS[a.target_type] ?? a.target_type,
+        a.target_id,
+        appealStatusLabel(a.status),
+        new Date(a.created_at).toLocaleString(),
+        a.reason ?? '',
+        a.admin_reply ?? '',
+      ].map(escapeCell).join(','));
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'qznb-appeals-' + stamp + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMsg(`已导出 ${appeals.length} 条申诉记录。`);
   }
 
   async function fbSave(f: FbRow, status: string) {
@@ -795,11 +848,42 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => setFilter(k)}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
         </div>
+        {/* wo55-137 举报按目标类型筛选：只在当前筛选为举报时出现，类型与
+            数量从当前举报列表派生；只筛举报项，其他种类不受影响。 */}
+        {filter === 'report' && reportTargetTypes.length > 0 && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ ...mut }}>目标类型：</span>
+            <button type="button" className={'mini' + (reportTargetFilter === 'all' ? '' : ' ghost')} onClick={() => setReportTargetFilter('all')}>
+              {`全部（${reports.length}）`}
+            </button>
+            {reportTargetTypes.map(([t, n]) => (
+              <button key={t} type="button" className={'mini' + (reportTargetFilter === t ? '' : ' ghost')} onClick={() => setReportTargetFilter(t)}>
+                {`${APPEAL_TARGET_LABELS[t] ?? t}（${n}）`}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* wo55-139 待办按等待时长排序切换：默认最久等待在前，点按切到最新在前。 */}
+        <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ ...mut }}>待办排序：</span>
+          <button type="button" className="mini ghost" title="点击切换排序" onClick={() => setWaitSortNewestFirst(v => !v)}>
+            {waitSortNewestFirst ? '最新在前' : '最久等待在前'}
+          </button>
+        </div>
+        {/* wo55-138 申诉批量导出 CSV：导出当前全部申诉；无申诉时禁用。 */}
+        {(filter === 'all' || filter === 'appeal') && (
+          <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="mini ghost" disabled={appeals.length === 0} onClick={exportAppealsCsv}>
+              {`导出申诉 CSV（${appeals.length} 条）`}
+            </button>
+            {appeals.length === 0 && <span style={{ ...mut }}>暂无申诉可导出。</span>}
+          </div>
+        )}
         {filter !== 'all' && (
           <p style={{ ...mut, margin: '8px 0 0' }}>
             只看{KIND_META[filter].label}队列。

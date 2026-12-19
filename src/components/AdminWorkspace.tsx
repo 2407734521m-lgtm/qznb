@@ -202,6 +202,27 @@ type RecordResult = {
   memberQuery?: string;
 };
 
+// wo55-145 命令面板搜索范围：16 类记录分类，与下方 Promise.allSettled 的 17 项
+// 查询一一对应（招聘记录对应申请与职位两项 RPC）；禁用分类的查询不发请求。
+const SEARCH_SCOPES = [
+  { key: 'members', label: '成员记录' },
+  { key: 'posts', label: '动态记录' },
+  { key: 'feedbacks', label: '反馈记录' },
+  { key: 'events', label: '活动记录' },
+  { key: 'workOrders', label: '工单记录' },
+  { key: 'love', label: '表白记录' },
+  { key: 'song', label: '歌声记录' },
+  { key: 'reports', label: '举报记录' },
+  { key: 'board', label: '公告记录' },
+  { key: 'invite', label: '邀请码记录' },
+  { key: 'game', label: '段位记录' },
+  { key: 'logs', label: '日志记录' },
+  { key: 'musicDownloads', label: '音乐下载记录' },
+  { key: 'recruit', label: '招聘记录' },
+  { key: 'quiz', label: '问答记录' },
+  { key: 'approvals', label: '审批记录' },
+] as const;
+
 export default function AdminWorkspace({
   tabs,
   activeTab,
@@ -241,6 +262,22 @@ export default function AdminWorkspace({
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent-searches') || '[]'); return Array.isArray(value) ? value.filter((term): term is string => typeof term === 'string').slice(0, 8) : []; } catch { return []; }
   });
+  // wo55-146：最近搜索词的搜索时间（词→ISO 时间，与最近搜索词分开存；老词没有时间时导出该列留空，不编造）。
+  const [recentSearchTimes, setRecentSearchTimes] = useState<Record<string, string>>(() => {
+    try { const value = JSON.parse(localStorage.getItem('qznb-admin-recent-search-times') || '{}'); return value && typeof value === 'object' ? value as Record<string, string> : {}; } catch { return {}; }
+  });
+  // wo55-145：搜索范围开关（默认全启用；存 qznb-admin-search-scopes，缺失的键按启用计）。
+  const [searchScopes, setSearchScopes] = useState<Record<string, boolean>>(() => {
+    let stored: Record<string, boolean> = {};
+    try {
+      const parsed = JSON.parse(localStorage.getItem('qznb-admin-search-scopes') || '{}');
+      if (parsed && typeof parsed === 'object') stored = parsed as Record<string, boolean>;
+    } catch { /* storage may be disabled */ }
+    const next: Record<string, boolean> = {};
+    SEARCH_SCOPES.forEach(scope => { next[scope.key] = stored[scope.key] !== false; });
+    return next;
+  });
+  const enabledScopeCount = SEARCH_SCOPES.filter(scope => searchScopes[scope.key] !== false).length;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
@@ -391,6 +428,16 @@ export default function AdminWorkspace({
     try { localStorage.setItem('qznb-admin-recent-searches', JSON.stringify(recentSearches)); } catch { /* storage may be disabled */ }
   }, [recentSearches]);
 
+  // wo55-146：最近搜索时间持久化（词→ISO 时间）。
+  useEffect(() => {
+    try { localStorage.setItem('qznb-admin-recent-search-times', JSON.stringify(recentSearchTimes)); } catch { /* storage may be disabled */ }
+  }, [recentSearchTimes]);
+
+  // wo55-145：搜索范围选择持久化。
+  useEffect(() => {
+    try { localStorage.setItem('qznb-admin-search-scopes', JSON.stringify(searchScopes)); } catch { /* storage may be disabled */ }
+  }, [searchScopes]);
+
   useEffect(() => {
     try { localStorage.setItem('qznb-admin-sidebar-collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* storage may be disabled */ }
   }, [sidebarCollapsed]);
@@ -481,30 +528,32 @@ export default function AdminWorkspace({
       }
       const pattern = `%${safe}%`;
       const empty = Promise.resolve({ data: [], error: null });
+      // wo55-145：禁用分类的查询不发请求（对应项直接给空结果，下标与 rows(index) 的映射不变）。
+      const enabled = (scopeKey: string) => searchScopes[scopeKey] !== false;
       void Promise.allSettled([
-        supabase.from('profiles').select('id, display_name, username, role').or(`display_name.ilike.${pattern},username.ilike.${pattern}`).limit(4),
-        supabase.from('posts').select('id, content, created_at, moderation_status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4),
-        supabase.from('feedbacks').select('id, kind, content, status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4),
-        supabase.from('events').select('id, title, event_at').ilike('title', pattern).order('event_at', { ascending: false }).limit(4),
-        isSuper
+        enabled('members') ? supabase.from('profiles').select('id, display_name, username, role').or(`display_name.ilike.${pattern},username.ilike.${pattern}`).limit(4) : empty,
+        enabled('posts') ? supabase.from('posts').select('id, content, created_at, moderation_status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('feedbacks') ? supabase.from('feedbacks').select('id, kind, content, status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('events') ? supabase.from('events').select('id, title, event_at').ilike('title', pattern).order('event_at', { ascending: false }).limit(4) : empty,
+        enabled('workOrders') ? (isSuper
           ? supabase.from('zhi_work_orders').select('id, title, content, status').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4)
-          : empty,
-        supabase.from('love_wall_posts').select('id, content, recipient_name, status').or(`content.ilike.${pattern},recipient_name.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('song_posts').select('id, title, description, status').or(`title.ilike.${pattern},description.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('reports').select('id, reason, target_type, status').or(`reason.ilike.${pattern},target_type.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('board_messages').select('id, title, content').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('invite_codes').select('id, nickname, role, use_count, max_uses').ilike('nickname', pattern).order('created_at', { ascending: false }).limit(4),
-        supabase.from('game_profiles').select('id, game_name, game_uid, rank, status').or(`game_name.ilike.${pattern},game_uid.ilike.${pattern},rank.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('admin_audit_logs').select('id, action, actor, target').or(`action.ilike.${pattern},actor.ilike.${pattern},target.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
-        supabase.from('music_download_logs').select('id, song_name, artist, site_username, status').or(`song_name.ilike.${pattern},artist.ilike.${pattern},site_username.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4),
+          : empty) : empty,
+        enabled('love') ? supabase.from('love_wall_posts').select('id, content, recipient_name, status').or(`content.ilike.${pattern},recipient_name.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('song') ? supabase.from('song_posts').select('id, title, description, status').or(`title.ilike.${pattern},description.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('reports') ? supabase.from('reports').select('id, reason, target_type, status').or(`reason.ilike.${pattern},target_type.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('board') ? supabase.from('board_messages').select('id, title, content').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('invite') ? supabase.from('invite_codes').select('id, nickname, role, use_count, max_uses').ilike('nickname', pattern).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('game') ? supabase.from('game_profiles').select('id, game_name, game_uid, rank, status').or(`game_name.ilike.${pattern},game_uid.ilike.${pattern},rank.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('logs') ? supabase.from('admin_audit_logs').select('id, action, actor, target').or(`action.ilike.${pattern},actor.ilike.${pattern},target.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('musicDownloads') ? supabase.from('music_download_logs').select('id, song_name, artist, site_username, status').or(`song_name.ilike.${pattern},artist.ilike.${pattern},site_username.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
         // 招聘两张表不对管理员直接开放读：申请与职位一律走管理端同款
         // SECURITY DEFINER 列表 RPC，拿到列表后再在前端按同一清洗词过滤。
-        isSuper ? supabase.rpc('admin_list_recruit_applications', { p_limit: 100 }) : empty,
-        isSuper ? supabase.rpc('admin_list_recruit_positions') : empty,
+        enabled('recruit') ? (isSuper ? supabase.rpc('admin_list_recruit_applications', { p_limit: 100 }) : empty) : empty,
+        enabled('recruit') ? (isSuper ? supabase.rpc('admin_list_recruit_positions') : empty) : empty,
         // 问答表不对任何角色直接开放读：走超管专属列表 RPC，前端过滤。
-        isSuper ? supabase.rpc('couple_quiz_admin_list', { p_limit: 50 }) : empty,
+        enabled('quiz') ? (isSuper ? supabase.rpc('couple_quiz_admin_list', { p_limit: 50 }) : empty) : empty,
         // 审批表在 admin_private 下不对前端开放：走超管专属列表 RPC，前端过滤。
-        isSuper ? supabase.rpc('admin_sensitive_action_requests') : empty,
+        enabled('approvals') ? (isSuper ? supabase.rpc('admin_sensitive_action_requests') : empty) : empty,
       ]).then(results => {
         if (!alive) return;
         const rows = <T,>(index: number): T[] => {
@@ -653,7 +702,7 @@ export default function AdminWorkspace({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [paletteOpen, query, isSuper]);
+  }, [paletteOpen, query, isSuper, searchScopes]);
 
   useEffect(() => {
     const activeGroup = groupFor(activeTab);
@@ -791,16 +840,64 @@ export default function AdminWorkspace({
 
   // wo55-112：记一条最近搜索（去重、最新在前、最多 8 条；不足 2 字不记，
   // 与记录搜索的触发口径一致）。只在用户执行搜索时调用，不在输入时记。
+  // wo55-146：记搜索词时同步记下搜索时间（词→ISO 时间），供搜索历史导出用。
   function recordRecentSearch(term: string) {
     const value = term.trim();
     if (value.length < 2) return;
     setRecentSearches(previous => [value, ...previous.filter(item => item !== value)].slice(0, 8));
+    setRecentSearchTimes(previous => ({ ...previous, [value]: new Date().toISOString() }));
   }
 
   // wo55-113：清空最近搜索（站内确认；只清搜索记录，不动最近访问）。
+  // wo55-146：清空时一并清除搜索时间记录，两者保持同步。
   async function clearRecentSearches() {
     if (!(await confirmDialog('确定要清空最近搜索吗？只清除搜索记录，不影响最近访问。', { confirmText: '清空' }))) return;
     setRecentSearches([]);
+    setRecentSearchTimes({});
+  }
+
+  // wo55-146：导出最近搜索历史 CSV（搜索词 + 搜索时间；老词没有时间时该列留空，不编造）。
+  function exportRecentSearchesCsv() {
+    if (!recentSearches.length) return;
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['搜索词', '搜索时间'].map(csvCell).join(','),
+      ...recentSearches.map(term => [
+        term,
+        recentSearchTimes[term] ? new Date(recentSearchTimes[term]).toLocaleString() : '',
+      ].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `最近搜索历史-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // wo55-150：导出当前命令面板搜索结果 CSV（分类、标题、说明、目标页签；目标页签取 tabs 里的页签名）。
+  function exportRecordResultsCsv() {
+    if (!recordResults.length) return;
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const tabLabel = (tab: string) => tabs.find(item => item[0] === tab)?.[1] ?? tab;
+    const lines = [
+      ['分类', '标题', '说明', '目标页签'].map(csvCell).join(','),
+      ...recordResults.map(item => [item.group, item.label, item.description, tabLabel(item.tab)].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `搜索结果-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function choose(id: string) {
@@ -1229,18 +1326,46 @@ export default function AdminWorkspace({
             <p style={{ margin: 0, padding: '8px 16px 0', fontSize: 12, color: '#7a6a55' }}>
               / 搜索 · Ctrl/⌘ K 搜索 · g 字母跳页 · Alt+数字开收藏 · ? 帮助
             </p>
-            {/* wo55-112/113：最近搜索 chips（点一个词即重新执行该搜索）+ 一键清空。 */}
-            {recentSearches.length > 0 && (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="最近搜索">
-                <span style={{ fontSize: 12, color: '#7a6a55' }}>最近搜索</span>
-                {recentSearches.map(term => (
-                  <button key={term} type="button" className="admin-pro-chip"
-                    onClick={() => { setQuery(term); setActiveIndex(0); commandInput.current?.focus(); }}>{term}</button>
-                ))}
+            {/* wo55-145 搜索范围开关：按记录分类点选启用/禁用，禁用分类的查询不发请求；选择存 localStorage，默认全启用。 */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="搜索范围">
+              <span style={{ fontSize: 12, color: '#7a6a55' }}>搜索范围：已启用 {enabledScopeCount} / {SEARCH_SCOPES.length} 类</span>
+              {SEARCH_SCOPES.map(scope => (
+                <button key={scope.key} type="button"
+                  className={['admin-pro-chip', searchScopes[scope.key] !== false ? 'is-active' : ''].join(' ')}
+                  aria-pressed={searchScopes[scope.key] !== false}
+                  onClick={() => setSearchScopes(previous => ({ ...previous, [scope.key]: !(previous[scope.key] !== false) }))}
+                  title={searchScopes[scope.key] !== false ? `点按禁用${scope.label}搜索` : `点按启用${scope.label}搜索`}>
+                  {scope.label}
+                </button>
+              ))}
+            </div>
+            {/* wo55-112/113：最近搜索 chips（点一个词即重新执行该搜索）+ 一键清空。
+                wo55-146：最近搜索区加「导出搜索历史 CSV」；无历史时按钮禁用并提示。 */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="最近搜索">
+              <span style={{ fontSize: 12, color: '#7a6a55' }}>最近搜索</span>
+              {recentSearches.length === 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>暂无最近搜索</span>}
+              {recentSearches.map(term => (
+                <button key={term} type="button" className="admin-pro-chip"
+                  onClick={() => { setQuery(term); setActiveIndex(0); commandInput.current?.focus(); }}>{term}</button>
+              ))}
+              {recentSearches.length > 0 && (
                 <button type="button" className="mini ghost" onClick={() => void clearRecentSearches()}>清空</button>
-              </div>
-            )}
+              )}
+              <button type="button" className="mini ghost" disabled={!recentSearches.length} onClick={exportRecentSearchesCsv}
+                title={recentSearches.length ? '导出最近搜索词与搜索时间为 CSV' : '暂无搜索历史可导出'}>导出搜索历史 CSV</button>
+            </div>
             <div className="admin-command-results">
+              {/* wo55-150 搜索结果导出 CSV：导出当前 recordResults（分类、标题、说明、目标页签）；无结果时禁用并提示。 */}
+              {query.trim().length >= 2 && (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="mini ghost" disabled={!recordResults.length}
+                    onClick={exportRecordResultsCsv}
+                    title={recordResults.length ? '导出当前搜索结果为 CSV' : '暂无搜索结果可导出'}>
+                    导出搜索结果 CSV{recordResults.length ? `（${recordResults.length} 条）` : ''}
+                  </button>
+                  {!recordSearching && recordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {recordResults.length} 条记录</span>}
+                </div>
+              )}
               {commandActions.map((item, index) => (
                 <button type="button" key={item.id}
                   className={['admin-command-result', index === activeIndex ? 'is-active' : ''].join(' ')}

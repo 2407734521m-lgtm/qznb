@@ -108,6 +108,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [customTo, setCustomTo] = useState('');
   // wo55-166 通知正文全文搜索：只按正文关键词过滤（与上方通用搜索分开，后者还搜标题/成员/ID）。
   const [bodyQuery, setBodyQuery] = useState('');
+  // wo55-179 只看有链接的通知：打开时只显示 link 字段非空的通知。
+  const [onlyWithLink, setOnlyWithLink] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -186,6 +188,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     });
     return { byType: next, unknown };
   }, [rows]);
+
+  // wo55-179 有链接的通知条数（link 字段非空）。
+  const linkedCount = useMemo(() => rows.filter(n => (n.link || '').trim()).length, [rows]);
 
   // wo55-026 今日新增数（按本地日期零点起算，与日期筛选同一口径）。
   const todayCount = useMemo(() => {
@@ -311,6 +316,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       if (unreadOnly && n.is_read) return false;
       // wo55-114：仅管理员发送（群发 notice + 管理员私信 admin_message）。
       if (adminOnly && n.type !== 'notice' && n.type !== 'admin_message') return false;
+      // wo55-179 只看有链接的通知：link 字段非空才显示。
+      if (onlyWithLink && !(n.link || '').trim()) return false;
       if (typeFilter !== 'all') {
         if (typeFilter === '__unknown__') {
           if (n.type && n.type in typeLabels) return false;
@@ -338,7 +345,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink]);
 
   // wo55-147 收件人选项：已加入成员（people）与当前通知里出现过的收件人取并集，显示姓名，按姓名排序。
   const recipientOptions = useMemo(() => {
@@ -362,7 +369,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
   // wo55-016 切换筛选或排序后回到第 1 页。
   // wo55-165/166：自定义日期范围与正文搜索变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery]);
+  // wo55-179：只看有链接的通知开关变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -373,9 +381,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   }, [shown, pageSize, currentPage]);
 
   // wo55-017 导出当前筛选结果为 CSV：时间、类型、标题、接收成员、已读状态。
+  // wo55-180：再加「链接」列（link 字段，无链接留空）。
   function exportCsv() {
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-    const lines = [['时间', '类型', '标题', '接收成员', '已读状态'].map(escapeCell).join(',')];
+    const lines = [['时间', '类型', '标题', '接收成员', '已读状态', '链接'].map(escapeCell).join(',')];
     shown.forEach(n => {
       const p = profiles[n.profile_id];
       lines.push([
@@ -384,6 +393,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         n.title || '（无标题）',
         p?.display_name || p?.real_name || p?.username || n.profile_id || '未知',
         n.is_read ? '已读' : '未读',
+        n.link || '',
       ].map(escapeCell).join(','));
     });
     const today = new Date();
@@ -642,6 +652,17 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           只看未读
           <span className="admin-pro-status-pill is-warning">{counts.unread} 条未读</span>
         </label>
+        {/* wo55-179 只看有链接的通知开关 + 符合条数：只显示 link 字段非空的通知。 */}
+        <label data-wo="wo55-179" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={onlyWithLink}
+            onChange={e => setOnlyWithLink(e.target.checked)}
+            aria-label="只看有链接的通知"
+          />
+          只看有链接的通知
+          <span className="admin-pro-status-pill is-warning">{linkedCount} 条有链接</span>
+        </label>
       </div>
       {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">
@@ -685,14 +706,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         {customRangeOpen && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>创建时间在区间内：{customFrom ? formatShanghai(customFrom) : '未设起点'} 至 {customTo ? formatShanghai(customTo) : '未设终点'}</span>}
       </div>
       {customRangeOpen && (
-        <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+        <div data-wo="wo55-169" style={{ display: 'grid', gap: 10, marginTop: 8 }}>
           <div>
             <div style={{ fontSize: 12.5, marginBottom: 6 }}>起始日期</div>
-            <AdminDateTimePicker value={customFrom || new Date().toISOString()} onChange={setCustomFrom} />
+            <AdminDateTimePicker value={customFrom || new Date().toISOString()} onChange={setCustomFrom} hint="range" />
           </div>
           <div>
             <div style={{ fontSize: 12.5, marginBottom: 6 }}>结束日期</div>
-            <AdminDateTimePicker value={customTo || new Date().toISOString()} onChange={setCustomTo} />
+            <AdminDateTimePicker value={customTo || new Date().toISOString()} onChange={setCustomTo} hint="range" />
           </div>
           <div>
             <button type="button" className="mini ghost" onClick={() => { setCustomRangeOpen(false); setCustomFrom(''); setCustomTo(''); }}>清除自定义日期范围</button>
@@ -721,7 +742,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         ] as const).map(([v, label]) => <button key={String(v)} type="button"
           className={['admin-pro-chip', pageSize === v ? 'is-active' : ''].join(' ')}
           aria-pressed={pageSize === v} onClick={() => setPageSize(v)}>{label}</button>)}
-        <button type="button" className="mini ghost" onClick={exportCsv} disabled={!shown.length}>导出 CSV（{shown.length} 条）</button>
+        <button type="button" className="mini ghost" data-wo="wo55-180" onClick={exportCsv} disabled={!shown.length}>导出 CSV（{shown.length} 条）</button>
         <button type="button" className="mini ghost" onClick={toggleExpandAll} disabled={!pagedBodyIds.length}>{allBodyExpanded ? '收起全部' : '展开全部正文'}</button>
         <button type="button" className="mini ghost" onClick={archiveAllRead} disabled={!shown.some(n => n.is_read)}>批量归档已读</button>
         {/* wo55-131 一键全部标记已读：对当前筛选结果里的未读通知逐条标记，完成后报成功/失败数。 */}

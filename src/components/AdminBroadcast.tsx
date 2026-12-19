@@ -296,6 +296,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-158 按发送人筛选：'all'、发送者 profile id 或 '__unknown__'（无
   // created_by 的旧记录）；发送人显示名在 load 里按 created_by 批量查 profiles。
   const [senderFilter, setSenderFilter] = useState('all');
+  // wo55-176 广播历史按状态筛选：'all' | 'active'（已生效）| 'scheduled'
+  //（待发送）| 'revoked'（已撤回）；分类见 historyStatusOf，导出 CSV 以它为准。
+  const [historyStatus, setHistoryStatus] = useState<'all' | 'active' | 'scheduled' | 'revoked'>('all');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
@@ -657,9 +660,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setMsg('草稿已删除');
   }
 
+  // wo55-178 清空全部草稿：站内二次确认，只清本机 localStorage 里的草稿，
+  // 不动已发布公告；清完同时关掉正在设定的草稿定时面板。
+  async function clearAllDrafts() {
+    if (!drafts.length) { setMsg('草稿箱已经是空的。'); return; }
+    const ok = await confirmDialog(`清空草稿箱里的全部 ${drafts.length} 份草稿？只删本机草稿，已发布的公告不受影响，删掉后不能恢复。`, { confirmText: '清空全部草稿', danger: true });
+    if (!ok) return;
+    const n = drafts.length;
+    setDrafts([]);
+    persistBroadcastDrafts([]);
+    setDraftScheduleId(null);
+    setMsg(`已清空草稿箱（${n} 份草稿）。`);
+  }
+
   // wo55-123/124 广播历史前端过滤：类型 + 标题关键词；导出 CSV 也以它为准。
   // wo55-158：再按真实发送人（created_by）过滤，'__unknown__' 只看无发送人的旧记录。
-  const filteredHistoryList = useMemo(() => {
+  const preStatusHistoryList = useMemo(() => {
     const q = historyTitleQuery.trim().toLocaleLowerCase();
     return list.filter(row =>
       (historyKind === 'all' || row.kind === historyKind)
@@ -667,6 +683,21 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       && (senderFilter === 'all'
         || (senderFilter === '__unknown__' ? !row.created_by : row.created_by === senderFilter)));
   }, [list, historyKind, historyTitleQuery, senderFilter]);
+
+  // wo55-176 各状态条数（按类型/标题/发送人筛选后的列表算，与筛选项显示一致）。
+  const historyStatusCounts = useMemo(() => {
+    const counts = { all: preStatusHistoryList.length, active: 0, scheduled: 0, revoked: 0 };
+    preStatusHistoryList.forEach(row => { counts[historyStatusOf(row)] += 1; });
+    return counts;
+  }, [preStatusHistoryList]);
+
+  // wo55-176 广播历史按状态筛选：已撤回 = revoked；待发送复用 wo55-086
+  // 的 isScheduled（starts_at 在未来且未撤回）；已生效 = 已过发布时间且
+  // 未撤回（starts_at 为空或已过；已过期但未撤回的也算已生效）。
+  const filteredHistoryList = useMemo(() => {
+    if (historyStatus === 'all') return preStatusHistoryList;
+    return preStatusHistoryList.filter(row => historyStatusOf(row) === historyStatus);
+  }, [preStatusHistoryList, historyStatus]);
 
   // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
   // 无 created_by 的旧记录单列「未知发送人」。
@@ -1097,6 +1128,30 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     }
   }
 
+  // wo55-177 复制单条广播的标题 + 正文：写法复用 AdminNotificationCenter
+  // wo55-018（剪贴板不可用时用临时文本域兜底），复制成功给轻提示。
+  async function copyBroadcastText(row: BroadcastRow) {
+    const text = (row.title || '（无标题）') + (row.body ? '\n' + row.body : '');
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('已复制该条广播的标题与正文。');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制该条广播的标题与正文。');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
   function openPreview() {
     setPvVote('');
     setPvForm('');
@@ -1136,6 +1191,15 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-086 待发布判定：starts_at 在未来且未撤回。
   function isScheduled(row: BroadcastRow): boolean {
     return !row.revoked && !!row.starts_at && new Date(row.starts_at).getTime() > nowMs;
+  }
+
+  // wo55-176 广播历史状态分类（供状态筛选与条数统计）：已撤回 = revoked；
+  // 待发送 = isScheduled（starts_at 在未来且未撤回）；其余未撤回的都算
+  // 已生效（starts_at 为空或已过发布时间；已过期但未撤回的也在这里）。
+  function historyStatusOf(row: BroadcastRow): 'active' | 'scheduled' | 'revoked' {
+    if (row.revoked) return 'revoked';
+    if (isScheduled(row)) return 'scheduled';
+    return 'active';
   }
 
   // wo55-103 可批量撤回：进行中/待发布（未撤回且未过期）才生效，其余跳过。
@@ -1293,12 +1357,17 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       <div className="admin-pro-panel" style={{ marginTop: 12 }}>
         <div className="admin-pro-panel-head">
           <div>
-            <h3 className="admin-pro-panel-title">公告草稿箱</h3>
+            {/* wo55-178 草稿箱标题旁显示草稿数量徽标（如「草稿箱（3）」）。 */}
+            <h3 className="admin-pro-panel-title" data-wo="wo55-178">公告草稿箱{drafts.length > 0 ? `（${drafts.length}）` : ''}</h3>
             <p className="admin-pro-panel-sub">
               正在编辑还没发布的公告可以先存为草稿（只存在这台设备的浏览器里）。恢复会把类型、标题、正文、按钮文字、可见范围、样式和投票选项填回下面的发布表单。
             </p>
           </div>
-          <span className="admin-pro-panel-count">共 {drafts.length} 份草稿</span>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span className="admin-pro-panel-count">共 {drafts.length} 份草稿</span>
+            {/* wo55-178 清空全部草稿：站内二次确认，只清本机草稿，不动已发布公告。 */}
+            <button type="button" className="mini ghost" data-wo="wo55-178" disabled={drafts.length === 0} onClick={() => void clearAllDrafts()}>清空全部草稿</button>
+          </span>
         </div>
         {drafts.length === 0 ? (
           <p className="admin-pro-empty" style={{ margin: 0 }}>还没有草稿。在下面把公告填好，点「存为草稿」即可。</p>
@@ -1568,9 +1637,27 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             title="按发送人筛选"
             buttonStyle={SHEET_BTN}
           />
+          {/* wo55-176 广播历史按状态筛选：全部 / 已生效 / 待发送 / 已撤回；
+              待发送复用 wo55-086 的判定（starts_at 在未来且未撤回），已生效
+              = 已过发布时间且未撤回；条数按当前其他筛选后的列表算。 */}
+          <span data-wo="wo55-176">
+            <OptionSheet
+              value={historyStatus}
+              options={[
+                { value: 'all', label: `全部状态（${historyStatusCounts.all}）` },
+                { value: 'active', label: `已生效（${historyStatusCounts.active}）` },
+                { value: 'scheduled', label: `待发送（${historyStatusCounts.scheduled}）` },
+                { value: 'revoked', label: `已撤回（${historyStatusCounts.revoked}）` },
+              ]}
+              onChange={v => setHistoryStatus(v as 'all' | 'active' | 'scheduled' | 'revoked')}
+              buttonText={historyStatus === 'all' ? '状态：全部' : historyStatus === 'active' ? `状态：已生效（${historyStatusCounts.active}）` : historyStatus === 'scheduled' ? `状态：待发送（${historyStatusCounts.scheduled}）` : `状态：已撤回（${historyStatusCounts.revoked}）`}
+              title="按状态筛选"
+              buttonStyle={SHEET_BTN}
+            />
+          </span>
           <button type="button" className="mini ghost" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
-          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all') && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); }}>清除筛选</button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}
@@ -1659,6 +1746,9 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               )}
               {/* wo55-141 复制为草稿：标题/正文/类型填回上方编辑器，不自动发布、不写库。 */}
               <button type="button" className="mini ghost" onClick={() => copyAsDraft(row)}>复制为草稿</button>
+              {/* wo55-177 复制标题+正文：标题与正文拼成纯文本进剪贴板，剪贴板
+                  不可用时用临时文本域兜底（复用 wo55-018 写法），成功给轻提示。 */}
+              <button type="button" className="mini ghost" data-wo="wo55-177" onClick={() => void copyBroadcastText(row)}>复制标题+正文</button>
               {!row.revoked && row.kind !== 'refresh' && (
                 <button type="button" className="mini ghost" onClick={() => void poke(row, null)}>催办</button>
               )}

@@ -91,6 +91,8 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
   const [busyKey, setBusyKey] = useState('');
   // wo55-106~108 报名批量签到/取消签到 + 状态筛选。
   const [selectedSignups, setSelectedSignups] = useState<string[]>([]);
+  // wo55-186：只看未开始开关（只显示 event_at 在未来的活动；不改报名名单展开状态 openId）。
+  const [onlyUpcoming, setOnlyUpcoming] = useState(false);
   const [signupFilter, setSignupFilter] = useState<SignupFilterKey>('all');
   const [signupBatchBusy, setSignupBatchBusy] = useState(false);
   const [signupBatchResult, setSignupBatchResult] = useState<{
@@ -313,7 +315,11 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
 
   const upcomingCount = list.filter(e => { const end = eventEnd(e); return end && new Date(end).getTime() > Date.now(); }).length;
   const pastCount = list.filter(e => { const end = eventEnd(e); return end && new Date(end).getTime() <= Date.now(); }).length;
-  const rows: EventRow[] = list.map(e => ({ ...e, statusKey: eventStatusKey(e) }));
+  // wo55-186：未开始活动计数（event_at 在未来；event_at 为空的活动不算未开始，
+  // 与开关的过滤口径一致）。开关只过滤列表展示，不动 openId（报名名单展开状态）。
+  const notStartedCount = list.filter(e => e.event_at && new Date(e.event_at).getTime() > Date.now()).length;
+  const visibleList = onlyUpcoming ? list.filter(e => e.event_at && new Date(e.event_at).getTime() > Date.now()) : list;
+  const rows: EventRow[] = visibleList.map(e => ({ ...e, statusKey: eventStatusKey(e) }));
   const openEvent = openId != null ? list.find(e => e.id === openId) ?? null : null;
   const openData = openId != null ? signupData[openId] : undefined;
   // wo55-108 报名名单按状态筛选后的行（筛选只影响展示，不改数据）。
@@ -361,6 +367,15 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
             <p className="admin-pro-panel-sub">点“报名名单”展开签到与名额 / 结束时间编辑；删除会连报名数据一起删，需二次确认。</p>
           </div>
           <span className="admin-pro-panel-count">共 {list.length} 个</span>
+        </div>
+        {/* wo55-186：只看未开始开关（只显示 event_at 在未来的活动；开关旁显示
+            未开始活动计数）。切换只过滤列表，不改报名名单展开状态。 */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-186">
+          <button type="button" className={onlyUpcoming ? 'mini' : 'mini ghost'} aria-pressed={onlyUpcoming}
+            onClick={() => setOnlyUpcoming(v => !v)} title={onlyUpcoming ? '点按恢复看全部活动' : '点按只看未开始的活动'}>
+            {onlyUpcoming ? '✓ 只看未开始' : '只看未开始'}
+          </button>
+          <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>未开始 {notStartedCount} 个</span>
         </div>
 
         <AdminProTable<EventRow>

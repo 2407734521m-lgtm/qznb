@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { mut, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import OptionSheet from './OptionSheet';
 import AdminProTable from './admin-pro/AdminProTable';
 import AdminStatCard from './admin-pro/AdminStatCard';
 
@@ -53,6 +54,9 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected' | 'expired' | 'all'>('pending');
+  // wo55-185：按申请人筛选（站内 OptionSheet；'' = 全部申请人），与
+  // 上面 filter 状态筛选叠加生效。
+  const [applicantFilter, setApplicantFilter] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -95,8 +99,25 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     [me],
   );
 
+  // wo55-185：申请人选项从当前 rows 派生（按 requester_id 去重）；
+  // 显示申请人名，取不到用 ID 前 8 位；括号里是该申请人的申请数。
+  const applicantOptions = useMemo(() => {
+    const byId = new Map<string, { name: string; count: number }>();
+    rows.forEach(item => {
+      const entry = byId.get(item.requester_id) ?? { name: item.requester_name?.trim() || item.requester_id.slice(0, 8), count: 0 };
+      entry.count++;
+      byId.set(item.requester_id, entry);
+    });
+    return [
+      { value: '', label: `全部申请人（${rows.length} 项）` },
+      ...[...byId.entries()].map(([id, entry]) => ({ value: id, label: `${entry.name}（${entry.count} 项）` })),
+    ];
+  }, [rows]);
+
   const visible = useMemo(() => {
-    const list = filter === 'all' ? [...rows] : rows.filter(item => item.status === filter);
+    // wo55-185：申请人筛选与状态筛选叠加（先按申请人、再按状态）。
+    const byApplicant = applicantFilter ? rows.filter(item => item.requester_id === applicantFilter) : [...rows];
+    const list = filter === 'all' ? byApplicant : byApplicant.filter(item => item.status === filter);
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
     list.sort((a, b) => {
@@ -107,7 +128,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
     return list;
-  }, [rows, filter, isActionableForMe]);
+  }, [rows, filter, applicantFilter, isActionableForMe]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -181,6 +202,18 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       </section>
 
       <section className="admin-pro-panel" style={{ marginBottom: 12 }}>
+        {/* wo55-185：按申请人筛选（OptionSheet，从当前 rows 派生选项）；
+            与上方状态卡的状态筛选叠加生效。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-185">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>按申请人筛选：</span>
+          <OptionSheet title="按申请人筛选" value={applicantFilter} options={applicantOptions}
+            onChange={setApplicantFilter}
+            buttonText={applicantOptions.find(o => o.value === applicantFilter)?.label ?? '全部申请人'}
+            buttonStyle={{ minHeight: 36 }} />
+          {applicantFilter !== '' && (
+            <button type="button" className="mini ghost" onClick={() => setApplicantFilter('')}>恢复全部申请人</button>
+          )}
+        </div>
         {loading && rows.length === 0 ? <p style={mut}>正在读取审批记录…</p> : (
           <AdminProTable<ApprovalRequest>
             columns={[
@@ -234,7 +267,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
           />
         )}

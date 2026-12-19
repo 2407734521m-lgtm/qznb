@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { getSignedUrls, useSignedUrl } from '../lib/media';
 import { card, h3, mut, rowBtn, alog, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
+import OptionSheet from './OptionSheet';
 import { isMissingFunctionError } from '../lib/dbColumns';
 import type { Database } from '../lib/database.types';
 
@@ -198,6 +199,13 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // wo55-139 待办按等待时长排序：默认最久等待在前（现有 at 升序），
   // 切到最新在前时整队按 at 降序重排；批量栏与计数不受影响。
   const [waitSortNewestFirst, setWaitSortNewestFirst] = useState(false);
+  // wo55-173 只看超期待办：只显示等待超过 24 小时的待办（按 at 字段算
+  // 等待时长）；本页没有分页逻辑（各队列各取 100 条直接全列），切换时无
+  // 页码可回，第 1 页的要求不适用。
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  // wo55-175 按举报人/申请人筛选：'all'、人员 id，或 '__unknown__'（无
+  // 举报人的匿名举报）；只在举报/申诉视图出现，换种类筛选时回到全部。
+  const [personFilter, setPersonFilter] = useState('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
@@ -429,7 +437,23 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     rejected: handledAppeals.filter(a => a.status === 'rejected').length,
   }), [appeals, handledAppeals]);
 
-  const items = useMemo<Item[]>(() => {
+  // wo55-173/174 等待时长（小时）：按 at 到现在的小时数取整；未满 1 小
+  // 时为 0；超过 24 小时即超期。
+  function waitHours(at: string): number {
+    return Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 3600000));
+  }
+  function isOverdueItem(item: Item): boolean {
+    return waitHours(item.at) >= 24;
+  }
+  // wo55-175 人员显示名：names 里查到的显示名优先，取不到用 ID 前 8 位。
+  function personDisplayName(id: string): string {
+    const n = names[id];
+    return n && n !== '…' ? n : id.slice(0, 8);
+  }
+
+  // wo55-173 超期过滤前的基础列表（wo55-175 的人员筛选也在这里做，
+  // 与 wo55-137 目标类型筛选同口径：只筛对应种类，其他种类不受影响）。
+  const preOverdueItems = useMemo<Item[]>(() => {
     const all: Item[] = [
       ...love.map((row, i) => ({ kind: 'love' as const, key: 'love-' + row.id, at: row.created_at, pos: i + 1, row })),
       ...songs.map((row, i) => ({ kind: 'song' as const, key: 'song-' + row.id, at: row.created_at, pos: i + 1, row })),
@@ -446,10 +470,24 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     all.sort((a, b) => waitSortNewestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
     const filtered = filter === 'all' ? all : all.filter(x => x.kind === filter);
     // wo55-137 只筛举报项：其他种类不受影响。
-    return filter === 'report' && reportTargetFilter !== 'all'
+    const byTarget = filter === 'report' && reportTargetFilter !== 'all'
       ? filtered.filter(x => x.kind === 'report' && x.row.target_type === reportTargetFilter)
       : filtered;
-  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, waitSortNewestFirst]);
+    // wo55-175 只筛对应种类：举报按 reporter_id、申诉按 profile_id；
+    // '__unknown__' 只看无举报人（reporter_id 为空）的匿名举报。
+    if (filter === 'report' && personFilter !== 'all') {
+      return byTarget.filter(x => x.kind === 'report'
+        && (personFilter === '__unknown__' ? !x.row.reporter_id : x.row.reporter_id === personFilter));
+    }
+    if (filter === 'appeal' && personFilter !== 'all') {
+      return byTarget.filter(x => x.kind === 'appeal' && x.row.profile_id === personFilter);
+    }
+    return byTarget;
+  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst]);
+
+  // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
+  const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
+  const items = useMemo<Item[]>(() => onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems, [preOverdueItems, onlyOverdue]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -467,6 +505,28 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     });
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [reportRowsInView]);
+
+  // wo55-175 从当前举报/申诉列表派生举报人/申请人选项：显示名优先
+  //（personDisplayName，取不到用 ID 前 8 位），按条数从多到少排；举报
+  // 里 reporter_id 为空的匿名举报单列「未知举报人」。只在举报/申诉视图用。
+  const reportAppealPersonOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    let unknown = 0;
+    if (filter === 'report') {
+      reportRowsInView.forEach(({ row: r }) => {
+        if (r.reporter_id) m.set(r.reporter_id, (m.get(r.reporter_id) ?? 0) + 1);
+        else unknown += 1;
+      });
+    } else if (filter === 'appeal') {
+      appealRowsInView.forEach(({ row: a }) => m.set(a.profile_id, (m.get(a.profile_id) ?? 0) + 1));
+    } else {
+      return { list: [] as { id: string; label: string; count: number }[], unknown: 0 };
+    }
+    const list = [...m.entries()]
+      .map(([id, count]) => ({ id, label: personDisplayName(id), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh-CN'));
+    return { list, unknown };
+  }, [filter, reportRowsInView, appealRowsInView, names]);
 
   const selectedBatchable = items.filter(item => batchable(item) && selected.has(item.key));
   const selectedFeedback = items.filter(item => item.kind === 'feedback' && selected.has(item.key));
@@ -698,17 +758,19 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   }
 
   // wo55-156 批量导出待办清单 CSV（写法照 wo55-138）：导出当前筛选下的
-  // 待办队列，列为类型 / 标题 / 等待时长 / 来源 / 提交时间；等待时长取
-  // 提交至今的相对时间（与列表里显示的同一口径）。已处理记录不导出。
+  // 待办队列，列为类型 / 标题 / 等待时长 / 等待时长（小时） / 来源 /
+  // 提交时间；等待时长取提交至今的相对时间（与列表里显示的同一口径），
+  // 小时列是按 at 到现在的小时数取整（wo55-174）。已处理记录不导出。
   function exportTodoCsv() {
     if (!todoItems.length) { setMsg('当前没有待办可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-    const lines = [['类型', '标题', '等待时长', '来源', '提交时间'].map(escapeCell).join(',')];
+    const lines = [['类型', '标题', '等待时长', '等待时长（小时）', '来源', '提交时间'].map(escapeCell).join(',')];
     todoItems.forEach(item => {
       lines.push([
         KIND_META[item.kind].label,
         todoTitle(item),
         timeAgo(item.at),
+        String(waitHours(item.at)),
         KIND_META[item.kind].tabLabel,
         new Date(item.at).toLocaleString(),
       ].map(escapeCell).join(','));
@@ -954,7 +1016,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setPersonFilter('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -965,16 +1027,16 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         {filter === 'report' && (
           <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ ...mut }}>处理结果：</span>
-            <button type="button" className={'mini' + (reportOutcomeFilter === 'all' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('all')}>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'all' ? '' : ' ghost')} onClick={() => { setReportOutcomeFilter('all'); setPersonFilter('all'); }}>
               {`全部（${reportOutcomeCounts.pending + reportOutcomeCounts.done + reportOutcomeCounts.rejected}）`}
             </button>
-            <button type="button" className={'mini' + (reportOutcomeFilter === 'pending' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('pending')}>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'pending' ? '' : ' ghost')} onClick={() => { setReportOutcomeFilter('pending'); setPersonFilter('all'); }}>
               {`待处理（${reportOutcomeCounts.pending}）`}
             </button>
-            <button type="button" className={'mini' + (reportOutcomeFilter === 'done' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('done')}>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'done' ? '' : ' ghost')} onClick={() => { setReportOutcomeFilter('done'); setPersonFilter('all'); }}>
               {`已处理（${reportOutcomeCounts.done}）`}
             </button>
-            <button type="button" className={'mini' + (reportOutcomeFilter === 'rejected' ? '' : ' ghost')} onClick={() => setReportOutcomeFilter('rejected')}>
+            <button type="button" className={'mini' + (reportOutcomeFilter === 'rejected' ? '' : ' ghost')} onClick={() => { setReportOutcomeFilter('rejected'); setPersonFilter('all'); }}>
               {`已驳回（${reportOutcomeCounts.rejected}）`}
             </button>
           </div>
@@ -985,16 +1047,16 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         {filter === 'appeal' && (
           <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ ...mut }}>申诉状态：</span>
-            <button type="button" className={'mini' + (appealStatusFilter === 'all' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('all')}>
+            <button type="button" className={'mini' + (appealStatusFilter === 'all' ? '' : ' ghost')} onClick={() => { setAppealStatusFilter('all'); setPersonFilter('all'); }}>
               {`全部（${appealStatusCounts.pending + appealStatusCounts.approved + appealStatusCounts.rejected}）`}
             </button>
-            <button type="button" className={'mini' + (appealStatusFilter === 'pending' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('pending')}>
+            <button type="button" className={'mini' + (appealStatusFilter === 'pending' ? '' : ' ghost')} onClick={() => { setAppealStatusFilter('pending'); setPersonFilter('all'); }}>
               {`待处理（${appealStatusCounts.pending}）`}
             </button>
-            <button type="button" className={'mini' + (appealStatusFilter === 'approved' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('approved')}>
+            <button type="button" className={'mini' + (appealStatusFilter === 'approved' ? '' : ' ghost')} onClick={() => { setAppealStatusFilter('approved'); setPersonFilter('all'); }}>
               {`已通过（${appealStatusCounts.approved}）`}
             </button>
-            <button type="button" className={'mini' + (appealStatusFilter === 'rejected' ? '' : ' ghost')} onClick={() => setAppealStatusFilter('rejected')}>
+            <button type="button" className={'mini' + (appealStatusFilter === 'rejected' ? '' : ' ghost')} onClick={() => { setAppealStatusFilter('rejected'); setPersonFilter('all'); }}>
               {`已驳回（${appealStatusCounts.rejected}）`}
             </button>
           </div>
@@ -1014,12 +1076,48 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             ))}
           </div>
         )}
+        {/* wo55-175 举报/申诉按举报人/申请人筛选：只在举报或申诉视图出现，
+            选项从当前列表派生（显示名优先，取不到用 ID 前 8 位）；选「全部」
+            恢复；与 wo55-137 的目标类型筛选不重复（那是按目标类型，这里是按人）。 */}
+        {(filter === 'report' || filter === 'appeal')
+          && (reportAppealPersonOptions.list.length > 0 || reportAppealPersonOptions.unknown > 0) && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-175">
+            <span style={{ ...mut }}>{filter === 'report' ? '举报人：' : '申请人：'}</span>
+            <OptionSheet
+              value={personFilter}
+              options={[
+                { value: 'all', label: '全部' },
+                ...reportAppealPersonOptions.list.map(p => ({ value: p.id, label: `${p.label}（${p.count}）` })),
+                ...(reportAppealPersonOptions.unknown > 0 ? [{ value: '__unknown__', label: `未知举报人（${reportAppealPersonOptions.unknown}）` }] : []),
+              ]}
+              onChange={setPersonFilter}
+              buttonText={personFilter === 'all'
+                ? (filter === 'report' ? '举报人：全部' : '申请人：全部')
+                : personFilter === '__unknown__'
+                  ? '未知举报人'
+                  : `${filter === 'report' ? '举报人：' : '申请人：'}${personDisplayName(personFilter)}`}
+              title={filter === 'report' ? '按举报人筛选' : '按申请人筛选'}
+              buttonStyle={{ padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(236,72,153,.12)', background: '#fff', color: 'rgba(0,0,0,0.88)', fontSize: 13.5 }}
+            />
+          </div>
+        )}
         {/* wo55-139 待办按等待时长排序切换：默认最久等待在前，点按切到最新在前。 */}
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ ...mut }}>待办排序：</span>
           <button type="button" className="mini ghost" title="点击切换排序" onClick={() => setWaitSortNewestFirst(v => !v)}>
             {waitSortNewestFirst ? '最新在前' : '最久等待在前'}
           </button>
+        </div>
+        {/* wo55-173 只看超期待办开关：只显示等待超过 24 小时的待办（按 at
+            字段算等待时长），开关旁显示超期条数；本页没有分页逻辑，切换时
+            无页码可回。开关与批量栏、导出共用当前种类筛选后的列表。 */}
+        <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className={'mini' + (onlyOverdue ? '' : ' ghost')} data-wo="wo55-173"
+            title="只显示等待超过 24 小时的待办" onClick={() => setOnlyOverdue(v => !v)}>
+            {onlyOverdue ? '✓ 只看超期待办' : '只看超期待办'}
+          </button>
+          <span style={{ ...mut }} data-wo="wo55-173">超期 {overdueCount} 条</span>
+          {onlyOverdue && <span style={{ ...mut }}>仅显示等待超过 24 小时的待办。</span>}
         </div>
         {/* wo55-138 申诉批量导出 CSV：导出当前全部申诉；无申诉时禁用。 */}
         {(filter === 'all' || filter === 'appeal') && (
@@ -1034,7 +1132,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             十类待办，不含已处理记录），列为类型 / 标题 / 等待时长 / 来源 /
             提交时间；无待办时禁用。 */}
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="mini ghost" disabled={todoItems.length === 0} onClick={exportTodoCsv}>
+          <button type="button" className="mini ghost" data-wo="wo55-174" disabled={todoItems.length === 0} onClick={exportTodoCsv}>
             {`导出待办清单 CSV（${todoItems.length} 条）`}
           </button>
           {todoItems.length === 0 && <span style={{ ...mut }}>当前没有待办可导出。</span>}

@@ -281,6 +281,13 @@ export default function AdminWorkspace({
     return next;
   });
   const enabledScopeCount = SEARCH_SCOPES.filter(scope => searchScopes[scope.key] !== false).length;
+  // wo55-184：搜索范围一键全部启用/禁用（仍走已有 searchScopes 持久化
+  // useEffect 存 qznb-admin-search-scopes；缺失的键按启用计，见初始化）。
+  function setAllSearchScopes(enabled: boolean) {
+    const next: Record<string, boolean> = {};
+    SEARCH_SCOPES.forEach(scope => { next[scope.key] = enabled; });
+    setSearchScopes(next);
+  }
   // wo55-162：各类型命中数（按 recordResults 的 group 字段分组计数），
   // 按搜索范围开关的 16 类顺序排，只显示有命中的类型；招聘记录含申请与职位两项。
   const recordGroupCounts = useMemo(() => SEARCH_SCOPES.map(scope => {
@@ -1336,6 +1343,13 @@ export default function AdminWorkspace({
               <AdminIcon name="search" size={18} />
               <input ref={commandInput} value={query} aria-label="搜索管理功能、动作或记录" onChange={event => setQuery(event.target.value)}
                 onKeyDown={handleCommandKeyDown} placeholder="搜功能、拼音首字母、动作，或输入 2 字以上搜记录…" />
+              {/* wo55-183 清空搜索词：仅搜索词非空时显示；点即清空，换词的
+                  useEffect（wo55-162）自动把分组过滤恢复为全部类型、恢复默认视图。 */}
+              {query !== '' && (
+                <button type="button" data-wo="wo55-183" aria-label="清空搜索词" title="清空搜索词"
+                  onClick={() => { setQuery(''); commandInput.current?.focus(); }}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 18, lineHeight: 1, color: '#7a6a55', padding: '4px 6px', flexShrink: 0 }}>×</button>
+              )}
               <kbd>ESC</kbd>
             </div>
             {/* 工单 #55 第 3 批 wo55-080：常驻快捷键提示，与实际行为一致。 */}
@@ -1347,6 +1361,11 @@ export default function AdminWorkspace({
                 变化时写回）就是 wo55-145 已落地的记忆实现，本批只补可见文案「记住上次范围」，让行为可被核对。 */}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px 0' }} role="group" aria-label="搜索范围">
               <span style={{ fontSize: 12, color: '#7a6a55' }}>搜索范围：已启用 {enabledScopeCount} / {SEARCH_SCOPES.length} 类 · 记住上次范围，下次打开自动恢复</span>
+              {/* wo55-184 一键全部启用 / 全部禁用搜索范围；选择仍存 qznb-admin-search-scopes。 */}
+              <button type="button" className="mini ghost" data-wo="wo55-184" onClick={() => setAllSearchScopes(true)}
+                title="把全部 16 类搜索范围都打开">全部启用</button>
+              <button type="button" className="mini ghost" data-wo="wo55-184" onClick={() => setAllSearchScopes(false)}
+                title="把全部 16 类搜索范围都关闭">全部禁用</button>
               {SEARCH_SCOPES.map(scope => (
                 <button key={scope.key} type="button"
                   className={['admin-pro-chip', searchScopes[scope.key] !== false ? 'is-active' : ''].join(' ')}

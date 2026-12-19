@@ -403,7 +403,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           ))}
         </div>
         {data && <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>统计区间：近 {data.days} 天 · 更新于 {new Date(data.generated_at).toLocaleString()}</p>}
-        {error && <p style={{ color: '#cf1322', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+        {error && <p style={{ color: '#be123c', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       </section>
 
       {loading && !data ? (

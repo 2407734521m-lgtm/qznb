@@ -82,7 +82,7 @@ function deviceName() {
 function Metric({ label, value, hint, warn = false }: { label: string; value: string | number; hint: string; warn?: boolean }) {
   return <article className="admin-pro-stat-card">
     <div className="admin-pro-stat-top"><span className="admin-pro-stat-label">{label}</span></div>
-    <div className="admin-pro-stat-value" style={warn ? { color: '#cf1322' } : undefined}>{value}</div>
+    <div className="admin-pro-stat-value" style={warn ? { color: '#be123c' } : undefined}>{value}</div>
     <div className="admin-pro-stat-hint">{hint}</div>
   </article>;
 }
@@ -267,7 +267,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
         <h3 className="admin-pro-panel-title">自动防护设置</h3>
         <button className="mini" style={toggleBtnStyle} disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新'}</button>
       </div>
-      {loadError && <p style={{ color: '#cf1322', fontSize: 12.5 }}>读取失败：{loadError}</p>}
+      {loadError && <p style={{ color: '#be123c', fontSize: 12.5 }}>读取失败：{loadError}</p>}
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
@@ -312,7 +312,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
           {words.map(word => <div key={word.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: word.enabled ? 1 : 0.55 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{word.word}</strong>
-              <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#cf1322' : '#a16207', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+              <span style={{ fontSize: 11.5, color: word.level === 'block' ? '#be123c' : '#d97706', fontWeight: 700 }}>{word.level === 'block' ? '直接拒绝' : '隐藏'}</span>
             </div>
             <div style={rowBtn}>
               <OptionSheet title={`「${word.word}」的处理等级`} value={word.level} options={LEVEL_OPTIONS}
@@ -337,7 +337,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
           : <div style={{ display: 'grid', gap: 6 }}>
               {testResult.map((hit, index) => (
                 <div key={index} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 11.5, color: hit.level === 'block' ? '#cf1322' : '#a16207', fontWeight: 700 }}>{hit.level === 'block' ? '直接拒绝' : '隐藏'}</span>
+                  <span style={{ fontSize: 11.5, color: hit.level === 'block' ? '#be123c' : '#d97706', fontWeight: 700 }}>{hit.level === 'block' ? '直接拒绝' : '隐藏'}</span>
                   <span style={{ fontSize: 13.5 }}>命中「{hit.word}」{hit.level === 'block' ? '，发布时会被拦下' : '，发布后会先藏起来'}</span>
                 </div>
               ))}
@@ -356,7 +356,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
           {hits.map(hit => <div key={hit.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9, opacity: hit.resolved_at ? 0.55 : 1 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13 }}>{HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind} · {HIT_ACTION_LABEL[hit.action] ?? hit.action}</strong>
-              <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#a16207', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>
+              <span style={{ fontSize: 11.5, color: hit.resolved_at ? '#067647' : '#d97706', fontWeight: 700 }}>{hit.resolved_at ? '已解决' : '待处理'}</span>
             </div>
             <div className="admin-pro-panel-sub" style={{ margin: 0 }}>
               {hit.author_id ? (names[hit.author_id] || '班级成员') : '未知作者'}
@@ -382,7 +382,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
             {riskList.map((row: any) => (
               <div key={row.user_id} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 13.5 }}><strong>{row.name || row.username}</strong><span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5, lineHeight: 1.6 }}> @{row.username}</span></span>
-                <span style={{ fontSize: 12.5, color: '#a16207' }}>
+                <span style={{ fontSize: 12.5, color: '#d97706' }}>
                   {[
                     row.hits_unresolved > 0 ? `命中待复核 ${row.hits_unresolved}` : '',
                     row.reports_against >= 2 ? `被举报 ${row.reports_against} 次` : '',
@@ -397,7 +397,7 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     {addOpen && <div role="dialog" aria-modal="true" aria-label="添加敏感词"
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(4,6,12,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, overscrollBehavior: 'contain' }}
       onClick={() => setAddOpen(false)}>
-      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: '#ffffff', border: '1px solid #f0f0f0', boxShadow: '0 12px 34px rgba(0,0,0,.12)' }}
+      <div style={{ width: 'min(92vw, 400px)', borderRadius: 18, padding: '20px 18px 16px', background: '#ffffff', border: '1px solid rgba(236,72,153,.12)', boxShadow: '0 12px 34px rgba(0,0,0,.12)' }}
         onClick={event => event.stopPropagation()}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>添加敏感词</div>
         <label style={{ display: 'grid', gap: 5 }}>
@@ -503,7 +503,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         <p className="admin-pro-panel-sub" style={{ margin: 0 }}>仅超级管理员可读取；登录异常只展示聚合数据，不暴露账号标识。</p>
         <button className="mini ghost" onClick={() => void load()} disabled={loading}>{loading ? '刷新中…' : '刷新数据'}</button>
       </div>
-      {error && <p style={{ color: '#cf1322', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
+      {error && <p style={{ color: '#be123c', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       {data?.generated_at && <p className="admin-pro-panel-note">数据更新时间：{new Date(data.generated_at).toLocaleString()}</p>}
     </div>
 
@@ -533,7 +533,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         ].map(([label, value, warn]) => (
           <div key={String(label)} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid rgba(0,0,0,.08)' }}>
             <span style={{ fontSize: 13.5 }}>{label}</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#cf1322' : '#475569', textAlign: 'right' }}>{value}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: warn ? '#be123c' : '#475569', textAlign: 'right' }}>{value}</span>
           </div>
         ))}
       </div>
@@ -568,7 +568,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
           {sessionsLoading ? '刷新中…' : '刷新设备'}
         </button>
       </div>
-      {sessionsError && <p style={{ color: '#cf1322', fontSize: 12.5 }}>{sessionsError}</p>}
+      {sessionsError && <p style={{ color: '#be123c', fontSize: 12.5 }}>{sessionsError}</p>}
       {sessionsLoading && sessions.length === 0
         ? <p className="admin-pro-panel-sub">正在读取当前管理员账号的会话…</p>
         : sessions.length === 0
@@ -581,7 +581,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <strong style={{ fontSize: 13 }}>{item.device_label || '未知设备'}</strong>
                 <span style={{ display: 'flex', gap: 6 }}>
-                  {expired && <span style={{ fontSize: 11, color: '#cf1322', fontWeight: 700 }}>已过期</span>}
+                  {expired && <span style={{ fontSize: 11, color: '#be123c', fontWeight: 700 }}>已过期</span>}
                   {item.is_current && <span style={{ fontSize: 11, color: '#067647', fontWeight: 700 }}>当前设备</span>}
                 </span>
               </div>
@@ -605,7 +605,7 @@ export default function AdminSecurityCenter({ session, setMsg, setUndoableMsg }:
         {actions.map(item => <div key={item.id} style={{ borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}>
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
             <strong style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{item.action}</strong>
-            {item.high_risk && <span style={{ color: '#a16207', fontSize: 11, flexShrink: 0 }}>高风险操作</span>}
+            {item.high_risk && <span style={{ color: '#d97706', fontSize: 11, flexShrink: 0 }}>高风险操作</span>}
           </div>
           <div className="admin-pro-panel-sub" style={{ margin: 0 }}>{item.actor_name} · {timeAgo(item.created_at)} · {new Date(item.created_at).toLocaleString()}</div>
         </div>)}

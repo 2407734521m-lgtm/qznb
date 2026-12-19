@@ -29,7 +29,7 @@ type Full = {
 
 /** 管理员点进成员的详情：看基础信息 + 高级修改 + 视频查看
  * Pro 重做（只换外皮，不改行为）：深色内区块换成 antd 原版浅色（#ffffff 面板 /
- * #fafafa 统计格 / #cf1322 警示红），portal、滚动锁与编辑逻辑一字不动。
+ * #fdf2f8 统计格 / #be123c 警示红），portal、滚动锁与编辑逻辑一字不动。
  * 版式借 twentyhq/twenty 的 CRM 记录页（约 62.2k stars）：头像头 +
  * 基础信息行 + 内容与纪律九宫格 + 活动时间线。 */
 export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper }: Props) {
@@ -170,7 +170,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
           </div>
 
           {memberStats && (
-            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #f0f0f0', background: '#ffffff' }}>
+            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid rgba(236,72,153,.12)', background: '#ffffff' }}>
               <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>内容与纪律</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
                 {([
@@ -184,9 +184,9 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
                   ['命中待复核', memberStats.hits_unresolved],
                   ['申诉', memberStats.appeals_count],
                 ] as [string, number][]).map(([label, value]) => (
-                  <div key={label} style={{ padding: 9, borderRadius: 9, background: '#fafafa' }}>
+                  <div key={label} style={{ padding: 9, borderRadius: 9, background: '#fdf2f8' }}>
                     <div className="mut" style={{ fontSize: 11 }}>{label}</div>
-                    <strong style={{ fontSize: 19, color: (label === '被举报' || label === '命中待复核') && value > 0 ? '#cf1322' : undefined }}>{value ?? 0}</strong>
+                    <strong style={{ fontSize: 19, color: (label === '被举报' || label === '命中待复核') && value > 0 ? '#be123c' : undefined }}>{value ?? 0}</strong>
                   </div>
                 ))}
               </div>
@@ -199,10 +199,10 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
           )}
 
           {isSuper && (
-            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid #f0f0f0', background: '#ffffff' }}>
+            <section style={{ marginBottom: 14, padding: 12, borderRadius: 12, border: '1px solid rgba(236,72,153,.12)', background: '#ffffff' }}>
               <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>账号活动与会话概览</h4>
               {activityLoading ? <p className="mut">正在读取活动记录…</p> : activityError
-                ? <p style={{ color: '#cf1322', fontSize: 12 }}>读取失败：{activityError}</p>
+                ? <p style={{ color: '#be123c', fontSize: 12 }}>读取失败：{activityError}</p>
                 : <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
                     {[
@@ -212,7 +212,7 @@ export default function AdminMemberModal({ memberId, onClose, onChanged, isSuper
                       ['照片', activity?.counts?.photos ?? 0],
                       ['普通留言', activity?.counts?.board_messages ?? 0],
                       ['提交举报', activity?.counts?.reports_submitted ?? 0],
-                    ].map(([label, value]) => <div key={String(label)} style={{ padding: 9, borderRadius: 9, background: '#fafafa' }}>
+                    ].map(([label, value]) => <div key={String(label)} style={{ padding: 9, borderRadius: 9, background: '#fdf2f8' }}>
                       <div className="mut" style={{ fontSize: 11 }}>{label}</div>
                       <strong style={{ fontSize: 19 }}>{value}</strong>
                     </div>)}

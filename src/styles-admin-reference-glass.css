@@ -62,7 +62,7 @@
    The wash used to live on the overview only (the :has() rule below).
    Now it is painted once on .admin-workspace-main — the whole column
    that holds the topbar, the content and the footer — as one flat solid
-   tint (#e6f4ff, 2026-12-19 #56: no diffuse wash, no blur). The
+   tint (macaron wash, 2026-12-19: no diffuse wash, no blur). The
    radial-glow positioning notes in the earlier step comments are
    history. The content area itself goes transparent (it used
    to paint the same stack and would double it); the overview dashboard
@@ -71,7 +71,7 @@
    untouched. Visual only: no data, feature, entry or permission
    change. ---- */
 .admin-shell-v3 .admin-workspace.is-reference-dashboard .admin-workspace-main {
-  background: #e6f4ff !important;
+  background: linear-gradient(150deg, #ffe4ef 0%, #efe6ff 48%, #dcf7ee 100%) !important;
 }
 
 .admin-shell-v3 .admin-workspace.is-reference-dashboard .admin-workspace-content {
@@ -586,8 +586,8 @@
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-unhealthy {
-  color: #cf1322 !important;
-  background: rgba(255, 77, 79, .12) !important;
+  color: #be123c !important;
+  background: rgba(244, 63, 94, .12) !important;
 }
 
 .admin-shell-v3 .admin-overview-reference-layout .admin-overview-runtime-table td .is-waiting {

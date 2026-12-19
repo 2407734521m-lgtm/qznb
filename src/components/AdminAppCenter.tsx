@@ -213,7 +213,7 @@ export default function AdminAppCenter({ setMsg }: { setMsg: (s: string) => void
           <button className="mini ghost" disabled={reach === 'checking'} onClick={() => void checkReach()}>
             {reach === 'checking' ? '检测中…' : '检测下载地址'}
           </button>
-          {reach === 'ok' && <span style={{ fontSize: 12.5, color: '#16835d' }}>能连上（粗略检测，不保证文件就是最新包）</span>}
+          {reach === 'ok' && <span style={{ fontSize: 12.5, color: '#178a68' }}>能连上（粗略检测，不保证文件就是最新包）</span>}
           {reach === 'fail' && <span style={{ fontSize: 12.5, color: '#d24545' }}>连不上，请检查地址是否填错</span>}
         </div>
       </div>

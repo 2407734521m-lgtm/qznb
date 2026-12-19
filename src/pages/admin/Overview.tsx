@@ -225,8 +225,8 @@ type ClientStats = {
   versions: { kind: string; version: string; count: number }[];
 };
 const CLIENT_SEGMENTS: [string, string][] = [
-  ['用户端应用', '#1677ff'],
-  ['网页版', '#52c41a'],
+  ['用户端应用', '#ec4899'],
+  ['网页版', '#2dbe96'],
   ['管理端应用', '#13c2c2'],
   ['未识别客户端', '#d9d9d9'],
 ];
@@ -767,7 +767,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           </div>
           <AreaChart
             labels={trendLabels}
-            series={[{ key: 'members', label: '每日新增成员', color: '#1677ff', values: st.dPro as number[] }]}
+            series={[{ key: 'members', label: '每日新增成员', color: '#ec4899', values: st.dPro as number[] }]}
             ariaLabel="近 30 天每日新增成员趋势"
           />
         </motion.section>

@@ -80,7 +80,7 @@ export default function AdminDateTimePicker({ value, onChange }: {
         <OptionSheet title="分钟" value={String(cur.minute)} options={minuteOptions} onChange={v => set({ minute: Number(v) })}
           buttonText={`${String(cur.minute).padStart(2, '0')} 分`} buttonStyle={SHEET_BTN} />
       </div>
-      <p style={{ margin: '6px 0 0', fontSize: 12.5, color: isPast ? '#cf1322' : undefined }}>
+      <p style={{ margin: '6px 0 0', fontSize: 12.5, color: isPast ? '#be123c' : undefined }}>
         {isPast
           ? `所选时间 ${formatShanghai(value)} 已过去，保存后会立即发布；想定时请选将来的时间。`
           : `将于 ${formatShanghai(value)}（北京时间）自动发布，到时前成员看不到。`}

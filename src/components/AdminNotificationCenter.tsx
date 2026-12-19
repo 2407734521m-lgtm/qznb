@@ -510,7 +510,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}
             open={bodyExpanded[String(n.id)] ?? false}
             onToggle={e => setBodyExpanded(prev => ({ ...prev, [String(n.id)]: e.currentTarget.open }))}>
-            <summary style={{ cursor: 'pointer', color: '#1677ff', fontSize: 12 }}>展开通知内容</summary>
+            <summary style={{ cursor: 'pointer', color: '#ec4899', fontSize: 12 }}>展开通知内容</summary>
             <p className="admin-pro-cell-text" style={{ marginTop: 6 }}>{n.body}</p>
           </details>}
           <details style={{ marginTop: 8 }}>

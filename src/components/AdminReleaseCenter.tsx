@@ -36,8 +36,8 @@ function statusLabel(run: WorkflowRun) {
   return run.conclusion || '已结束';
 }
 function statusColor(run: WorkflowRun) {
-  if (run.status !== 'completed') return '#a16207';
-  return run.conclusion === 'success' ? '#16835d' : run.conclusion === 'failure' ? '#cf1322' : '#aab6cc';
+  if (run.status !== 'completed') return '#d97706';
+  return run.conclusion === 'success' ? '#178a68' : run.conclusion === 'failure' ? '#be123c' : '#aab6cc';
 }
 
 export default function AdminReleaseCenter() {
@@ -105,7 +105,7 @@ export default function AdminReleaseCenter() {
         </div>
         <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新状态'}</button>
       </div>
-      <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid #f0f0f0' }}>
+      <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid rgba(236,72,153,.12)' }}>
         <div className="admin-pro-panel-sub" style={{ fontSize: 10.5 }}>当前页面构建版本</div>
         <div style={{ fontSize: 21, fontWeight: 850, letterSpacing: '.4px', margin: '5px 0' }}>{shortSha(buildSha)}</div>
         <p className="admin-pro-panel-sub">分支：{buildBranch} · 部署运行编号：{buildRunNumber || '未注入'}</p>
@@ -134,12 +134,12 @@ export default function AdminReleaseCenter() {
         <p className="admin-pro-panel-sub" style={{ marginTop: 6 }}>Run #{latest.run_number} · {formatTime(latest.run_started_at || latest.updated_at)}</p>
         <p className="admin-pro-panel-sub" style={{ marginTop: 3 }}>提交：{shortSha(latest.head_sha)} · 分支：{latest.head_branch}</p>
         {latest.head_commit?.message && <div style={{ fontSize: 12, marginTop: 8, overflowWrap: 'anywhere' }}>{latest.head_commit.message.split('\n')[0]}</div>}
-        <div style={{ marginTop: 10, padding: 9, borderRadius: 10, background: sameVersion ? '#4ade8012' : '#f0b85a12', border: '1px solid ' + (sameVersion ? '#4ade8030' : '#f0b85a35'), color: sameVersion ? '#16835d' : '#a16207', fontSize: 11.5 }}>
+        <div style={{ marginTop: 10, padding: 9, borderRadius: 10, background: sameVersion ? '#4ade8012' : '#f0b85a12', border: '1px solid ' + (sameVersion ? '#4ade8030' : '#f0b85a35'), color: sameVersion ? '#178a68' : '#d97706', fontSize: 11.5 }}>
           {sameVersion ? '当前页面构建版本与最近部署提交一致。' : buildSha ? '当前页面构建版本与最新部署记录不一致，请核对部署是否完成。' : '当前页面没有注入构建 SHA，无法自动比较版本。'}
         </div>
         <a href={latest.html_url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5, marginTop: 9 }}>查看这次部署详情 ↗</a>
       </>}
-      {error && <p style={{ color: '#cf1322', fontSize: 11.5, marginBottom: 0 }}>{error}</p>}
+      {error && <p style={{ color: '#be123c', fontSize: 11.5, marginBottom: 0 }}>{error}</p>}
     </section>
 
     {/* 版本卡片：版本号/发布时间/更新说明预览 + 仓库筛选排序。 */}

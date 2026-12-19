@@ -123,8 +123,8 @@ async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> 
 const primaryBtn: React.CSSProperties = {
   border: 'none', borderRadius: 999, padding: '9px 18px', minHeight: 40,
   fontSize: 13.5, fontWeight: 650, color: '#fff', cursor: 'pointer',
-  background: '#1677ff',
-  boxShadow: '0 6px 16px rgba(22,119,255,.28)',
+  background: '#ec4899',
+  boxShadow: '0 6px 16px rgba(236,72,153,.28)',
 };
 const ghostBtn: React.CSSProperties = {
   border: '1px solid #e2e8f0', borderRadius: 999,
@@ -132,7 +132,7 @@ const ghostBtn: React.CSSProperties = {
   background: '#ffffff', color: 'rgba(0,0,0,0.88)', cursor: 'pointer',
 };
 const dangerBtn: React.CSSProperties = {
-  ...ghostBtn, borderColor: 'rgba(207,19,34,.4)', color: '#cf1322',
+  ...ghostBtn, borderColor: 'rgba(190, 18, 60,.4)', color: '#be123c',
 };
 const disabledStyle: React.CSSProperties = { opacity: 0.55, cursor: 'not-allowed' };
 
@@ -364,7 +364,7 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
       )}
       {!loading && loadErr && (
         <div className="admin-pro-panel">
-          <p className="admin-pro-panel-sub" style={{ margin: 0, color: '#cf1322' }}>{loadErr}</p>
+          <p className="admin-pro-panel-sub" style={{ margin: 0, color: '#be123c' }}>{loadErr}</p>
           <div style={{ marginTop: 10 }}>
             <button type="button" style={{ ...primaryBtn }} onClick={() => void load()}>重新读取</button>
           </div>
@@ -408,7 +408,7 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
                       <span aria-hidden="true" style={{
                         width: 44, height: 44, borderRadius: '50%', flex: '0 0 auto',
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        background: '#1677ff', color: '#fff',
+                        background: '#ec4899', color: '#fff',
                         fontSize: 17, fontWeight: 700,
                       }}>
                         {(p.nickname || labelOf(p)).slice(0, 1)}
@@ -526,7 +526,7 @@ export default function AdminMusicShared({ setMsg }: { setMsg: (s: string) => vo
                       color: qrHere.phase === 'confirmed'
                         ? '#2e7d32'
                         : qrHere.phase === 'expired' || qrHere.phase === 'error'
-                          ? '#cf1322'
+                          ? '#be123c'
                           : 'rgba(0,0,0,0.65)',
                     }}
                   >

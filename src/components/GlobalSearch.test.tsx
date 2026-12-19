@@ -37,14 +37,16 @@ import GlobalSearch from './GlobalSearch';
 
 afterEach(() => { cleanup(); navigate.mockClear(); });
 
-describe('GlobalSearch（cmdk）', () => {
+describe('GlobalSearch（GlassSearch）', () => {
   it('输入后出分组结果，回车打开第一条', async () => {
     const onClose = vi.fn();
     const { container, getByPlaceholderText } = render(<GlobalSearch open onClose={onClose} />);
     const input = getByPlaceholderText('搜索成员、动态、相册或公告');
     fireEvent.change(input, { target: { value: '同学' } });
     await waitFor(() => {
-      expect(container.querySelectorAll('.kb3-search-item').length).toBeGreaterThanOrEqual(2);
+      // 结果行是上游 GlassSearch 渲染的 CommandItem（data-glass-item），
+      // 旧 cmdk 的 .kb3-search-item 随第二批换组件已不存在。
+      expect(container.querySelectorAll('[data-glass-item]').length).toBeGreaterThanOrEqual(2);
     });
     expect(container.textContent).toContain('小明同学');
     expect(container.textContent).toContain('成员');

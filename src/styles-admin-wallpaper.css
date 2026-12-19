@@ -24,15 +24,15 @@
 
 .admin-shell-v3[data-has-admin-wallpaper="true"] .admin-sidebar {
   background: rgba(255, 255, 255, .88) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.05);
-  backdrop-filter: blur(16px) saturate(1.05);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .admin-shell-v3[data-has-admin-wallpaper="true"] .admin-console-topbar,
 .admin-shell-v3[data-has-admin-wallpaper="true"] .admin-mobile-quickbar {
   background: rgba(255, 255, 255, .88) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.05);
-  backdrop-filter: blur(14px) saturate(1.05);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .admin-shell-v3[data-has-admin-wallpaper="true"] .admin-console-footer {
@@ -622,8 +622,8 @@
   background: rgba(255, 255, 255, .94) !important;
   border: 1px solid #e5e8eb !important;
   box-shadow: 0 10px 28px rgba(34, 40, 46, .10) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
-  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 .admin-shell-v3 .admin-dock button[aria-current="page"],

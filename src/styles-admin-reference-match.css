@@ -49,8 +49,8 @@
   inset: 64px 0 0 !important;
   display: block !important;
   background: rgba(35, 42, 48, .18) !important;
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .admin-shell-v3 .admin-workspace.is-reference-dashboard .admin-console-topbar {
@@ -66,8 +66,8 @@
   border: 0 !important;
   border-bottom: 1px solid #e8ebed !important;
   box-shadow: 0 2px 12px rgba(35, 42, 48, .025) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(1.05) !important;
-  backdrop-filter: blur(14px) saturate(1.05) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 .admin-shell-v3 .admin-reference-brand {

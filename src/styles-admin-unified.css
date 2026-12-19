@@ -145,7 +145,7 @@
 .admin-shell-v3 .admin-modal-card button:disabled { opacity: .48; }
 .admin-shell-v3 .admin-modal-card button[style*="linear-gradient"] {
   color: #f4fffe !important;
-  background: linear-gradient(135deg, #278b89, #43b9b0) !important;
+  background: #1677ff !important;
 }
 
 

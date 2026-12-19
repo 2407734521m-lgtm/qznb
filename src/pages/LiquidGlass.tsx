@@ -33,6 +33,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { createDateInputController } from '@ui-sdk/react/date-input';
 import BackButton from '../components/BackButton';
+import { useAuth } from '../auth';
 import LargeTitleBar from '../components/LargeTitleBar';
 import {
   GlassActionButton,
@@ -786,10 +787,11 @@ const SECTIONS: { name: string; en: string; desc: string; demo: () => ReactNode 
 ];
 
 export default function LiquidGlass() {
+  const { guest } = useAuth();
   return (
     <div className="lg-page">
       <GlassStyles />
-      <BackButton fallback="/explore" />
+      <BackButton fallback={guest ? '/home' : '/explore'} />
       <LargeTitleBar
         title="液态玻璃"
         subtitle="22 个 WebGL 液态玻璃组件，点一点试试。"

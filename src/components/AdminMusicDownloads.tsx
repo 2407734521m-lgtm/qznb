@@ -55,6 +55,9 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   const [dateTo, setDateTo] = useState('');
   const [memberQuery, setMemberQuery] = useState('');
   const [memberApplied, setMemberApplied] = useState('');
+  // wo55-213 歌名搜索（服务端 ilike('song_name')），复用成员搜索的应用模式。
+  const [songQuery, setSongQuery] = useState('');
+  const [songApplied, setSongApplied] = useState('');
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({ all: 0, success: 0, failed: 0, unavailable: 0 });
@@ -73,8 +76,10 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
     if (dateFrom) query = query.gte('created_at', new Date(dateFrom + 'T00:00:00').toISOString());
     if (dateTo) query = query.lte('created_at', new Date(dateTo + 'T23:59:59').toISOString());
     if (memberApplied.trim()) query = query.ilike('site_username', '%' + memberApplied.trim().replace(/[%_]/g, '') + '%');
+    // wo55-213 歌名走服务端 ilike('song_name')。
+    if (songApplied.trim()) query = query.ilike('song_name', '%' + songApplied.trim().replace(/[%_]/g, '') + '%');
     return query;
-  }, [dateFrom, dateTo, memberApplied]);
+  }, [dateFrom, dateTo, memberApplied, songApplied]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -120,6 +125,12 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   function applyMemberSearch() {
     setPage(0);
     setMemberApplied(memberQuery);
+  }
+
+  // wo55-213 搜歌名时回到第 1 页。
+  function applySongSearch() {
+    setPage(0);
+    setSongApplied(songQuery);
   }
 
   function changeFilter(next: string) {
@@ -210,10 +221,22 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
               style={{ width: '100%', boxSizing: 'border-box', font: 'inherit', fontSize: 13.5, padding: '9px 11px', border: '1px solid #d5dae0', borderRadius: 10 }}
             />
           </div>
+          {/* wo55-213 歌名搜索框，放在成员名输入框旁。 */}
+          <div className="opsx-field" data-wo="wo55-213">
+            <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>歌名</label>
+            <input
+              value={songQuery}
+              onChange={e => setSongQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') applySongSearch(); }}
+              placeholder="输入歌名后点搜索"
+              style={{ width: '100%', boxSizing: 'border-box', font: 'inherit', fontSize: 13.5, padding: '9px 11px', border: '1px solid #d5dae0', borderRadius: 10 }}
+            />
+          </div>
         </div>
         <div className="opsx-filter-row">
           <button type="button" className="mini" onClick={applyMemberSearch}>搜索成员</button>
-          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setDateFrom(''); setDateTo(''); setPage(0); }}>清除筛选</button>
+          <button type="button" className="mini" onClick={applySongSearch}>搜索歌名</button>
+          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setSongQuery(''); setSongApplied(''); setDateFrom(''); setDateTo(''); setPage(0); }}>清除筛选</button>
           <button type="button" className="mini ghost" onClick={() => { setMsg && setMsg(''); void load(); }}>刷新</button>
           <button type="button" className="mini ghost" disabled={exporting} onClick={() => void exportCsv()}>
             {exporting ? '导出中…' : '导出 CSV'}

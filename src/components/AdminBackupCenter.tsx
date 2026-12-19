@@ -127,6 +127,31 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
     await load();
   }
 
+  // wo55-222 复制校验信息：把该恢复点完整的 sha256 与文件路径复制进剪贴板
+  //（页面只截断显示前 32 位）；剪贴板不可用时用临时文本域兜底，写法照
+  // AdminNotificationCenter 的复制。数据来自 admin_backup_latest 返回的 AutoBackupRun。
+  async function copyVerifyInfo(run: AutoBackupRun) {
+    const text = 'sha256：' + (run.sha256 ?? '未记录') + '\n文件路径：' + (run.file_path ?? '未记录');
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('已复制该恢复点的校验信息（sha256 与文件路径）。');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制该恢复点的校验信息（sha256 与文件路径）。');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
   const buckets = data?.storage_buckets ?? [];
   const objectCount = buckets.reduce((sum, item) => sum + item.object_count, 0);
   const totalBytes = buckets.reduce((sum, item) => sum + item.total_bytes, 0);
@@ -272,16 +297,29 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
               {run.sha256 && <div className="opsx-mono" style={{ marginTop: 3, color: '#64748b' }}>sha256：{run.sha256.slice(0, 32)}…</div>}
               {run.file_path && <div className="opsx-mono" style={{ color: '#64748b' }}>{run.file_path}</div>}
             </div>
-            <button
-              type="button"
-              className="mini ghost"
-              disabled={run.status !== 'success' || busy !== null}
-              title={run.status !== 'success' ? '只有成功的备份才能演练恢复' : undefined}
-              onClick={() => void rehearseRestore(run)}
-              style={{ flexShrink: 0 }}
-            >
-              恢复演练
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'flex-start' }}>
+              {/* wo55-222 复制校验信息：复制该条完整的 sha256 与文件路径；两者都没有时禁用。 */}
+              <button
+                type="button"
+                className="mini ghost"
+                data-wo="wo55-222"
+                disabled={!run.sha256 && !run.file_path}
+                title={!run.sha256 && !run.file_path ? '该恢复点没有记录校验信息' : undefined}
+                onClick={() => void copyVerifyInfo(run)}
+              >
+                复制校验信息
+              </button>
+              <button
+                type="button"
+                className="mini ghost"
+                disabled={run.status !== 'success' || busy !== null}
+                title={run.status !== 'success' ? '只有成功的备份才能演练恢复' : undefined}
+                onClick={() => void rehearseRestore(run)}
+                style={{ flexShrink: 0 }}
+              >
+                恢复演练
+              </button>
+            </div>
           </div>
         ))}
       </section>

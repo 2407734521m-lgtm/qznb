@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
 import { alog } from '../pages/admin/shared';
@@ -98,6 +98,20 @@ export default function AdminOnboarding({
   const [nudgeTitle, setNudgeTitle] = useState('');
   const [nudgeBody, setNudgeBody] = useState('');
   const [nudgeBusy, setNudgeBusy] = useState(false);
+  // wo55-214 按姓名/用户名/邮箱同时过滤三组名单。
+  const [query, setQuery] = useState('');
+  const filteredLists = useMemo(() => {
+    if (!lists) return null;
+    const q = query.trim().toLowerCase();
+    if (!q) return lists;
+    const match = (row: { display_name: string | null; username: string | null; email: string | null }) =>
+      [row.display_name, row.username, row.email].some(v => (v ?? '').toLowerCase().includes(q));
+    return {
+      unconfirmed: lists.unconfirmed.filter(match),
+      no_first_post: lists.no_first_post.filter(match),
+      dormant: lists.dormant.filter(match),
+    };
+  }, [lists, query]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -240,12 +254,23 @@ export default function AdminOnboarding({
         <button style={btn} disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
       </div>
 
+      {/* wo55-214 按姓名/用户名/邮箱搜索，同时过滤下方三组名单。 */}
+      <div data-wo="wo55-214" style={{ marginTop: 12 }}>
+        <input
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder="按姓名、用户名或邮箱搜索三组名单"
+          aria-label="按姓名、用户名或邮箱搜索迎新跟进名单"
+          style={{ width: '100%', boxSizing: 'border-box', border: '1px solid var(--admin-border, #dbe2ea)', borderRadius: 11, padding: '11px 12px', background: 'var(--admin-surface-muted, #f8fafc)', color: 'var(--admin-text, #172033)', font: 'inherit', fontSize: 13 }}
+        />
+      </div>
+
       {loading && !lists && <p style={{ ...muted, textAlign: 'center', padding: 16 }}>正在读取迎新跟进名单…</p>}
 
-      {lists && <>
-        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>未确认邮箱（{lists.unconfirmed.length}）</h4>
-        {lists.unconfirmed.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
-        {lists.unconfirmed.map(row => {
+      {filteredLists && <>
+        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>未确认邮箱（{filteredLists.unconfirmed.length}）</h4>
+        {filteredLists.unconfirmed.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
+        {filteredLists.unconfirmed.map(row => {
           const left = cooldownLeft(row.last_nudge_at);
           return (
             <div key={row.profile_id} style={{ border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 12, padding: 12, marginBottom: 8 }}>
@@ -267,9 +292,9 @@ export default function AdminOnboarding({
           );
         })}
 
-        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>注册满 3 天还没发首帖（{lists.no_first_post.length}）</h4>
-        {lists.no_first_post.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
-        {lists.no_first_post.map(row => (
+        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>注册满 3 天还没发首帖（{filteredLists.no_first_post.length}）</h4>
+        {filteredLists.no_first_post.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
+        {filteredLists.no_first_post.map(row => (
           <div key={row.profile_id} style={{ border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, overflowWrap: 'anywhere' }}>{nameOf(row)}</div>
             <div style={{ ...muted, overflowWrap: 'anywhere' }}>
@@ -280,9 +305,9 @@ export default function AdminOnboarding({
           </div>
         ))}
 
-        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>沉睡成员 · 7 天没登录（{lists.dormant.length}）</h4>
-        {lists.dormant.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
-        {lists.dormant.map(row => (
+        <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>沉睡成员 · 7 天没登录（{filteredLists.dormant.length}）</h4>
+        {filteredLists.dormant.length === 0 && <p style={{ ...muted, margin: 0 }}>暂无</p>}
+        {filteredLists.dormant.map(row => (
           <div key={row.profile_id} style={{ border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 12, padding: 12, marginBottom: 8 }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, overflowWrap: 'anywhere' }}>{nameOf(row)}</div>
             <div style={{ ...muted, overflowWrap: 'anywhere' }}>

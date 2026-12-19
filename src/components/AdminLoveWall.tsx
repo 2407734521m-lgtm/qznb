@@ -39,6 +39,9 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
   const [filter, setFilter] = useState('pending');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  // wo55-205：批量审核勾选（只对当前筛选下的待审核行生效）
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
   const [mediaByPost, setMediaByPost] = useState<Record<string, { id: string; path: string; kind: string; url?: string }[]>>({});
   const [loading, setLoading] = useState(true);
 
@@ -84,6 +87,9 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
 
   useEffect(() => { void load(); }, [load]);
 
+  // wo55-205：切换筛选时清空批量勾选
+  useEffect(() => { setSelectedIds(new Set()); }, [filter]);
+
   const counts = useMemo(() => ({
     pending: rows.filter(p => p.status === 'pending').length,
     published: rows.filter(p => p.status === 'published').length,
@@ -106,20 +112,56 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
     });
   }, [rows, profiles, filter, query]);
 
-  async function setStatus(p: LoveWallPost, status: string) {
-    if (busy) return;
-    setBusy(p.id);
-    setMsg('');
+  // wo55-205：单条与批量共用同一条 love_wall_posts update 逻辑，返回是否成功
+  async function updatePostStatus(p: LoveWallPost, status: string): Promise<boolean> {
     const { error } = await supabase
       .from('love_wall_posts')
       .update({ status, updated_at: new Date().toISOString() })
       .eq('id', p.id);
+    return !error;
+  }
+
+  async function setStatus(p: LoveWallPost, status: string) {
+    if (busy) return;
+    setBusy(p.id);
+    setMsg('');
+    const ok = await updatePostStatus(p, status);
     setBusy(null);
-    if (error) {
+    if (!ok) {
       setMsg('处理失败：请检查管理员权限、数据库策略后重试。');
       return;
     }
     setMsg(`已将表白投稿设为「${statusLabel[status] || status}」。`);
+    await load(true);
+  }
+
+  // wo55-205：当前筛选下的待审核行及其勾选
+  const pendingShown = useMemo(() => shown.filter(p => p.status === 'pending'), [shown]);
+  const selectedPending = useMemo(() => pendingShown.filter(p => selectedIds.has(p.id)), [pendingShown, selectedIds]);
+
+  function toggleSelect(id: string) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // wo55-205：逐条调 update 逻辑，汇总成功/失败数
+  async function batchSetStatus(status: string) {
+    if (batchBusy || selectedPending.length === 0) return;
+    setBatchBusy(true);
+    setMsg('');
+    let okCount = 0;
+    let failCount = 0;
+    for (const p of selectedPending) {
+      if (await updatePostStatus(p, status)) okCount++;
+      else failCount++;
+    }
+    setBatchBusy(false);
+    setSelectedIds(new Set());
+    setMsg(`批量${statusLabel[status] || status}完成：成功 ${okCount} 条${failCount ? `，失败 ${failCount} 条` : ''}。`);
     await load(true);
   }
 
@@ -176,6 +218,14 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
     {!loading && shown.length === 0 && <section className="admin-pro-panel"><p className="admin-pro-empty">没有符合条件的投稿。</p></section>}
 
     {!loading && shown.length > 0 && <section className="admin-pro-panel">
+      {/* wo55-205：批量栏，只对当前筛选下的待审核行生效 */}
+      {pendingShown.length > 0 && <div className="admin-pro-table-batch" role="status" data-wo="wo55-205">
+        <span>已选 {selectedPending.length} / {pendingShown.length} 条待审核</span>
+        <button type="button" className="mini" disabled={selectedPending.length === 0 || batchBusy || !!busy} onClick={() => void batchSetStatus('published')}>批量通过</button>
+        <button type="button" className="mini ghost" disabled={selectedPending.length === 0 || batchBusy || !!busy} onClick={() => void batchSetStatus('hidden')}>批量隐藏</button>
+        <button type="button" className="mini ghost" disabled={batchBusy || selectedPending.length === pendingShown.length} onClick={() => setSelectedIds(new Set(pendingShown.map(p => p.id)))}>全选待审核</button>
+        {selectedPending.length > 0 && <button type="button" className="mini ghost" onClick={() => setSelectedIds(new Set())}>取消选择</button>}
+      </div>}
       {shown.map(p => {
         const check = checkPost(p);
         return <article key={p.id} className="admin-pro-feedback-item">
@@ -216,6 +266,11 @@ export default function AdminLoveWall({ setMsg }: { setMsg: (s: string) => void 
         </details>
 
         <div className="admin-pro-actions-row" style={{ marginTop: 12, marginBottom: 0 }}>
+          {/* wo55-205：仅待审核行可勾选进批量 */}
+          {p.status === 'pending' && <label data-wo="wo55-205" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475467', cursor: 'pointer' }}>
+            <input type="checkbox" checked={selectedIds.has(p.id)} disabled={!!busy || batchBusy} onChange={() => toggleSelect(p.id)} aria-label="选择这条待审核投稿" />
+            选择
+          </label>}
           {p.status !== 'published' && <button className="mini" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'published')}>审核通过并发布</button>}
           {p.status !== 'hidden' && <button className="mini ghost" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'hidden')}>隐藏内容</button>}
           {p.status !== 'rejected' && <button className="mini danger" disabled={busy === p.id || !!busy} onClick={() => void setStatus(p, 'rejected')}>拒绝投稿</button>}

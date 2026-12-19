@@ -98,6 +98,9 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     const q = query.trim().toLowerCase();
     return people.filter(p => !q || [p.username,p.display_name,p.real_name,p.id,emails[p.id]].some(v => (v || '').toLowerCase().includes(q)));
   }, [people, query, emails]);
+  // wo55-212 已选成员中取不到邮箱的人数（发不出去），不计入可发送数。
+  const noEmailCount = useMemo(() => selected.filter(id => !emails[id]).length, [selected, emails]);
+  const sendableCount = selected.length - noEmailCount;
   function toggle(id: string) { setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }
   function applyPreset(preset: (typeof EMAIL_PRESETS)[number]) {
     setSubject(preset.subject);
@@ -172,7 +175,11 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
         <input id="admin-email-query" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索昵称、姓名或用户名…" />
       </div>
       <div className="admin-pro-actions-row">
-        <span style={{ color: 'rgba(67,48,77,0.68)', fontSize: 12 }}>已选择 {selected.length} 个账号</span>
+        {/* wo55-212 已选成员中有多少人取不到邮箱（发不出去），无邮箱者不计入可发送数。 */}
+        <span data-wo="wo55-212" style={{ color: 'rgba(67,48,77,0.68)', fontSize: 12 }}>
+          已选择 {selected.length} 个账号 · 可发送 {sendableCount} 个
+          {noEmailCount > 0 ? ` · 其中 ${noEmailCount} 人没有邮箱，发不出去` : ''}
+        </span>
         <button type="button" className="mini ghost" onClick={toggleVisible}>{filtered.length && filtered.every(p => selected.includes(p.id)) ? '取消选择当前列表' : '选择当前列表'}</button>
       </div>
       <div className="admin-pro-list" style={{ maxHeight: 190, overflowY: 'auto' }}>

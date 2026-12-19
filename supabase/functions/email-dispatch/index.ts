@@ -4,6 +4,7 @@ const SENDER = 'Class Memory <notice@qianzhi.pw>';
 const ALLOWED_CATEGORIES = new Set([
   'admin_broadcast',
   'maintenance_recovery',
+  'maintenance_confirm',
   'support_feedback',
   'security_notice',
   'friend_notification',
@@ -14,6 +15,7 @@ const ALLOWED_CATEGORIES = new Set([
 const ALLOWED_SOURCES = new Set([
   'admin-bulk-email',
   'maintenance-notify',
+  'maintenance-subscribe',
   'dev-feedback',
   'friend-request-email',
   'recruit-notify',

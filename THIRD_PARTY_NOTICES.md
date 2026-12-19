@@ -449,3 +449,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Telegram 手机列表 — nazmul-nhb/telegram-ui-ux-nazmul（仅结构思路，未抄代码）
+
+- Repository: https://github.com/nazmul-nhb/telegram-ui-ux-nazmul
+- Stars / license verified 2026-12-19 via the GitHub API: 0 stars；**该仓库无 LICENSE 文件**（license 端点返回 404，根目录无 LICENSE），故按「未授权」处理：**上游代码一行没抄**，只取了手机列表的界面结构思路（`src/components/Chats.jsx` 的行结构：圆头像 + 名字/时间行 + 预览行、通栏平铺行、选中行高亮底色；头像按首字母取纯色）。
+- Local implementation (all written from scratch, no Tailwind, no new dependency):
+  - `src/pages/Friends.tg-mobile.css` — 手机视口（≤768px）且非桌面两栏嵌入时生效的 Telegram 列表样式：白底通栏行、52px 圆头像、名字 + 一行预览、右上角时间、未读蓝徽标（沿用 styles-chat-telegram.css 的 --tg-blue #3390ec）、置顶浅灰底、选中浅蓝底、行间细分隔线、页签药丸改文件夹式文字条；桌面两栏与会话页一律不动。
+  - `src/pages/Friends.tsx` — `tgAvatarColor()` 按人 id 稳定取 7 色纯色字母头像（只在手机上通过 `--im-avatar-bg` 生效），`useIsMobileList()` 与新样式同断点；`src/pages/Friends.chatcn.css` 的 `.im-list-avatar` 改走 `var(--im-avatar-bg, <原紫渐变>)`，未设时桌面一字不动。
+- License: 无上游代码复制，故不附上游许可全文；结构思路来源见上。
+- Not used: `iamsufiyan560/telegram_UI_CLONE`（备选，nazmul 的列表结构已够用，未对照）；`skiddgoddamn/telegram-native-ui`（任务定不采用）。

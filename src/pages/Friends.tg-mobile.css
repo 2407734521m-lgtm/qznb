@@ -1,0 +1,284 @@
+/* ============================================================
+   私信列表手机版 Telegram 样式（2026-12-19，用户截图反馈）
+   底子：GitHub 项目 nazmul-nhb/telegram-ui-ux-nazmul
+   （React + Vite，号称像素级复刻 Telegram）——只取手机列表的
+   界面结构思路：圆头像 + 名字/时间行 + 预览行、通栏平铺行、
+   选中行浅蓝底；上游仓库无 LICENSE 文件（2026-12-19 经 GitHub
+   API 核对：license 端点 404、根目录无 LICENSE），故上游代码
+   一行没抄，全部样式与 TSX 均为本站自写；Telegram 蓝
+   （--tg-blue #3390ec 等）沿用 styles-chat-telegram.css
+   （Roshan089/telegram 那轮已定），无 Tailwind / Material UI，
+   无新依赖。
+
+   作用域：只在手机视口（≤768px）且非桌面两栏嵌入
+   （.im-inbox--embedded 是 Chat.tsx 桌面左侧复用的同一份列表）
+   的独立私信页生效；桌面两栏、会话页（Chat.tsx）一律不动。
+   只改呈现：搜索、找人、私信/好友/请求/黑名单切换、置顶/
+   免打扰/隐藏（长按菜单 + 左滑隐藏 + 5 秒撤销）、已隐藏找回、
+   草稿红字前缀、未读数、群聊数据流全部保留原逻辑。
+   修掉的问题：大圆角白卡一张一张、头像又大又紫（60px 紫渐变）、
+   上面一排药丸按钮又肿又乱。
+   动画只动 transform / opacity；backdrop-filter 一律不用
+   （本文件无磨砂，reduced-transparency 无需兜底）。
+   ============================================================ */
+@media (max-width: 768px) {
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) {
+    background: #fff !important;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded)::before {
+    background: none !important;
+  }
+
+  /* ---------- 顶栏：去紫渐变，头像钮回扁平浅灰 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-profile-button {
+    background: #eef1f4;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-profile-fallback {
+    color: #5a6b7f;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-filter-trigger {
+    background: #fff;
+    border: 1px solid rgba(31, 41, 55, .14);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* ---------- 页签药丸 → Telegram 文件夹式文字条 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin: 0 calc(-16px - env(safe-area-inset-right, 0px)) 4px calc(-16px - env(safe-area-inset-left, 0px));
+    padding: 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid var(--tg-line, #e3e8ee);
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-tabs button {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #707579;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: none;
+    white-space: nowrap;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-tabs button.on {
+    background: transparent;
+    color: var(--tg-blue, #3390ec);
+    box-shadow: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-tabs button.on::after {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: -1px;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--tg-blue, #3390ec);
+  }
+
+  /* ---------- 会话列表：通栏白底行，细分隔线，无卡片 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-conversation-list {
+    gap: 0;
+  }
+  /* 左滑行根元素：左右顶满页边（页内边距 16px，用负边距抵掉），
+     上下不再留玻璃卡片的 10px 呼吸距；只在本页会话列表内改，
+     其他页签复用 GlassSwipeListRow 的不受影响。 */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-conversation-list .glass-swipe-row {
+    margin-block: 0;
+    margin-inline: calc(-16px - env(safe-area-inset-left, 0px)) calc(-16px - env(safe-area-inset-right, 0px));
+    padding: 0;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-conversation-list .glass-swipe-surface {
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item {
+    min-height: 72px;
+    gap: 12px;
+    padding: 11px 16px;
+    border: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    background: #fff;
+    color: var(--tg-ink, #111b21);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* 分隔线画在后一行的顶边（行在左滑轨道里一起滑动，线跟着走）；
+     首行不画线，列表顶边不与页签条的底线重成双线。 */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-conversation-list > div + div .chatcn-conversation-item {
+    border-top: 1px solid var(--tg-line, #e3e8ee);
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item:active {
+    background: var(--tg-pressed, #f4f4f5);
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item.is-pinned {
+    background: #f5f6f8;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item.is-active {
+    background: var(--tg-selected, #e8f3fe);
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-time {
+    color: var(--tg-muted, #707579);
+    font-size: 12px;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-preview {
+    color: var(--tg-muted, #707579);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item.is-unread .chatcn-conversation-preview {
+    color: var(--tg-ink, #111b21);
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-unread {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    background: var(--tg-blue, #3390ec);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* ---------- 52px 圆头像：去紫渐变光环与未读蓝圈 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-avatar {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-avatar > * {
+    width: 52px !important;
+    height: 52px !important;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-avatar .im-list-avatar,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-avatar .chatcn-group-avatar {
+    width: 52px !important;
+    height: 52px !important;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-conversation-item.is-unread .chatcn-conversation-avatar {
+    box-shadow: none;
+  }
+  /* 群聊图标头像：紫渐变 → 扁平浅灰蓝（与字母头像同口径去紫）。 */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .chatcn-group-avatar {
+    background: #e8ecf1 !important;
+    color: #5a6b7f !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  /* 左滑露出的「隐藏」按钮：红底白字方角（几何不动，只换色）。 */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-conversation-list .glass-swipe-actions > .glass-swipe-action.is-destructive {
+    background: #d92d20;
+    color: #fff;
+    border: 0;
+    border-radius: 12px;
+  }
+
+  /* ---------- 已隐藏入口：同一套通栏平铺行 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .friends-hidden-entry {
+    margin: 0 calc(-16px - env(safe-area-inset-right, 0px)) 0 calc(-16px - env(safe-area-inset-left, 0px));
+    padding: 14px 16px;
+    border: 0;
+    border-top: 1px solid var(--tg-line, #e3e8ee);
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  /* ---------- 好友 / 找人 / 请求 / 黑名单行：同款平铺 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) {
+    gap: 0;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) > .im-inbox-row {
+    margin: 0 calc(-16px - env(safe-area-inset-right, 0px)) 0 calc(-16px - env(safe-area-inset-left, 0px));
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--tg-line, #e3e8ee);
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) > .im-inbox-row:last-child {
+    border-bottom: 0;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) .im-list-avatar {
+    width: 52px !important;
+    height: 52px !important;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) .im-inbox-name {
+    font-size: 16px;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-list:not(.im-conversation-list) .im-inbox-preview {
+    font-size: 14px;
+  }
+  /* 行内操作改文字按钮（Telegram 做法）：主操作蓝字、危险操作红字，
+     不再用药丸底；:first-child / .pri / .is-incoming 也要同口径压掉，
+     否则桌面那套蓝底主按钮会在手机上残留。 */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-friend-actions button,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-request-actions button,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-search-action button {
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--tg-blue, #3390ec);
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-friend-actions button:first-child,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-request-actions button.pri,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-search-action button.is-friend,
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-search-action button.is-incoming {
+    background: transparent;
+    color: var(--tg-blue, #3390ec);
+    box-shadow: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-friend-actions button.danger {
+    background: transparent;
+    color: #d92d20;
+  }
+
+  /* ---------- 空态与邮件提醒行：去卡片 ---------- */
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-inbox-empty {
+    padding: 44px 20px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-request-email-option {
+    border-radius: 12px;
+  }
+}
+
+/* 窄屏换行时操作组与 52px 头像对齐（原 58px 是旧 48px 头像的口径）。 */
+@media (max-width: 520px) {
+  .im-inbox.chatcn-inbox:not(.im-inbox--embedded) .im-friend-actions {
+    padding-left: 64px;
+  }
+}

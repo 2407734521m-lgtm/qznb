@@ -1,7 +1,7 @@
 import { errorMessage } from './lib/errorMessage';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { LiquidGlass } from 'simple-liquid-glass';
 import FloatingDock from './components/FloatingDock';
@@ -308,6 +308,54 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
   );
 }
 
+// 维护订阅确认 / 退订落地页（wo55-409/410）：维护模式下也要能打开，
+// 不经过登录页与 MaintenanceScreen 的拦截，由 Shell 的 early return 直接放行。
+function MaintenanceLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
+  const [searchParams] = useSearchParams();
+  const nav = useNavigate();
+  const [status, setStatus] = useState<'loading' | 'ok' | 'already' | 'invalid'>('loading');
+  const [serverMsg, setServerMsg] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const token = searchParams.get('token') || '';
+      if (!token) { if (!cancelled) setStatus('invalid'); return; }
+      const rpcName = mode === 'confirm' ? 'public_confirm_maintenance_subscription' : 'public_unsubscribe_maintenance';
+      // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any（见 AdminGuestAccess）。
+      const { data, error } = await supabase.rpc(rpcName as any, { p_token: token });
+      if (cancelled) return;
+      if (error) { setStatus('invalid'); return; }
+      const payload = data && typeof data === 'object' && !Array.isArray(data)
+        ? data as Record<string, unknown>
+        : {};
+      if (payload.ok === true) {
+        setStatus(payload.already === true || typeof payload.already === 'string' ? 'already' : 'ok');
+      } else {
+        if (typeof payload.error === 'string' && payload.error) setServerMsg(payload.error);
+        setStatus('invalid');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [mode, searchParams]);
+  const title = mode === 'confirm' ? '确认订阅' : '退订通知';
+  const text = status === 'loading' ? '正在处理，请稍候…'
+    : mode === 'confirm'
+      ? status === 'ok' ? '邮箱已确认，网站恢复后会发邮件通知你'
+      : status === 'already' ? '这个邮箱已经确认过了'
+      : serverMsg || '链接无效或已过期，请在维护页重新登记'
+    : status === 'ok' ? '已退订，不会再收到恢复通知'
+    : status === 'already' ? '你已经退订过了'
+    : serverMsg || '链接无效，请检查链接是否完整';
+  return (<><div className="glow" /><div style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div className="login-card" style={{ textAlign: 'center', width: '100%', maxWidth: 430 }}>
+      <h1 style={{ fontSize: 22 }}>{title}</h1>
+      <p className="sub">{BRAND_NAME} — {BRAND_SUBTITLE}</p>
+      <p style={{ fontSize: 15, lineHeight: 1.8, margin: '18px 0 22px' }}>{text}</p>
+      {status !== 'loading' && <button className="pri" onClick={() => nav('/')}>返回首页</button>}
+    </div>
+  </div></>);
+}
+
 // 维护模式：主站默认显示维护页；管理员可进入 /admin，持有有效临时通行码的访客可临时绕过此页。
 function MaintenanceScreen({ title, msg, allowCode, hasSession, onLogout, onAccessGranted }: { title: string; msg: string; allowCode: boolean; hasSession: boolean; onLogout: () => void; onAccessGranted: () => void }) {
   const [code, setCode] = useState('');
@@ -317,14 +365,26 @@ function MaintenanceScreen({ title, msg, allowCode, hasSession, onLogout, onAcce
   const [subBusy, setSubBusy] = useState(false);
   const [subNote, setSubNote] = useState('');
   const [subDone, setSubDone] = useState(false);
+  const [subDoneMsg, setSubDoneMsg] = useState('已登记，请去邮箱点确认链接，确认后网站恢复时才会收到通知');
   async function subscribe() {
     const em = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { setSubNote('请填写正确的邮箱地址'); return; }
     setSubBusy(true); setSubNote('');
-    const { error: insErr } = await supabase.from('maintenance_notify_emails').insert({ email: em });
-    setSubBusy(false);
-    if (!insErr || (insErr as any).code === '23505') setSubDone(true);
-    else setSubNote('登记失败，请稍后重试');
+    try {
+      const { data, error } = await supabase.functions.invoke('maintenance-subscribe', { body: { email: em } });
+      if (error) throw error;
+      const payload = data && typeof data === 'object' && !Array.isArray(data)
+        ? data as Record<string, unknown>
+        : {};
+      if (payload.ok === true) {
+        setSubDoneMsg(payload.already === true ? '这个邮箱已经登记过了，请去邮箱点确认链接' : '已登记，请去邮箱点确认链接，确认后网站恢复时才会收到通知');
+        setSubDone(true);
+      } else {
+        setSubNote(typeof payload.error === 'string' && payload.error ? payload.error : '登记失败，请稍后重试');
+      }
+    } catch {
+      setSubNote('登记失败，请稍后重试');
+    } finally { setSubBusy(false); }
   }
   async function redeem() {
     if (code.length !== 6 || [...code].some(ch => ch < '0' || ch > '9')) { setError('请输入完整的六位数验证码'); return; }
@@ -361,7 +421,7 @@ function MaintenanceScreen({ title, msg, allowCode, hasSession, onLogout, onAcce
       </p>}
       <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid #ffffff14' }}>
         <p style={{ fontSize: 13, color: 'var(--mut)', margin: '0 0 10px', lineHeight: 1.7 }}>{allowCode ? '没有临时访问码？留下邮箱，网站恢复后我们会第一时间发邮件通知你。' : '想知道网站何时恢复？留下邮箱，恢复后我们会第一时间发邮件通知你。'}</p>
-        {subDone ? <p style={{ fontSize: 13.5, color: '#7ee2a8', margin: 0 }}>已登记，网站恢复后会发邮件到 {email.trim().toLowerCase()}</p> : (<>
+        {subDone ? <p style={{ fontSize: 13.5, color: '#7ee2a8', margin: 0 }}>{subDoneMsg}</p> : (<>
           <input type="email" value={email} onChange={e => { setEmail(e.target.value); setSubNote(''); }} placeholder="填写您的邮箱地址" autoComplete="email" />
           {subNote && <p className="err" role="alert">{subNote}</p>}
           <button className="mini" style={{ marginTop: 10 }} disabled={subBusy} onClick={() => void subscribe()}>{subBusy ? '登记中…' : '恢复后邮件通知我'}</button>
@@ -614,6 +674,8 @@ function Shell() {
   // 招聘页对外公开：未登录游客也能打开 /jobs 看职位、应聘、查进度。
   const isJobsPage = loc.pathname === '/jobs' || loc.pathname.startsWith('/jobs/');
   const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
+  // 维护订阅确认/退订落地页：维护模式下也要能打开，不经过登录页与维护页拦截。
+  const isMaintenanceLinkPage = loc.pathname === '/maintenance/confirm' || loc.pathname === '/maintenance/unsubscribe';
   const isChatPage = loc.pathname.startsWith('/chat/');
   const isBloomPage = loc.pathname === '/particle-flower';
   const isAirInkPage = loc.pathname === '/air-ink';
@@ -1618,6 +1680,9 @@ function Shell() {
   async function logout() { await supabase.auth.signOut({ scope: 'local' }); }
 
   if (loading) return <DelayedPageSkeleton />;
+  // 维护订阅确认/退订落地页：不论是否登录、维护是否开启都直接渲染，
+  // 放在所有登录分支与维护 early return 之前，绕过 MaintenanceScreen。
+  if (isMaintenanceLinkPage) return <MaintenanceLinkPage mode={loc.pathname === '/maintenance/unsubscribe' ? 'unsubscribe' : 'confirm'} />;
   if (!session && isAdminPage) return (<><div className="glow" /><div style={{ position: 'fixed', inset: 0, background: '#fff' }} /><div style={{ position: 'relative' }}><AdminLogin /></div></>);
   // 招聘公开页：未登录（包括游客模式）直接渲染招聘路由，不经过登录页。
   // 维护模式下仍显示维护页，与登录分支口径一致。

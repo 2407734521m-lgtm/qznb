@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.{test,spec}.ts', 'src/**/*.{test,spec}.tsx'],
     environment: 'node',
+    // 全局 setup：补 jsdom 缺失的浏览器 API（matchMedia 等），见 vitest.setup.ts。
+    setupFiles: ['./vitest.setup.ts'],
     // material-color-utilities 包内有无扩展名 ESM import，外部化给 Node
     // 解析会报 ERR_MODULE_NOT_FOUND；inline 走 Vite 解析（与 build 一致）。
     server: { deps: { inline: ['@material/material-color-utilities'] } },

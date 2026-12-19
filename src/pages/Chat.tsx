@@ -25,6 +25,9 @@ import GlassSearch from '../components/glass/GlassSearch';
 import { formatTodayZh, renderRichText, shortenUrlForDisplay, stripRichText, unwrapRichText, INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE } from '../lib/richText';
 import OptionSheet from '../components/OptionSheet';
 import { GlassSelect } from '../components/liquid-glass/glass-select';
+import { GlassButtonGroup, GlassButtonGroupItem } from '../components/liquid-glass/glass-button-group';
+import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '../components/liquid-glass/glass-dropdown-menu';
+import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTrigger } from '../components/liquid-glass/glass-popover';
 import DisappearingCustomDialog, { formatDisappearingDuration } from '../components/DisappearingCustomDialog';
 import type { ChatMessage } from '../types/message';
 import { useUserPreferences } from '../lib/userPreferences';
@@ -688,7 +691,6 @@ function ChatInner() {
   const VANISH_COLLAPSE_MS = 220;
   const [vanishingIds, setVanishingIds] = useState<ReadonlySet<number>>(new Set());
   const vanishingIdsRef = useRef<ReadonlySet<number>>(new Set());
-  const [showProfileMore, setShowProfileMore] = useState(false);
   const sharedMediaRef = useRef<HTMLElement | null>(null);
   const [showStickers, setShowStickers] = useState(false);
   const [showStickerEmojis, setShowStickerEmojis] = useState(false);
@@ -3291,7 +3293,6 @@ function ChatInner() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowDetails(false);
-        setShowProfileMore(false);
         setShowStickers(false);
         setShowStickerEmojis(false);
         setActionFor(null);
@@ -3321,8 +3322,7 @@ function ChatInner() {
   }, [showStickers]);
 
   useEffect(() => {
-    if (!showDetails) setShowProfileMore(false);
-    else {
+    if (showDetails) {
       setShowStickers(false);
       setShowStickerEmojis(false);
     }
@@ -3866,40 +3866,60 @@ function ChatInner() {
               </button>
               <div className="im-profile-name">{peer?.display_name ?? name}</div>
               <div className="im-profile-username">{isGroup ? groupMembers.length + ' 位成员 · 群聊' : peer?.username ? '@' + peer.username : '一对一私密会话'}</div>
-              {!isGroup && <div className="im-profile-actions" role="group" aria-label="联系人快捷操作">
-                <button type="button" className="im-profile-action" disabled={!peer || callBusy}
-                  onClick={() => {
-                    void (async () => {
-                      // 先确认、确认后才关资料页拨出；取消则资料页保持打开。
-                      if (await requestVoiceCall()) setShowDetails(false);
-                    })();
-                  }}>
-                  <span className="im-profile-action-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z" />
-                    </svg>
-                  </span>
-                  <span>电话</span>
-                </button>
-                <button type="button" className="im-profile-action" disabled={!peer}
-                  onClick={() => { if (peer) { setShowDetails(false); nav('/members/' + peer.id); } }}>
-                  <span className="im-profile-action-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="7" r="4" /><path d="M4.5 21v-1.5a7.5 7.5 0 0 1 15 0V21Z" />
-                    </svg>
-                  </span>
-                  <span>个人资料</span>
-                </button>
-                <button type="button" className="im-profile-action" aria-expanded={showProfileMore}
-                  onClick={() => setShowProfileMore(open => !open)}>
-                  <span className="im-profile-action-icon">
-                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
-                    </svg>
-                  </span>
-                  <span>更多</span>
-                </button>
-              </div>}
+              {!isGroup && (
+                <GlassDropdownMenu>
+                  <GlassButtonGroup aria-label="联系人快捷操作">
+                    <GlassButtonGroupItem disabled={!peer || callBusy}
+                      onClick={() => {
+                        void (async () => {
+                          // 先确认、确认后才关资料页拨出；取消则资料页保持打开。
+                          if (await requestVoiceCall()) setShowDetails(false);
+                        })();
+                      }}>
+                      <span className="im-profile-action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-6-6l2-2Z" />
+                        </svg>
+                      </span>
+                      <span>电话</span>
+                    </GlassButtonGroupItem>
+                    <GlassButtonGroupItem disabled={!peer}
+                      onClick={() => { if (peer) { setShowDetails(false); nav('/members/' + peer.id); } }}>
+                      <span className="im-profile-action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="7" r="4" /><path d="M4.5 21v-1.5a7.5 7.5 0 0 1 15 0V21Z" />
+                        </svg>
+                      </span>
+                      <span>个人资料</span>
+                    </GlassButtonGroupItem>
+                    <GlassDropdownMenuTrigger asChild>
+                      <GlassButtonGroupItem aria-label="更多">
+                        <span className="im-profile-action-icon">
+                          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+                          </svg>
+                        </span>
+                        <span>更多</span>
+                      </GlassButtonGroupItem>
+                    </GlassDropdownMenuTrigger>
+                  </GlassButtonGroup>
+                  <GlassDropdownMenuContent align="end">
+                    <GlassDropdownMenuItem onSelect={() => {
+                      if (!peer?.username || !navigator.clipboard?.writeText) {
+                        toast.error('当前浏览器暂不支持复制用户名。');
+                      } else {
+                        void navigator.clipboard.writeText('@' + peer.username)
+                          .then(() => toast.success('已复制用户名'))
+                          .catch(() => toast.error('复制失败，请重试。'));
+                      }
+                    }}>复制用户名</GlassDropdownMenuItem>
+                    <GlassDropdownMenuItem onSelect={() => {
+                      setShowDetails(false);
+                      if (peer) nav('/members/' + peer.id);
+                    }}>打开公开主页</GlassDropdownMenuItem>
+                  </GlassDropdownMenuContent>
+                </GlassDropdownMenu>
+              )}
               {isGroup && <div className="im-profile-actions" role="group" aria-label="群语音">
                 <button type="button" className="im-profile-action" disabled={groupCallBusy && currentConversationId !== Number(cid)}
                   onClick={() => {
@@ -3916,25 +3936,6 @@ function ChatInner() {
                   <span>{currentConversationId === Number(cid) && groupCallBusy ? '回到群语音' : activeConversationId === Number(cid) ? `加入群语音（${activeParticipantCount} 人在聊）` : '加入群语音'}</span>
                 </button>
               </div>}
-              {showProfileMore && !isGroup && (
-                <div className="im-profile-more-menu">
-                  <button type="button" onClick={() => {
-                    if (!peer?.username || !navigator.clipboard?.writeText) {
-                      toast.error('当前浏览器暂不支持复制用户名。');
-                    } else {
-                      void navigator.clipboard.writeText('@' + peer.username)
-                        .then(() => toast.success('已复制用户名'))
-                        .catch(() => toast.error('复制失败，请重试。'));
-                    }
-                    setShowProfileMore(false);
-                  }}>复制用户名</button>
-                  <button type="button" onClick={() => {
-                    setShowProfileMore(false);
-                    setShowDetails(false);
-                    if (peer) nav('/members/' + peer.id);
-                  }}>打开公开主页</button>
-                </div>
-              )}
               <section className="im-profile-section" aria-label="会话偏好">
                 <button type="button" className={'im-force-light-toggle' + (conversationPinned ? ' on' : '')} aria-pressed={conversationPinned} onClick={() => void toggleConversationPreference('pin')}>
                   <span>置顶聊天</span>
@@ -4479,33 +4480,31 @@ function ChatInner() {
             onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }} onClick={() => applyWrap('__', '__')}>斜体</button>
           <button type="button" className="im-format-chip im-format-chip--spoiler" aria-label="剧透"
             onPointerDown={e => { e.preventDefault(); e.stopPropagation(); snapshotComposerSel(); }} onClick={event => { event.stopPropagation(); applyWrap(INVISIBLE_SPOILER_OPEN, INVISIBLE_SPOILER_CLOSE); }}>剧透</button>
-          <button type="button" className="im-format-chip im-format-chip--more" aria-label="更多文字格式"
-            aria-haspopup="menu" aria-expanded={formatMoreOpen}
-            onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-            onClick={() => setFormatMoreOpen(value => !value)}>
-            更多 <span aria-hidden="true">⌄</span>
-          </button>
-          {formatMoreOpen && (
-            <div className="im-format-menu" role="menu" aria-label="更多文字格式">
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="等宽"
+          <GlassPopover open={formatMoreOpen} onOpenChange={(open) => setFormatMoreOpen(open)}>
+            <GlassPopoverTrigger aria-label="更多文字格式"
+              onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}>
+              更多 <span aria-hidden="true">⌄</span>
+            </GlassPopoverTrigger>
+            <GlassPopoverContent side="top" align="end" over="edge">
+              <GlassPopoverClose className="im-format-pop-item" aria-label="等宽"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyWrap('\x60', '\x60'); }}>等宽</button>
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="删除线"
+                onClick={() => { setFormatMoreOpen(false); applyWrap('`', '`'); }}>等宽</GlassPopoverClose>
+              <GlassPopoverClose className="im-format-pop-item" aria-label="删除线"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyWrap('~~', '~~'); }}>删除线</button>
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="下划线"
+                onClick={() => { setFormatMoreOpen(false); applyWrap('~~', '~~'); }}>删除线</GlassPopoverClose>
+              <GlassPopoverClose className="im-format-pop-item" aria-label="下划线"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyWrap('++', '++'); }}>下划线</button>
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="引用"
+                onClick={() => { setFormatMoreOpen(false); applyWrap('++', '++'); }}>下划线</GlassPopoverClose>
+              <GlassPopoverClose className="im-format-pop-item" aria-label="引用"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyQuote(); }}>引用</button>
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="创建链接"
+                onClick={() => { setFormatMoreOpen(false); applyQuote(); }}>引用</GlassPopoverClose>
+              <GlassPopoverClose className="im-format-pop-item" aria-label="创建链接"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }} onClick={() => {
                   setFormatMoreOpen(false);
                   const sel = readComposerSelection() ?? composerSelRef.current;
                   setLinkText(sel ? text.slice(sel.start, sel.end) : '');
                   setLinkDialogOpen(true);
-                }}>链接</button>
+                }}>链接</GlassPopoverClose>
               {mentionOptions.length > 0 && (
                 <div onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}>
                   <OptionSheet
@@ -4513,21 +4512,21 @@ function ChatInner() {
                     title="提到谁"
                     buttonContent="创建@"
                     buttonAriaLabel="创建提及"
-                    buttonClassName="im-format-menu-item"
+                    buttonClassName="im-format-menu-item im-format-pop-item"
                     options={mentionOptions}
                     onChange={value => { setFormatMoreOpen(false); applyMention(value); }}
                   />
                 </div>
               )}
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="插入今天的日期"
+              <GlassPopoverClose className="im-format-pop-item" aria-label="插入今天的日期"
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyDate(); }}>日期</button>
-              <button type="button" className="im-format-menu-item" role="menuitem" aria-label="清除格式，只留纯文本"
+                onClick={() => { setFormatMoreOpen(false); applyDate(); }}>日期</GlassPopoverClose>
+              <GlassPopoverClose className="im-format-pop-item" aria-label="清除格式，只留纯文本"
                 disabled={!plainClearable}
                 onPointerDown={e => { e.preventDefault(); snapshotComposerSel(); }}
-                onClick={() => { setFormatMoreOpen(false); applyPlain(); }}>纯文本</button>
-            </div>
-          )}
+                onClick={() => { setFormatMoreOpen(false); applyPlain(); }}>纯文本</GlassPopoverClose>
+            </GlassPopoverContent>
+          </GlassPopover>
         </div>
       )}
       {/* F4：受限提示横幅（文案与原因与「我的」同款），输入区已置灰。 */}

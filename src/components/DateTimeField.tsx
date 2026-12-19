@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
+import { GlassDateReel } from './liquid-glass/glass-date-reel';
 
 // 站内日期/时间选择：替代浏览器原生 <input type="date"> / <input type="datetime-local">
 // （原生滚轮弹窗样式不受控、与站点风格不符）。点开是底部弹层滚轮（年/月/日[/时/分]），
@@ -174,6 +175,22 @@ export default function DateTimeField({ value, onChange, mode = 'datetime', min,
             <div style={{ textAlign: 'center', fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
               {mode === 'date' ? '设置日期' : '设置日期和时间'}
             </div>
+            {/* 液态玻璃第三批：date 模式的年/月/日三列旧滚轮换成上游 GlassDateReel；
+                datetime 模式仍用旧滚轮（只换时光胶囊的开启日期一处，别的调用点不动）。
+                确认/清除/取消与 min 钳制逻辑不变，仍是点「确定」才回写。 */}
+            {mode === 'date' ? (
+              <GlassDateReel
+                mode="date"
+                value={toValue(draft, 'date')}
+                min={min}
+                aria-label="选择日期"
+                onValueChange={(v) => {
+                  const p = v ? parseValue(v, 'date') : null;
+                  if (p) set({ y: p.y, mo: p.mo, d: p.d });
+                }}
+              />
+            ) : (
+              <>
             <div style={{ display: 'flex', gap: 4 }}>
               {(['年', '月', '日', ...(mode === 'datetime' ? ['时', '分'] : [])] as string[]).map(u => (
                 <div key={u} style={{ flex: 1, textAlign: 'center', fontSize: 12, color: 'rgba(235,240,255,.45)' }}>{u}</div>
@@ -197,6 +214,8 @@ export default function DateTimeField({ value, onChange, mode = 'datetime', min,
                 )}
               </div>
             </div>
+              </>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', marginTop: 12 }}>
               {clearable && value ? (
                 <button type="button"

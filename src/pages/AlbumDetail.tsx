@@ -20,7 +20,7 @@ import { toast } from 'sonner';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import AppealButton from '../components/AppealButton';
-import DepthCarousel from '../components/fx4/DepthCarousel';
+import { GlassCarousel, GlassCarouselControls, GlassCarouselIndicators, GlassCarouselItem, GlassCarouselNext, GlassCarouselPlay, GlassCarouselPrevious, GlassCarouselSlides } from '../components/liquid-glass/glass-carousel';
 import { TrashLidIcon } from '../components/fx6/icons/FreeFxIcons';
 import { openPhotoGallery } from '../components/photoGallery';
 import './Album.afilmory.css'; // Afilmory 式瀑布流版式（只借版式，样式自写）
@@ -125,6 +125,10 @@ export default function AlbumDetail() {
   const coverUrl = useSignedUrl('media', album?.cover_url ?? null);
   // fx4 批次4 · 214：记录最近切换方向供像素波前定向（不改变切换/循环语义）
   const [cap, setCap] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  // 液态玻璃第三批：轮播当前页（标题计数用）与拖动守卫（拖超 6px 后的点按不打开查看器）。
+  const [carPage, setCarPage] = useState(0);
+  const carDownX = useRef<number | null>(null);
+  const carMoved = useRef(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [editAlbumOpen, setEditAlbumOpen] = useState(false);
   const [editAlbumTitle, setEditAlbumTitle] = useState('');
@@ -324,12 +328,59 @@ export default function AlbumDetail() {
         )}
         {err && <p className="err">{err}</p>}
       </div>
-      {/* fx4 批次3 · 254 纵深轮播：照片区上方 3D 预览，复用 photos+photoUrls，点中心走既有查看器 */}
+      {/* 液态玻璃第三批：照片区上方 3D 预览换成上游 GlassCarousel（DepthCarousel 退役，
+          PhotoSwipe 查看器不动：缩放/下滑关闭/计数/键盘 ←/→/Esc 仍由它承担）。
+          点当前张打开查看器，点邻张切过去（上游固有）；拖动超 6px 后的点按忽略，
+          与旧 DepthCarousel 的 dragMoved 同阈值；指示点只在 ≤12 张时显示（与旧 dots 上限一致）。
+          自动推进 4200ms 与旧 depthAutoplayMs 普通档一致；减弱动效时旧档 6500ms 上游无对应入口。 */}
       {photos.length > 1 && (
-        <DepthCarousel
-          items={photos.map(p => ({ id: p.id, url: photoUrls[p.photo_url]?.thumb ?? photoUrls[p.photo_url]?.full ?? null, caption: p.caption }))}
-          onOpen={photoId => { const target = photos.find(p => p.id === photoId); if (target) openViewer(target); }}
-        />
+        <div
+          onPointerDown={e => { carDownX.current = e.clientX; carMoved.current = false; }}
+          onPointerMove={e => { if (carDownX.current !== null && Math.abs(e.clientX - carDownX.current) > 6) carMoved.current = true; }}
+          onPointerUp={() => { carDownX.current = null; }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '2px 2px 8px' }}>
+            <span style={{ fontSize: 14, fontWeight: 700 }}>照片预览</span>
+            <span style={{ fontSize: 12, color: '#6b7280' }}>{carPage + 1} / {photos.length} · 点中心照片查看大图</span>
+          </div>
+          <GlassCarousel
+            aria-label="照片预览"
+            interval={4200}
+            loop
+            onPageChange={(page) => setCarPage(page)}
+            slideSize="min(72vw, 300px)"
+          >
+            <GlassCarouselSlides>
+              {photos.map(p => {
+                const url = photoUrls[p.photo_url]?.thumb ?? photoUrls[p.photo_url]?.full ?? '';
+                if (!url) return null;
+                return (
+                  <GlassCarouselItem key={p.id}>
+                    {(state) => (
+                      <button
+                        type="button"
+                        aria-label={state.active ? `查看大图：${p.caption || '照片'}` : `切换到${p.caption || '这张照片'}`}
+                        onClick={() => { if (carMoved.current) return; if (state.active) openViewer(p); }}
+                        style={{ display: 'block', width: '100%', aspectRatio: '4 / 3', padding: 0, border: 0, borderRadius: 20, overflow: 'hidden', background: '#e7eaee', cursor: 'pointer', position: 'relative' }}
+                      >
+                        <BlurImg src={url} fallbackSrc={photoUrls[p.photo_url]?.thumb ? photoUrls[p.photo_url]?.full : undefined} alt={p.caption ?? ''} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        {state.active && p.caption && (
+                          <span style={{ position: 'absolute', left: 8, right: 8, bottom: 8, fontSize: 12, lineHeight: 1.35, color: '#fff', background: 'rgba(4,6,12,.55)', borderRadius: 8, padding: '4px 8px', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.caption}</span>
+                        )}
+                      </button>
+                    )}
+                  </GlassCarouselItem>
+                );
+              })}
+            </GlassCarouselSlides>
+            <GlassCarouselControls>
+              <GlassCarouselPlay />
+              {photos.length <= 12 && <GlassCarouselIndicators />}
+              <GlassCarouselPrevious />
+              <GlassCarouselNext />
+            </GlassCarouselControls>
+          </GlassCarousel>
+        </div>
       )}
       <div className="af-masonry">
         {photos.map(p => (

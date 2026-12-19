@@ -15,6 +15,7 @@ import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '.
 import { islandPreviewSensorWidth } from '../lib/island/qianzhi-metrics';
 import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
+import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger } from '../components/liquid-glass/glass-accordion';
 import GlassSwitch from '../components/glass/GlassSwitch';
 import DgSegmentedCapsule from '../components/dg/DgSegmentedCapsule';
 import { disclosureChevronDeg, toggleDisclosureKey } from '../components/fx3/fx3ControlsHelpers';
@@ -440,6 +441,9 @@ export default function MeSettings() {
         .qz-settings-top h1{font-size:22px;font-weight:500;letter-spacing:.02em;margin:0;color:#2b2823}
         .qz-settings-back{position:absolute;left:-7px;top:50%;transform:translateY(-50%);width:42px;height:42px;display:grid;place-items:center;border:0;background:transparent;color:#2b2823;cursor:pointer;padding:0}
         .qz-settings-group{margin:0 0 30px}
+        /* 液态玻璃第三批：「帮助与支持」组的手风琴内容区默认是 70% 透明字
+           （上游 tiles 内容样式），行标签会比其他组暗；钉回全色。 */
+        .qz-acc-help-content{color:#2b2823 !important}
         .qz-settings-group-title{font-size:15px;color:#786f63;font-weight:400;margin:0 0 10px 16px}
         .qz-settings-card{background:#fff;border:0;border-radius:16px;overflow:hidden;box-shadow:none}
         .qz-setting-row{width:100%;min-height:56px;padding:0 18px 0 18px;display:flex;align-items:center;gap:16px;text-align:left;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
@@ -524,6 +528,28 @@ export default function MeSettings() {
 
       {visibleGroups.map(group => (
         <section className="qz-settings-group" key={group.title}>
+          {group.title === '帮助与支持' ? (
+            <GlassAccordion variant="tiles" defaultValue={['help']}>
+              <GlassAccordionItem value="help">
+                <GlassAccordionTrigger>帮助与支持</GlassAccordionTrigger>
+                <GlassAccordionContent className="qz-acc-help-content">
+                  <div className="qz-settings-card">
+                    {group.rows.map(row => (
+                      <div key={row.label}>
+                        <button type="button" onClick={() => openRow(row)} className="qz-setting-row">
+                          <span className="qz-setting-icon" style={{ background: SETTING_ICON_TONES[row.icon] }}><SettingIcon name={row.icon} /></span>
+                          <span className="qz-setting-label">{row.label}</span>
+                          {rowValue(row) && <span className="qz-setting-value">{rowValue(row)}</span>}
+                          <span className="qz-setting-chevron" aria-hidden="true">›</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </GlassAccordionContent>
+              </GlassAccordionItem>
+            </GlassAccordion>
+          ) : (
+            <>
           <h2 className="qz-settings-group-title">{group.title}</h2>
           <div className="qz-settings-card">
             {group.rows.map(row => (
@@ -752,6 +778,8 @@ export default function MeSettings() {
               </div>
             ))}
           </div>
+            </>
+          )}
         </section>
       ))}
 

@@ -9,6 +9,7 @@ import Photo from '../components/Photo';
 import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
 import { GlassBadge } from '../components/liquid-glass';
+import { GlassCard } from '../components/liquid-glass/glass-card';
 import { gameBadgeText } from '../data/games';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { hasPendingReport } from '../lib/moderation';
@@ -406,7 +407,7 @@ export default function Member() {
           <button type="button" onClick={() => setPreview(false)}>退出预览</button>
         </div>
       )}
-      <section className="mp-hero">
+      <GlassCard className="mp-hero" material="clear" optics={{ tintColor: '#1d4066' }} style={{ backgroundColor: '#1d4066' }}>
         {/* P5 轨道环绕层：独立于倾斜层（内层容器的兄弟节点，不写倾斜 transform），pointer-events:none 不挡点按 */}
         <OrbitingCircles className="mp-orbit-layer" people={orbitPeople}
           renderAvatar={person => <Photo id={person.id} path={person.avatarPath ?? null} name={person.name || '同学'} thumbSuffix="128" />} />
@@ -545,7 +546,7 @@ export default function Member() {
         )}
         </motion.div>
         </ContainerScroll>
-      </section>
+      </GlassCard>
       {!isMe && uid && fstat && !fstat.blocked_me && !fstat.blocked_by_me && !fstat.friend_status && (
         <label className="mp-email-option">
           <CheckboxBounce checked={sendEmailReminder} onChange={e => setSendEmailReminder(e.target.checked)} ariaLabel="同时发送邮件提醒" />

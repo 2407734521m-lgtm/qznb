@@ -135,6 +135,10 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     (hitKindFilter === 'all' || h.source_kind === hitKindFilter) &&
     (hitResolvedFilter === 'all' || (hitResolvedFilter === 'resolved' ? !!h.resolved_at : !h.resolved_at)),
   ), [hits, hitKindFilter, hitResolvedFilter]);
+  // wo55-329：一键标记用的当前筛选后未处理命中（只处理这份，已解决的不重复处理）。
+  const unresolvedFilteredHits = useMemo(() => filteredHits.filter(h => !h.resolved_at), [filteredHits]);
+  // wo55-329：批量标记进行中（按钮禁用 + 文案，防止重复点）。
+  const [bulkHandling, setBulkHandling] = useState(false);
 
   // wo55-276：导出当前筛选后（wo55-211 来源/状态筛选后）的命中记录 CSV。
   // 列与命中列表展示一致：来源、处理方式、状态、作者、命中词、时间；
@@ -312,6 +316,34 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     await load();
   }
 
+  // wo55-329：一键标记当前筛选后的全部待处理命中为已解决。逐条复用上面
+  // markHitHandled 同一 update 写法（moderation_hits set resolved_at /
+  // resolved_by）与权限；只改标记，不放行、不恢复内容。操作前用站内
+  // confirmDialog 二次确认（文案写清将标记的条数）；完成后汇总成功/失败数，
+  // 失败如实报数、不静默；只处理当前筛选后的未处理命中。
+  async function markAllHitsHandled() {
+    const targets = unresolvedFilteredHits;
+    if (!targets.length) { setMsg('当前筛选下没有待处理的命中记录。'); return; }
+    if (!(await confirmDialog(
+      `将把当前筛选下的 ${targets.length} 条待处理命中记录全部标记为已解决（只改标记，不放行、不恢复内容）。确定继续吗？`,
+      { danger: true, confirmText: '全部标记已解决' },
+    ))) return;
+    setBulkHandling(true);
+    let ok = 0;
+    let failed = 0;
+    for (const hit of targets) {
+      const { error } = await supabase.from('moderation_hits')
+        .update({ resolved_at: new Date().toISOString(), resolved_by: session.user.id })
+        .eq('id', hit.id);
+      if (error) failed += 1; else ok += 1;
+    }
+    setBulkHandling(false);
+    await alog('moderation_hits_bulk_handled', { handled: ok, failed, total: targets.length });
+    if (failed > 0) setMsg(`已标记 ${ok} 条为已解决，${failed} 条标记失败（请刷新后重试，或逐条处理）。`);
+    else setMsg(`已把 ${ok} 条待处理命中记录全部标记为已解决。`);
+    await load();
+  }
+
   return <>
     <section className="admin-pro-panel">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
@@ -438,6 +470,19 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
           onClick={exportHitsCsv}
         >
           导出命中记录 CSV{filteredHits.length ? `（${filteredHits.length} 条）` : ''}
+        </button>
+      </div>
+      {/* wo55-329：一键标记当前筛选后的全部待处理命中为已解决（只改标记，
+          不放行、不恢复内容）；操作前站内二次确认；无待处理时禁用并提示。 */}
+      <div data-wo="wo55-329" style={{ marginTop: 10 }}>
+        <button
+          type="button"
+          className="mini"
+          disabled={bulkHandling || !unresolvedFilteredHits.length}
+          title={unresolvedFilteredHits.length ? `把当前筛选下的 ${unresolvedFilteredHits.length} 条待处理命中全部标记为已解决（只改标记，不放行内容）` : '当前筛选下暂无待处理命中记录'}
+          onClick={() => void markAllHitsHandled()}
+        >
+          {bulkHandling ? '正在标记…' : `全部标记已解决${unresolvedFilteredHits.length ? `（${unresolvedFilteredHits.length} 条待处理）` : ''}`}
         </button>
       </div>
       {hits.length === 0

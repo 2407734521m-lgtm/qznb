@@ -81,9 +81,25 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
   // 人数取记录已有的 selected_count，缺失（非数字）排最后；只改展示顺序，
   // 与 wo55-258 的状态筛选叠加，不改导出（导出仍按 wo55-271 的筛选后顺序）。
   const [countSort, setCountSort] = useState<'off' | 'desc' | 'asc'>('off');
+  // wo55-330（顶替项）：发送记录按发送时间排序切换（最新在前 / 最早在前）。
+  // 原定「按收件人搜索」做不了：admin_email_campaign_history 返回的记录只有
+  // 主题、数量、状态、发送者与时间，没有逐条收件人邮箱/姓名（页底说明亦写明
+  // 记录不保存正文或邮箱地址），无法按收件人匹配；不新增收件人明细表、不改
+  // 记录口径。时间排序与 wo55-258 状态筛选、wo55-313 收件人数排序叠加：
+  // 先按时间排，再按收件人数排（收件人数相同时保持时间顺序）；无发送时间
+  // 的记录排最后，不编造时间。
+  const [timeSort, setTimeSort] = useState<'desc' | 'asc'>('desc');
   const sortedHistory = useMemo(() => {
-    if (countSort === 'off') return filteredHistory;
-    return [...filteredHistory].sort((a, b) => {
+    const byTime = [...filteredHistory].sort((a, b) => {
+      const ta = a.created_at ? Date.parse(a.created_at) : NaN;
+      const tb = b.created_at ? Date.parse(b.created_at) : NaN;
+      if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+      if (Number.isNaN(ta)) return 1;
+      if (Number.isNaN(tb)) return -1;
+      return timeSort === 'desc' ? tb - ta : ta - tb;
+    });
+    if (countSort === 'off') return byTime;
+    return byTime.sort((a, b) => {
       const ca = typeof a.selected_count === 'number' ? a.selected_count : null;
       const cb = typeof b.selected_count === 'number' ? b.selected_count : null;
       if (ca === null && cb === null) return 0;
@@ -91,7 +107,7 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
       if (cb === null) return -1;
       return countSort === 'desc' ? cb - ca : ca - cb;
     });
-  }, [filteredHistory, countSort]);
+  }, [filteredHistory, countSort, timeSort]);
   useEffect(() => {
     let live = true;
     supabase.from('profiles').select('id,username,display_name,real_name,created_at').order('created_at', { ascending: false }).limit(1000)
@@ -320,6 +336,13 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
             onClick={() => setCountSort(v => v === 'off' ? 'desc' : v === 'desc' ? 'asc' : 'off')}
             title="按收件人数排序发送记录；收件人数缺失的记录排最后">
             {countSort === 'off' ? '收件人数排序' : countSort === 'desc' ? '收件人数多在前 ↓' : '收件人数少在前 ↑'}
+          </button>
+          {/* wo55-330（顶替项）：发送记录按发送时间排序切换（最新在前 ↔ 最早在前）；
+              与收件人数排序叠加（人数相同时保持时间顺序）；无发送时间的记录排最后。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-330" aria-pressed={timeSort === 'asc'}
+            onClick={() => setTimeSort(v => v === 'desc' ? 'asc' : 'desc')}
+            title="按发送时间排序发送记录；无发送时间的记录排最后">
+            {timeSort === 'desc' ? '发送时间最新在前 ↓' : '发送时间最早在前 ↑'}
           </button>
         </div>
       )}

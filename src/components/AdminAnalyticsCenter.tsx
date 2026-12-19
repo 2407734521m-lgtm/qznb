@@ -281,6 +281,26 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     };
   }, [activity]);
 
+  // wo55-327：成员活跃度分档。复用上面同一份 activity（超管 RPC
+  // admin_member_accounts 的最后活跃时间，登录与心跳两者较晚者；与成员
+  // 管理 wo55-244 的分档口径一致：7 天内 / 8–30 天 / 超 30 天 / 从未上线）。
+  // 四档互斥且之和 = 总成员数；last_seen_at 为 null 的成员计入「从未上线」。
+  // activity 取不到（RPC 失败）时返回 null，展示层各档写「未统计」，不编造。
+  const activityBuckets = useMemo(() => {
+    if (!activity) return null;
+    const now = Date.now();
+    const buckets = { within7: 0, days8to30: 0, over30: 0, never: 0 };
+    activity.forEach(member => {
+      const ms = member.last_seen_at ? Date.parse(member.last_seen_at) : NaN;
+      if (!Number.isFinite(ms)) { buckets.never += 1; return; }
+      const age = now - ms;
+      if (age <= 7 * 86400 * 1000) buckets.within7 += 1;
+      else if (age <= 30 * 86400 * 1000) buckets.days8to30 += 1;
+      else buckets.over30 += 1;
+    });
+    return { ...buckets, total: activity.length };
+  }, [activity]);
+
   // wo55-160：周环比卡。本周 = series 最后 7 天求和，上周 = 再往前 7 天
   // 求和（复用同一份 series，不再调 RPC）；审核提交量 = 举报 + 反馈提交数，
   // 接口没有「已处理审核数」，不编造。区间不足 14 天时上周对比写「未统计」。
@@ -1021,6 +1041,39 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                 ? <p style={{ color: '#b42336', fontSize: 12.5, marginBottom: 0 }}>活跃数据读取失败：{activityError}</p>
                 : <p className="admin-pro-panel-sub" style={{ marginBottom: 0 }}>正在汇总成员活跃数据…</p>}
             </section>
+          )}
+
+          {/* wo55-327：成员活跃度分档统计卡。口径与成员管理 wo55-244 一致，
+              按最后活跃时间分档：近 7 天 / 8–30 天 / 超 30 天 / 从未上线；
+              数据复用上面同一份 activity（admin_member_accounts，不新增
+              迁移、不放宽权限）。四档人数之和 = 总成员数；数据取不到时各档
+              写「未统计」，不编造。 */}
+          <section className="admin-pro-stat-grid" aria-label="成员活跃度分档" data-wo="wo55-327">
+            <AdminStatCard
+              label="近 7 天活跃"
+              value={activityBuckets === null ? '未统计' : <DotDigits value={activityBuckets.within7.toLocaleString()} size="md" />}
+              hint="最后活跃在 7 天内"
+            />
+            <AdminStatCard
+              label="8–30 天活跃"
+              value={activityBuckets === null ? '未统计' : <DotDigits value={activityBuckets.days8to30.toLocaleString()} size="md" />}
+              hint="最后活跃在 8–30 天前"
+            />
+            <AdminStatCard
+              label="超 30 天未活跃"
+              value={activityBuckets === null ? '未统计' : <DotDigits value={activityBuckets.over30.toLocaleString()} size="md" />}
+              hint="最后活跃在 30 天前"
+            />
+            <AdminStatCard
+              label="从未上线"
+              value={activityBuckets === null ? '未统计' : <DotDigits value={activityBuckets.never.toLocaleString()} size="md" />}
+              hint="无登录与在线心跳记录"
+            />
+          </section>
+          {activityBuckets && (
+            <p className="admin-pro-panel-sub" style={{ marginTop: -4 }}>
+              四档人数之和 = 总成员数 {activityBuckets.total} 人；口径：最后活跃时间 = 登录时间与在线心跳两者较晚者（与成员管理 wo55-244 一致）。
+            </p>
           )}
 
           {/* wo55-089/090：活跃 Top 榜与沉寂提醒并排，复用内容排行那套 AdminProTable。 */}

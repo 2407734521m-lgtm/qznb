@@ -329,6 +329,66 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
     await load();
   }
 
+  // wo55-321：批量恢复，对已选内容逐条调现有恢复逻辑，汇总成功/失败/跳过数。
+  // 口径：只恢复已隐藏或已删除的已选项，未隐藏（正常）的跳过并在结果里写清跳过数；
+  // 批量前用站内 confirmDialog 二次确认。
+  // 注意 admin_moderate_content 的 'restore' 只清 hidden_at，不清 deleted_at
+  // （见 supabase/migrations/20261205090000_admin_content_moderation.sql）：
+  // 已删除的行单调 'restore' 仍是已删除、不会重新可见。因此已删除的行先调
+  // 'undelete' 再调 'restore'（胶囊删除时同时置隐藏，undelete 后仍隐藏，
+  // 必须再 restore 才完全可见；其余集合 restore 是无害的空操作）。单条操作栏
+  // 也是同一口径：已删除行只给「撤销删除」，隐藏行只给「恢复」。
+  async function batchRestore(selected: ContentRow[]) {
+    if (!selected.length || batchBusy) return;
+    const targets = selected.filter(row => statusOf(row) !== 'visible');
+    const skipped = selected.length - targets.length;
+    if (!targets.length) { setMsg(`所选 ${selected.length} 条内容都未隐藏，无需恢复。`); return; }
+    const hiddenCount = targets.filter(row => statusOf(row) === 'hidden').length;
+    const deletedCount = targets.length - hiddenCount;
+    const ok = await confirmDialog(
+      `批量恢复这 ${targets.length} 条内容？其中已隐藏 ${hiddenCount} 条将恢复可见` +
+      (deletedCount ? `，已删除 ${deletedCount} 条将先撤销删除再恢复` : '') +
+      `；${skipped ? `未隐藏的 ${skipped} 条将跳过。` : '恢复后成员可正常看到。'}`,
+      { confirmText: '确认恢复' },
+    );
+    if (!ok) return;
+    setBatchBusy(true);
+    setMsg('');
+    let okCount = 0;
+    let failCount = 0;
+    for (const row of targets) {
+      let failed = false;
+      if (statusOf(row) === 'deleted') {
+        const { error: undeleteError } = await supabase.rpc('admin_moderate_content', {
+          p_kind: kind,
+          p_id: String(row.id),
+          p_action: 'undelete',
+        });
+        if (undeleteError) failed = true;
+        else {
+          const { error: restoreError } = await supabase.rpc('admin_moderate_content', {
+            p_kind: kind,
+            p_id: String(row.id),
+            p_action: 'restore',
+          });
+          if (restoreError) failed = true;
+        }
+      } else {
+        const { error } = await supabase.rpc('admin_moderate_content', {
+          p_kind: kind,
+          p_id: String(row.id),
+          p_action: 'restore',
+        });
+        if (error) failed = true;
+      }
+      if (failed) failCount++;
+      else okCount++;
+    }
+    setBatchBusy(false);
+    setMsg(`批量恢复完成：成功 ${okCount} 条${failCount ? `，失败 ${failCount} 条` : ''}${skipped ? `，跳过 ${skipped} 条未隐藏内容` : ''}。`);
+    await load();
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const kindLabel = KINDS.find(([k]) => k === kind)?.[1] ?? '';
   // wo55-207：搜索框占位文案按集合区分搜索字段
@@ -468,6 +528,8 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             batchActions={[
               { label: '批量隐藏', run: (selected) => void batchModerate(selected, 'hide') },
               { label: '批量删除', run: (selected) => void batchModerate(selected, 'delete') },
+              // wo55-321：批量恢复——只恢复已隐藏或已删除的已选项，未隐藏的跳过并报数。
+              { label: '批量恢复', run: (selected) => void batchRestore(selected) },
             ]}
             columns={[
               { key: 'content', label: '内容', render: row => {

@@ -82,6 +82,8 @@ export default function AdminReleaseCenter() {
   // 不是搜索；分支为空的运行归为「未知分支」）。
   const [branchFilter, setBranchFilter] = useState('all');
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  // wo55-325：刚复制过详情链接的运行 id（按钮文案临时变「已复制」，2 秒后恢复）。
+  const [copiedRunId, setCopiedRunId] = useState<number | null>(null);
   // wo55-240：运行记录导出后的轻提示（本页无 setMsg，用行内小字提示，5 秒后自动消失）。
   const [exportNote, setExportNote] = useState('');
   const buildSha = import.meta.env.VITE_GIT_COMMIT_SHA || '';
@@ -212,6 +214,40 @@ export default function AdminReleaseCenter() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setExportNote(`已导出运行记录 ${runs.length} 条 CSV。`);
     window.setTimeout(() => setExportNote(''), 5000);
+  }
+
+  // wo55-325：复制某条运行记录的详情链接（WorkflowRun.html_url，列表与
+  // CSV 导出里已有同一链接）；剪贴板不可用时用临时文本域兜底，写法照
+  // AdminBackupCenter 的 copyVerifyInfo；复制成功后该行按钮文案临时变
+  // 「已复制」，失败时用行内轻提示（exportNote）说明。
+  async function copyRunDetailUrl(run: WorkflowRun) {
+    if (!run.html_url) return;
+    const done = () => {
+      setCopiedRunId(run.id);
+      window.setTimeout(() => setCopiedRunId(current => (current === run.id ? null : current)), 2000);
+    };
+    const failed = () => {
+      setExportNote('复制失败：当前浏览器不允许访问剪贴板，请点「查看这次运行详情」手动复制地址。');
+      window.setTimeout(() => setExportNote(''), 5000);
+    };
+    try {
+      await navigator.clipboard.writeText(run.html_url);
+      done();
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = run.html_url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        done();
+      } catch {
+        failed();
+      }
+      ta.remove();
+    }
   }
 
   // wo55-280：导出当前筛选/搜索后的可见运行记录 CSV（与 wo55-240「导出
@@ -426,7 +462,21 @@ export default function AdminReleaseCenter() {
                 {expanded && <div className="opsx-pre">{rest}</div>}
               </>
             )}
-            <a href={run.html_url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5, marginTop: 8 }}>查看这次运行详情 ↗</a>
+            {/* wo55-325：每条运行记录行加「复制详情链接」小按钮，点按复制该 run 的 html_url；html_url 缺失的行不显示按钮。 */}
+            {run.html_url ? (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                <a href={run.html_url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', color: '#1d4ed8', fontSize: 11.5 }}>查看这次运行详情 ↗</a>
+                <button
+                  type="button"
+                  className="mini ghost"
+                  data-wo="wo55-325"
+                  onClick={() => void copyRunDetailUrl(run)}
+                  title="复制这次运行的详情链接"
+                >
+                  {copiedRunId === run.id ? '已复制' : '复制详情链接'}
+                </button>
+              </div>
+            ) : null}
           </div>
         );
       })}

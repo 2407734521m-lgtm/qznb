@@ -92,6 +92,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [sending, setSending] = useState(false);
   // BoardUI 式收件箱：归档只隐藏本次查看、不删数据、不改已读状态，刷新后恢复。
   const [archivedIds, setArchivedIds] = useState<string[]>([]);
+  // wo55-320 只看已归档开关：打开后列表只显示 archivedIds 里的通知（归档口径
+  // 不变：仅本次查看隐藏、不删数据、不改已读状态）；与现有类型/未读/收件人
+  // 等筛选叠加（在已筛选结果里再过滤归档）；无已归档通知时开关禁用。
+  const [onlyArchived, setOnlyArchived] = useState(false);
   // wo55-230 通知置顶（本机）：置顶 id 存 localStorage，只影响本次查看排序，
   // 不改数据库、不改已读状态；置顶的行排在列表最前并带「已置顶」标记。
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedNotificationIds());
@@ -144,6 +148,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-275 只看置顶开关：打开后只列已置顶通知（复用 wo55-230 的置顶口径：
   // 本机 localStorage 的 pinnedIds）；与现有全部筛选叠加。
   const [pinnedOnly, setPinnedOnly] = useState(false);
+  // wo55-334 按角色快选收件人用的角色表：people（profiles 直查，只取
+  // id/username/display_name/real_name）没有 role 字段；角色取自超管专用
+  // RPC admin_member_accounts（011 迁移，返回每人 role：member/admin/
+  // super_admin；普通管理员调用会被 42501 拒绝，见 AdminAccountManagement
+  // 的核对注释）。取不到时 rolesAvailable 为 false，快捷按钮禁用并写清原因，
+  // 不编造角色、不改 profiles 查询、不改权限口径。
+  const [memberRoles, setMemberRoles] = useState<Record<string, string>>({});
+  const [rolesAvailable, setRolesAvailable] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -168,6 +180,21 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       .order('created_at', { ascending: false })
       .limit(1000);
     if (!peopleListError) setPeople((joinedPeople || []) as Profile[]);
+    // wo55-334：角色表取自超管专用 RPC admin_member_accounts（同 AdminBulkEmail
+    // 取邮箱的写法：失败时静默回退，rolesAvailable 保持 false，快捷按钮禁用，
+    // 不影响名单加载与发送；只读角色、不做权限判定）。
+    const { data: accountRows, error: accountsError } = await supabase.rpc('admin_member_accounts');
+    if (!accountsError && Array.isArray(accountRows)) {
+      const map: Record<string, string> = {};
+      (accountRows as Array<{ id?: string; role?: string }>).forEach(r => {
+        if (r?.id && r?.role) map[r.id] = r.role;
+      });
+      setMemberRoles(map);
+      setRolesAvailable(true);
+    } else {
+      setMemberRoles({});
+      setRolesAvailable(false);
+    }
     // wo55-133 成员管理页「给已选成员发通知」的 handoff：读到即预填收件人
     // 并打开发送表单；只认已加入成员 id，用后清除该键，避免刷新后重复带入。
     try {
@@ -225,6 +252,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
   // wo55-179 有链接的通知条数（link 字段非空）。
   const linkedCount = useMemo(() => rows.filter(n => (n.link || '').trim()).length, [rows]);
+  // wo55-320：已归档条数（最近 200 条已加载行里在 archivedIds 中的条数；
+  // 归档只隐藏本次查看，刷新后恢复，因此只按当前已加载行统计）。
+  const archivedCount = useMemo(() => rows.filter(n => archivedIds.includes(String(n.id))).length, [rows, archivedIds]);
   // wo55-275：已置顶条数（最近 200 条已加载行里在 pinnedIds 中的条数）。
   const pinnedCount = useMemo(() => rows.filter(n => pinnedIds.includes(String(n.id))).length, [rows, pinnedIds]);
 
@@ -278,6 +308,29 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return;
     }
     setSelectedRecipients(people.map(p => p.id));
+  }
+
+  // wo55-334：已加入成员里各角色的人数（角色表见上方 state 注释；角色未取到时为 0）。
+  const adminRecipientCount = useMemo(() => people.filter(p => memberRoles[p.id] === 'admin').length, [people, memberRoles]);
+  const superAdminRecipientCount = useMemo(() => people.filter(p => memberRoles[p.id] === 'super_admin').length, [people, memberRoles]);
+
+  // wo55-334 只选管理员 / 只选超管：把对应角色的已加入成员加入已选收件人
+  // （不清空已有选择，仍受 100 人上限约束：已有已选占满时不加、能加多少加
+  // 多少，超限的如实报数，不静默丢弃）。角色含义：admin = 内容管理员，
+  // super_admin = 超级管理员（与账号管理页的角色口径一致）。
+  function selectRecipientsByRole(role: 'admin' | 'super_admin') {
+    if (!rolesAvailable) { setMsg('当前账号看不到成员角色（角色信息仅超级管理员可见），无法按角色选收件人。'); return; }
+    const roleLabel = role === 'admin' ? '内容管理员' : '超级管理员';
+    const ids = people.filter(p => memberRoles[p.id] === role).map(p => p.id);
+    if (!ids.length) { setMsg(`已加入成员里没有${roleLabel}。`); return; }
+    const fresh = ids.filter(id => !selectedRecipients.includes(id));
+    const already = ids.length - fresh.length;
+    const room = 100 - selectedRecipients.length;
+    if (room <= 0) { setMsg('指定收件人已满 100 人，无法再加入。'); return; }
+    const added = fresh.slice(0, room);
+    setSelectedRecipients(prev => [...prev, ...added]);
+    const skipped = fresh.length - added.length;
+    setMsg(`已加入 ${added.length} 位${roleLabel}${already ? `（${already} 位已在已选里）` : ''}${skipped ? `，另有 ${skipped} 位因 100 人上限未加入` : ''}。`);
   }
 
   async function sendNotification() {
@@ -361,7 +414,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
     const list = rows.filter(n => {
-      if (archivedIds.includes(String(n.id))) return false;
+      // wo55-320：只看已归档打开时只留 archivedIds 里的通知，关闭时照旧排除
+      // 已归档（与现有全部筛选叠加，在已筛选结果里再过滤归档）。
+      if (onlyArchived) { if (!archivedIds.includes(String(n.id))) return false; }
+      else if (archivedIds.includes(String(n.id))) return false;
       if (recipientFilter !== 'all' && n.profile_id !== recipientFilter) return false;
       // wo55-255 按发送人筛选（只筛当前已加载行）。
       if (senderFilter !== 'all' && senderOf(n) !== senderFilter) return false;
@@ -413,7 +469,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, pinnedIds]);
+  }, [rows, profiles, filter, query, archivedIds, onlyArchived, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, pinnedIds]);
 
   // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
   // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
@@ -473,7 +529,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-255：按发送人筛选变化时同样回到第 1 页。
   // wo55-275：只看置顶开关变化时同样回到第 1 页。
   // wo55-293/294：清除全部筛选与标题搜索变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly]);
+  // wo55-320：只看已归档开关变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, onlyArchived]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -637,12 +694,12 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
   // wo55-293 一键清除全部筛选：把类型/日期（快捷 chips 与自定义范围）/
   // 收件人/发送人/未读（筛选药丸与开关）/仅管理员发送/只看有链接/只看置顶/
-  // 未读按类型/通用搜索/正文搜索/标题搜索全部恢复默认，排序恢复最新在前；
+  // 只看已归档/未读按类型/通用搜索/正文搜索/标题搜索全部恢复默认，排序恢复最新在前；
   // 已归档（本次查看隐藏）与本机置顶不属于筛选条件，不动。
   const hasActiveFilters = filter !== 'all' || query.trim() !== '' || bodyQuery.trim() !== '' || titleQuery.trim() !== ''
     || typeFilter !== 'all' || dateFilter !== 'all' || customRangeOpen || customFrom !== '' || customTo !== ''
     || sortOrder !== 'desc' || adminOnly || unreadOnly || recipientFilter !== 'all' || senderFilter !== 'all'
-    || unreadTypeFilter !== 'all' || onlyWithLink || pinnedOnly;
+    || unreadTypeFilter !== 'all' || onlyWithLink || pinnedOnly || onlyArchived;
   function clearAllFilters() {
     setFilter('all');
     setQuery('');
@@ -661,6 +718,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     setUnreadTypeFilter('all');
     setOnlyWithLink(false);
     setPinnedOnly(false);
+    setOnlyArchived(false);
     setMsg('已清除全部筛选，恢复默认排序（最新在前）。');
   }
 
@@ -720,6 +778,16 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="mini ghost" onClick={selectAllRecipients}>全选</button>
             <button type="button" className="mini ghost" onClick={() => setSelectedRecipients([])}>清空已选</button>
+            {/* wo55-334 只选管理员 / 只选超管快捷选：把对应角色的已加入成员加入
+                已选收件人（不清空已有选择，仍受 100 人上限约束）；角色信息仅超管
+                可见，取不到时按钮禁用并写清原因。 */}
+            <button type="button" className="mini ghost" data-wo="wo55-334" disabled={!rolesAvailable}
+              title={rolesAvailable ? '把已加入成员里的内容管理员（role=admin）加入已选收件人' : '角色信息仅超级管理员可见，当前账号无法按角色选人'}
+              onClick={() => selectRecipientsByRole('admin')}>只选管理员{rolesAvailable ? `（${adminRecipientCount}）` : ''}</button>
+            <button type="button" className="mini ghost" data-wo="wo55-334" disabled={!rolesAvailable}
+              title={rolesAvailable ? '把已加入成员里的超级管理员（role=super_admin）加入已选收件人' : '角色信息仅超级管理员可见，当前账号无法按角色选人'}
+              onClick={() => selectRecipientsByRole('super_admin')}>只选超管{rolesAvailable ? `（${superAdminRecipientCount}）` : ''}</button>
+            {!rolesAvailable && <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>角色信息仅超级管理员可见，当前账号无法按角色选人。</span>}
             <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>已选 {selectedRecipients.length}/100 人</span>
           </div>
           {/* wo55-025 已选收件人 chips：点 × 逐个移除，不用重进列表取消。 */}
@@ -919,6 +987,20 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           只看置顶
           <span className="admin-pro-status-pill is-warning">{pinnedCount} 条已置顶</span>
         </label>
+        {/* wo55-320 只看已归档开关 + 已归档条数：打开后只列本次查看已归档的通知
+            （归档口径不变：仅本次查看隐藏、不删数据、不改已读状态）；与现有全部
+            筛选叠加；无已归档通知时禁用并写清原因（先点某条通知旁的「归档」）。 */}
+        <label data-wo="wo55-320" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)', cursor: archivedCount === 0 ? 'not-allowed' : 'pointer', opacity: archivedCount === 0 ? .55 : 1 }} title={archivedCount === 0 ? '暂无已归档通知：先点某条通知旁的「归档」' : '只显示本次查看已归档的通知'}>
+          <input
+            type="checkbox"
+            checked={onlyArchived}
+            disabled={archivedCount === 0}
+            onChange={e => setOnlyArchived(e.target.checked)}
+            aria-label="只看已归档"
+          />
+          只看已归档
+          <span className="admin-pro-status-pill is-warning">{archivedCount} 条已归档</span>
+        </label>
       </div>
       {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">
@@ -1044,8 +1126,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     )}
 
     {loading && <p className="admin-pro-empty">正在读取通知记录…</p>}
-    {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{pinnedOnly ? (pinnedCount === 0 ? '暂无置顶通知：先点某条通知旁的「置顶」，再打开「只看置顶」开关。' : '当前筛选下没有置顶通知，试试放宽其他筛选。') : rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
-    {archivedIds.length > 0 && <p className="admin-pro-panel-note">已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
+    {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{onlyArchived ? (archivedCount === 0 ? '暂无已归档通知：先点某条通知旁的「归档」，再打开「只看已归档」开关。' : '当前筛选下没有已归档通知，试试放宽其他筛选。') : pinnedOnly ? (pinnedCount === 0 ? '暂无置顶通知：先点某条通知旁的「置顶」，再打开「只看置顶」开关。' : '当前筛选下没有置顶通知，试试放宽其他筛选。') : rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
+    {archivedIds.length > 0 && <p className="admin-pro-panel-note" data-wo="wo55-320">已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => { setArchivedIds([]); setOnlyArchived(false); }}>恢复全部</button></p>}
     {grouped.map(g => (
       <div key={g.label}>
         <div style={{ color: 'rgba(0,0,0,0.65)', fontSize: 11, fontWeight: 700, margin: '14px 0 8px' }}>{g.label} · {g.items.length} 条{g.items.some(n => !n.is_read) ? ` · 未读 ${g.items.filter(n => !n.is_read).length}` : ''}</div>

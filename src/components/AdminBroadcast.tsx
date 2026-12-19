@@ -338,6 +338,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // deliveryStats（已读/送达，与 wo55-228 导出同口径）；无送达记录的行
   // 阅读率为空，两种方向都排最后；只切展示顺序，不改数据，与现有筛选叠加。
   const [readRateSort, setReadRateSort] = useState<'none' | 'desc' | 'asc'>('none');
+  // wo55-326 广播历史按送达数排序：'none' = 默认顺序（发布时间倒序），
+  // 'desc' = 送达数从高到低，'asc' = 送达数从低到高；送达数取已有的
+  // deliveryStats[row.id].received（与 wo55-228 导出同口径）；无送达记录
+  // 的广播两种方向都排最后（与 wo55-307 口径一致）；只切展示顺序，不改
+  // 数据，与现有筛选叠加；与 wo55-307 阅读率排序互斥，打开本项时阅读率
+  // 排序归回默认。
+  const [deliveredSort, setDeliveredSort] = useState<'none' | 'desc' | 'asc'>('none');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
@@ -786,6 +793,22 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       && (historyStatus === 'all' || historyStatusOf(row) === historyStatus)
       && (historyScheduledFilter === 'all'
         || (historyScheduledFilter === 'scheduled' ? !!row.starts_at : !row.starts_at)));
+    // wo55-326 按送达数排序：送达数取 deliveryStats[row.id].received，
+    // 无送达记录的排最后（与 wo55-307 口径一致）；打开时优先于阅读率排序。
+    if (deliveredSort !== 'none') {
+      const receivedOf = (row: BroadcastRow): number | null => {
+        const stats = deliveryStats[row.id];
+        return stats && stats.received > 0 ? stats.received : null;
+      };
+      next.sort((a, b) => {
+        const ra = receivedOf(a);
+        const rb = receivedOf(b);
+        if (ra === null && rb === null) return 0;
+        if (ra === null) return 1;
+        if (rb === null) return -1;
+        return deliveredSort === 'desc' ? rb - ra : ra - rb;
+      });
+    } else
     // wo55-307 按阅读率排序：有送达记录时阅读率 = 已读/送达（deliveryStats，
     // 与 wo55-228 导出同口径），无送达记录的阅读率为空、两种方向都排最后。
     if (readRateSort !== 'none') {
@@ -803,7 +826,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       });
     }
     return next;
-  }, [preStatusHistoryList, historyAudience, historyStatus, historyScheduledFilter, readRateSort, deliveryStats]);
+  }, [preStatusHistoryList, historyAudience, historyStatus, historyScheduledFilter, readRateSort, deliveredSort, deliveryStats]);
 
   // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
   // 无 created_by 的旧记录单列「未知发送人」。
@@ -1875,8 +1898,18 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <button type="button" className="mini ghost" data-wo="wo55-307" onClick={() => setReadRateSort(current => current === 'none' ? 'desc' : current === 'desc' ? 'asc' : 'none')}>
             {readRateSort === 'none' ? '阅读率排序：默认' : readRateSort === 'desc' ? '阅读率高到低' : '阅读率低到高'}
           </button>
-          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all' || readRateSort !== 'none') && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); setReadRateSort('none'); }}>清除筛选</button>
+          {/* wo55-326 广播历史按送达数排序切换：默认 → 高到低 → 低到高循环；
+              送达数取 deliveryStats（已送达条数），无送达记录的排最后；打开时
+              阅读率排序（wo55-307）归回默认，避免两种排序打架。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-326" onClick={() => {
+            const next = deliveredSort === 'none' ? 'desc' : deliveredSort === 'desc' ? 'asc' : 'none';
+            if (next !== 'none') setReadRateSort('none');
+            setDeliveredSort(next);
+          }}>
+            {deliveredSort === 'none' ? '送达数排序：默认' : deliveredSort === 'desc' ? '送达数高到低' : '送达数低到高'}
+          </button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all' || readRateSort !== 'none' || deliveredSort !== 'none') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); setReadRateSort('none'); setDeliveredSort('none'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}

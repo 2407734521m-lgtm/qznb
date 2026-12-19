@@ -96,6 +96,16 @@ const MOD_ACTION_LABELS: Record<string, string> = {
 const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
 // wo55-265 举报处理常用理由快捷 chips（5 个，见举报卡片内的理由输入框上方）。
 const REPORT_QUICK_REASONS = ['辱骂他人', '刷屏', '广告引流', '色情低俗', '人身攻击'];
+// wo55-318 举报处理「同时禁言」时长选项：与 AdminMemberModeration 的
+// DURATION_OPTIONS / AdminAccountManagement 的 BATCH_MUTE_DURATION_OPTIONS
+// 同值同文案（1/24/72/168 小时/长期），只做社区禁言一种类型，不放宽权限。
+const REPORT_MUTE_DURATION_OPTIONS = [
+  { value: '1', label: '1 小时' },
+  { value: '24', label: '24 小时' },
+  { value: '72', label: '3 天' },
+  { value: '168', label: '7 天' },
+  { value: 'unlimited', label: '长期，直到手动解除' },
+] as const;
 // wo55-091 审核快捷回复模板：内置 4 条常用驳回语，点一条即填入批量驳回
 // 理由框（已有文字时换行追加，不覆盖）；自定义模板见 wo55-092。
 type ReviewReplyTemplate = { id: string; name: string; text: string; builtin?: boolean };
@@ -242,6 +252,29 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // chips；点选即把该理由覆盖填入理由框（覆盖，不追加）；驳回时优先用框里
   // 理由，框空才走原 promptDialog；通过不读理由框，不动通过逻辑、不动申诉侧。
   const [reportReasonDrafts, setReportReasonDrafts] = useState<Record<number, string>>({});
+  // wo55-318 举报处理「同时禁言被举报作者」：每条未处理举报一个勾选项，
+  // 勾选后随本次举报处理一起执行社区禁言；作者 id 取举报目标的作者字段——
+  // reports 表本身没有作者字段，作者靠已有 admin_appeal_target RPC 现查
+  // 现取（post/comment/love/song/album_photo/timeline/wish/capsule 八类回
+  // author_id，不新造 RPC）；目标已删/类型不支持时查不到作者，勾选项禁用
+  // 并在卡片里写清原因。禁言复用站内既有禁言逻辑：同一
+  // admin_apply_member_moderation RPC（见 AdminMemberModeration 单人禁言），
+  // 类型固定 community_mute，时长取上方的 REPORT_MUTE_DURATION_OPTIONS，
+  // 原因至少 8 字（服务端 check 约束，见迁移
+  // 20261101013800_member_discipline_moderation.sql），默认取「举报成立：」
+  // + 举报原因，可再改；权限由该 RPC 服务端判定，不另放宽。
+  // reportTargetAuthors：undefined=尚未查询，null=已查但无作者，对象=已查到。
+  const [reportMuteChecked, setReportMuteChecked] = useState<Record<number, boolean>>({});
+  const [reportMuteDurations, setReportMuteDurations] = useState<Record<number, string>>({});
+  const [reportMuteReasons, setReportMuteReasons] = useState<Record<number, string>>({});
+  const [reportTargetAuthors, setReportTargetAuthors] = useState<Record<number, { id: string; name: string } | null>>({});
+  const [reportAuthorBusy, setReportAuthorBusy] = useState<Record<number, boolean>>({});
+  // wo55-332 已处理举报按处理时长分档筛选：'all' / 'lt1'（<1小时）/
+  // '1to24'（1–24小时）/ 'gt24'（>24小时）；时长取 wo55-225 的
+  // handleDurationMs（handled_at − created_at）；无时长数据的记录
+  // （无 handled_at 或时间非法）只在「全部」里出现，分档时不计入、不显示；
+  // 只在已处理举报视图出现，与类型/结果/执行人筛选叠加；换种类筛选时回到全部。
+  const [reportDurationBucket, setReportDurationBucket] = useState<'all' | 'lt1' | '1to24' | 'gt24'>('all');
   // wo55-175 按举报人/申请人筛选：'all'、人员 id，或 '__unknown__'（无
   // 举报人的匿名举报）；只在举报/申诉视图出现，换种类筛选时回到全部。
   const [personFilter, setPersonFilter] = useState('all');
@@ -587,17 +620,31 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     const byReasonLength = filter === 'report' && reportReasonLengthFilter !== 'all'
       ? byTarget.filter(x => x.kind === 'report' && reasonLengthBucket(x.row.reason) === reportReasonLengthFilter)
       : byTarget;
+    // wo55-332 只筛已处理举报项：按处理时长分三档（<1小时 / 1–24小时 /
+    // >24小时）；无时长数据的记录（无 handled_at 或时间非法）不在任何一档
+    // 里，只留在「全部」；只在已处理举报视图生效（待处理视图里 reportRowsInView
+    // 全是待处理项，无时长可分），与 wo55-137/154/175/224 叠加。
+    const byDurationBucket = (filter === 'report' && reportOutcomeFilter !== 'pending' && reportDurationBucket !== 'all')
+      ? byReasonLength.filter(x => {
+        if (x.kind !== 'report') return true;
+        const ms = handleDurationMs(x.row.created_at, x.row.handled_at);
+        if (ms === null) return false;
+        if (reportDurationBucket === 'lt1') return ms < 3600000;
+        if (reportDurationBucket === '1to24') return ms >= 3600000 && ms <= 24 * 3600000;
+        return ms > 24 * 3600000;
+      })
+      : byReasonLength;
     // wo55-175 只筛对应种类：举报按 reporter_id、申诉按 profile_id；
     // '__unknown__' 只看无举报人（reporter_id 为空）的匿名举报。
     if (filter === 'report' && personFilter !== 'all') {
-      return byReasonLength.filter(x => x.kind === 'report'
+      return byDurationBucket.filter(x => x.kind === 'report'
         && (personFilter === '__unknown__' ? !x.row.reporter_id : x.row.reporter_id === personFilter));
     }
     if (filter === 'appeal' && personFilter !== 'all') {
-      return byReasonLength.filter(x => x.kind === 'appeal' && x.row.profile_id === personFilter);
+      return byDurationBucket.filter(x => x.kind === 'appeal' && x.row.profile_id === personFilter);
     }
-    return byReasonLength;
-  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst, appealWaitSort, reportReasonLengthFilter, reportDurationSort, reportOutcomeFilter]);
+    return byDurationBucket;
+  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst, appealWaitSort, reportReasonLengthFilter, reportDurationSort, reportOutcomeFilter, reportDurationBucket]);
 
   // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
   const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
@@ -703,6 +750,24 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   const reportReasonLengthCounts = useMemo(() => {
     const next = { short: 0, medium: 0, long: 0 };
     reportRowsInView.forEach(({ row: r }) => { next[reasonLengthBucket(r.reason)] += 1; });
+    return next;
+  }, [reportRowsInView]);
+
+  // wo55-332 已处理举报处理时长三档计数：从当前举报视图（reportRowsInView）
+  // 里已处理记录派生，计数口径不含本筛选自身；无时长数据的已处理记录只计
+  // 入「全部」，不进任何一档；分档边界：<1小时 / 1–24小时（含 24 小时整）/
+  // >24小时，与下方筛选同口径。
+  const reportDurationBucketCounts = useMemo(() => {
+    const next = { all: 0, lt1: 0, '1to24': 0, gt24: 0 };
+    reportRowsInView.forEach(({ row, handled }) => {
+      if (!handled) return;
+      next.all++;
+      const ms = handleDurationMs(row.created_at, row.handled_at);
+      if (ms === null) return;
+      if (ms < 3600000) next.lt1++;
+      else if (ms <= 24 * 3600000) next['1to24']++;
+      else next.gt24++;
+    });
     return next;
   }, [reportRowsInView]);
 
@@ -872,6 +937,45 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     await load(true);
   }
 
+  // wo55-318 被举报作者查询：点勾选「同时禁言」时现查 admin_appeal_target
+  // （已有 RPC，申诉目标预览同款；reports 表没有作者字段），结果缓存到
+  // reportTargetAuthors；查不到作者时记 null，勾选保持未勾选，卡片里写清原因。
+  async function resolveReportTargetAuthor(r: ReportRow): Promise<{ id: string; name: string } | null> {
+    const cached = reportTargetAuthors[r.id];
+    if (cached !== undefined) return cached;
+    setReportAuthorBusy(current => ({ ...current, [r.id]: true }));
+    const { data, error } = await supabase.rpc('admin_appeal_target', {
+      p_target_type: r.target_type, p_target_id: r.target_id,
+    });
+    setReportAuthorBusy(current => {
+      const next = { ...current };
+      delete next[r.id];
+      return next;
+    });
+    const payload = (!error ? data : null) as unknown as { exists?: boolean; author_id?: string | null; author_name?: string | null } | null;
+    const found = payload?.exists && payload.author_id
+      ? { id: payload.author_id, name: payload.author_name?.trim() || payload.author_id.slice(0, 8) }
+      : null;
+    setReportTargetAuthors(current => ({ ...current, [r.id]: found }));
+    return found;
+  }
+
+  // wo55-318 「同时禁言」勾选切换：点勾选时先查被举报作者，查不到作者或
+  // 作者是本人时不勾选（卡片里已写清原因）；已勾选时再点取消勾选。
+  async function toggleReportMute(r: ReportRow) {
+    if (reportMuteChecked[r.id]) {
+      setReportMuteChecked(current => {
+        const next = { ...current };
+        delete next[r.id];
+        return next;
+      });
+      return;
+    }
+    const author = await resolveReportTargetAuthor(r);
+    if (!author || author.id === me) return;
+    setReportMuteChecked(current => ({ ...current, [r.id]: true }));
+  }
+
   async function reportHandle(r: ReportRow, ok: boolean) {
     if (busyKey) return;
     // wo55-265：驳回时优先用行内理由框里的理由（快捷 chips 填入）；框空才
@@ -879,6 +983,18 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     const draftReason = (reportReasonDrafts[r.id] ?? '').trim();
     const answer = ok ? null : draftReason ? draftReason : await promptDialog('驳回原因（可选）：');
     if (!ok && answer === null) return;
+    // wo55-318：勾了「同时禁言」时先校验禁言原因（至少 8 字，服务端 check
+    // 约束）与作者，未通过先拦下，举报尚未处理，补写/换目标后可重试；
+    // 不拦举报主流程本身（没勾禁言时与原来完全一致）。
+    const muteOn = !!reportMuteChecked[r.id];
+    const muteAuthor = muteOn ? reportTargetAuthors[r.id] : undefined;
+    const muteDuration = reportMuteDurations[r.id] ?? '24';
+    const muteReason = (reportMuteReasons[r.id] ?? `举报成立：${r.reason ?? ''}`).trim();
+    if (muteOn) {
+      if (!muteAuthor) { setMsg('同时禁言未执行：未查到被举报作者，举报尚未处理。'); return; }
+      if (muteAuthor.id === me) { setMsg('同时禁言未执行：被举报作者是你本人，无法禁言，举报尚未处理。'); return; }
+      if (muteReason.length < 8) { setMsg('同时禁言未执行：禁言原因至少 8 个字，请先补写禁言原因。举报尚未处理。'); return; }
+    }
     setBusyKey('report-' + r.id);
     const { error } = await supabase.from('reports').update({
       status: ok ? 'done' : 'rejected', handle_note: (answer ?? '') || null, handled_at: new Date().toISOString(),
@@ -893,7 +1009,40 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       return next;
     });
     await alog('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note: answer ?? '' });
-    setMsg('举报已处理。');
+    // wo55-318：举报处理成功后再调同一禁言 RPC（community_mute，参数与
+    // AdminMemberModeration 单人禁言一致：p_target_user_id / p_action_type /
+    // p_reason / p_duration_hours，长期传 undefined）；禁言成败不回滚举报
+    // 处理，处理结果与禁言结果各一句写进同一条提示；用完清掉这条举报的
+    // 禁言勾选与草稿，避免带到下一条。
+    let muteSuffix = '';
+    if (muteOn && muteAuthor) {
+      const { error: muteError } = await supabase.rpc('admin_apply_member_moderation', {
+        p_target_user_id: muteAuthor.id,
+        p_action_type: 'community_mute',
+        p_reason: muteReason,
+        p_duration_hours: muteDuration === 'unlimited' ? undefined : Number(muteDuration),
+      });
+      const durationLabel = REPORT_MUTE_DURATION_OPTIONS.find(o => o.value === muteDuration)?.label ?? muteDuration;
+      muteSuffix = muteError
+        ? `但同时禁言失败：${adminErrorMessage(muteError)}。`
+        : `已同时禁言作者 ${muteAuthor.name}（${durationLabel}）。`;
+      setReportMuteChecked(current => {
+        const next = { ...current };
+        delete next[r.id];
+        return next;
+      });
+      setReportMuteReasons(current => {
+        const next = { ...current };
+        delete next[r.id];
+        return next;
+      });
+      setReportMuteDurations(current => {
+        const next = { ...current };
+        delete next[r.id];
+        return next;
+      });
+    }
+    setMsg(`举报已处理。${muteSuffix}`);
     await load(true);
   }
 
@@ -1330,7 +1479,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </div>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); setWaitBucketFilter('all'); setOnlyBacklog72(false); setAppealWaitBucket('all'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setReportDurationBucket('all'); setTodoTargetFilter('all'); setWaitBucketFilter('all'); setOnlyBacklog72(false); setAppealWaitBucket('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -1385,6 +1534,27 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             <span style={{ ...mut }}>处理时长排序：</span>
             <button type="button" className="mini ghost" title="点击切换处理时长排序" onClick={() => setReportDurationSort(v => v === 'longest' ? 'shortest' : 'longest')}>
               {reportDurationSort === 'longest' ? '最长在前' : '最短在前'}
+            </button>
+          </div>
+        )}
+        {/* wo55-332 已处理举报按处理时长分档筛选：全部 / 小于 1 小时 / 1–24 小时 /
+            超过 24 小时，附条数；时长取 wo55-225 的 handleDurationMs
+            （handled_at − created_at）；无时长数据的记录只在「全部」里出现，
+            分档时不计入；只在已处理举报视图出现，与类型/结果/执行人筛选叠加。 */}
+        {filter === 'report' && reportOutcomeFilter !== 'pending' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-332">
+            <span style={{ ...mut }}>处理时长分档：</span>
+            <button type="button" className={'mini' + (reportDurationBucket === 'all' ? '' : ' ghost')} onClick={() => setReportDurationBucket('all')}>
+              {`全部（${reportDurationBucketCounts.all}）`}
+            </button>
+            <button type="button" className={'mini' + (reportDurationBucket === 'lt1' ? '' : ' ghost')} onClick={() => setReportDurationBucket('lt1')}>
+              {`小于 1 小时（${reportDurationBucketCounts.lt1}）`}
+            </button>
+            <button type="button" className={'mini' + (reportDurationBucket === '1to24' ? '' : ' ghost')} onClick={() => setReportDurationBucket('1to24')}>
+              {`1–24 小时（${reportDurationBucketCounts['1to24']}）`}
+            </button>
+            <button type="button" className={'mini' + (reportDurationBucket === 'gt24' ? '' : ' ghost')} onClick={() => setReportDurationBucket('gt24')}>
+              {`超过 24 小时（${reportDurationBucketCounts.gt24}）`}
             </button>
           </div>
         )}
@@ -1831,6 +2001,59 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                         aria-label="举报处理理由"
                         style={{ width: '100%', boxSizing: 'border-box', marginTop: 6, minHeight: 36, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff', fontSize: 13.5 }}
                       />
+                    </div>
+                    {/* wo55-318 举报处理「同时禁言被举报作者」：勾选后随本次举报处理
+                        一起执行社区禁言（同一 admin_apply_member_moderation RPC）；
+                        点勾选时现查作者（admin_appeal_target），查不到/是本人时
+                        勾选禁用并写清原因；时长与原因复用站内既有禁言逻辑
+                        （时长 1/24/72/168 小时/长期，原因至少 8 字，默认
+                        「举报成立：」+ 举报原因）。 */}
+                    <div style={{ marginTop: 8 }} data-wo="wo55-318">
+                      {(() => {
+                        const author = reportTargetAuthors[item.row.id];
+                        const authorBusy = !!reportAuthorBusy[item.row.id];
+                        const checked = !!reportMuteChecked[item.row.id];
+                        const noAuthor = author === null;
+                        const isSelf = !!author && author.id === me;
+                        const disabled = authorBusy || noAuthor || isSelf;
+                        const duration = reportMuteDurations[item.row.id] ?? '24';
+                        const muteReason = reportMuteReasons[item.row.id] ?? `举报成立：${item.row.reason ?? ''}`;
+                        return (
+                          <>
+                            <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                              <button type="button" className="mini ghost" disabled={busy || disabled}
+                                title={noAuthor ? '无法确定被举报作者，无法同时禁言' : isSelf ? '被举报作者是你本人，无法同时禁言' : '勾选后随本次举报处理一起禁言被举报作者'}
+                                onClick={() => void toggleReportMute(item.row)}>
+                                {checked ? '✓ 同时禁言被举报作者' : '同时禁言被举报作者'}
+                              </button>
+                              {authorBusy && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>正在查询被举报作者…</span>}
+                              {author && !isSelf && <span style={{ fontSize: 12.5 }}>作者：{author.name}</span>}
+                              {noAuthor && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>无法确定被举报作者（目标已删除或类型不支持），无法同时禁言。</span>}
+                              {isSelf && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>被举报作者是你本人，无法同时禁言。</span>}
+                            </div>
+                            {checked && author && !isSelf && (
+                              <div style={{ marginTop: 6 }}>
+                                <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                  <span style={{ fontSize: 12 }}>禁言时长：</span>
+                                  <OptionSheet title="禁言时长" value={duration} options={[...REPORT_MUTE_DURATION_OPTIONS]}
+                                    onChange={v => setReportMuteDurations(current => ({ ...current, [item.row.id]: v }))}
+                                    buttonText={REPORT_MUTE_DURATION_OPTIONS.find(o => o.value === duration)?.label ?? '24 小时'}
+                                    buttonStyle={{ minHeight: 36 }} />
+                                </div>
+                                <input
+                                  value={muteReason}
+                                  onChange={e => setReportMuteReasons(current => ({ ...current, [item.row.id]: e.target.value.slice(0, 500) }))}
+                                  maxLength={500}
+                                  disabled={busy}
+                                  placeholder="禁言原因（至少 8 个字）"
+                                  aria-label="同时禁言原因"
+                                  style={{ width: '100%', boxSizing: 'border-box', marginTop: 6, minHeight: 36, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff', fontSize: 13.5 }}
+                                />
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <div style={rowBtn}>
                       <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>

@@ -81,6 +81,14 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   // 恢复点全部属于数据库导出；Storage 对象导出暂无自动恢复点，条数为 0，
   // 不编造。文案复用 scopeNames 的 database/storage 映射。
   const [restoreScopeFilter, setRestoreScopeFilter] = useState<'all' | 'database' | 'storage'>('all');
+  // wo55-324：恢复点按状态筛选 chips（只影响展示、不删恢复点）。
+  // 状态值只取文件里 autoStatusNames 已有的键（success 成功 / failed
+  // 失败 / running 运行中），不在代码里硬编造不存在的状态值；若服务端
+  // 返回 autoStatusNames 之外的状态值，也按原值列出、标签用原值。
+  // 条数口径：按 admin_backup_latest 返回的 recent 全部恢复点统计（不含
+  // 范围/日期/状态筛选本身），与 wo55-239 范围条数同口径；与 wo55-239
+  // 范围筛选、wo55-269 日期范围筛选叠加生效。
+  const [restoreStatusFilter, setRestoreStatusFilter] = useState('all');
   // wo55-269：恢复点按备份日期范围筛选（只影响展示、不删恢复点）。
   // 恢复点的时间字段是 started_at（AutoBackupRun 没有 created_at 字段，
   // 见上方类型定义），按 started_at 落在起止区间内筛选。
@@ -172,8 +180,20 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   // 全部恢复点都属数据库导出，Storage 对象导出为 0）。
   const restoreRuns = auto?.recent ?? [];
   const restoreScopeCounts = { all: restoreRuns.length, database: restoreRuns.length, storage: 0 };
+  // wo55-324：各状态的恢复点条数（按 recent 全部恢复点统计）；选项只列
+  // 实际出现过的状态值，先按 autoStatusNames 的键顺序（成功/失败/运行中），
+  // 其余未知状态值排在后面；当前选中的状态即使刷新后暂无记录也保留在选项里。
+  const restoreStatusCounts: Record<string, number> = {};
+  restoreRuns.forEach(run => { restoreStatusCounts[run.status] = (restoreStatusCounts[run.status] ?? 0) + 1; });
+  const restoreStatusOptions = [
+    ...Object.keys(autoStatusNames).filter(key => (restoreStatusCounts[key] ?? 0) > 0),
+    ...Object.keys(restoreStatusCounts).filter(key => !(key in autoStatusNames)),
+  ];
+  if (restoreStatusFilter !== 'all' && !restoreStatusOptions.includes(restoreStatusFilter)) restoreStatusOptions.push(restoreStatusFilter);
   // wo55-269：日期范围再筛一层（只影响展示；未打开日期筛选时不过滤）。
+  // wo55-324：状态再筛一层（只影响展示；与范围/日期筛选叠加）。
   const visibleRestoreRuns = (restoreScopeFilter === 'storage' ? [] : restoreRuns).filter(run => {
+    if (restoreStatusFilter !== 'all' && run.status !== restoreStatusFilter) return false;
     if (!restoreDateOpen) return true;
     const t = run.started_at ? new Date(run.started_at).getTime() : 0;
     if (restoreFrom && t < new Date(restoreFrom).getTime()) return false;
@@ -365,6 +385,28 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
           >
             导出恢复点 CSV{visibleRestoreRuns.length ? `（${visibleRestoreRuns.length} 条）` : ''}
           </button>
+        </div>
+        {/* wo55-324：恢复点按状态筛选 chips（全部 / 成功 / 失败 / 运行中，只列实际存在的状态值，附条数；与范围/日期筛选叠加，只影响展示、不删恢复点）。 */}
+        <div data-wo="wo55-324" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} role="group" aria-label="按备份状态筛选恢复点">
+          <button
+            type="button"
+            className={'admin-pro-chip' + (restoreStatusFilter === 'all' ? ' is-active' : '')}
+            aria-pressed={restoreStatusFilter === 'all'}
+            onClick={() => setRestoreStatusFilter('all')}
+          >
+            全部（{restoreRuns.length}）
+          </button>
+          {restoreStatusOptions.map(key => (
+            <button
+              key={key}
+              type="button"
+              className={'admin-pro-chip' + (restoreStatusFilter === key ? ' is-active' : '')}
+              aria-pressed={restoreStatusFilter === key}
+              onClick={() => setRestoreStatusFilter(key)}
+            >
+              {autoStatusNames[key] ?? key}（{restoreStatusCounts[key] ?? 0}）
+            </button>
+          ))}
         </div>
         {/* wo55-269：恢复点按备份日期范围筛选（只筛选展示、不删恢复点；时间取恢复点 started_at）。 */}
         <div data-wo="wo55-269" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} role="group" aria-label="按备份日期筛选恢复点">

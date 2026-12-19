@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { mut, timeAgo } from '../pages/admin/shared';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -101,6 +101,13 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 自动把状态切到「待审批」并把提交时间排序切回默认，方便直接看到效果。
   const [remainingSort, setRemainingSort] = useState<'asc' | 'desc'>('asc');
   const [error, setError] = useState('');
+  // wo55-319 审批记录「同申请人历史」展开：存当前展开的那条记录 id（同一
+  // 时间只展开一条，再点收起）；历史只用当前已加载的 rows 内存过滤
+  // （按 requester_id 匹配，不额外发请求）；申请人名取不到时用 ID 前 8 位
+  // （wo55-185 口径）；N 为除本条外的同申请人记录数，0 条时不显示按钮。
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  // wo55-333 提醒横幅点按后跳到的待办区（下方筛选 + 表格所在的 panel）。
+  const todoSectionRef = useRef<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -320,6 +327,23 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
 
+  // wo55-319 同申请人历史：除本条外、同一 requester_id 的其他审批记录
+  // （当前已加载 rows 内存过滤，不额外发请求）；按提交时间倒序排，最新的在前。
+  function sameApplicantHistory(item: ApprovalRequest): ApprovalRequest[] {
+    return rows
+      .filter(x => x.requester_id === item.requester_id && x.id !== item.id)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  // wo55-319 同申请人历史里的处理结果文案：已处理显示处理人 + 处理时间 +
+  // 处理备注；待审批显示「待审批」；已过期显示「已过期，未处理」。
+  function historyDecisionText(item: ApprovalRequest): string {
+    if (item.status === 'pending') return '待审批';
+    if (item.status === 'expired') return '已过期，未处理';
+    const parts = [item.decided_by_name || '管理员', item.decided_at ? new Date(item.decided_at).toLocaleString() : ''];
+    return parts.filter(Boolean).join(' · ') + (item.decision_note ? ` · ${item.decision_note}` : '');
+  }
+
   // wo55-196 审批记录导出 CSV（写法照 AdminReviewCenter wo55-138：
   // Blob + '\uFEFF' + '\r\n'）：导出当前筛选下的审批记录（申请人/
   // 状态/目标类型筛选都生效）；处理人/处理时间/处理备注只在已处理项
@@ -522,7 +546,20 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         {error && <p style={{ color: '#be123c', fontSize: 12.5, marginBottom: 0 }}>读取失败：{error}</p>}
       </section>
 
-      <section className="admin-pro-panel" style={{ marginBottom: 12 }}>
+      {/* wo55-333 审批待办「24 小时内到期」提醒横幅：待审批且剩余期限 <24 小时
+          （已过期不计入，复用 wo55-278 deadlineCounts.soon 口径：expires_at −
+          现在 ≥0 且 <24 小时）的申请数；无 24 小时内到期的待办时不显示；
+          点横幅跳到待办区并自动套用 wo55-278 的「24 小时内到期」分档
+          （setDeadlineBucket('soon') + 状态切到待审批，与分档 chips 同款联动）。 */}
+      {deadlineCounts.soon > 0 && (
+        <button type="button" data-wo="wo55-333"
+          onClick={() => { setDeadlineBucket('soon'); setFilter('pending'); todoSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+          style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: 12, padding: '10px 12px', borderRadius: 10, border: '1px solid #f5c044', background: '#fff7e0', color: '#7a4a00', fontSize: 13.5, cursor: 'pointer', fontFamily: 'inherit' }}>
+          {`有 ${deadlineCounts.soon} 项待审批申请将在 24 小时内到期，请尽快处理。点按查看 24 小时内到期的待办。`}
+        </button>
+      )}
+
+      <section ref={todoSectionRef} className="admin-pro-panel" style={{ marginBottom: 12 }}>
         {/* wo55-185：按申请人筛选（OptionSheet，从当前 rows 派生选项）；
             与上方状态卡的状态筛选叠加生效。 */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-185">
@@ -676,6 +713,38 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
               },
               { key: 'target', label: '目标', render: item => <span>{item.target_name}</span> },
               { key: 'requester', label: '申请人', render: item => <span>{item.requester_name}</span> },
+              {
+                key: 'history', label: '同申请人历史',
+                render: item => {
+                  // wo55-319 同申请人历史展开：按钮文案「同申请人历史（N）」，
+                  // N 为除本条外的同申请人记录数（当前已加载 rows 内存过滤）；
+                  // 0 条时不显示按钮；点开后在行内（本单元格内）展开简表：
+                  // 目标、状态、提交时间、处理结果；同一时间只展开一条。
+                  const history = sameApplicantHistory(item);
+                  if (history.length === 0) return <span style={mut}>—</span>;
+                  const expanded = expandedHistoryId === item.id;
+                  const applicantName = item.requester_name?.trim() || item.requester_id.slice(0, 8);
+                  return (
+                    <span data-wo="wo55-319">
+                      <button type="button" className="mini ghost" onClick={() => setExpandedHistoryId(expanded ? null : item.id)}>
+                        {expanded ? '收起同申请人历史' : `同申请人历史（${history.length}）`}
+                      </button>
+                      {expanded && (
+                        <span style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}>
+                          <span style={{ color: 'rgba(0,0,0,0.65)' }}>{applicantName} 的其他 {history.length} 条审批记录：</span>
+                          {history.map(h => (
+                            <span key={h.id} style={{ display: 'block', marginTop: 4, paddingTop: 4, borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                              <span><strong>{actionLabel(h)}</strong> · {h.target_name}</span>
+                              <span className="admin-pro-cell-sub">{statusLabel[h.status]} · 提交于 {new Date(h.created_at).toLocaleString()}</span>
+                              <span className="admin-pro-cell-sub">处理结果：{historyDecisionText(h)}</span>
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                  );
+                },
+              },
               {
                 key: 'status', label: '状态',
                 render: item => <span className={['admin-pro-status-pill', STATUS_PILL[item.status]].join(' ')}>{statusLabel[item.status]}</span>,

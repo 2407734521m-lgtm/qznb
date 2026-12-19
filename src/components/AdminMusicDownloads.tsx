@@ -27,11 +27,19 @@ const STATUS_LABEL: Record<string, string> = {
   unavailable: '下不了',
 };
 
+// wo55-323：下载记录按状态筛选 chips：全部 / 下载成功 / 下载失败 /
+// 下不了 / 其他。「下不了」是原有的一档（status='unavailable'），原样保留；
+// 「其他」= status 既不是 success 也不是 failed 也不是 unavailable 的记录，
+// 服务端用三次 .not('status','eq',…) 排除，不在代码里枚举其他状态值。条数口径：服务端 exact 计数，与当前日期范围 /
+// 成员搜索 / 歌名搜索 / 设备筛选 / 文件大小分档同一筛选口径（只排除状态
+// 筛选本身），不是当前页 20 条的计数；与设备筛选、文件大小分档、歌名搜索、
+// 下载时间排序叠加生效。
 const FILTERS: [string, string][] = [
   ['all', '全部'],
   ['success', '下载成功'],
   ['failed', '下载失败'],
   ['unavailable', '下不了'],
+  ['other', '其他'],
 ];
 
 const PAGE_SIZE = 20;
@@ -74,7 +82,7 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   const [sizeCounts, setSizeCounts] = useState<Record<string, number>>({ all: 0, small: 0, medium: 0, large: 0 });
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<Record<string, number>>({ all: 0, success: 0, failed: 0, unavailable: 0 });
+  const [counts, setCounts] = useState<Record<string, number>>({ all: 0, success: 0, failed: 0, unavailable: 0, other: 0 });
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
@@ -92,7 +100,9 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // 同一筛选口径（不含大小筛选本身，见下方 skipSize）。
   const buildQuery = useCallback((status: string, head = false, cols?: string, skipDevice = false, skipSize = false) => {
     let query = supabase.from('music_download_logs').select(cols ?? (head ? 'id' : COLUMNS), { count: 'exact', head });
-    if (status !== 'all') query = query.eq('status', status);
+    // wo55-323：「其他」排除 success / failed / unavailable 三档，不枚举其他状态值。
+    if (status === 'other') query = query.not('status', 'eq', 'success').not('status', 'eq', 'failed').not('status', 'eq', 'unavailable');
+    else if (status !== 'all') query = query.eq('status', status);
     if (dateFrom) query = query.gte('created_at', new Date(dateFrom + 'T00:00:00').toISOString());
     if (dateTo) query = query.lte('created_at', new Date(dateTo + 'T23:59:59').toISOString());
     if (memberApplied.trim()) query = query.ilike('site_username', '%' + memberApplied.trim().replace(/[%_]/g, '') + '%');
@@ -279,7 +289,8 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       <div className="admin-pro-panel">
         <h2 className="admin-pro-panel-title">音乐下载记录</h2>
         <p className="admin-pro-panel-sub">只读。记录来自「千栀音乐下载」下载页与 App：每次下载成功、失败、下不了都会记一条。服务端筛选分页，每页 {PAGE_SIZE} 条，共 {total} 条。</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        {/* wo55-323：下载记录按状态筛选 chips（全部 / 下载成功 / 下载失败 / 下不了 / 其他，附服务端 exact 条数；与设备/大小分档/歌名搜索/下载时间排序叠加）。 */}
+        <div data-wo="wo55-323" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按下载状态筛选下载记录">
           {FILTERS.map(([k, label]) => (
             <button
               key={k}

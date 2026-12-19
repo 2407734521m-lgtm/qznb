@@ -954,10 +954,16 @@ export default function AdminAccountManagement({
       // wo55-285 顶替说明：JSON 导出已含「入班天数」字段（wo55-187），
       // 本项改做 CSV 增加「注册月份」列（在「入班天数」之后）：
       // created_at 的 Asia/Shanghai 年月（YYYY-MM），无效填「未统计」，不编造。
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '注册月份', '最近上线', '最后活跃', '最后活跃距今天数', '禁言状态', '禁言剩余时长', '备注', '账号 ID'],
+      // wo55-331 成员导出 CSV/JSON 增加「QQ 号」列：核对过现有导出列，
+      // CSV 与 JSON 里原来都没有 QQ 号列（不是顶替）；QQ 号复用 qqFromEmail
+      // 口径（纯数字@qq.com 才取本地部分），缺失留空、不编造；列放在
+      // 「用户名」之后，CSV 与 JSON 同位置、同口径。
+      ['显示名称', '用户名', 'QQ 号', '角色', '账号状态', '最近使用平台', '注册时间', '入班天数', '注册月份', '最近上线', '最后活跃', '最后活跃距今天数', '禁言状态', '禁言剩余时长', '备注', '账号 ID'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
+        // wo55-331 QQ 号列：复用 qqFromEmail 口径，邮箱非 QQ 邮箱时留空。
+        qqFromEmail(account.email),
         account.role,
         account.joined ? '权限正常' : '班级权限已暂停',
         account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
@@ -998,7 +1004,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含入班天数、注册月份、最后活跃距今天数、禁言状态、禁言剩余时长、备注与账号 ID），不包含邮箱、联系方式。');
+    setMsg('已导出 ' + accounts.length + ' 条基础账号记录（含 QQ 号、入班天数、注册月份、最后活跃距今天数、禁言状态、禁言剩余时长、备注与账号 ID），不包含邮箱；QQ 号按 QQ 邮箱派生，非 QQ 邮箱留空。');
     void alog('member_export', { count: accounts.length, scope: scope + '_basic_fields' });
   }
 
@@ -1020,6 +1026,9 @@ export default function AdminAccountManagement({
     const records = accounts.map(account => ({
       '显示名称': account.display_name || account.username,
       '用户名': account.username,
+      // wo55-331 JSON 同口径加「QQ 号」字段：复用 qqFromEmail 口径，
+      // 邮箱非 QQ 邮箱时留空、不编造；与 CSV 同位置、同口径。
+      'QQ 号': qqFromEmail(account.email),
       '角色': account.role,
       '账号状态': account.joined ? '权限正常' : '班级权限已暂停',
       '最近使用平台': account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
@@ -1041,7 +1050,7 @@ export default function AdminAccountManagement({
     link.download = 'qznb-members-' + scope + '-' + new Date().toISOString().slice(0, 10) + '.json';
     link.click();
     URL.revokeObjectURL(url);
-    setMsg('已导出 ' + accounts.length + ' 条成员记录（JSON 格式，含最后活跃距今天数），不包含邮箱、联系方式或账号 ID。');
+    setMsg('已导出 ' + accounts.length + ' 条成员记录（JSON 格式，含 QQ 号与最后活跃距今天数），不包含邮箱或账号 ID；QQ 号按 QQ 邮箱派生，非 QQ 邮箱留空。');
     void alog('member_export', { format: 'json', count: accounts.length, scope: scope + '_basic_fields' });
   }
 
@@ -1314,6 +1323,35 @@ export default function AdminAccountManagement({
     }
   }
 
+  // wo55-317 复制已选成员 QQ 号列表：QQ 号复用 qqFromEmail 口径
+  //（纯数字@qq.com 才取本地部分）；无 QQ 号的成员跳过并在提示里写清
+  // 跳过人数；QQ 号之间用换行分隔，方便粘贴到 QQ 群发；无已选成员时
+  // 按钮禁用，函数内再拦一次；复制失败用站内提示，不用原生弹窗。
+  async function copySelectedQqNumbers() {
+    const targets = filtered.filter(account => selected.has(account.id));
+    if (!targets.length) {
+      setMsg('没有已选成员，请先勾选成员。');
+      return;
+    }
+    const qqList: string[] = [];
+    let skipped = 0;
+    targets.forEach(account => {
+      const qq = qqFromEmail(account.email);
+      if (qq) qqList.push(qq);
+      else skipped++;
+    });
+    if (!qqList.length) {
+      setMsg(`已选 ${targets.length} 位成员都没有 QQ 号（邮箱非 QQ 邮箱），无可复制的 QQ 号。`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(qqList.join('\n'));
+      setMsg(`已复制 ${qqList.length} 个 QQ 号（每行一个，方便粘贴到 QQ 群发）${skipped > 0 ? `；已选成员中有 ${skipped} 位无 QQ 号，已跳过` : ''}。`);
+    } catch {
+      setMsg('复制失败，请重试或手动复制 QQ 号。');
+    }
+  }
+
   async function deleteAccount(account: Account) {
     if (!isSuper) {
       setMsg('删除账号仅限超级管理员操作。');
@@ -1474,7 +1512,7 @@ export default function AdminAccountManagement({
       <div className="admin-pro-panel-head">
         <div>
           <h2 className="admin-pro-panel-title" style={{ fontSize: 16 }}>账号列表</h2>
-          <p className="admin-pro-panel-sub">搜索、筛选与排序只影响本页显示；导出不含邮箱、联系方式（CSV 另含账号 ID）。</p>
+          <p className="admin-pro-panel-sub">搜索、筛选与排序只影响本页显示；导出不含邮箱（QQ 号按 QQ 邮箱派生后单独成列，非 QQ 邮箱留空；CSV 另含账号 ID）。</p>
         </div>
         <button type="button" className="mini ghost" disabled={loading} onClick={() => void load()}>{loading ? '加载中' : '刷新'}</button>
       </div>
@@ -1668,6 +1706,13 @@ export default function AdminAccountManagement({
             有选中时只导出选中行；导出逻辑复用已有的 exportSelectedCsv。 */}
         <button type="button" className="mini ghost" disabled={selected.size === 0} onClick={() => void exportSelectedCsv()}>
           导出已选成员 CSV{selected.size > 0 ? `（${selected.size}）` : ''}
+        </button>
+        {/* wo55-317 复制已选成员 QQ 号列表：与 wo55-117 导出已选成员 CSV
+            并列；QQ 号复用 qqFromEmail 口径（纯数字@qq.com），无 QQ 号的
+            成员跳过并在提示里写清跳过人数；QQ 号之间用换行分隔，方便粘贴
+            到 QQ 群发；无已选成员时禁用。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-317" disabled={selected.size === 0} onClick={() => void copySelectedQqNumbers()}>
+          复制已选成员 QQ 号{selected.size > 0 ? `（${selected.size}）` : ''}
         </button>
         {selected.size === 0 && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>先勾选成员再导出已选</span>}
         <button type="button" className="mini ghost" onClick={downloadImportTemplate}>下载导入模板</button>

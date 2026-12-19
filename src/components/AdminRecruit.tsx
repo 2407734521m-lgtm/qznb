@@ -104,6 +104,11 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   // 只看重复项、提交时间排序叠加；职位名取 position_title，缺失归为
   // 「未注明职位」；只筛已加载申请，不改服务端查询）。
   const [chipPosition, setChipPosition] = useState('all');
+  // wo55-322 只看已安排面试开关：打开后列表只显示已约面试的申请（KanbanStage
+  // 口径 stageOf(a) === 'interview'，即 status 待审核且 app.interview_at 非空；
+  // 已通过/已驳回的申请不在此列）；与现有职位/状态筛选、姓名/QQ 搜索、
+  // 只看重复项叠加。
+  const [interviewOnly, setInterviewOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -218,12 +223,14 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项时只留重复投递。
   // wo55-273：再按提交时间排序（默认新在前，切换后旧在前）。
   // wo55-315：再按职位 chips 点选过滤（只筛已加载申请）。
+  // wo55-322：只看已安排面试打开时只留 stageOf(a) === 'interview' 的申请。
   const visibleApplications = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
     const list = applications.filter(a => {
       if (q && !a.name.toLowerCase().includes(q) && !a.qq_email.toLowerCase().includes(q)) return false;
       if (dupOnly && !duplicateKeys.has(`${a.qq_email.trim().toLowerCase()}|${a.position_id}`)) return false;
       if (chipPosition !== 'all' && (a.position_title?.trim() ? a.position_title : '未注明职位') !== chipPosition) return false;
+      if (interviewOnly && stageOf(a) !== 'interview') return false;
       return true;
     });
     return [...list].sort((a, b) => {
@@ -231,7 +238,12 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
       const tb = new Date(b.created_at).getTime();
       return appSortNewest ? tb - ta : ta - tb;
     });
-  }, [applications, appSearch, dupOnly, duplicateKeys, appSortNewest, chipPosition]);
+  }, [applications, appSearch, dupOnly, duplicateKeys, appSortNewest, chipPosition, interviewOnly]);
+  // wo55-322：已约面试的申请条数（KanbanStage 口径：待审核且 interview_at 非空）。
+  const interviewCount = useMemo(
+    () => applications.filter(a => stageOf(a) === 'interview').length,
+    [applications],
+  );
   // wo55-315：各职位在已加载申请里的条数（按条数降序；职位名缺失归为「未注明职位」）。
   const chipPositionCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -821,6 +833,13 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             </button>
           ))}
         </div>
+        {/* wo55-322 只看已安排面试开关 + 已约面试条数：打开后只显示已约面试的
+            申请（KanbanStage 口径 stageOf(a) === 'interview'，即待审核且已填
+            面试时间）；与职位/状态筛选、姓名/QQ 搜索、只看重复项叠加。 */}
+        <label data-wo="wo55-322" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13.5, marginBottom: 10, whiteSpace: 'nowrap' }}>
+          <input type="checkbox" checked={interviewOnly} onChange={e => setInterviewOnly(e.target.checked)} aria-label="只看已安排面试" />
+          只看已安排面试（{interviewCount} 份）
+        </label>
         {/* wo55-210 同一邮箱对同一职位投 2 份以上时提示，并可只看重复项。 */}
         {duplicateSummary.length > 0 && (
           <div className="admin-pro-callout" data-wo="wo55-210" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13.5, marginBottom: 10 }}>

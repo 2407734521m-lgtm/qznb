@@ -256,6 +256,12 @@ export default function AdminWorkspace({
   // 记录）。与搜索范围开关一样跨查询保留，不随换词重置；分组计数、导出、
   // 键盘导航与渲染都以过滤后的结果为准。
   const [recentOnly, setRecentOnly] = useState(false);
+  // wo55-328：全局搜索结果排序切换（相关度默认 / 最新在前 / 最早在前）。
+  // 相关度默认 = 原有顺序（各类按搜索范围顺序、类内按创建时间倒序）；按时间
+  // 排序时按每条记录的 createdAt（各表/RPC 返回的 created_at，16 类均有），
+  // 无创建时间（createdAt 为空）的记录排最后，不编造时间。与搜索范围开关、
+  // 仅记录/仅快捷动作视图、只搜最近 7 天叠加；换搜索词不重置（同 wo55-297）。
+  const [searchSort, setSearchSort] = useState<'relevance' | 'newest' | 'oldest'>('relevance');
   const [recordSearching, setRecordSearching] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showBackTop, setShowBackTop] = useState(false);
@@ -328,9 +334,20 @@ export default function AdminWorkspace({
   ), [recentRecordResults, recordGroupFilter]);
   // wo55-233：视图切换后的可见记录（仅快捷动作视图下为空；导出、计数文案、
   // 渲染与键盘导航都以这份为准）。
-  const visibleRecordResults = useMemo(() => (
-    resultView === 'actions' ? [] : displayedRecordResults
-  ), [resultView, displayedRecordResults]);
+  // wo55-328：再按排序切换重排——相关度默认保持原有顺序；最新/最早在前按
+  // createdAt 排，无创建时间的记录排最后（不编造时间）。
+  const visibleRecordResults = useMemo(() => {
+    const base = resultView === 'actions' ? [] : displayedRecordResults;
+    if (searchSort === 'relevance') return base;
+    return [...base].sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : NaN;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : NaN;
+      if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+      if (Number.isNaN(ta)) return 1;
+      if (Number.isNaN(tb)) return -1;
+      return searchSort === 'newest' ? tb - ta : ta - tb;
+    });
+  }, [resultView, displayedRecordResults, searchSort]);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
@@ -1551,6 +1568,23 @@ export default function AdminWorkspace({
                     只搜最近 7 天
                   </button>
                   {recentOnly && <span style={{ fontSize: 12, color: '#7a6a55' }}>只显示近 7 天内创建的记录（按创建时间）</span>}
+                  {/* wo55-328 排序切换：相关度默认 / 最新在前 / 最早在前；按钮文案
+                      写清当前排序（is-active 即当前项）；无创建时间的记录按时间
+                      排序时排最后；与范围开关、视图切换、只搜最近 7 天叠加。 */}
+                  <span style={{ fontSize: 12, color: '#7a6a55' }}>排序：</span>
+                  {([
+                    ['relevance', '相关度默认'],
+                    ['newest', '最新在前'],
+                    ['oldest', '最早在前'],
+                  ] as const).map(([value, label]) => (
+                    <button key={value} type="button"
+                      className={['admin-pro-chip', searchSort === value ? 'is-active' : ''].join(' ')}
+                      data-wo="wo55-328" aria-pressed={searchSort === value}
+                      onClick={() => { setSearchSort(value); setActiveIndex(0); }}
+                      title={value === 'relevance' ? '当前按相关度排序：各类按搜索范围顺序、类内最新在前' : value === 'newest' ? '当前按创建时间倒序，无创建时间的记录排最后' : '当前按创建时间正序，无创建时间的记录排最后'}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
               )}
               {/* wo55-150 搜索结果导出 CSV：导出当前 recordResults（分类、标题、说明、目标页签）；无结果时禁用并提示。
@@ -1563,7 +1597,7 @@ export default function AdminWorkspace({
                     title={visibleRecordResults.length ? '导出当前搜索结果为 CSV' : '暂无搜索结果可导出'}>
                     导出搜索结果 CSV{visibleRecordResults.length ? `（${visibleRecordResults.length} 条）` : ''}
                   </button>
-                  {!recordSearching && visibleRecordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {visibleRecordResults.length} 条记录{recordGroupFilter ? `（只看${recordGroupFilter}，全部 ${recentRecordResults.length} 条）` : ''}{recentOnly ? ' · 只搜最近 7 天' : ''}</span>}
+                  {!recordSearching && visibleRecordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {visibleRecordResults.length} 条记录{recordGroupFilter ? `（只看${recordGroupFilter}，全部 ${recentRecordResults.length} 条）` : ''}{recentOnly ? ' · 只搜最近 7 天' : ''}{searchSort === 'newest' ? ' · 按最新在前排序' : searchSort === 'oldest' ? ' · 按最早在前排序' : ''}</span>}
                 </div>
               )}
               {/* wo55-162 分组计数：结果顶部显示各类型命中数（如表白记录 3 · 举报记录 2），点类型只看该类，再点恢复全部；只显示有命中的类型。 */}

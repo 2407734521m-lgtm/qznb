@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, type MotionProps } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../../lib/sitePresence';
+import { subscribeGuestPresence } from '../../lib/guestPresence';
 import { mut, timeAgo, bucket30 } from './shared';
 import DotDigits from '../../components/admin/DotDigits';
 import AdminStatCard from '../../components/admin-pro/AdminStatCard';
@@ -441,7 +442,19 @@ type RuntimeRow = {
 export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) => void; go: (tab: string) => void; isSuper: boolean }) {
   const reduce = useReducedMotion();
   const [st, setSt] = useState<any>(null);
-  const [presence, setPresence] = useState<{ online: number; active: number; sampledAt: string; error: boolean } | null>(null);
+  // 在线口径（登录与游客分开）：
+  // - memberOnline：5 分钟心跳去重人数（登录账号），来自 admin_presence_summary，
+  //   是总览头条「当前在线人数（登录）」。
+  // - memberConnections：Realtime Presence 登录连接数，同一账号多设备/多标签页
+  //   计为多个连接，仅作辅助口径。
+  // - guestOnline：未登录访客实时连接数，来自独立的 site-presence-guest 通道。
+  const [presence, setPresence] = useState<{
+    memberOnline: number | null; memberConnections: number | null;
+    active: number; sampledAt: string; error: boolean;
+  } | null>(null);
+  const [guestPresence, setGuestPresence] = useState<SitePresenceSnapshot>({
+    status: 'connecting', online: null, updatedAt: null,
+  });
   const [realtimeReady, setRealtimeReady] = useState(false);
   const [realtimeFailed, setRealtimeFailed] = useState(false);
   const realtimeRef = useRef<SitePresenceSnapshot>({
@@ -452,6 +465,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   const [todo, setTodo] = useState<Record<string, number> | null>(null);
 
   // 管理总览复用站点唯一 Presence 连接，避免监听器再创建一条自计数连接。
+  // 这里只更新登录连接数；头条的登录人数始终取服务端 5 分钟心跳去重统计。
   useEffect(() => startSitePresence(next => {
     realtimeRef.current = next;
     const ready = next.status === 'connected';
@@ -459,12 +473,18 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
     setRealtimeFailed(next.status === 'error' || next.status === 'closed');
     if (ready && next.online !== null) {
       setPresence(prev => ({
-        online: next.online as number,
+        memberOnline: prev?.memberOnline ?? null,
+        memberConnections: next.online as number,
         active: prev?.active ?? 0,
         sampledAt: next.updatedAt ?? prev?.sampledAt ?? new Date().toISOString(),
         error: false,
       }));
     }
+  }), []);
+
+  // 游客在线只订阅、不上报：总览自身的连接不计入游客数。
+  useEffect(() => subscribeGuestPresence(next => {
+    setGuestPresence(next);
   }), []);
 
   // Realtime 不可用时回退到原有服务端活动窗口统计；Realtime 正常时仍更新 30 分钟活跃账号数。
@@ -481,7 +501,7 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           if (realtimeRef.current.status !== 'connected') {
             setPresence(prev => prev
               ? { ...prev, error: true }
-              : { online: 0, active: 0, sampledAt: '', error: true });
+              : { memberOnline: null, memberConnections: null, active: 0, sampledAt: '', error: true });
           }
           return;
         }
@@ -493,7 +513,9 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
         const sampledAt = typeof summary.sampled_at === 'string' ? summary.sampled_at : new Date().toISOString();
         const live = realtimeRef.current;
         setPresence(prev => ({
-          online: live.status === 'connected' && live.online !== null ? live.online : onlineCount,
+          // 头条始终是去重后的登录人数；实时连接数只作辅助口径，不再覆盖它。
+          memberOnline: onlineCount,
+          memberConnections: live.status === 'connected' ? live.online : (prev?.memberConnections ?? null),
           active: activeCount,
           sampledAt: live.status === 'connected' ? (live.updatedAt ?? prev?.sampledAt ?? sampledAt) : sampledAt,
           error: false,
@@ -659,7 +681,12 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
   /* STEP 5: the trend hero number is the real 30-day new-member count —
      the sum of the 30 daily registration buckets. */
   const new30 = (st.dPro as number[]).reduce((a, b) => a + b, 0);
-  const sampledOnline = presence && presence.sampledAt ? presence.online : null;
+  const memberOnline = presence?.memberOnline ?? null;
+  const memberConnections = presence?.memberConnections ?? null;
+  const guestOnline = guestPresence.online;
+  const guestReady = guestPresence.status === 'connected';
+  const guestFailed = guestPresence.status === 'error' || guestPresence.status === 'closed';
+  const guestSample = guestPresence.updatedAt ? new Date(guestPresence.updatedAt).toLocaleTimeString() : '等待首次采样';
   const lastSample = presence?.sampledAt ? new Date(presence.sampledAt).toLocaleTimeString() : '等待首次采样';
   /* Pro 重做：壳子 AdminWorkspace 已在每个页签上方渲染 AdminPageHeader
      （面包屑 管理后台 / 分组 / 总览 + 标题 + 刷新本页等操作），总览不再
@@ -703,11 +730,18 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
       status: st.dbOk ? 'healthy' : 'unhealthy', statusText: st.dbOk ? '正常' : '异常',
     },
     {
-      key: 'presence', name: '在线服务', sub: 'Presence',
+      key: 'presence', name: '在线服务', sub: 'Presence · 登录连接',
       updated: lastSample,
-      response: sampledOnline === null ? '—' : `${sampledOnline} 人`,
+      response: memberConnections === null ? '—' : `${memberConnections} 个连接`,
       status: realtimeReady ? 'healthy' : realtimeFailed ? 'warning' : 'waiting',
       statusText: realtimeReady ? '在线' : realtimeFailed ? '降级' : '连接中',
+    },
+    {
+      key: 'guest-presence', name: '游客在线', sub: 'Presence · 游客',
+      updated: guestSample,
+      response: guestOnline === null ? '—' : `${guestOnline} 个连接`,
+      status: guestReady ? 'healthy' : guestFailed ? 'warning' : 'waiting',
+      statusText: guestReady ? '在线' : guestFailed ? '降级' : '连接中',
     },
     {
       key: 'reports', name: '举报队列', sub: '内容审核',
@@ -724,7 +758,8 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
       <motion.div className="admin-pro-overview-meta" role="status" aria-label="站点运行状态" {...riseProps(reduce, 0)}>
         <span>数据更新于 {new Date(st.loadedAt).toLocaleTimeString()}</span>
         <span className={st.dbOk ? 'is-ok' : 'is-bad'}><i aria-hidden="true" />{st.dbOk ? '运行正常' : '连接异常'}</span>
-        <span>当前在线 <strong>{sampledOnline === null ? '—' : sampledOnline}</strong><small>{realtimeReady ? '实时连接' : realtimeFailed ? '备用统计' : '等待连接'}</small></span>
+        <span>当前在线（登录） <strong>{memberOnline === null ? '—' : memberOnline}</strong><small>5 分钟去重人数</small></span>
+        <span>游客在线 <strong>{guestOnline === null ? '—' : guestOnline}</strong><small>{guestReady ? '实时连接' : guestFailed ? '备用统计' : '等待连接'}</small></span>
         <span>数据库延迟 <strong>{st.dbOk ? `${st.dbMs} ms` : '异常'}</strong></span>
         <button className="mini ghost" type="button" onClick={refreshOverview}>刷新数据</button>
       </motion.div>
@@ -892,6 +927,9 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
           emptyText="暂无运行状态"
           ariaLabel="实时运行状态"
         />
+        <p className="admin-pro-panel-sub" style={{ marginTop: 8 }}>
+          登录人数为 5 分钟心跳去重人数；登录实时连接数含同一账号多设备/多标签页；游客在线为未登录访客实时连接，与登录分开统计，可能含爬虫访问。
+        </p>
         <div className="admin-pro-logs-head">
           <strong>最近管理操作</strong>
           <button type="button" className="mini ghost" onClick={() => go('logs')}>查看全部</button>

@@ -2,6 +2,7 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { startSitePresence, type SitePresenceSnapshot } from '../lib/sitePresence';
+import { subscribeGuestPresence } from '../lib/guestPresence';
 
 type CheckStatus = 'ok' | 'warn' | 'error';
 type Check = { key: string; label: string; status: CheckStatus; detail: string };
@@ -50,6 +51,7 @@ type Dashboard = {
   auditOk: boolean;
   activityOk: boolean;
   activeCount: number | null;
+  onlineCount: number | null;
   securityOk: boolean;
   loginFailures24h: number | null;
   currentlyRateLimited: number | null;
@@ -214,8 +216,13 @@ export default function AdminSystemCenter({ setMsg, go }: {
   const [presence, setPresence] = useState<SitePresenceSnapshot>({
     status: 'connecting', online: null, updatedAt: null,
   });
+  // 游客在线只订阅、不上报：本页自身的连接不计入游客数。
+  const [guestPresence, setGuestPresence] = useState<SitePresenceSnapshot>({
+    status: 'connecting', online: null, updatedAt: null,
+  });
   const loadingRef = useRef(false);
   useEffect(() => startSitePresence(next => setPresence(next)), []);
+  useEffect(() => subscribeGuestPresence(next => setGuestPresence(next)), []);
 
   async function refresh(silent = false) {
     if (loadingRef.current) return;
@@ -246,7 +253,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
 
       const settings = new Map((settingsResult.data ?? []).map(row => [row.key, row.value]));
       const maintenance = parseMaintenance(settings);
-      const activity = activityResult.data as { active_count?: number } | null;
+      const activity = activityResult.data as { active_count?: number; online_count?: number } | null;
       const role = typeof roleResult.data === 'string' ? roleResult.data : '未知';
       const audit = (auditResult.data ?? []) as AuditRow[];
       const latest = exportResult.data?.[0] ?? null;
@@ -330,6 +337,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         dbOk, dbMs: db.responseMs, role, roleOk, sessionOk, settingsOk, auditOk,
         activityOk,
         activeCount: activityOk && typeof activity?.active_count === 'number' ? activity.active_count : null,
+        onlineCount: activityOk && typeof activity?.online_count === 'number' ? activity.online_count : null,
         securityOk,
         loginFailures24h: securityOk ? loginFailures24h : null,
         currentlyRateLimited: securityOk ? currentlyRateLimited : null,
@@ -422,6 +430,8 @@ export default function AdminSystemCenter({ setMsg, go }: {
         database: { available: dashboard.dbOk, response_ms: dashboard.dbMs },
         administrator: { session_valid: dashboard.sessionOk, role: dashboard.role },
         realtime: { status: presence.status, connections: presence.status === 'connected' ? presence.online : null },
+        guest_realtime: { status: guestPresence.status, connections: guestPresence.status === 'connected' ? guestPresence.online : null },
+        member_online_deduped_5min: dashboard.onlineCount,
         active_accounts_window: dashboard.activeCount,
         high_risk_admin_actions_24h: dashboard.criticalCount,
         maintenance: dashboard.maintenance,
@@ -431,6 +441,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         '浏览器侧探测不代表数据库完整性或全部 RLS 隔离测试。',
         '当前报告不包含服务器 CPU、内存、磁盘、真实备份快照或登录失败明细。',
         '实时连接数是 Presence 连接数，不等于去重后的自然人数。',
+        '游客在线为未登录访客实时连接，与登录人数分开统计，可能含爬虫访问。',
       ],
     };
     downloadFile(
@@ -442,6 +453,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
   }
 
   const realtimeTone = presence.status === 'connected' ? 'good' : presence.status === 'connecting' ? 'warn' : 'bad';
+  const guestTone = guestPresence.status === 'connected' ? 'good' : guestPresence.status === 'connecting' ? 'warn' : 'bad';
   const maintenanceTone: CheckStatus = dashboard?.maintenance.includes('维护进行中') || dashboard?.maintenance.includes('手动维护已开启') ? 'warn'
     : dashboard?.maintenance.includes('异常') ? 'error' : 'ok';
 
@@ -462,10 +474,22 @@ export default function AdminSystemCenter({ setMsg, go }: {
       <h3 className="admin-pro-panel-title">实时运行状态</h3>
       <div className="admin-pro-stat-grid">
         <StatCard
-          label="实时在线连接"
+          label="当前在线人数（登录）"
+          value={dashboard?.onlineCount === null || dashboard?.onlineCount === undefined ? '—' : String(dashboard.onlineCount)}
+          detail="5 分钟心跳去重人数（登录账号）"
+          tone={dashboard?.activityOk ? 'good' : 'warn'}
+        />
+        <StatCard
+          label="登录实时连接"
           value={presence.status === 'connected' && presence.online !== null ? String(presence.online) : '—'}
           detail={presence.status === 'connected' ? 'Realtime Presence · 含多设备/多标签页连接' : '实时通道：' + presence.status}
           tone={realtimeTone}
+        />
+        <StatCard
+          label="游客在线"
+          value={guestPresence.status === 'connected' && guestPresence.online !== null ? String(guestPresence.online) : '—'}
+          detail={guestPresence.status === 'connected' ? '未登录访客实时连接 · 与登录分开统计' : '游客通道：' + guestPresence.status}
+          tone={guestTone}
         />
         <StatCard
           label="近 30 分钟活跃账号"
@@ -487,7 +511,7 @@ export default function AdminSystemCenter({ setMsg, go }: {
         />
       </div>
       <div className="admin-pro-panel-sub" style={{ marginTop: 10 }}>
-        在线数字来自独立 Presence 通道；同一账号多设备或多标签页可能计为多个连接，不代表去重人数。
+        登录人数为 5 分钟心跳去重人数；登录实时连接数含同一账号多设备/多标签页；游客在线为未登录访客实时连接，与登录分开统计，可能含爬虫访问。
       </div>
     </section>
 

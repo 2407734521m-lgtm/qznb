@@ -30,6 +30,7 @@ import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, Gla
 import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTrigger } from '../components/liquid-glass/glass-popover';
 import DisappearingCustomDialog, { formatDisappearingDuration } from '../components/DisappearingCustomDialog';
 import type { ChatMessage } from '../types/message';
+import { MESSAGE_COLUMNS } from '../types/message';
 import { useUserPreferences } from '../lib/userPreferences';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { createChatVideoPoster, isChatVideoFile, resolveChatVideoMime } from '../lib/chatMedia';
@@ -1249,7 +1250,7 @@ function ChatInner() {
     const requestId = ++loadSequenceRef.current;
     if (!cid || !Number.isFinite(Number(cid))) { setLoadingMsgs(false); return; }
     const conversationId = Number(cid);
-    const { data, error: loadError } = await supabase.from('messages').select('*')
+    const { data, error: loadError } = await supabase.from('messages').select(MESSAGE_COLUMNS)
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
@@ -1286,7 +1287,7 @@ function ChatInner() {
     loadingOlderRef.current = true;
     setLoadingOlder(true);
     try {
-      const { data, error: loadError } = await supabase.from('messages').select('*')
+      const { data, error: loadError } = await supabase.from('messages').select(MESSAGE_COLUMNS)
         .eq('conversation_id', Number(cid))
         .or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
         .order('created_at', { ascending: false })
@@ -1321,7 +1322,7 @@ function ChatInner() {
       let cursor = watermark;
       let hitRoundLimit = false;
       for (let round = 0; round < 5; round += 1) {
-        const { data, error: loadError } = await supabase.from('messages').select('*')
+        const { data, error: loadError } = await supabase.from('messages').select(MESSAGE_COLUMNS)
           .eq('conversation_id', conversationId)
           .or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
           .order('created_at', { ascending: true })
@@ -1356,7 +1357,7 @@ function ChatInner() {
   }
 
   async function refreshMessageById(id: number) {
-    const { data } = await supabase.from('messages').select('*').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('messages').select(MESSAGE_COLUMNS).eq('id', id).maybeSingle();
     if (data) mergeMessages([data as ChatMessage]);
     else removeMessageById(id);
   }

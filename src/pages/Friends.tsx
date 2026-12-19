@@ -602,7 +602,13 @@ export default function Friends({ embedded = false, activeConversationId = null 
     };
     window.addEventListener('focus', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
-    const fallback = window.setInterval(() => { void load(); void loadNotifications(); }, 15000);
+    // 审计第 2 批：15 秒 → 60 秒，且只在页面可见时跑。Realtime 订阅（messages /
+    // conversation_members / friendships / notifications）+ focus/visibilitychange
+    // 已覆盖正常同步，这支轮询只是断线兜底；60 秒仍能兜住漏掉的事件。
+    const fallback = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void load(); void loadNotifications();
+    }, 60000);
     return () => {
       window.clearInterval(fallback);
       window.clearTimeout(realtimeTimer);

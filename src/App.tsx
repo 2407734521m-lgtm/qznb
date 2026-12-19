@@ -357,6 +357,48 @@ function MaintenanceLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
   </div></>);
 }
 
+// 一键下线落地页（wo55-418/420）：新设备邮件里的链接点开就是这一页。
+// 点一下按钮才真的下线（不用 GET 直接吊销，避免邮件预取/爬虫误触发）；
+// token 单次有效、24 小时过期，兑换走公开 RPC public_revoke_sessions_with_token。
+function RevokeSessionsPage() {
+  const [searchParams] = useSearchParams();
+  const nav = useNavigate();
+  const [status, setStatus] = useState<'idle' | 'busy' | 'ok' | 'invalid'>('idle');
+  const [serverMsg, setServerMsg] = useState('');
+  const token = searchParams.get('token') || '';
+  async function revoke() {
+    if (!token || status === 'busy') return;
+    setStatus('busy'); setServerMsg('');
+    // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any（见 AdminGuestAccess）。
+    const { data, error } = await supabase.rpc('public_revoke_sessions_with_token' as any, { p_token: token });
+    if (error) { setStatus('invalid'); return; }
+    const payload = data && typeof data === 'object' && !Array.isArray(data)
+      ? data as Record<string, unknown>
+      : {};
+    if (payload.ok === true) {
+      setStatus('ok');
+    } else {
+      if (typeof payload.error === 'string' && payload.error) setServerMsg(payload.error);
+      setStatus('invalid');
+    }
+  }
+  const text = status === 'idle'
+    ? '点下面的按钮，会把这个账号在全部设备上的登录全部下线，之后每台设备都要重新登录。'
+    : status === 'busy' ? '正在下线全部会话，请稍候…'
+    : status === 'ok' ? '已下线全部会话。如果刚才那次登录不是你本人操作的，账号已经安全了；请用新密码重新登录。'
+    : serverMsg || '链接无效或已过期（链接只能用一次，24 小时内有效）。如果还需要下线全部会话，请去新设备邮件里点最新的链接，或联系管理员。';
+  return (<><div className="glow" /><div style={{ minHeight: '72vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div className="login-card" style={{ textAlign: 'center', width: '100%', maxWidth: 430 }}>
+      <h1 style={{ fontSize: 22 }}>下线全部会话</h1>
+      <p className="sub">{BRAND_NAME} — {BRAND_SUBTITLE}</p>
+      <p style={{ fontSize: 15, lineHeight: 1.8, margin: '18px 0 22px' }}>{text}</p>
+      {status === 'idle' && <button className="pri" disabled={!token} onClick={() => void revoke()}>确认下线全部会话</button>}
+      {!token && status === 'idle' && <p style={{ fontSize: 14, lineHeight: 1.7, marginTop: 12 }}>链接里没有凭证，请检查链接是否完整。</p>}
+      {status !== 'idle' && status !== 'busy' && <button className="pri" onClick={() => nav('/')}>返回首页</button>}
+    </div>
+  </div></>);
+}
+
 // 维护模式：主站默认显示维护页；管理员可进入 /admin，持有有效临时通行码的访客可临时绕过此页。
 function MaintenanceScreen({ title, msg, allowCode, hasSession, onLogout, onAccessGranted }: { title: string; msg: string; allowCode: boolean; hasSession: boolean; onLogout: () => void; onAccessGranted: () => void }) {
   const [code, setCode] = useState('');
@@ -677,6 +719,8 @@ function Shell() {
   const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
   // 维护订阅确认/退订落地页：维护模式下也要能打开，不经过登录页与维护页拦截。
   const isMaintenanceLinkPage = loc.pathname === '/maintenance/confirm' || loc.pathname === '/maintenance/unsubscribe';
+  // wo55-418/420：一键下线落地页（邮件里的链接）：不论是否登录、维护是否开启都直接渲染。
+  const isRevokeSessionsPage = loc.pathname === '/revoke-sessions';
   const isChatPage = loc.pathname.startsWith('/chat/');
   const isBloomPage = loc.pathname === '/particle-flower';
   const isAirInkPage = loc.pathname === '/air-ink';
@@ -1684,6 +1728,8 @@ function Shell() {
   // 维护订阅确认/退订落地页：不论是否登录、维护是否开启都直接渲染，
   // 放在所有登录分支与维护 early return 之前，绕过 MaintenanceScreen。
   if (isMaintenanceLinkPage) return <MaintenanceLinkPage mode={loc.pathname === '/maintenance/unsubscribe' ? 'unsubscribe' : 'confirm'} />;
+  // wo55-418/420：一键下线落地页，放在所有登录分支与维护 early return 之前。
+  if (isRevokeSessionsPage) return <RevokeSessionsPage />;
   if (!session && isAdminPage) return (<><div className="glow" /><div style={{ position: 'fixed', inset: 0, background: '#fff' }} /><div style={{ position: 'relative' }}><AdminLogin /></div></>);
   // 招聘公开页：未登录（包括游客模式）直接渲染招聘路由，不经过登录页。
   // 维护模式下仍显示维护页，与登录分支口径一致。

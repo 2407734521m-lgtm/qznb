@@ -18,6 +18,7 @@ import GlassInput from '../components/glass/GlassInput';
 import GlassButton from '../components/glass/GlassButton';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
+import { reportLoginDevice } from '../lib/deviceFingerprint';
 import './Login.polish.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
@@ -199,6 +200,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         });
         if (sessionError) throw sessionError;
       }
+      // wo55-417：登录成功后上报设备指纹（fire-and-forget，失败不影响登录）。
+      reportLoginDevice();
     } catch (e) {
       try {
         sessionStorage.removeItem('ca_login_success');
@@ -237,6 +240,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
 
   // 注册/验证拿到 session 后补做的事：展示名（入班已改为注册自动完成，不再需要邀请码）
   async function finishJoin(uid: string) {
+    // wo55-417：注册即登录同样上报一次设备指纹（注册 24 小时窗口内不触发提醒，见 423）。
+    reportLoginDevice();
     // 仅在新注册完成后安排一次自愿 GPS 说明；这里不请求位置，也不记录坐标。
     try { sessionStorage.setItem('ca_gps_offer', '1'); } catch {}
     // 新注册：进站后展示一次 3 页功能引导（App 层消费，本机看过后不再展示）

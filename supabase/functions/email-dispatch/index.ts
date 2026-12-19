@@ -20,6 +20,8 @@ const ALLOWED_SOURCES = new Set([
   'friend-request-email',
   'recruit-notify',
   'admin-account',
+  // wo55-418：登录异常提醒（新设备登录邮件）。
+  'login-alert',
 ]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

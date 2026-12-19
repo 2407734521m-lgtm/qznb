@@ -231,6 +231,39 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
     void alog('event_signups_export', { event_id: e.id, count: rows.length });
   }
 
+  // wo55-128 活动签到名单导出 CSV：只含姓名、报名状态、签到状态三列，供现场
+  // 签到核对用；与上面已有的 exportCsv（姓名/用户名/状态/报名时间/签到时间
+  // 五列全量导出）不同。复用已有报名列表数据（signupData），不新查。
+  // 报名状态：已报名 / 已取消；签到状态：已签到 / 未签到，已取消报名的签到状态记「—」。
+  async function exportSignupCheckinCsv(e: any) {
+    setBusyKey('wo55-128-' + e.id);
+    const data = signupData[e.id] ?? (await fetchSignups(e.id));
+    setBusyKey('');
+    if (!data) return;
+    const rows = data.signups ?? [];
+    if (!rows.length) return setMsg('这个活动还没有报名记录');
+    const signupStatus = (r: SignupRow) => r.status === 'cancelled' ? '已取消' : '已报名';
+    const checkinStatus = (r: SignupRow) => r.status === 'cancelled' ? '—' : r.checked_in_at ? '已签到' : '未签到';
+    const exportRows = [
+      ['姓名', '报名状态', '签到状态'],
+      ...rows.map(r => [
+        r.display_name || r.username || '',
+        signupStatus(r),
+        checkinStatus(r),
+      ]),
+    ];
+    const csv = '\uFEFF' + exportRows.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    const safeTitle = String(e.title || '活动').replace(/[\\/:*?"<>|]/g, '').slice(0, 30) || '活动';
+    link.download = '签到名单-' + safeTitle + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    setMsg('已导出签到名单 ' + rows.length + ' 条（姓名、报名状态、签到状态）');
+    void alog('event_signup_checkin_export', { event_id: e.id, count: rows.length });
+  }
+
   async function add() {
     if (!title.trim()) return setMsg('先写活动标题');
     const capacity = parseCapacityInput(cap);
@@ -524,6 +557,10 @@ export default function EventTab({ me, setMsg }: { me: string; setMsg: (s: strin
                 <div style={rowBtn}>
                   <button className="mini ghost" disabled={busyKey === 'csv-' + openEvent.id} onClick={() => exportCsv(openEvent)}>
                     {busyKey === 'csv-' + openEvent.id ? '导出中…' : '导出 CSV'}
+                  </button>
+                  {/* wo55-128 签到名单导出 CSV：姓名、报名状态、签到状态三列。 */}
+                  <button className="mini ghost" disabled={busyKey === 'wo55-128-' + openEvent.id} onClick={() => exportSignupCheckinCsv(openEvent)}>
+                    {busyKey === 'wo55-128-' + openEvent.id ? '导出中…' : '导出签到名单 CSV'}
                   </button>
                 </div>
               </>

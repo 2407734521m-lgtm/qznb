@@ -10,6 +10,7 @@ import AdminMemberMessageComposer from './AdminMemberMessageComposer';
 import AdminMemberPopupComposer from './AdminMemberPopupComposer';
 import AdminOnboarding from './AdminOnboarding';
 import OptionSheet from './OptionSheet';
+import DateTimeField from './DateTimeField';
 import AdminStatCard from './admin-pro/AdminStatCard';
 
 const SORT_OPTIONS = [
@@ -42,6 +43,14 @@ function stamp(value: string | null) {
   if (!value) return '暂无记录';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '暂无记录' : date.toLocaleString();
+}
+
+// wo55-118 从 QQ 邮箱推导 QQ 号：账号没有独立 QQ 字段，仅当邮箱形如
+// 纯数字@qq.com 时返回本地部分（即 QQ 号），其他邮箱返回空串。
+function qqFromEmail(email: string | null): string {
+  if (!email) return '';
+  const m = email.trim().toLocaleLowerCase().match(/^(\d+)@qq\.com$/);
+  return m ? m[1] : '';
 }
 
 // wo55-067 导入校验预览的类型：只校验、不写库。
@@ -143,6 +152,16 @@ export default function AdminAccountManagement({
   const [status, setStatus] = useState<'all' | 'active' | 'disabled'>('all');
   const [roleFilter, setRoleFilter] = useState<'all' | 'member' | 'admin' | 'super_admin'>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'recent_login' | 'oldest'>('newest');
+  // wo55-116 入班日期范围筛选：起止日期用站内 DateTimeField（滚轮弹层，
+  // 不用原生日期选择器）；只按 created_at 前端过滤，空值表示不限。
+  const [joinedFrom, setJoinedFrom] = useState('');
+  const [joinedTo, setJoinedTo] = useState('');
+  // wo55-120 禁言中徽标：成员 id → 徽标文案；只存复用已有
+  // admin_member_moderation 查询确认禁言中的成员（不新查表、不新 RPC）。
+  const [mutedById, setMutedById] = useState<Record<string, string>>({});
+  const mutedCheckedRef = useRef<Set<string>>(new Set());
+  // wo55-120 单人纪律管理关掉后强制重查该成员时递增，触发禁言状态刷新。
+  const [muteTick, setMuteTick] = useState(0);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [moderationId, setModerationId] = useState<string | null>(null);
   const [messageRecipients, setMessageRecipients] = useState<Array<{ id: string; name: string }> | null>(null);
@@ -182,12 +201,20 @@ export default function AdminAccountManagement({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
+    // wo55-116 起止日期按 created_at 比较（只比较日期部分，含起止当天）。
+    const fromTime = joinedFrom ? Date.parse(joinedFrom + 'T00:00:00') : NaN;
+    const toTime = joinedTo ? Date.parse(joinedTo + 'T23:59:59') : NaN;
     const matched = rows.filter((r) => {
       if (status === 'active' && !r.joined) return false;
       if (status === 'disabled' && r.joined) return false;
       if (roleFilter !== 'all' && r.role !== roleFilter) return false;
+      const created = Date.parse(r.created_at);
+      if (Number.isFinite(fromTime) && (!Number.isFinite(created) || created < fromTime)) return false;
+      if (Number.isFinite(toTime) && (!Number.isFinite(created) || created > toTime)) return false;
       if (!q) return true;
-      return [r.username, r.display_name, r.real_name, r.email, r.id]
+      // wo55-118 搜索扩展到 QQ 号：取 QQ 邮箱本地部分作 QQ 号匹配
+      //（邮箱本身早已可搜，这里只补 QQ 号这一路）。
+      return [r.username, r.display_name, r.real_name, r.email, r.id, qqFromEmail(r.email)]
         .some((v) => (v || '').toLocaleLowerCase().includes(q));
     });
     const time = (value: string | null) => {
@@ -199,11 +226,51 @@ export default function AdminAccountManagement({
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, sortBy]);
+  }, [rows, query, status, roleFilter, sortBy, joinedFrom, joinedTo]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, sortBy]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, sortBy, joinedFrom, joinedTo]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
+
+  // wo55-120 当前页普通成员 id 串（字符串依赖，避免 shown 数组每次渲染
+  // 都触发重查）；禁言状态只查当前页，每人每会话最多查一次。
+  const shownKey = shown.filter(account => account.role === 'member').map(account => account.id).join('|');
+
+  // wo55-120 只查当前页普通成员的禁言状态：复用已有 admin_member_moderation
+  // RPC（与单人纪律管理 / 批量解禁同一查询，不新查表、不新 RPC）；查失败
+  // 静默跳过、不弹错；结果进 mutedById，行内徽标只读这份结果。
+  useEffect(() => {
+    if (!shownKey) return;
+    const targets = shownKey.split('|').filter(id => !mutedCheckedRef.current.has(id));
+    if (!targets.length) return;
+    let cancelled = false;
+    void (async () => {
+      const now = Date.now();
+      const found: Record<string, string> = {};
+      for (const id of targets) {
+        mutedCheckedRef.current.add(id);
+        try {
+          const { data } = await supabase.rpc('admin_member_moderation', { p_target_user_id: id });
+          if (cancelled) return;
+          const payload = data as unknown as { actions?: BatchModerationAction[] } | null;
+          const active = (payload?.actions ?? []).find(action =>
+            action.action_type !== 'warning'
+            && !action.revoked_at
+            && (!action.expires_at || Date.parse(action.expires_at) > now));
+          if (active) {
+            found[id] = active.action_type === 'chat_mute' ? '私聊禁言中'
+              : active.action_type === 'interaction_suspend' ? '互动受限' : '禁言中';
+          }
+        } catch {
+          // 查不到就当没有禁言，不打断列表展示。
+        }
+      }
+      if (!cancelled && Object.keys(found).length > 0) {
+        setMutedById(current => ({ ...current, ...found }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [shownKey, muteTick]);
 
   async function toggleAccount(account: Account) {
     if (!isSuper) {
@@ -271,6 +338,7 @@ export default function AdminAccountManagement({
     setBatchBusy(true);
     let success = 0;
     const fails: BatchModFail[] = [];
+    const mutedOk: string[] = [];
     for (const account of targets) {
       const { error } = await supabase.rpc('admin_apply_member_moderation', {
         p_target_user_id: account.id,
@@ -279,9 +347,18 @@ export default function AdminAccountManagement({
         p_duration_hours: batchMuteDuration === 'unlimited' ? undefined : Number(batchMuteDuration),
       });
       if (error) fails.push({ name: account.display_name || account.username, reason: adminErrorMessage(error) });
-      else success++;
+      else { success++; mutedOk.push(account.id); }
     }
     setBatchBusy(false);
+    // wo55-120 批量禁言成功后直接记禁言徽标，不用等下次翻页重查。
+    if (mutedOk.length > 0) {
+      mutedOk.forEach(id => mutedCheckedRef.current.add(id));
+      setMutedById(current => {
+        const next = { ...current };
+        mutedOk.forEach(id => { next[id] = '禁言中'; });
+        return next;
+      });
+    }
     setBatchModResult({ kind: 'mute', success, fails });
     setSelected(new Set());
     setMsg(`批量禁言完成：成功 ${success} 个，失败 ${fails.length} 个。${batchModFailDetail(fails)}`);
@@ -305,6 +382,9 @@ export default function AdminAccountManagement({
     setBatchBusy(true);
     let success = 0;
     const fails: BatchModFail[] = [];
+    // wo55-120 本次已确认不再禁言的成员（解禁成功、或本来就没有生效禁言）：
+    // 批量解禁后直接清掉徽标，不用等下次翻页重查。
+    const clearedIds: string[] = [];
     for (const account of targets) {
       const label = account.display_name || account.username;
       const { data, error: loadError } = await supabase.rpc('admin_member_moderation', { p_target_user_id: account.id });
@@ -320,6 +400,7 @@ export default function AdminAccountManagement({
         && (!action.expires_at || Date.parse(action.expires_at) > now));
       if (!active.length) {
         fails.push({ name: label, reason: '当前没有生效中的社区禁言' });
+        clearedIds.push(account.id);
         continue;
       }
       let ok = true;
@@ -334,12 +415,26 @@ export default function AdminAccountManagement({
           break;
         }
       }
-      if (ok) success++;
+      if (ok) { success++; clearedIds.push(account.id); }
     }
     setBatchBusy(false);
+    if (clearedIds.length > 0) {
+      clearedIds.forEach(id => mutedCheckedRef.current.add(id));
+      setMutedById(current => {
+        const next = { ...current };
+        clearedIds.forEach(id => { delete next[id]; });
+        return next;
+      });
+    }
     setBatchModResult({ kind: 'unmute', success, fails });
     setSelected(new Set());
     setMsg(`批量解禁完成：成功 ${success} 个，失败 ${fails.length} 个。${batchModFailDetail(fails)}`);
+  }
+
+  // wo55-119 注册时间升序/降序一键切换：只在 最新注册 / 最早注册 之间翻转；
+  // 当前是最近上线排序时切到最新注册（再按一次切最早注册）。
+  function toggleCreatedSort() {
+    setSortBy(current => current === 'newest' ? 'oldest' : 'newest');
   }
 
   function exportAccounts(accounts: Account[], scope: 'filtered' | 'selected') {
@@ -768,7 +863,7 @@ export default function AdminAccountManagement({
       <label className="admin-pro-table-search">
         <span aria-hidden="true">搜</span>
         <input value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索用户名、真实姓名、邮箱或账号 ID"
+          placeholder="搜索用户名、真实姓名、QQ 号、邮箱或账号 ID"
           aria-label="搜索账号" />
       </label>
       <div className="admin-pro-table-filter" role="group" aria-label="账号状态">
@@ -777,11 +872,24 @@ export default function AdminAccountManagement({
           <button key={value} type="button" className={['admin-pro-chip', status === value ? 'is-active' : ''].join(' ')}
             aria-pressed={status === value} onClick={() => setStatus(value)}>{label}</button>)}
       </div>
+      {/* wo55-115（角色筛选增强：原角色筛选 chips 前几批已做，本项补各角色人数）：
+          角色筛选 chips 后附各角色人数，点卡与原筛选行为一致。 */}
       <div className="admin-pro-table-filter" role="group" aria-label="角色">
         <span className="admin-pro-table-filter-label">角色</span>
         {([['all', '全部角色'], ['member', '普通成员'], ['admin', '内容管理员'], ['super_admin', '超级管理员']] as const).map(([value, label]) =>
           <button key={value} type="button" className={['admin-pro-chip', roleFilter === value ? 'is-active' : ''].join(' ')}
-            aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}</button>)}
+            aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>{label}（{value === 'all' ? rows.length : roleCounts[value]}）</button>)}
+      </div>
+      {/* wo55-116 入班日期范围筛选：起止用站内 DateTimeField（滚轮弹层），
+          按注册时间前端过滤；只填一边时另一边不限。 */}
+      <div className="admin-pro-table-filter" role="group" aria-label="入班日期范围">
+        <span className="admin-pro-table-filter-label">入班日期</span>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
+          <DateTimeField mode="date" value={joinedFrom} onChange={setJoinedFrom} placeholder="开始日期" clearable style={{ width: 150, margin: 0 }} />
+          <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>至</span>
+          <DateTimeField mode="date" value={joinedTo} onChange={setJoinedTo} placeholder="结束日期" clearable style={{ width: 150, margin: 0 }} />
+          {(joinedFrom || joinedTo) && <button type="button" className="mini ghost" onClick={() => { setJoinedFrom(''); setJoinedTo(''); }}>清除日期</button>}
+        </div>
       </div>
       <div className="admin-pro-actions-row">
         <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>排序</span>
@@ -789,11 +897,22 @@ export default function AdminAccountManagement({
           onChange={v => setSortBy(v as typeof sortBy)}
           buttonText={SORT_OPTIONS.find(o => o.value === sortBy)?.label ?? '最新注册'}
           buttonStyle={{ minHeight: 36 }} />
+        {/* wo55-119 注册时间升序/降序切换按钮：只在 最新注册 / 最早注册 间翻转。 */}
+        <button type="button" className="mini ghost" onClick={toggleCreatedSort}
+          aria-label="切换注册时间升序降序">
+          注册时间：{sortBy === 'oldest' ? '最早在前 ↑' : '最新在前 ↓'}
+        </button>
       </div>
       {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
       <div className="admin-pro-actions-row">
         <button type="button" className="mini" onClick={() => void exportFilteredCsv()}>导出当前筛选 CSV</button>
         <button type="button" className="mini ghost" onClick={() => void exportFilteredJson()}>导出当前筛选 JSON</button>
+        {/* wo55-117 导出已选成员 CSV（常驻按钮）：无选中时禁用并提示，
+            有选中时只导出选中行；导出逻辑复用已有的 exportSelectedCsv。 */}
+        <button type="button" className="mini ghost" disabled={selected.size === 0} onClick={() => void exportSelectedCsv()}>
+          导出已选成员 CSV{selected.size > 0 ? `（${selected.size}）` : ''}
+        </button>
+        {selected.size === 0 && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>先勾选成员再导出已选</span>}
         <button type="button" className="mini ghost" onClick={downloadImportTemplate}>下载导入模板</button>
         <button type="button" className="mini ghost" onClick={() => importInputRef.current?.click()}>导入校验预览</button>
         <input ref={importInputRef} type="file" accept=".csv" style={{ display: 'none' }} aria-label="选择要校验的 CSV 导入文件"
@@ -958,6 +1077,9 @@ export default function AdminAccountManagement({
         {r.client && <span className="admin-pro-status-pill is-waiting">
           {r.client.startsWith('app:') ? '软件版 ' + r.client.slice(4) : r.client.startsWith('admin:') ? '管理版 ' + r.client.slice(6) : '网页版'}
         </span>}
+        {/* wo55-120 禁言中徽标：只读 mutedById（复用已有 admin_member_moderation
+            查询结果），禁言中的成员行才显示；无禁言时不占位。 */}
+        {mutedById[r.id] && <span className="admin-pro-status-pill is-waiting">{mutedById[r.id]}</span>}
         <span className={['admin-pro-status-pill', r.joined ? 'is-healthy' : 'is-error'].join(' ')}>
           {r.joined ? '正常' : '已禁用'}
         </span>
@@ -1021,7 +1143,18 @@ export default function AdminAccountManagement({
     {moderationTarget && <AdminMemberModeration
       memberId={moderationTarget.id}
       memberName={moderationTarget.display_name || moderationTarget.username}
-      onClose={() => setModerationId(null)}
+      onClose={() => {
+        // wo55-120 单人纪律管理关掉后重查该成员禁言状态，徽标跟得上本次改动。
+        const id = moderationTarget.id;
+        setModerationId(null);
+        mutedCheckedRef.current.delete(id);
+        setMutedById(current => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        setMuteTick(tick => tick + 1);
+      }}
       setMsg={setMsg}
     />}
     {messageRecipients && <AdminMemberMessageComposer

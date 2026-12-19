@@ -551,6 +551,22 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     await load(true);
   }
 
+  // wo55-125 复制举报内容：目标 + 举报人 + 原因拼成纯文本进剪贴板，
+  // 复制完只给轻提示；浏览器不允许复制时不拦审核，只报失败。
+  async function copyReport(r: ReportRow) {
+    const text = [
+      `举报目标：${r.target_type}#${r.target_id}`,
+      `举报人：${nameOf(r.reporter_id)}`,
+      `原因：${r.reason || '（未填写）'}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('举报内容已复制。');
+    } catch {
+      setMsg('复制失败：这个浏览器不允许直接复制');
+    }
+  }
+
   async function fbSave(f: FbRow, status: string) {
     if (busyKey) return;
     const note = (noteDrafts[f.id] ?? f.admin_note ?? '').trim();
@@ -745,6 +761,25 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   }
 
   const nameOf = (id: string | null | undefined) => (id ? names[id] || '…' : '…');
+
+  // wo55-126 反馈提交人跳转成员管理：点名字先把该成员的名字填进顶栏
+  // 「快速定位成员」搜索框（Admin.tsx 的 q0，成员管理页 extQ 跟着它过滤），
+  // 再用站内页签切换 go('accounts') 切过去；不新开窗口。名字查不到时
+  // 改用成员 id 搜索（成员管理按 id 也能匹配）。顶栏搜索框只在超管可见，
+  // 非超管时只切页签，switchTab 会拦并提示要超管权限。
+  function jumpToMember(userId: string) {
+    const known = names[userId];
+    const q = known && known !== '…' ? known : userId;
+    const input = document.getElementById('admin-member-search') as HTMLInputElement | null;
+    if (input) {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) {
+        setter.call(input, q);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    go('accounts');
+  }
 
   return (
     <div>
@@ -965,6 +1000,8 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                 <div style={rowBtn}>
                   <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>
                   <button className="mini ghost" disabled={busy} onClick={() => void reportHandle(item.row, false)}>驳回</button>
+                  {/* wo55-125 复制举报内容：目标 + 举报人 + 原因进剪贴板。 */}
+                  <button type="button" className="mini ghost" onClick={() => void copyReport(item.row)}>复制举报内容</button>
                 </div>
               </>
             )}
@@ -976,7 +1013,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                   <div style={{ ...mut, marginTop: 6 }}>
                     {f.kind === 'login' ? '登录反馈' : '意见反馈'} · {f.status === 'in_progress' ? '处理中' : '待处理'}
                     {(f.name || f.contact) && <> — {f.name ?? ''}{f.name && f.contact ? ' / ' : ''}{f.contact ?? ''}</>}
-                    {f.user_id && <> · {nameOf(f.user_id)}</>}
+                    {/* wo55-126 点提交人名字跳到成员管理并带上该成员搜索条件。 */}
+                    {f.user_id && <> · <button type="button" onClick={() => jumpToMember(f.user_id as string)}
+                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#1677ff', fontSize: 'inherit', textDecoration: 'underline' }}
+                      title="在成员管理中查看该成员">{nameOf(f.user_id)}</button></>}
                   </div>
                   <div style={{ fontSize: 13.5, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{f.content}</div>
                   <label style={{ display: 'block', fontSize: 11.5, color: '#aeb7d4', margin: '8px 0 5px' }}>给提交人的处理说明（最多 500 字）</label>

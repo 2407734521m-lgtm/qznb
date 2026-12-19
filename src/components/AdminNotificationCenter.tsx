@@ -63,6 +63,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // 'admin_message' 仅由管理员私信 RPC 写入，前端没有任何直接 insert，
   // 因此按 type ∈ ('notice', 'admin_message') 区分管理员定向发送。
   const [adminOnly, setAdminOnly] = useState(false);
+  // wo55-132 只看未读开关：打开时只显示未读（与上方「未读」筛选药丸是同一过滤，另见下方注释）。
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  // wo55-131 一键全部标记已读进行中。
+  const [markAllReadBusy, setMarkAllReadBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -204,6 +208,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       if (archivedIds.includes(String(n.id))) return false;
       if (filter === 'unread' && n.is_read) return false;
       if (filter === 'read' && !n.is_read) return false;
+      // wo55-132 只看未读开关打开时只显示未读（与上面 filter 的未读筛选叠加；
+      // 打开开关时自动把 filter 切回「全部」，避免两者叠加筛出空列表）。
+      if (unreadOnly && n.is_read) return false;
       // wo55-114：仅管理员发送（群发 notice + 管理员私信 admin_message）。
       if (adminOnly && n.type !== 'notice' && n.type !== 'admin_message') return false;
       if (typeFilter !== 'all') {
@@ -228,10 +235,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly]);
 
   // wo55-016 切换筛选或排序后回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly]);
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -298,6 +305,34 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     if (!readIds.length) return setMsg('当前筛选结果里没有已读通知可归档。');
     setArchivedIds(prev => [...new Set([...prev, ...readIds])]);
     setMsg('已归档当前筛选结果里的 ' + readIds.length + ' 条已读通知（仅本次查看隐藏，不删数据、不改已读状态）。');
+  }
+
+  // wo55-131 一键全部标记已读：复用成员端 Friends.tsx markNotificationRead 的
+  // 单条写法（notifications 表直 update is_read=true），对当前筛选结果里的
+  // 未读通知逐条调用；逐条带 .select('id') 回读计成功，完成后刷新列表并报
+  // 成功/失败数。注意权限口径：仓库迁移里的 nt_upd 策略只允许改
+  // profile_id = 本人的行（drift baseline），所以他人名下的通知行会返回
+  // 0 行、计入失败并如实提示；要管理员能改全站通知需另立 RPC/迁移线，本项
+  // 不新增后端、不改 RLS。
+  async function markAllRead() {
+    const targets = shown.filter(n => !n.is_read);
+    if (!targets.length) return setMsg('当前筛选结果里没有未读通知。');
+    setMarkAllReadBusy(true);
+    let ok = 0;
+    let failed = 0;
+    for (const n of targets) {
+      const { data, error } = await supabase.from('notifications')
+        .update({ is_read: true })
+        .eq('id', Number(n.id))
+        .select('id');
+      if (error || !data || data.length === 0) failed += 1;
+      else ok += 1;
+    }
+    setMarkAllReadBusy(false);
+    await load();
+    setMsg(failed === 0
+      ? `已全部标记已读：${ok} 条。`
+      : `标记已读完成：成功 ${ok} 条，失败 ${failed} 条（失败的可能是他人名下的通知，当前权限只允许改自己的行）。`);
   }
 
   // wo55-019 展开全部正文 / 收起全部：批量改写当前页有正文条目的展开状态。
@@ -435,6 +470,23 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         <button type="button"
           className={['admin-pro-chip', adminOnly ? 'is-active' : ''].join(' ')}
           aria-pressed={adminOnly} onClick={() => setAdminOnly(value => !value)}>仅管理员发送 {counts.adminSent}</button>
+        {/* wo55-132 只看未读开关 + 未读计数徽标：开关打开时只显示未读（与上方「未读」
+            筛选药丸同一过滤），徽标显示当前未读条数（前端计算）；打开开关时自动把
+            筛选药丸切回「全部」，避免两者叠加筛出空列表。 */}
+        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={unreadOnly}
+            onChange={e => {
+              const next = e.target.checked;
+              setUnreadOnly(next);
+              if (next) setFilter('all');
+            }}
+            aria-label="只看未读"
+          />
+          只看未读
+          <span className="admin-pro-status-pill is-warning">{counts.unread} 条未读</span>
+        </label>
       </div>
       {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">
@@ -475,6 +527,10 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         <button type="button" className="mini ghost" onClick={exportCsv} disabled={!shown.length}>导出 CSV（{shown.length} 条）</button>
         <button type="button" className="mini ghost" onClick={toggleExpandAll} disabled={!pagedBodyIds.length}>{allBodyExpanded ? '收起全部' : '展开全部正文'}</button>
         <button type="button" className="mini ghost" onClick={archiveAllRead} disabled={!shown.some(n => n.is_read)}>批量归档已读</button>
+        {/* wo55-131 一键全部标记已读：对当前筛选结果里的未读通知逐条标记，完成后报成功/失败数。 */}
+        <button type="button" className="mini ghost" onClick={() => void markAllRead()} disabled={markAllReadBusy || !shown.some(n => !n.is_read)}>
+          {markAllReadBusy ? '标记中…' : `全部标记已读${shown.some(n => !n.is_read) ? `（${shown.filter(n => !n.is_read).length} 条未读）` : ''}`}
+        </button>
       </div>
       <p className="admin-pro-panel-note">最近最多 200 条记录；发送操作只新增站内通知，不修改或删除历史通知。</p>
     </div>

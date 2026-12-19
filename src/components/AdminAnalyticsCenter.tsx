@@ -361,6 +361,37 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // wo55-127 数据看板导出 JSON：只导出前端已加载的统计数据（totals + series +
+  // 活跃度汇总），不新调 RPC。weeklyReport 不在这里导出，它有自己的 .md 下载。
+  function exportDashboardJson() {
+    if (!data || !series.length) return;
+    const payload = {
+      exported_at: new Date().toISOString(),
+      generated_at: data.generated_at,
+      days: data.days,
+      totals: data.totals,
+      series: data.series,
+      activity: activityStats
+        ? {
+            total: activityStats.total,
+            active7d: activityStats.active7d,
+            active30d: activityStats.active30d,
+            dormantCount: activityStats.dormantCount,
+          }
+        : null,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `数据分析-看板-${series[0].day.slice(0, 10)}_${series[series.length - 1].day.slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg(`已导出当前看板数据为 JSON（近 ${data.days} 天，共 ${series.length} 天明细）。`);
+  }
+
   const shareSegments = useMemo(() => {
     if (!totals) return [];
     const items: Array<[keyof Totals, string, string]> = [
@@ -394,6 +425,8 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
           <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportDailyCsv}>导出每日明细 CSV</button>
+          {/* wo55-127 数据看板导出 JSON：导出当前已加载的看板统计数据，不新查。 */}
+          <button className="mini ghost" type="button" disabled={loading || !data} onClick={exportDashboardJson}>导出看板 JSON</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[7, 14, 30, 90].map(value => (

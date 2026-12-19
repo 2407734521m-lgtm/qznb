@@ -123,6 +123,14 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   // wo55-181：趋势图区间切换（近 7 天 / 近 30 天），默认近 30 天；
   // 只对趋势图做前端切片，不改 days（RPC 区间）与周报/环比等其他卡片口径。
   const [trendDays, setTrendDays] = useState<7 | 30>(30);
+  // wo55-203 上次刷新时间：看板顶部的「刷新数据」按钮（重新拉取全部看板数据）
+  // 已存在，本项补「上次刷新」的本机时间，让管理员知道当前数字的新鲜程度；
+  // 与 RPC 返回的 generated_at（服务端生成时间）不同，这里记的是本机上一次
+  // 刷新完成的时间；尚未刷新过时写「尚未刷新」，不编造。
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
+  // wo55-204 趋势图指标显隐开关：举报 / 反馈 / 累计注册三条线可单独开关，只改
+  // 前端展示，不改 RPC 与数据口径；关掉的线不画，整张图都关掉时显示提示文案。
+  const [trendVisible, setTrendVisible] = useState({ reports: true, feedbacks: true, members: true });
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -162,6 +170,8 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       })));
     }
     setLoading(false);
+    // wo55-203：无论成功失败，本次刷新完成即记时间（只记时间，不改数据口径）。
+    setLastRefreshedAt(new Date().toISOString());
   }, [days, setMsg]);
 
   useEffect(() => { void load(); }, [load]);
@@ -587,6 +597,10 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             <p className="admin-pro-panel-sub">全站运营数据汇总 · 成员活跃榜单仅超管可见，不展示内容正文</p>
           </div>
           <button className="mini" disabled={loading} onClick={() => void load()}>{loading ? '刷新中…' : '刷新数据'}</button>
+          {/* wo55-203 上次刷新时间：本机上一次刷新完成的时间；尚未刷新过时写「尚未刷新」。 */}
+          <span style={{ fontSize: 12, color: '#7a6a55', alignSelf: 'center' }} data-wo="wo55-203">
+            上次刷新：{lastRefreshedAt ? new Date(lastRefreshedAt).toLocaleTimeString() : '尚未刷新'}
+          </span>
           <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportDailyCsv}>导出每日明细 CSV</button>
           {/* wo55-143 成员增长导出 CSV：无 series 数据时禁用并提示。 */}
           <button className="mini ghost" type="button" disabled={loading || !series.length} onClick={exportMemberGrowthCsv} title={series.length ? '导出成员增长为 CSV' : '暂无成员增长数据可导出'}>导出成员增长 CSV</button>
@@ -841,29 +855,46 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             />
           </section>
 
+          {/* wo55-204 趋势图指标显隐开关：举报 / 反馈 / 累计注册三条线可单独开关；
+              举报与反馈在下方「每日审核趋势」图，累计注册在「注册成员累计趋势」图。 */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '2px 0 10px' }} role="group" aria-label="趋势图指标显隐" data-wo="wo55-204">
+            <span style={{ fontSize: 12.5, color: '#7a6a55' }}>趋势图指标显隐：</span>
+            <button type="button" className={'admin-pro-chip' + (trendVisible.reports ? ' is-active' : '')} aria-pressed={trendVisible.reports} onClick={() => setTrendVisible(prev => ({ ...prev, reports: !prev.reports }))}>举报曲线</button>
+            <button type="button" className={'admin-pro-chip' + (trendVisible.feedbacks ? ' is-active' : '')} aria-pressed={trendVisible.feedbacks} onClick={() => setTrendVisible(prev => ({ ...prev, feedbacks: !prev.feedbacks }))}>反馈曲线</button>
+            <button type="button" className={'admin-pro-chip' + (trendVisible.members ? ' is-active' : '')} aria-pressed={trendVisible.members} onClick={() => setTrendVisible(prev => ({ ...prev, members: !prev.members }))}>累计注册曲线</button>
+          </div>
+
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">每日审核趋势</h3>
             <p className="admin-pro-panel-sub">按每日创建时间统计举报与反馈的提交数。只计数量，不展示举报/反馈内容与提交人。</p>
-            <AreaChart
-              labels={trendLabels}
-              ariaLabel="每日举报与反馈提交数趋势"
-              series={[
-                { key: 'reports', label: '举报', color: CHART_COLORS[3], values: trendSeries.map(item => item.reports ?? 0) },
-                { key: 'feedbacks', label: '反馈', color: CHART_COLORS[2], values: trendSeries.map(item => item.feedbacks ?? 0) },
-              ]}
-            />
+            {(trendVisible.reports || trendVisible.feedbacks) ? (
+              <AreaChart
+                labels={trendLabels}
+                ariaLabel="每日举报与反馈提交数趋势"
+                series={[
+                  ...(trendVisible.reports ? [{ key: 'reports', label: '举报', color: CHART_COLORS[3], values: trendSeries.map(item => item.reports ?? 0) }] : []),
+                  ...(trendVisible.feedbacks ? [{ key: 'feedbacks', label: '反馈', color: CHART_COLORS[2], values: trendSeries.map(item => item.feedbacks ?? 0) }] : []),
+                ]}
+              />
+            ) : (
+              <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>举报与反馈曲线已隐藏，点上方开关恢复显示。</p>
+            )}
           </section>
 
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">注册成员累计趋势</h3>
             <p className="admin-pro-panel-sub">按当日累计注册成员。区间末日等于当前注册总数，往前按每日新增倒推；区间开始前的注册数只进基数，不拆日。</p>
-            <AreaChart
-              labels={trendLabels}
-              ariaLabel="累计注册成员趋势"
-              series={[
-                { key: 'members', label: '累计注册成员', color: CHART_COLORS[1], values: trendCumulative },
-              ]}
-            />
+            {trendVisible.members ? (
+              <AreaChart
+                labels={trendLabels}
+                ariaLabel="累计注册成员趋势"
+                series={[
+                  { key: 'members', label: '累计注册成员', color: CHART_COLORS[1], values: trendCumulative },
+                ]}
+              />
+            ) : (
+              <p className="admin-pro-panel-sub" style={{ margin: '10px 0 0' }}>累计注册曲线已隐藏，点上方开关恢复显示。</p>
+            )}
           </section>
 
           <section className="admin-pro-panel">

@@ -347,6 +347,20 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     return list;
   }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink]);
 
+  // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
+  // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
+  // 总数算，行按条数降序。注意：必须放在 shown 定义之后（useMemo 回调立即执行，
+  // 放前面会撞 shown 的 TDZ）。
+  const typeDistribution = useMemo(() => {
+    const total = shown.length;
+    const rows = Object.entries(typeLabels)
+      .map(([key, label]) => ({ key, label, count: shown.filter(n => n.type === key).length }))
+      .filter(item => item.count > 0);
+    const unknown = shown.filter(n => !(n.type && n.type in typeLabels)).length;
+    if (unknown > 0) rows.push({ key: '__unknown__', label: '未分类', count: unknown });
+    return { total, rows: rows.sort((a, b) => b.count - a.count) };
+  }, [shown]);
+
   // wo55-147 收件人选项：已加入成员（people）与当前通知里出现过的收件人取并集，显示姓名，按姓名排序。
   const recipientOptions = useMemo(() => {
     const byId = new Map<string, string>();
@@ -380,12 +394,16 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     return shown.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   }, [shown, pageSize, currentPage]);
 
+  // wo55-201 当前筛选结果里的未读条数（导出未读 CSV 的按钮文案与禁用状态共用）。
+  const unreadShownCount = useMemo(() => shown.filter(n => !n.is_read).length, [shown]);
+
   // wo55-017 导出当前筛选结果为 CSV：时间、类型、标题、接收成员、已读状态。
   // wo55-180：再加「链接」列（link 字段，无链接留空）。
-  function exportCsv() {
+  // wo55-201：抽成通用导出（列表 + 文件名标识 + 完成提示由调用方给），未读导出复用同一写法。
+  function exportNoticesCsv(list: Notice[], fileLabel: string, doneMsg: string) {
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
     const lines = [['时间', '类型', '标题', '接收成员', '已读状态', '链接'].map(escapeCell).join(',')];
-    shown.forEach(n => {
+    list.forEach(n => {
       const p = profiles[n.profile_id];
       lines.push([
         n.created_at ? new Date(n.created_at).toLocaleString() : '时间未知',
@@ -402,12 +420,24 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '通知中心-' + stamp + '.csv';
+    a.download = '通知中心' + (fileLabel ? '-' + fileLabel : '') + '-' + stamp + '.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    setMsg('已导出当前筛选的 ' + shown.length + ' 条通知为 CSV。');
+    setMsg(doneMsg);
+  }
+
+  function exportCsv() {
+    exportNoticesCsv(shown, '', '已导出当前筛选的 ' + shown.length + ' 条通知为 CSV。');
+  }
+
+  // wo55-201 未读通知一键导出 CSV：只导当前筛选结果里的未读通知（已归档的
+  // 已排除在 shown 外），列与文件名写法与 wo55-017/180 相同；无未读时不下载。
+  function exportUnreadCsv() {
+    const unread = shown.filter(n => !n.is_read);
+    if (!unread.length) { setMsg('当前筛选结果里没有未读通知可导出。'); return; }
+    exportNoticesCsv(unread, '未读', '已导出当前筛选结果里的 ' + unread.length + ' 条未读通知为 CSV。');
   }
 
   // wo55-018 单条通知复制标题 + 正文（剪贴板不可用时用临时文本域兜底）。
@@ -601,6 +631,34 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       <AdminStatCard label="今日新增" value={todayCount} unit="条" hint="点卡只看今天" onClick={() => { setDateFilter('today'); setCustomRangeOpen(false); setCustomFrom(''); setCustomTo(''); setPage(1); }} />
     </div>
 
+    {/* wo55-202 通知类型分布统计卡：当前筛选结果里各类型的条数与占比；点某一行
+        按该类型筛选（复用 wo55-013 的 typeFilter，未分类行对应 '__unknown__'）。 */}
+    <div className="admin-pro-panel" data-wo="wo55-202">
+      <div style={{ fontSize: 13, fontWeight: 700 }}>类型分布（当前筛选）</div>
+      {typeDistribution.total === 0 ? (
+        <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>当前筛选下暂无通知。</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+          {typeDistribution.rows.map(item => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTypeFilter(item.key)}
+              title={`点按只看「${item.label}」类型的通知`}
+              style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%', padding: 0, border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left', fontSize: 12.5, color: 'rgba(0,0,0,0.88)' }}
+            >
+              <span style={{ width: 76, flexShrink: 0 }}>{item.label}</span>
+              <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(0,0,0,.06)', overflow: 'hidden' }}>
+                <span style={{ display: 'block', height: '100%', width: `${(item.count / typeDistribution.total) * 100}%`, background: 'rgba(22,119,255,.55)', borderRadius: 4 }} />
+              </span>
+              <span style={{ width: 92, flexShrink: 0, textAlign: 'right', color: '#7a6a55' }}>{item.count} 条 · {((item.count / typeDistribution.total) * 100).toFixed(1)}%</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>共 {typeDistribution.total} 条（当前筛选结果）；点某一行按该类型筛选。</p>
+    </div>
+
     <div className="admin-pro-panel">
       <div className="admin-pro-panel-head">
         <div>
@@ -743,6 +801,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           className={['admin-pro-chip', pageSize === v ? 'is-active' : ''].join(' ')}
           aria-pressed={pageSize === v} onClick={() => setPageSize(v)}>{label}</button>)}
         <button type="button" className="mini ghost" data-wo="wo55-180" onClick={exportCsv} disabled={!shown.length}>导出 CSV（{shown.length} 条）</button>
+        {/* wo55-201 未读通知一键导出 CSV：只导当前筛选结果里的未读通知，列与上方导出相同；无未读时禁用。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-201" onClick={exportUnreadCsv} disabled={unreadShownCount === 0}>导出未读 CSV（{unreadShownCount} 条）</button>
         <button type="button" className="mini ghost" onClick={toggleExpandAll} disabled={!pagedBodyIds.length}>{allBodyExpanded ? '收起全部' : '展开全部正文'}</button>
         <button type="button" className="mini ghost" onClick={archiveAllRead} disabled={!shown.some(n => n.is_read)}>批量归档已读</button>
         {/* wo55-131 一键全部标记已读：对当前筛选结果里的未读通知逐条标记，完成后报成功/失败数。 */}

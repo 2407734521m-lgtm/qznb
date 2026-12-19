@@ -290,6 +290,14 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   } | null>(null);
   // wo55-121 公告草稿箱（localStorage，见文件顶部类型与存取函数）。
   const [drafts, setDrafts] = useState<BroadcastDraft[]>(() => loadBroadcastDraftsFromStorage());
+  // wo55-200 草稿箱按名称搜索：只筛本机草稿列表（名称或标题含关键词即命中），
+  // 不改草稿内容与存储；关键词为空时显示全部草稿。
+  const [draftQuery, setDraftQuery] = useState('');
+  const filteredDrafts = useMemo(() => {
+    const q = draftQuery.trim().toLocaleLowerCase();
+    if (!q) return drafts;
+    return drafts.filter(d => (d.name || '').toLocaleLowerCase().includes(q) || (d.title || '').toLocaleLowerCase().includes(q));
+  }, [drafts, draftQuery]);
   // wo55-123/124 广播历史筛选：按类型 + 按标题关键词，前端过滤，不改查询。
   const [historyKind, setHistoryKind] = useState('all');
   const [historyTitleQuery, setHistoryTitleQuery] = useState('');
@@ -299,6 +307,11 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-176 广播历史按状态筛选：'all' | 'active'（已生效）| 'scheduled'
   //（待发送）| 'revoked'（已撤回）；分类见 historyStatusOf，导出 CSV 以它为准。
   const [historyStatus, setHistoryStatus] = useState<'all' | 'active' | 'scheduled' | 'revoked'>('all');
+  // wo55-199 广播历史按可见范围筛选：'all' = 不筛选；'__aud_all__' = 可见范围
+  // 是「全部」（与不筛选的 'all' 区分，避免与 audience='all' 的记录撞值）；
+  // 其余直接取 audience 值（app/web/selected），'__other__' = AUDIENCE_LABEL
+  // 之外的旧值；只做前端过滤，不改查询，导出 CSV 以它为准。
+  const [historyAudience, setHistoryAudience] = useState('all');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
@@ -675,6 +688,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
 
   // wo55-123/124 广播历史前端过滤：类型 + 标题关键词；导出 CSV 也以它为准。
   // wo55-158：再按真实发送人（created_by）过滤，'__unknown__' 只看无发送人的旧记录。
+  // wo55-199：可见范围筛选不在这里做，见下方 filteredHistoryList（与状态筛选同层）。
   const preStatusHistoryList = useMemo(() => {
     const q = historyTitleQuery.trim().toLocaleLowerCase();
     return list.filter(row =>
@@ -683,6 +697,17 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       && (senderFilter === 'all'
         || (senderFilter === '__unknown__' ? !row.created_by : row.created_by === senderFilter)));
   }, [list, historyKind, historyTitleQuery, senderFilter]);
+
+  // wo55-199 各可见范围条数（按类型/标题/发送人筛选后的列表算，与筛选项显示一致；
+  // audience='all' 的记录计入 all 列，AUDIENCE_LABEL 之外的旧值单计 other 列）。
+  const historyAudienceCounts = useMemo(() => {
+    const counts = { total: preStatusHistoryList.length, all: 0, app: 0, web: 0, selected: 0, other: 0 };
+    preStatusHistoryList.forEach(row => {
+      if (row.audience in AUDIENCE_LABEL) counts[row.audience as 'all' | 'app' | 'web' | 'selected'] += 1;
+      else counts.other += 1;
+    });
+    return counts;
+  }, [preStatusHistoryList]);
 
   // wo55-176 各状态条数（按类型/标题/发送人筛选后的列表算，与筛选项显示一致）。
   const historyStatusCounts = useMemo(() => {
@@ -694,10 +719,15 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-176 广播历史按状态筛选：已撤回 = revoked；待发送复用 wo55-086
   // 的 isScheduled（starts_at 在未来且未撤回）；已生效 = 已过发布时间且
   // 未撤回（starts_at 为空或已过；已过期但未撤回的也算已生效）。
+  // wo55-199：同层再按可见范围筛选（historyAudience，见上方状态注释）。
   const filteredHistoryList = useMemo(() => {
-    if (historyStatus === 'all') return preStatusHistoryList;
-    return preStatusHistoryList.filter(row => historyStatusOf(row) === historyStatus);
-  }, [preStatusHistoryList, historyStatus]);
+    return preStatusHistoryList.filter(row =>
+      (historyAudience === 'all'
+        || (historyAudience === '__aud_all__' ? row.audience === 'all'
+          : historyAudience === '__other__' ? !(row.audience in AUDIENCE_LABEL)
+          : row.audience === historyAudience))
+      && (historyStatus === 'all' || historyStatusOf(row) === historyStatus));
+  }, [preStatusHistoryList, historyAudience, historyStatus]);
 
   // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
   // 无 created_by 的旧记录单列「未知发送人」。
@@ -1369,11 +1399,32 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             <button type="button" className="mini ghost" data-wo="wo55-178" disabled={drafts.length === 0} onClick={() => void clearAllDrafts()}>清空全部草稿</button>
           </span>
         </div>
+        {/* wo55-200 草稿箱按名称搜索：按草稿名称或标题关键词筛本机草稿，只改列表显示，不改草稿内容。 */}
+        {drafts.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
+            <input
+              style={{ ...inputStyle, width: 220, maxWidth: '100%' }}
+              value={draftQuery}
+              onChange={e => setDraftQuery(e.target.value)}
+              maxLength={40}
+              placeholder="按草稿名称搜索"
+              aria-label="按草稿名称搜索"
+            />
+            {draftQuery.trim() && (
+              <>
+                <span style={{ fontSize: 12.5, color: '#7a6a55' }}>找到 {filteredDrafts.length} 份</span>
+                <button type="button" className="mini ghost" onClick={() => setDraftQuery('')}>清除搜索</button>
+              </>
+            )}
+          </div>
+        )}
         {drafts.length === 0 ? (
           <p className="admin-pro-empty" style={{ margin: 0 }}>还没有草稿。在下面把公告填好，点「存为草稿」即可。</p>
+        ) : filteredDrafts.length === 0 ? (
+          <p className="admin-pro-empty" style={{ margin: 0 }}>没有名称或标题匹配「{draftQuery.trim()}」的草稿。</p>
         ) : (
           <div>
-            {drafts.map(d => (
+            {filteredDrafts.map(d => (
               <div key={d.id}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px dashed rgba(43,33,19,.08)', fontSize: 13, color: '#2b2113', flexWrap: 'wrap' }}>
                   <strong>{d.name}</strong>
@@ -1606,7 +1657,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           <AdminStatCard label="已撤回" value={stateCounts.revoked} unit="条" hint="回执记录保留" />
         </div>
         {/* wo55-123/124 广播历史筛选：按类型（站内 OptionSheet）+ 按标题关键词检索；
-            只做前端过滤，不改查询；导出 CSV 以当前筛选结果为准。 */}
+            wo55-199 再加按可见范围筛选；只做前端过滤，不改查询；导出 CSV 以当前筛选结果为准。 */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 4px' }}>
           <OptionSheet
             value={historyKind}
@@ -1637,6 +1688,24 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             title="按发送人筛选"
             buttonStyle={SHEET_BTN}
           />
+          {/* wo55-199 广播历史按可见范围筛选：全部可见范围 / 全部 / 仅软件版 /
+              仅网页版 / 指定成员 / 其他；条数按当前其他筛选后的列表算。
+              注意「全部可见范围」是不筛选，「全部」是可见范围 = 全部的记录。 */}
+          <OptionSheet
+            value={historyAudience}
+            options={[
+              { value: 'all', label: `全部可见范围（${historyAudienceCounts.total}）` },
+              { value: '__aud_all__', label: `全部（${historyAudienceCounts.all}）` },
+              { value: 'app', label: `仅软件版（${historyAudienceCounts.app}）` },
+              { value: 'web', label: `仅网页版（${historyAudienceCounts.web}）` },
+              { value: 'selected', label: `指定成员（${historyAudienceCounts.selected}）` },
+              ...(historyAudienceCounts.other > 0 ? [{ value: '__other__', label: `其他（${historyAudienceCounts.other}）` }] : []),
+            ]}
+            onChange={setHistoryAudience}
+            buttonText={historyAudience === 'all' ? '可见范围：全部' : historyAudience === '__aud_all__' ? `可见范围：全部（${historyAudienceCounts.all}）` : historyAudience === '__other__' ? `可见范围：其他（${historyAudienceCounts.other}）` : `可见范围：${AUDIENCE_LABEL[historyAudience] ?? historyAudience}（${historyAudienceCounts[historyAudience as 'app' | 'web' | 'selected']}）`}
+            title="按可见范围筛选"
+            buttonStyle={SHEET_BTN}
+          />
           {/* wo55-176 广播历史按状态筛选：全部 / 已生效 / 待发送 / 已撤回；
               待发送复用 wo55-086 的判定（starts_at 在未来且未撤回），已生效
               = 已过发布时间且未撤回；条数按当前其他筛选后的列表算。 */}
@@ -1656,8 +1725,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             />
           </span>
           <button type="button" className="mini ghost" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
-          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all') && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); }}>清除筛选</button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}

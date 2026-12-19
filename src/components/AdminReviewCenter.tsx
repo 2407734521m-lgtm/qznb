@@ -196,6 +196,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // 处理申诉（approved/rejected），只读展示。status 真实值：pending/approved/rejected。
   const [handledAppeals, setHandledAppeals] = useState<AppealRow[]>([]);
   const [appealStatusFilter, setAppealStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  // wo55-193 申诉按提交时间排序切换：只在申诉视图生效，覆盖全局待办
+  // 排序（wo55-139）；默认最早提交在前（提交时间升序），点按切到最新在前。
+  const [appealSortNewestFirst, setAppealSortNewestFirst] = useState(false);
   // wo55-139 待办按等待时长排序：默认最久等待在前（现有 at 升序），
   // 切到最新在前时整队按 at 降序重排；批量栏与计数不受影响。
   const [waitSortNewestFirst, setWaitSortNewestFirst] = useState(false);
@@ -467,7 +470,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       ...hiddenPosts.map((row, i) => ({ kind: 'hiddenPost' as const, key: 'hiddenPost-' + row.id, at: row.created_at, pos: i + 1, row })),
     ];
     // wo55-139 默认最久等待在前（at 升序），切到最新在前时整队按 at 降序重排。
-    all.sort((a, b) => waitSortNewestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
+    // wo55-193 申诉视图用自己的提交时间排序（默认最早在前），覆盖全局排序。
+    const newestFirst = filter === 'appeal' ? appealSortNewestFirst : waitSortNewestFirst;
+    all.sort((a, b) => newestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
     const filtered = filter === 'all' ? all : all.filter(x => x.kind === filter);
     // wo55-137 只筛举报项：其他种类不受影响。
     const byTarget = filter === 'report' && reportTargetFilter !== 'all'
@@ -483,7 +488,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       return byTarget.filter(x => x.kind === 'appeal' && x.row.profile_id === personFilter);
     }
     return byTarget;
-  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst]);
+  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst, appealSortNewestFirst]);
 
   // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
   const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
@@ -757,18 +762,39 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     }
   }
 
+  // wo55-195 待办导出「提交人」列：按种类取提交人显示名；举报人为空
+  // 时写「匿名举报」，反馈无账号时用反馈里留的名字、都没有写「匿名」。
+  // 「处理人」列不做：待办均为未处理项，reports/appeals 的 handled_by
+  // 只在已处理记录上有值，待办导出里全列会是空，不编造。
+  function todoSubmitter(item: Item): string {
+    switch (item.kind) {
+      case 'love': case 'song': return nameOf(item.row.author_id);
+      case 'game': return nameOf(item.row.profile_id);
+      case 'report': return item.row.reporter_id ? nameOf(item.row.reporter_id) : '匿名举报';
+      case 'feedback': return item.row.user_id ? nameOf(item.row.user_id) : (item.row.name || '匿名');
+      case 'appeal': return nameOf(item.row.profile_id);
+      case 'approval': return item.row.requester_name || '—';
+      case 'contact': return nameOf(item.row.profile_id);
+      case 'hit': return nameOf(item.row.author_id);
+      case 'hiddenPost': return nameOf(item.row.author_id);
+    }
+  }
+
   // wo55-156 批量导出待办清单 CSV（写法照 wo55-138）：导出当前筛选下的
-  // 待办队列，列为类型 / 标题 / 等待时长 / 等待时长（小时） / 来源 /
-  // 提交时间；等待时长取提交至今的相对时间（与列表里显示的同一口径），
-  // 小时列是按 at 到现在的小时数取整（wo55-174）。已处理记录不导出。
+  // 待办队列，列为类型 / 标题 / 提交人 / 是否超期 / 等待时长 / 等待时长
+  // （小时） / 来源 / 提交时间；等待时长取提交至今的相对时间（与列表里
+  // 显示的同一口径），小时列是按 at 到现在的小时数取整（wo55-174），
+  // 提交人列与是否超期列见 wo55-195。已处理记录不导出。
   function exportTodoCsv() {
     if (!todoItems.length) { setMsg('当前没有待办可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-    const lines = [['类型', '标题', '等待时长', '等待时长（小时）', '来源', '提交时间'].map(escapeCell).join(',')];
+    const lines = [['类型', '标题', '提交人', '是否超期', '等待时长', '等待时长（小时）', '来源', '提交时间'].map(escapeCell).join(',')];
     todoItems.forEach(item => {
       lines.push([
         KIND_META[item.kind].label,
         todoTitle(item),
+        todoSubmitter(item),
+        isOverdueItem(item) ? '是' : '否',
         timeAgo(item.at),
         String(waitHours(item.at)),
         KIND_META[item.kind].tabLabel,
@@ -1016,7 +1042,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setPersonFilter('all'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -1041,6 +1067,29 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             </button>
           </div>
         )}
+        {/* wo55-194 举报处理结果分布统计卡：只在举报视图出现；待处理 /
+            已处理 / 已驳回三项计数与占比。已处理与已驳回只取最近 100 条
+            已处理记录（wo55-154），占比按三项合计算；三项合计为 0 时
+            占比显示 —，不编造。 */}
+        {filter === 'report' && (
+          <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }} data-wo="wo55-194">
+            {([
+              ['待处理', reportOutcomeCounts.pending],
+              ['已处理', reportOutcomeCounts.done],
+              ['已驳回', reportOutcomeCounts.rejected],
+            ] as const).map(([label, n]) => {
+              const total = reportOutcomeCounts.pending + reportOutcomeCounts.done + reportOutcomeCounts.rejected;
+              return (
+                <div key={label} style={{ flex: '1 1 120px', border: '1px solid #edf1f3', borderRadius: 10, padding: '8px 10px', background: '#fff' }}>
+                  <div style={{ ...mut }}>{label}</div>
+                  <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{n} 条</div>
+                  <div style={{ ...mut }}>占比 {total > 0 ? `${Math.round((n / total) * 1000) / 10}%` : '—'}</div>
+                </div>
+              );
+            })}
+            <div style={{ flexBasis: '100%', ...mut }}>已处理与已驳回仅统计最近 100 条已处理记录，占比按三项合计算。</div>
+          </div>
+        )}
         {/* wo55-155 申诉按状态筛选：只在当前筛选为申诉时出现，按申诉记录
             真实 status（pending 待处理 / approved 已通过 / rejected 已驳回）
             做 chips；与 wo55-138 申诉导出不重复（那是导出，这里是筛选）。 */}
@@ -1058,6 +1107,16 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             </button>
             <button type="button" className={'mini' + (appealStatusFilter === 'rejected' ? '' : ' ghost')} onClick={() => { setAppealStatusFilter('rejected'); setPersonFilter('all'); }}>
               {`已驳回（${appealStatusCounts.rejected}）`}
+            </button>
+          </div>
+        )}
+        {/* wo55-193 申诉按提交时间排序切换：只在申诉视图出现，覆盖全局
+            待办排序（wo55-139）；默认最早提交在前，点按切到最新提交在前。 */}
+        {filter === 'appeal' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ ...mut }}>申诉排序：</span>
+            <button type="button" className="mini ghost" title="点击切换申诉的提交时间排序" onClick={() => setAppealSortNewestFirst(v => !v)}>
+              {appealSortNewestFirst ? '最新提交在前' : '最早提交在前'}
             </button>
           </div>
         )}
@@ -1129,8 +1188,8 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </div>
         )}
         {/* wo55-156 导出待办清单 CSV：导出当前筛选下的待办队列（已聚合的
-            十类待办，不含已处理记录），列为类型 / 标题 / 等待时长 / 来源 /
-            提交时间；无待办时禁用。 */}
+            十类待办，不含已处理记录），列为类型 / 标题 / 提交人 / 是否超期 /
+            等待时长 / 等待时长（小时） / 来源 / 提交时间；无待办时禁用。 */}
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="mini ghost" data-wo="wo55-174" disabled={todoItems.length === 0} onClick={exportTodoCsv}>
             {`导出待办清单 CSV（${todoItems.length} 条）`}

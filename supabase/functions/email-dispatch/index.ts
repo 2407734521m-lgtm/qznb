@@ -11,6 +11,8 @@ const ALLOWED_CATEGORIES = new Set([
   'product_update',
   'system_notice',
   'recruit_notice',
+  // wo55-447：定时 / 周期报表邮件。
+  'report_digest',
 ]);
 const ALLOWED_SOURCES = new Set([
   'admin-bulk-email',
@@ -22,6 +24,8 @@ const ALLOWED_SOURCES = new Set([
   'admin-account',
   // wo55-418：登录异常提醒（新设备登录邮件）。
   'login-alert',
+  // wo55-447：定时 / 周期报表邮件。
+  'report-scheduler',
 ]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

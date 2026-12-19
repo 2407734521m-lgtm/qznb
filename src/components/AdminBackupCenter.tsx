@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import AdminStatCard from './admin-pro/AdminStatCard';
+import AdminDateTimePicker from './AdminDateTimePicker';
 
 type BucketSummary = {
   bucket_id: string;
@@ -80,6 +81,12 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   // 恢复点全部属于数据库导出；Storage 对象导出暂无自动恢复点，条数为 0，
   // 不编造。文案复用 scopeNames 的 database/storage 映射。
   const [restoreScopeFilter, setRestoreScopeFilter] = useState<'all' | 'database' | 'storage'>('all');
+  // wo55-269：恢复点按备份日期范围筛选（只影响展示、不删恢复点）。
+  // 恢复点的时间字段是 started_at（AutoBackupRun 没有 created_at 字段，
+  // 见上方类型定义），按 started_at 落在起止区间内筛选。
+  const [restoreDateOpen, setRestoreDateOpen] = useState(false);
+  const [restoreFrom, setRestoreFrom] = useState('');
+  const [restoreTo, setRestoreTo] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -165,7 +172,14 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
   // 全部恢复点都属数据库导出，Storage 对象导出为 0）。
   const restoreRuns = auto?.recent ?? [];
   const restoreScopeCounts = { all: restoreRuns.length, database: restoreRuns.length, storage: 0 };
-  const visibleRestoreRuns = restoreScopeFilter === 'storage' ? [] : restoreRuns;
+  // wo55-269：日期范围再筛一层（只影响展示；未打开日期筛选时不过滤）。
+  const visibleRestoreRuns = (restoreScopeFilter === 'storage' ? [] : restoreRuns).filter(run => {
+    if (!restoreDateOpen) return true;
+    const t = run.started_at ? new Date(run.started_at).getTime() : 0;
+    if (restoreFrom && t < new Date(restoreFrom).getTime()) return false;
+    if (restoreTo && t > new Date(restoreTo).getTime()) return false;
+    return true;
+  });
 
   // wo55-256：恢复点列表一键导出 CSV。列：备份时间、范围、大小、sha256 前 12 位、
   // 文件路径；取已有内存列表（当前范围筛选后的可见恢复点），缺失字段留空、不编造。
@@ -352,7 +366,40 @@ export default function AdminBackupCenter({ setMsg }: { setMsg: (message: string
             导出恢复点 CSV{visibleRestoreRuns.length ? `（${visibleRestoreRuns.length} 条）` : ''}
           </button>
         </div>
-        {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : visibleRestoreRuns.length === 0 ? <p className="admin-pro-panel-sub">该范围内暂无恢复点。自动备份只做数据库导出；Storage 对象需另外导出，见下方人工备份登记。</p> : visibleRestoreRuns.map(run => (
+        {/* wo55-269：恢复点按备份日期范围筛选（只筛选展示、不删恢复点；时间取恢复点 started_at）。 */}
+        <div data-wo="wo55-269" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} role="group" aria-label="按备份日期筛选恢复点">
+          <button
+            type="button"
+            className={'admin-pro-chip' + (restoreDateOpen ? ' is-active' : '')}
+            aria-pressed={restoreDateOpen}
+            onClick={() => {
+              if (!restoreDateOpen) {
+                const start = new Date(); start.setHours(0, 0, 0, 0);
+                setRestoreFrom(start.toISOString());
+                setRestoreTo(new Date().toISOString());
+              }
+              setRestoreDateOpen(v => !v);
+            }}
+          >
+            按备份日期筛选
+          </button>
+          {restoreDateOpen && <span style={{ fontSize: 12, color: '#64748b' }}>备份时间在区间内：{restoreFrom ? new Date(restoreFrom).toLocaleString() : '未设起点'} 至 {restoreTo ? new Date(restoreTo).toLocaleString() : '未设终点'}</span>}
+          {restoreDateOpen && <button type="button" className="mini ghost" onClick={() => { setRestoreDateOpen(false); setRestoreFrom(''); setRestoreTo(''); }}>清除日期筛选</button>}
+        </div>
+        {restoreDateOpen && (
+          <div data-wo="wo55-269" style={{ display: 'grid', gap: 10, marginBottom: 10 }}>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 6 }}>起始日期</div>
+              <AdminDateTimePicker value={restoreFrom || new Date().toISOString()} onChange={setRestoreFrom} hint="range" />
+            </div>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 6 }}>结束日期</div>
+              <AdminDateTimePicker value={restoreTo || new Date().toISOString()} onChange={setRestoreTo} hint="range" />
+            </div>
+            <p className="admin-pro-panel-sub" style={{ margin: 0 }}>只筛选展示，不会删除任何恢复点。</p>
+          </div>
+        )}
+        {!auto?.recent.length ? <p className="admin-pro-panel-sub">暂无恢复点。</p> : visibleRestoreRuns.length === 0 ? <p className="admin-pro-panel-sub">{restoreDateOpen ? '该日期范围内暂无恢复点，试试放宽日期或点「清除日期筛选」。' : '该范围内暂无恢复点。自动备份只做数据库导出；Storage 对象需另外导出，见下方人工备份登记。'}</p> : visibleRestoreRuns.map(run => (
           <div key={run.id} className="opsx-task-row">
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700 }}>{new Date(run.started_at).toLocaleString()}</div>

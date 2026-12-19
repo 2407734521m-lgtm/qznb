@@ -172,6 +172,38 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
     } catch (e) { setMsg(adminErrorMessage(e, '发送失败。')); }
     finally { setBusy(false); }
   }
+  // wo55-271：导出当前筛选后（wo55-258 状态筛选后）的发送记录 CSV。
+  // 列与发送记录展示一致：主题、状态、选中/已提交/失败/无邮箱/服务商失败
+  // 人数、发送者、时间；无记录时按钮禁用（见下方 title），不导出空文件。
+  function exportHistoryCsv() {
+    if (!filteredHistory.length) return;
+    const csvCell = (v: string) => '"' + v.replace(/"/g, '""') + '"';
+    const lines = [
+      ['主题', '状态', '选中人数', '已提交', '失败', '无邮箱', '服务商失败', '发送者', '时间'].map(csvCell).join(','),
+      ...filteredHistory.map(item => [
+        item.subject,
+        CAMPAIGN_STATUS_TEXT[item.status] ?? item.status,
+        String(item.selected_count),
+        String(item.sent_count),
+        String(item.failed_count),
+        String(item.no_email_count),
+        String(item.provider_failure_count),
+        item.actor_name,
+        item.created_at ? new Date(item.created_at).toLocaleString() : '',
+      ].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '批量邮件发送记录-' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg('已导出当前筛选的 ' + filteredHistory.length + ' 条发送记录为 CSV。');
+  }
   return <section className="admin-email-page">
     <div className="admin-pro-panel">
       <div className="admin-pro-panel-head">
@@ -237,6 +269,12 @@ export default function AdminBulkEmail({ setMsg }: { setMsg: (s: string) => void
           <p className="admin-pro-panel-sub">最近 30 次邮件任务；记录不代表收件箱最终送达。失败口径：状态为发送失败，或失败数 / 服务商失败数大于 0（含部分失败）。</p>
         </div>
         <button type="button" className="mini ghost" disabled={historyLoading} onClick={() => void loadHistory()}>{historyLoading ? '刷新中…' : '刷新'}</button>
+        {/* wo55-271：导出当前筛选后的发送记录 CSV；无记录时禁用并提示。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-271" disabled={!filteredHistory.length}
+          title={filteredHistory.length ? `导出当前筛选的 ${filteredHistory.length} 条发送记录为 CSV` : '当前筛选下暂无发送记录可导出'}
+          onClick={exportHistoryCsv}>
+          导出 CSV{filteredHistory.length ? `（${filteredHistory.length} 条）` : ''}
+        </button>
       </div>
       {/* wo55-258：发送记录按状态筛选 chips（已发送 / 失败 / 待发送，附条数；只筛已加载记录）。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }} role="group" aria-label="按发送状态筛选记录" data-wo="wo55-258">

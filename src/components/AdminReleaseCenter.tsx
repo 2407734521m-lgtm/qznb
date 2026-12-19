@@ -71,6 +71,9 @@ export default function AdminReleaseCenter() {
   // conclusion/status 过滤（GitHub Actions API 返回）；各选项显示条数。
   const [conclusionFilter, setConclusionFilter] = useState<'all' | 'success' | 'failure' | 'cancelled' | 'running'>('all');
   const [sortNewest, setSortNewest] = useState(true);
+  // wo55-270：运行记录按提交信息与分支名搜索（大小写不敏感；提交信息取
+  // head_commit.message 全文，分支取 head_branch；只筛当前已加载的运行）。
+  const [runSearch, setRunSearch] = useState('');
   // wo55-257：按耗时排序切换（关 / 最长在前 / 最短在前）；打开时覆盖时间排序，
   // 算不出耗时的运行排在最后。
   const [durationSort, setDurationSort] = useState<'off' | 'desc' | 'asc'>('off');
@@ -130,9 +133,15 @@ export default function AdminReleaseCenter() {
   const filteredRuns = useMemo(() => {
     const list = workflowFilter === 'all' ? runs : workflowFilter === 'deploy' ? runs.filter(isDeployRun) : runs.filter(run => !isDeployRun(run));
     const byConclusion = list.filter(isConclusionMatch);
+    // wo55-270：按提交信息与分支名搜索（大小写不敏感；提交信息取
+    // head_commit.message 全文，分支取 head_branch）。
+    const q = runSearch.trim().toLocaleLowerCase();
+    const bySearch = q
+      ? byConclusion.filter(run => ((run.head_commit?.message ?? '') + ' ' + (run.head_branch ?? '')).toLocaleLowerCase().includes(q))
+      : byConclusion;
     // wo55-257：按耗时排序打开时按耗时排（缺失耗时排最后），否则按时间排。
     if (durationSort !== 'off') {
-      return [...byConclusion].sort((a, b) => {
+      return [...bySearch].sort((a, b) => {
         const da = runDurationMs(a);
         const db = runDurationMs(b);
         if (da === null && db === null) return 0;
@@ -141,13 +150,13 @@ export default function AdminReleaseCenter() {
         return durationSort === 'desc' ? db - da : da - db;
       });
     }
-    const sorted = [...byConclusion].sort((a, b) => {
+    const sorted = [...bySearch].sort((a, b) => {
       const ta = new Date(a.run_started_at || a.updated_at).getTime();
       const tb = new Date(b.run_started_at || b.updated_at).getTime();
       return sortNewest ? tb - ta : ta - tb;
     });
     return sorted;
-  }, [runs, workflowFilter, conclusionFilter, sortNewest, durationSort]);
+  }, [runs, workflowFilter, conclusionFilter, sortNewest, durationSort, runSearch]);
 
   // wo55-240：导出运行记录 CSV（当前内存 runs 列表，不按页面筛选再过滤；
   // 列取 WorkflowRun 已有字段：工作流、运行编号、结论、状态、开始时间、
@@ -292,6 +301,18 @@ export default function AdminReleaseCenter() {
           </button>
         ))}
       </div>
+      {/* wo55-270：运行记录按提交信息与分支名搜索（大小写不敏感）。 */}
+      <label data-wo="wo55-270" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+        <span aria-hidden="true">搜</span>
+        <input
+          value={runSearch}
+          onChange={e => setRunSearch(e.target.value)}
+          placeholder="搜索提交信息或分支名…"
+          aria-label="按提交信息或分支名搜索运行记录"
+          style={{ flex: 1, minWidth: 0, font: 'inherit', fontSize: 13.5, padding: '9px 11px', border: '1px solid #d5dae0', borderRadius: 10, boxSizing: 'border-box' }}
+        />
+        {runSearch && <button type="button" className="mini ghost" onClick={() => setRunSearch('')}>清除搜索</button>}
+      </label>
       {/* wo55-240：导出运行记录后的轻提示。 */}
       {exportNote && <p style={{ fontSize: 12, color: '#178a68', margin: '0 0 10px' }}>{exportNote}</p>}
       {filteredRuns.slice(0, 8).map(run => {
@@ -325,7 +346,8 @@ export default function AdminReleaseCenter() {
           </div>
         );
       })}
-      {!loading && filteredRuns.length === 0 && <p className="admin-pro-panel-sub">没有可显示的运行记录。</p>}
+      {/* wo55-270：搜索无匹配时显示空态（带当前关键词与清除搜索的提示）。 */}
+      {!loading && filteredRuns.length === 0 && <p className="admin-pro-panel-sub">{runSearch.trim() ? `没有匹配「${runSearch.trim()}」的运行记录，请换个关键词或清除搜索。` : '没有可显示的运行记录。'}</p>}
     </section>
 
     <section className="admin-pro-panel">

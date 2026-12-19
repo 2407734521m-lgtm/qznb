@@ -5,6 +5,7 @@ import { useSignedUrls } from '../lib/media';
 import { confirmDialog, promptDialog } from '../lib/dialog';
 import { mut, rowBtn, timeAgo } from '../pages/admin/shared';
 import AdminProTable from './admin-pro/AdminProTable';
+import AdminDateTimePicker from './AdminDateTimePicker';
 
 /**
  * 内容管理（批次1-C）：相册照片 / 时间线 / 心愿 / 时光胶囊的统一审核。
@@ -81,6 +82,11 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
   const [query, setQuery] = useState('');
   // wo55-208：批量隐藏/删除进行中
   const [batchBusy, setBatchBusy] = useState(false);
+  // wo55-272：内容列表按发布时间范围筛选（只影响展示：只筛当前页已加载
+  // 的行，不改服务端查询、不删内容；时间取行已有的 created_at）。
+  const [contentDateOpen, setContentDateOpen] = useState(false);
+  const [contentFrom, setContentFrom] = useState('');
+  const [contentTo, setContentTo] = useState('');
   const [rows, setRows] = useState<ContentRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -325,6 +331,13 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
       : kind === 'wish'
         ? '搜索心愿内容…'
         : '搜索时光胶囊标题…';
+  // wo55-272：当前页已加载行按 created_at 落在起止区间内筛选；未打开日期筛选时不过滤。
+  const visibleRows = contentDateOpen ? rows.filter(row => {
+    const t = row.created_at ? new Date(row.created_at).getTime() : 0;
+    if (contentFrom && t < new Date(contentFrom).getTime()) return false;
+    if (contentTo && t > new Date(contentTo).getTime()) return false;
+    return true;
+  }) : rows;
 
   return (
     <div>
@@ -360,6 +373,40 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             {loading ? '刷新中…' : '刷新'}
           </button>
         </div>
+        {/* wo55-272：内容列表按发布时间范围筛选（只筛当前页已加载行，不改数据、不删内容）。 */}
+        <div data-wo="wo55-272" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }} role="group" aria-label="按发布时间范围筛选">
+          <button
+            type="button"
+            className={['admin-pro-chip', contentDateOpen ? 'is-active' : ''].join(' ')}
+            aria-pressed={contentDateOpen}
+            style={btnStyle}
+            onClick={() => {
+              if (!contentDateOpen) {
+                const start = new Date(); start.setHours(0, 0, 0, 0);
+                setContentFrom(start.toISOString());
+                setContentTo(new Date().toISOString());
+              }
+              setContentDateOpen(v => !v);
+            }}
+          >
+            按发布时间筛选
+          </button>
+          {contentDateOpen && <span style={{ fontSize: 12, color: '#64748b' }}>发布时间在区间内：{contentFrom ? new Date(contentFrom).toLocaleString() : '未设起点'} 至 {contentTo ? new Date(contentTo).toLocaleString() : '未设终点'}</span>}
+          {contentDateOpen && <button type="button" className="mini ghost" style={btnStyle} onClick={() => { setContentDateOpen(false); setContentFrom(''); setContentTo(''); }}>清除日期筛选</button>}
+        </div>
+        {contentDateOpen && (
+          <div data-wo="wo55-272" style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 6 }}>起始日期</div>
+              <AdminDateTimePicker value={contentFrom || new Date().toISOString()} onChange={setContentFrom} hint="range" />
+            </div>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 6 }}>结束日期</div>
+              <AdminDateTimePicker value={contentTo || new Date().toISOString()} onChange={setContentTo} hint="range" />
+            </div>
+            <p className="admin-pro-panel-sub" style={{ margin: 0 }}>只筛选当前页已加载行的展示，不改服务端查询、不删除内容。</p>
+          </div>
+        )}
       </section>
 
       {loading && <section className="admin-pro-panel"><p style={mut}>正在加载{kindLabel}…</p></section>}
@@ -367,7 +414,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         <section className="admin-pro-panel">
           {/* wo55-208：表格上方批量栏（AdminProTable 内置：勾选当前页 + 已选 N 条 + 操作按钮）；key 保证切页/切集合/改搜索后勾选清空 */}
           <AdminProTable<ContentRow>
-            key={`${kind}-${statusFilter}-${page}-${query}`}
+            key={`${kind}-${statusFilter}-${page}-${query}-${contentDateOpen ? contentFrom + '~' + contentTo : 'nodate'}`}
             batchActions={[
               { label: '批量隐藏', run: (selected) => void batchModerate(selected, 'hide') },
               { label: '批量删除', run: (selected) => void batchModerate(selected, 'delete') },
@@ -428,11 +475,12 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
                 </div>;
               } },
             ]}
-            rows={rows}
+            rows={visibleRows}
             rowKey={row => `${kind}-${row.id}`}
             // wo55-207：当前页搜索已由上方的服务端搜索框替代，这里不再只搜当前页 20 条
             pageSize={PAGE_SIZE}
-            emptyText={`没有符合条件的${kindLabel}`}
+            // wo55-272：日期筛选筛空当前页时说明只筛了当前页已加载行。
+            emptyText={contentDateOpen && visibleRows.length === 0 ? '该日期范围内当前页暂无内容（只筛选当前页已加载的行）' : `没有符合条件的${kindLabel}`}
             ariaLabel={`${kindLabel}列表`}
           />
           <div className="admin-pro-table-pager">

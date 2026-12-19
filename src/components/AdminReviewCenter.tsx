@@ -94,6 +94,8 @@ const MOD_ACTION_LABELS: Record<string, string> = {
   hide: '隐藏', restore: '恢复显示', delete: '删除', undelete: '撤销删除',
 };
 const HIT_KIND_LABEL: Record<string, string> = { post: '帖子', comment: '评论', love: '表白', song: '歌声' };
+// wo55-265 举报处理常用理由快捷 chips（5 个，见举报卡片内的理由输入框上方）。
+const REPORT_QUICK_REASONS = ['辱骂他人', '刷屏', '广告引流', '色情低俗', '人身攻击'];
 // wo55-091 审核快捷回复模板：内置 4 条常用驳回语，点一条即填入批量驳回
 // 理由框（已有文字时换行追加，不覆盖）；自定义模板见 wo55-092。
 type ReviewReplyTemplate = { id: string; name: string; text: string; builtin?: boolean };
@@ -212,6 +214,18 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // 等待时长）；本页没有分页逻辑（各队列各取 100 条直接全列），切换时无
   // 页码可回，第 1 页的要求不适用。
   const [onlyOverdue, setOnlyOverdue] = useState(false);
+  // wo55-264 待办按等待时长分档筛选：'all' / 'lt1'（<1小时）/ '1to24'
+  // （1–24小时）/ 'gt24'（>24小时）；等待时长复用现有 waitHours 口径
+  // （提交时间 at 到现在，取整小时；<1小时即 0 小时，1–24小时即 1–23 小时，
+  // >24小时即 ≥24 小时，与 wo55-173 超期口径一致）；与种类/目标类型/
+  // 超期/排序等现有筛选叠加；换种类筛选时回到全部。
+  const [waitBucketFilter, setWaitBucketFilter] = useState<'all' | 'lt1' | '1to24' | 'gt24'>('all');
+  // wo55-265 举报处理「常用理由」快捷填入：单条举报处理原来走 promptDialog
+  // （reportHandle 里「驳回原因（可选）」），本页没有行内举报处理理由框，
+  // 故给每条未处理举报加一行内理由输入框（见举报卡片内），上方放 5 个快捷
+  // chips；点选即把该理由覆盖填入理由框（覆盖，不追加）；驳回时优先用框里
+  // 理由，框空才走原 promptDialog；通过不读理由框，不动通过逻辑、不动申诉侧。
+  const [reportReasonDrafts, setReportReasonDrafts] = useState<Record<number, string>>({});
   // wo55-175 按举报人/申请人筛选：'all'、人员 id，或 '__unknown__'（无
   // 举报人的匿名举报）；只在举报/申诉视图出现，换种类筛选时回到全部。
   const [personFilter, setPersonFilter] = useState('all');
@@ -552,14 +566,39 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
 
   // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
   const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
+  // wo55-264 等待时长分档计数：从超期过滤前的待办（preOverdueItems，不含已处理
+  // 记录）派生，计数口径不含本筛选自身（选了某档后其他档条数不变），与 wo55-248
+  // 目标类型计数同口径；已处理记录不进待办计数。
+  const waitBucketCounts = useMemo(() => {
+    const next = { all: 0, lt1: 0, '1to24': 0, gt24: 0 };
+    preOverdueItems.forEach(item => {
+      if ((item.kind === 'report' || item.kind === 'appeal') && item.handled) return;
+      next.all++;
+      const h = waitHours(item.at);
+      if (h < 1) next.lt1++;
+      else if (h < 24) next['1to24']++;
+      else next.gt24++;
+    });
+    return next;
+  }, [preOverdueItems]);
   const items = useMemo<Item[]>(() => {
     const base = onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems;
     // wo55-248 待办队列按目标类型过滤：只在全部待办视图生效，只留举报/
     // 申诉里 target_type 等于所选类型的条目，其他种类不受影响（点「全部」
     // 恢复）；与 wo55-137 举报视图的目标类型筛选叠加口径一致、视图不同。
-    if (filter !== 'all' || todoTargetFilter === 'all') return base;
-    return base.filter(item => (item.kind === 'report' || item.kind === 'appeal') && item.row.target_type === todoTargetFilter);
-  }, [preOverdueItems, onlyOverdue, filter, todoTargetFilter]);
+    const byTarget = (filter !== 'all' || todoTargetFilter === 'all') ? base
+      : base.filter(item => (item.kind === 'report' || item.kind === 'appeal') && item.row.target_type === todoTargetFilter);
+    // wo55-264 待办按等待时长分档过滤：与超期/目标类型/种类筛选叠加；
+    // 已处理记录（举报/申诉的 handled 项）不是待办，不受本筛选影响、直接保留。
+    if (waitBucketFilter === 'all') return byTarget;
+    return byTarget.filter(item => {
+      if ((item.kind === 'report' || item.kind === 'appeal') && item.handled) return true;
+      const h = waitHours(item.at);
+      if (waitBucketFilter === 'lt1') return h < 1;
+      if (waitBucketFilter === '1to24') return h >= 1 && h < 24;
+      return h >= 24;
+    });
+  }, [preOverdueItems, onlyOverdue, filter, todoTargetFilter, waitBucketFilter]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -754,7 +793,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
 
   async function reportHandle(r: ReportRow, ok: boolean) {
     if (busyKey) return;
-    const answer = ok ? null : await promptDialog('驳回原因（可选）：');
+    // wo55-265：驳回时优先用行内理由框里的理由（快捷 chips 填入）；框空才
+    // 走原 promptDialog；通过不读理由框。
+    const draftReason = (reportReasonDrafts[r.id] ?? '').trim();
+    const answer = ok ? null : draftReason ? draftReason : await promptDialog('驳回原因（可选）：');
     if (!ok && answer === null) return;
     setBusyKey('report-' + r.id);
     const { error } = await supabase.from('reports').update({
@@ -762,6 +804,13 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     }).eq('id', r.id);
     setBusyKey(null);
     if (error) { setMsg('失败：' + adminErrorMessage(error)); return; }
+    // wo55-265：处理完清掉这条举报的行内理由草稿，避免带到下一条。
+    setReportReasonDrafts(current => {
+      if (!(r.id in current)) return current;
+      const next = { ...current };
+      delete next[r.id];
+      return next;
+    });
     await alog('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note: answer ?? '' });
     setMsg('举报已处理。');
     await load(true);
@@ -1173,7 +1222,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         </p>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); setWaitBucketFilter('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -1338,6 +1387,24 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </button>
           <span style={{ ...mut }} data-wo="wo55-173">超期 {overdueCount} 条</span>
           {onlyOverdue && <span style={{ ...mut }}>仅显示等待超过 24 小时的待办。</span>}
+        </div>
+        {/* wo55-264 待办按等待时长分档筛选 chips：全部 / <1小时 / 1–24小时 /
+            >24小时，附条数；等待时长复用 waitHours 口径（提交时间到现在）；
+            与种类/目标类型/只看超期/排序等现有筛选叠加；已处理记录不受影响。 */}
+        <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-264">
+          <span style={{ ...mut }}>等待时长：</span>
+          <button type="button" className={'mini' + (waitBucketFilter === 'all' ? '' : ' ghost')} onClick={() => setWaitBucketFilter('all')}>
+            {`全部（${waitBucketCounts.all}）`}
+          </button>
+          <button type="button" className={'mini' + (waitBucketFilter === 'lt1' ? '' : ' ghost')} onClick={() => setWaitBucketFilter('lt1')}>
+            {`<1小时（${waitBucketCounts.lt1}）`}
+          </button>
+          <button type="button" className={'mini' + (waitBucketFilter === '1to24' ? '' : ' ghost')} onClick={() => setWaitBucketFilter('1to24')}>
+            {`1–24小时（${waitBucketCounts['1to24']}）`}
+          </button>
+          <button type="button" className={'mini' + (waitBucketFilter === 'gt24' ? '' : ' ghost')} onClick={() => setWaitBucketFilter('gt24')}>
+            {`>24小时（${waitBucketCounts.gt24}）`}
+          </button>
         </div>
         {/* wo55-248 待办队列按目标类型分组计数 chips：只在全部待办视图出现，
             类型与数量从当前待办里举报/申诉的 target_type 派生；点选后只留该
@@ -1594,12 +1661,39 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
                 <div style={{ fontSize: 13, marginTop: 3 }}>原因：{item.row.reason}</div>
                 {item.handled && item.row.handle_note && <div style={{ fontSize: 13, marginTop: 3 }}>处理说明：{item.row.handle_note}</div>}
                 {!item.handled && (
-                  <div style={rowBtn}>
-                    <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>
-                    <button className="mini ghost" disabled={busy} onClick={() => void reportHandle(item.row, false)}>驳回</button>
-                    {/* wo55-125 复制举报内容：目标 + 举报人 + 原因进剪贴板。 */}
-                    <button type="button" className="mini ghost" onClick={() => void copyReport(item.row)}>复制举报内容</button>
-                  </div>
+                  <>
+                    {/* wo55-265 举报处理「常用理由」快捷填入：5 个快捷 chips 在理由
+                        输入框上方；点选即把该理由覆盖填入理由框（覆盖，不追加）；
+                        驳回时框里理由写入 handle_note，通过不读理由框；只做举报
+                        处理侧，不动申诉侧。 */}
+                    <div style={{ marginTop: 8 }} data-wo="wo55-265">
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12 }}>常用理由：</span>
+                        {REPORT_QUICK_REASONS.map(reason => (
+                          <button key={reason} type="button" className="mini ghost" disabled={busy}
+                            title="点选后覆盖填入下方理由框"
+                            onClick={() => setReportReasonDrafts(current => ({ ...current, [item.row.id]: reason }))}>
+                            {reason}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        value={reportReasonDrafts[item.row.id] ?? ''}
+                        onChange={e => setReportReasonDrafts(current => ({ ...current, [item.row.id]: e.target.value.slice(0, 500) }))}
+                        maxLength={500}
+                        disabled={busy}
+                        placeholder="举报处理理由（驳回时写入处理说明，可留空）"
+                        aria-label="举报处理理由"
+                        style={{ width: '100%', boxSizing: 'border-box', marginTop: 6, minHeight: 36, padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff', fontSize: 13.5 }}
+                      />
+                    </div>
+                    <div style={rowBtn}>
+                      <button className="mini" disabled={busy} onClick={() => void reportHandle(item.row, true)}>已处理</button>
+                      <button className="mini ghost" disabled={busy} onClick={() => void reportHandle(item.row, false)}>驳回</button>
+                      {/* wo55-125 复制举报内容：目标 + 举报人 + 原因进剪贴板。 */}
+                      <button type="button" className="mini ghost" onClick={() => void copyReport(item.row)}>复制举报内容</button>
+                    </div>
+                  </>
                 )}
               </>
             )}

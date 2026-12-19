@@ -136,6 +136,36 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
     (hitResolvedFilter === 'all' || (hitResolvedFilter === 'resolved' ? !!h.resolved_at : !h.resolved_at)),
   ), [hits, hitKindFilter, hitResolvedFilter]);
 
+  // wo55-276：导出当前筛选后（wo55-211 来源/状态筛选后）的命中记录 CSV。
+  // 列与命中列表展示一致：来源、处理方式、状态、作者、命中词、时间；
+  // 无记录时按钮禁用（见下方 title），不导出空文件。
+  function exportHitsCsv() {
+    if (!filteredHits.length) return;
+    const csvCell = (v: string) => '"' + v.replace(/"/g, '""') + '"';
+    const lines = [
+      ['来源', '处理方式', '状态', '作者', '命中词', '时间'].map(csvCell).join(','),
+      ...filteredHits.map(hit => [
+        HIT_KIND_LABEL[hit.source_kind] ?? hit.source_kind,
+        HIT_ACTION_LABEL[hit.action] ?? hit.action,
+        hit.resolved_at ? '已解决' : '待处理',
+        hit.author_id ? (names[hit.author_id] || '班级成员') : '未知作者',
+        hit.matched_word ?? '',
+        hit.created_at ? new Date(hit.created_at).toLocaleString() : '',
+      ].map(csvCell).join(',')),
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '安全防护命中记录-' + stamp + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg('已导出当前筛选的 ' + filteredHits.length + ' 条命中记录为 CSV。');
+  }
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
@@ -397,6 +427,18 @@ function AutoModerationPanel({ session, setMsg, setUndoableMsg }: {
             {label}（{hitResolvedCounts[key] ?? 0}）
           </button>
         ))}
+      </div>
+      {/* wo55-276：导出当前筛选后的命中记录 CSV；无记录时禁用并提示。 */}
+      <div data-wo="wo55-276" style={{ marginTop: 10 }}>
+        <button
+          type="button"
+          className="mini ghost"
+          disabled={!filteredHits.length}
+          title={filteredHits.length ? `导出当前筛选的 ${filteredHits.length} 条命中记录为 CSV` : '当前筛选下暂无命中记录可导出'}
+          onClick={exportHitsCsv}
+        >
+          导出命中记录 CSV{filteredHits.length ? `（${filteredHits.length} 条）` : ''}
+        </button>
       </div>
       {hits.length === 0
         ? <p className="admin-pro-panel-sub">暂无命中记录。</p>

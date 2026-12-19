@@ -138,6 +138,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [bodyQuery, setBodyQuery] = useState('');
   // wo55-179 只看有链接的通知：打开时只显示 link 字段非空的通知。
   const [onlyWithLink, setOnlyWithLink] = useState(false);
+  // wo55-275 只看置顶开关：打开后只列已置顶通知（复用 wo55-230 的置顶口径：
+  // 本机 localStorage 的 pinnedIds）；与现有全部筛选叠加。
+  const [pinnedOnly, setPinnedOnly] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -219,6 +222,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
 
   // wo55-179 有链接的通知条数（link 字段非空）。
   const linkedCount = useMemo(() => rows.filter(n => (n.link || '').trim()).length, [rows]);
+  // wo55-275：已置顶条数（最近 200 条已加载行里在 pinnedIds 中的条数）。
+  const pinnedCount = useMemo(() => rows.filter(n => pinnedIds.includes(String(n.id))).length, [rows, pinnedIds]);
 
   // wo55-229 未读通知按类型分组计数：只统计未读（is_read=false），只列
   // 有未读的类型；与 wo55-202 的类型分布不同（那是当前筛选结果的全部类型）。
@@ -372,6 +377,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       if (adminOnly && n.type !== 'notice' && n.type !== 'admin_message') return false;
       // wo55-179 只看有链接的通知：link 字段非空才显示。
       if (onlyWithLink && !(n.link || '').trim()) return false;
+      // wo55-275 只看置顶开关打开时只列已置顶通知（wo55-230 的本机置顶口径）。
+      if (pinnedOnly && !pinnedIds.includes(String(n.id))) return false;
       if (typeFilter !== 'all') {
         if (typeFilter === '__unknown__') {
           if (n.type && n.type in typeLabels) return false;
@@ -399,7 +406,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, pinnedIds]);
 
   // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
   // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
@@ -457,7 +464,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-179：只看有链接的通知开关变化时同样回到第 1 页。
   // wo55-229：未读按类型筛选变化时同样回到第 1 页。
   // wo55-255：按发送人筛选变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter]);
+  // wo55-275：只看置顶开关变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter, pinnedOnly]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -830,6 +838,17 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           只看有链接的通知
           <span className="admin-pro-status-pill is-warning">{linkedCount} 条有链接</span>
         </label>
+        {/* wo55-275 只看置顶开关 + 已置顶条数：打开后只列已置顶通知（wo55-230 本机置顶口径）；置顶只在最近 200 条已加载行里统计。 */}
+        <label data-wo="wo55-275" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'rgba(0,0,0,0.88)', cursor: 'pointer' }} title="只列最近 200 条里已置顶的通知">
+          <input
+            type="checkbox"
+            checked={pinnedOnly}
+            onChange={e => setPinnedOnly(e.target.checked)}
+            aria-label="只看置顶"
+          />
+          只看置顶
+          <span className="admin-pro-status-pill is-warning">{pinnedCount} 条已置顶</span>
+        </label>
       </div>
       {/* wo55-013 按通知类型筛选 chips：从现有 typeLabels 派生，全部 + 各类型 + 数量。 */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按通知类型筛选">
@@ -953,7 +972,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     )}
 
     {loading && <p className="admin-pro-empty">正在读取通知记录…</p>}
-    {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
+    {!loading && loaded && shown.length === 0 && <p className="admin-pro-empty">{pinnedOnly ? (pinnedCount === 0 ? '暂无置顶通知：先点某条通知旁的「置顶」，再打开「只看置顶」开关。' : '当前筛选下没有置顶通知，试试放宽其他筛选。') : rows.length ? '没有符合条件的通知。' : '没有可读取的通知记录，或当前账号没有读取权限。'}</p>}
     {archivedIds.length > 0 && <p className="admin-pro-panel-note">已归档 {archivedIds.length} 条（仅本次查看隐藏，不删数据、不改已读状态） <button type="button" className="mini ghost" style={{ marginLeft: 6 }} onClick={() => setArchivedIds([])}>恢复全部</button></p>}
     {grouped.map(g => (
       <div key={g.label}>

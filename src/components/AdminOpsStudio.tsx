@@ -141,7 +141,7 @@ const [paletteQuery, setPaletteQuery] = useState('');
 const [paletteIndex, setPaletteIndex] = useState(0);
 const [result, setResult] = useState<Result>({
 title: '运营指挥台已就绪',
-body: '这里把分散在 37 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 150 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
+body: '这里把分散在 38 个后台页签里的状态汇成一个工作面。先看健康分和待办优先级，再从下方 150 个工具里搜索、收藏和执行。所有导出都在浏览器本地生成；成员导出不包含邮箱和电话。',
 });
 const [inputText, setInputText] = useState('');
 const [namesText, setNamesText] = useState('');

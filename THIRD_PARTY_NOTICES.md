@@ -485,48 +485,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Telegram 手机列表 — nazmul-nhb/telegram-ui-ux-nazmul（仅结构思路，未抄代码）
+## Telegram 私信列表 — nazmul-nhb/telegram-ui-ux-nazmul（原样抄外面界面，2026-12-19）
 
 - Repository: https://github.com/nazmul-nhb/telegram-ui-ux-nazmul
-- Stars / license verified 2026-12-19 via the GitHub API: 0 stars；**该仓库无 LICENSE 文件**（license 端点返回 404，根目录无 LICENSE），故按「未授权」处理：**上游代码一行没抄**，只取了手机列表的界面结构思路（`src/components/Chats.jsx` 的行结构：圆头像 + 名字/时间行 + 预览行、通栏平铺行、选中行高亮底色；头像按首字母取纯色）。
-- Local implementation (all written from scratch, no Tailwind, no new dependency):
-  - `src/pages/Friends.tg-mobile.css` — 手机视口（≤768px）且非桌面两栏嵌入时生效的 Telegram 列表样式：白底通栏行、52px 圆头像、名字 + 一行预览、右上角时间、未读蓝徽标（沿用 styles-chat-telegram.css 的 --tg-blue #3390ec）、置顶浅灰底、选中浅蓝底、行间细分隔线、页签药丸改文件夹式文字条；桌面两栏与会话页一律不动。
-  - `src/pages/Friends.tsx` — `tgAvatarColor()` 按人 id 稳定取 7 色纯色字母头像（只在手机上通过 `--im-avatar-bg` 生效），`useIsMobileList()` 与新样式同断点；`src/pages/Friends.chatcn.css` 的 `.im-list-avatar` 改走 `var(--im-avatar-bg, <原紫渐变>)`，未设时桌面一字不动。
-- License: 无上游代码复制，故不附上游许可全文；结构思路来源见上。
-- Not used: `iamsufiyan560/telegram_UI_CLONE`（备选，nazmul 的列表结构已够用，未对照）；`skiddgoddamn/telegram-native-ui`（任务定不采用）。
-
-## Telegram 手机私信列表 — Roshan089/telegram（MIT，原样使用其列表组件与样式）
-
-- Repository: https://github.com/Roshan089/telegram
-- Pinned commit: b3267872ba98c1f9925cc038d0025526485406ca；License: MIT（协调员 2026-12-19 核实；该提交的仓库根目录未见 LICENSE 文件，下面的 MIT 全文按 MIT 标准文本附录，版权行以仓库所有者计）。
-- Verbatim sources ported to TypeScript (only wiring changed, not the look):
-  - `src/component/Sidebar.js` → `src/components/telegram/RoshanSidebar.tsx` — 侧栏结构、汉堡菜单、MUI `InputBase` 搜索条、MUI `List` 菜单、深色底 `bg-dark_theme`（#333）、搜索条 `bg-neutral-700`、灰字白名；原版 `<style jsx>`（styled-jsx，Vite 下不工作）等效换成 `src/components/telegram/roshan.css` 里的普通 CSS；原版 `h-full` + `overflow-y-auto` 内滚动去掉（本站私信页本身滚动）；原版 axios 拉演示 API 与 Previous/Next 分页不要（本站会话一次全量加载、无分页，`Typography` 因此未引入）；原版汉堡菜单里的 Saved Messages / Night Mode / Animations / Telegram Features / Report Bug 是 Roshan 演示应用的菜单、本站没有对应功能，不假装有——菜单只放本站真功能（找人、新建群聊、仅看未读、全部已读、已隐藏的会话、设置），菜单视觉沿用原版。
-  - `src/component/Messagelist.js` → `src/components/telegram/RoshanMessagelist.tsx` — 行排版、圆头像、未读徽标；原版毛病在接线层修掉：`chat.id` 不再既当 img src 又当预览文字（头像接本站头像 URL、预览接最后一条消息、时间接本站时间、未读数接本站未读数）、未读为 0 不渲染徽标、stray 的 `onc` 属性去掉、头像与首字母圆盘不再同时叠加渲染。
-  - `src/component/SwitchButton.js` → `src/components/telegram/RoshanSwitchButton.tsx` — Tailwind 类一字不动，只从不受控改成受控（接“仅看未读”开关）。
-  - `tailwind.config.js`（`dark_theme: #333333`、`primary: #8C8C8C`）→ 根目录 `tailwind.config.js`（content 只扫 `src/components/telegram/`，`corePlugins.preflight: false`，不重置全站样式）；`src/index.css` 的 `@tailwind base/components/utilities` 不用，只引 `@tailwind utilities`（见 `roshan.css`）。
-- Wiring in `src/pages/Friends.tsx`: 只在手机独立私信页（≤768px、非桌面两栏嵌入）的私信 tab 渲染 `RoshanSidebar`；桌面两栏、会话内部（`Chat.tsx`）、找人 / 好友 / 请求 / 黑名单 tab 一律不动；搜索词与本站 `query` 共用；草稿红色“草稿”前缀、置顶/免打扰小标记、群聊行、长按菜单（置顶/免打扰/隐藏）、左滑隐藏 + 5 秒撤销、已隐藏会话找回、新建群聊，全部保留并接在 Roshan 行上；Roshan 没有“私信/好友/请求/黑名单”页签，页签仍走本站原有 `im-inbox-tabs`。
-- **深色说明**：原样搬就是深色（#333 底、灰字白名），与本站“私信冷调白底蓝按钮”规矩和仓库 `AGENTS.md` 的 white-first 冲突；用户 2026-12-19 亲口定“原样搬、不改样子”，故按原样搬、未擅自改浅色。
-- New dependencies: `@mui/material` ^6（`List` / `InputBase`，Roshan 原版用 v5；v5 的 peer 要求 React ^17/18，与本站 React 19.3.1 冲突，故用支持 React 19 的 v6，API 相同）、`@emotion/react` + `@emotion/styled`（MUI 依赖）、`react-icons` ^5（`RxHamburgerMenu` / `TfiSearch` 与汉堡菜单图标）、`tailwindcss` ^3 + `postcss` + `autoprefixer`（dev，仅供 Roshan 组件）。
-- Not copied: Roshan 的 `App.js`（两栏壳，本站已有）、`constant/index.js` 的演示数据与 `axios` 拉取、分页控件；`nazmul-nhb/telegram-ui-ux-nazmul` 无许可证，代码一行未抄（见上一条）。
-
-MIT License
-
-Copyright (c) Roshan089
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+- Stars / license verified 2026-12-19 via the GitHub API: 0 stars；**该仓库无 LICENSE 文件**（license 端点返回 404，根目录无 LICENSE）。按用户 2026-12-19 定（有没有许可证都抄，抄时标明）：代码原样抄，**无许可证文件**，此处不附上游许可全文。
+- Verbatim sources ported from JSX to TypeScript (only wiring changed, not the look):
+  - `src/components/Menubar.jsx` → `src/components/nazmul/NazmulMenubar.tsx` — 汉堡菜单 + 搜索条，结构、类名、动画（animate-slide-in/out）、点外关闭一字不动；搜索框接本站 query（受控输入）；菜单项由调用方传入——上游的 Saved Messages / My Stories / Contacts / Settings / Animations / Telegram Features / Report Bug / Switch to A version / Install App 是 nazmul 演示应用的菜单，本站没有对应功能，不假装有；菜单只放本站真功能（个人主页、找人、新建群聊、筛选、仅看未读、全部已读、已隐藏的会话、设置）；“深色模式”行沿用上游原文（RxMoon + ToggleTheme）。
+  - `src/components/Chats.jsx` → `src/components/nazmul/NazmulChats.tsx` — 列表 section 与行结构（圆头像 + 名字/时间行 + 预览行、通栏平铺行、选中行高亮 `bg-chatMenuBG`、hover 底色、scrollbar-custom）一字不动；上游的 useQuery + axios 拉 beyondchats 演示 API 与每行再调 get_chat_messages 不要（本站会话一次全量加载，预览就是本站已加载的最后一条/草稿）；moment 不要（时间由调用方按本站格式传）；`getColorForFirstCharacter`（color-generator-fl，本站没装）不要，头像按首字母取纯色的思路不变，颜色用本站已有的 7 色 hash（原 Friends.tsx 的 tgAvatarColor，原样挪进组件）；上游行是 NavLink（React Router 6，`/chat/:id?chat_with=…`），本站行是按钮，点按走已有的 openConversation（带 name/isGroup 的 state 进会话页）；上游没有的功能用它的行样式承载：未读徽标、置顶/免打扰小标记、草稿红色“草稿”前缀、群聊行、点头像进对方主页；头像有照片只显示照片，没照片才显示首字母圆盘。
+  - `src/components/Sidebar.jsx` → `src/components/nazmul/NazmulSidebar.tsx`、`src/pages/Telegram.jsx` → `src/components/nazmul/NazmulTelegram.tsx` — 桌面侧栏（`hidden md:block md:w-[360px]`）与手机版（`block md:hidden`）原样，props 由调用方透传；另加 `middle`（页签条夹在搜索条与列表之间）与 `list`（非私信 tab 用自己的列表替换 Chats）两个插槽——上游没有这两个位置，本站的页签（私信/消息、找人/私信/好友/请求/黑名单）没有 nazmul 对等物，只能这样接。
+  - `src/providers/ThemeProvider.jsx` → `src/components/nazmul/NazmulThemeProvider.tsx` — 主题变量（`--side-bg`、`--telegram-change`、`--chat-menu-bg` 等）与深色/浅色切换原样；浅色默认（侧栏底 #fff、Telegram 蓝 #3390ec），深色只在菜单里可切；上游把主题写在 documentElement 上，本站只在私聊页挂载，卸载时清理写过的变量与 text 类，避免漏到别的页面。
+  - `src/components/ToggleTheme.jsx` → `src/components/nazmul/NazmulToggleTheme.tsx` — 切换钮原样（500ms 图标淡入淡出）。
+  - `src/index.css`（菜单 slide-in/out 动画部分）→ `src/components/nazmul/nazmul.css`；`tailwind.config.js`（telegram / telegramChange / sideBG / chatMenuBG、fadeIn/fadeOut、scrollbar 工具类）→ 根目录 `tailwind.config.js`（content 只扫 `src/components/nazmul/` 与 `src/pages/Friends.tsx`，`corePlugins.preflight: false`，不重置全站样式）。
+- Not copied: `src/pages/Chat.jsx`（nazmul 的会话页，本站会话页 `src/pages/Chat.tsx` 不动）、`src/components/SampleChat.jsx` 的演示 API 拉取（预览位由本站数据直接填）、Google Fonts Roboto 引入（本站自有字体）、会话气泡 `.message` 样式（不在“外面界面”范围）、`src/layout/Root.jsx` / `src/routes/Routes.jsx`（本站已有路由）。
+- Wiring in `src/pages/Friends.tsx`: 数据层一字不动（`my_friends` / `friend_requests` / `my_conversations` / `my_group_conversations` / `my_blocked_members` / `member_directory` / `my_hidden_conversations` 等 RPC、realtime 订阅、15 秒兜底刷新、置顶/免打扰 RPC、隐藏 5 秒撤销、草稿、未读、群聊创建、好友申请/拉黑）；原来顶栏“全部”下拉里的筛选挪进汉堡菜单、原来顶栏头像按钮挪进菜单顶部头像行；页签（私信/消息、找人/私信/好友/请求/黑名单）改成 nazmul 蓝激活态的文件夹式文字条；找人/好友/请求/黑名单/消息 tab 的行改成 nazmul 行结构，操作按钮与处理函数全保留。
+- Deleted in the same change (Roshan 轮下线，见 git 历史）: `src/components/telegram/`（RoshanSidebar / RoshanMessagelist / RoshanSwitchButton / roshan.css 及其单测）、`src/pages/Friends.tg-mobile.css`（上一轮自研的 nazmul 结构思路样式，已被实抄取代）、`src/pages/Friends.chatcn.css` 与 `src/components/chatcn/`（ChatConversationItem，leonickson1/chatcn 的 MIT 提取件，桌面列表随旧壳一起删）；`tailwind.config.js` 的 Roshan 配色（`dark_theme: #333333`、`primary: #8C8C8C`）同步删除。`@mui/material` / `@emotion/react` / `@emotion/styled`（只为 Roshan 引进）同步从 package.json 移除。
+- Not used: `iamsufiyan560/telegram_UI_CLONE`（备选，未对照）；`skiddgoddamn/telegram-native-ui`（任务定不采用）。

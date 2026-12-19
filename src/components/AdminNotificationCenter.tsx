@@ -552,6 +552,31 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     }
   }
 
+  // wo55-305 复制通知链接：只复制 link 字段本身（站内相对路径，如 /explore），
+  // 不拼域名、不改链接；剪贴板不可用时用临时文本域兜底（复用 wo55-018 写法）。
+  async function copyNoticeLink(n: Notice) {
+    const link = (n.link || '').trim();
+    if (!link) { setMsg('这条通知没有设置跳转链接。'); return; }
+    try {
+      await navigator.clipboard.writeText(link);
+      setMsg('已复制通知链接');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = link;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制通知链接');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
   // wo55-230 置顶 / 取消置顶：只改本机 pinnedIds 并写回 localStorage，
   // 不改数据库、不改已读状态；排序只在本次查看的列表分组里生效。
   function togglePin(id: string) {
@@ -1049,6 +1074,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
             <button type="button" className="mini ghost" onClick={() => void copyNotice(n)}>复制</button>
             {n.link && <button type="button" className="mini ghost" onClick={() => window.open(n.link as string, '_blank', 'noopener,noreferrer')}>打开链接</button>}
+            {/* wo55-305 复制通知链接：有 link 时点按复制该链接并提示；无链接的行不显示本按钮。 */}
+            {(n.link || '').trim() && <button type="button" className="mini ghost" data-wo="wo55-305" onClick={() => void copyNoticeLink(n)}>复制通知链接</button>}
           </div>
           {n.body && <details style={{ marginTop: 10, borderTop: '1px solid rgba(0,0,0,.08)', paddingTop: 9 }}
             open={bodyExpanded[String(n.id)] ?? false}

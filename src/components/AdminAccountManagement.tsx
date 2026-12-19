@@ -313,6 +313,14 @@ export default function AdminAccountManagement({
   // wo55-283 只看本月新成员：注册月份（Asia/Shanghai 年月）= 当月；
   // 与 wo55-170 只看今日注册、wo55-116 起止日期范围互斥，打开时清空两者。
   const [onlyThisMonthJoined, setOnlyThisMonthJoined] = useState(false);
+  // wo55-299 只看本周新注册：注册时间在近 7 天内（Date.now() - 7 天）；
+  // 与 wo55-283「只看本月新成员」不同口径（近 7 天 vs 当月）；与其他
+  // 筛选可叠加，不互斥；无注册时间的成员开启时不显示。
+  const [onlyThisWeekJoined, setOnlyThisWeekJoined] = useState(false);
+  // wo55-300 按入班天数排序：默认不排序；最长在前 = 入班天数大在前
+  //（注册最早在前），最短在前 = 入班天数小在前；无入班日期的成员排最后。
+  // 只改展示顺序，排序开启时优先于 sortBy。
+  const [joinedSort, setJoinedSort] = useState<'none' | 'longest' | 'shortest'>('none');
   // wo55-190 只看从未上线成员：lastSeenAt 无记录（登录时间与在线心跳均无），
   // 与 wo55-153「最久未活跃在前」排序不同——本项是筛选，只留从未上线的成员。
   const [onlyNeverOnline, setOnlyNeverOnline] = useState(false);
@@ -489,6 +497,16 @@ export default function AdminAccountManagement({
     }).length;
   }, [rows]);
 
+  // wo55-299 本周新注册人数：created_at 在近 7 天内（全量成员计数，
+  // 与 wo55-283 本月口径不同）。
+  const thisWeekJoinedCount = useMemo(() => {
+    const cutoff = Date.now() - 7 * 864e5;
+    return rows.filter(r => {
+      const created = Date.parse(r.created_at);
+      return Number.isFinite(created) && created >= cutoff;
+    }).length;
+  }, [rows]);
+
   // wo55-243 有头像 / 无头像人数：avatarById 未加载时为 null（chips 上不显示人数）。
   const avatarCounts = useMemo(() => {
     if (!avatarById) return null;
@@ -601,6 +619,12 @@ export default function AdminAccountManagement({
         const monthKey = shanghaiDateKey(new Date()).slice(0, 7);
         if (!Number.isFinite(created) || shanghaiDateKey(new Date(created)).slice(0, 7) !== monthKey) return false;
       }
+      // wo55-299 只看本周新注册：注册时间在近 7 天内；与 wo55-283 本月
+      // 口径不同；无注册时间的成员开启时不显示；与其他筛选可叠加。
+      if (onlyThisWeekJoined) {
+        const cutoff = Date.now() - 7 * 864e5;
+        if (!Number.isFinite(created) || created < cutoff) return false;
+      }
       if (!q) return true;
       // wo55-259 搜索支持拼音首字母：复用 admin-pro/pinyin 的 fuzzyMatch
       //（原文子串命中，或姓名/用户名拼音首字母子序列命中）；无匹配时正常
@@ -616,6 +640,16 @@ export default function AdminAccountManagement({
       return Number.isFinite(parsed) ? parsed : 0;
     };
     return matched.sort((a, b) => {
+      // wo55-300 按入班天数排序：复用 daysSinceJoined 口径；无入班日期
+      //（天数 null）的成员排最后；只改展示顺序。
+      if (joinedSort !== 'none') {
+        const da = daysSinceJoined(a.created_at);
+        const db = daysSinceJoined(b.created_at);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return joinedSort === 'longest' ? db - da : da - db;
+      }
       if (sortBy === 'recent_login') return time(lastSeenAt(b)) - time(lastSeenAt(a));
       // wo55-153 最久未活跃在前：最后活跃升序；从未上线（时间为 0）在最前。
       if (sortBy === 'least_recent_login') return time(lastSeenAt(a)) - time(lastSeenAt(b));
@@ -640,9 +674,9 @@ export default function AdminAccountManagement({
       }
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, muteExpiresById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, avatarById, lastActiveBucket, onlyExpiringMute, expiringMuteIds, joinedDaysBucket, onlyLongMute, longMuteIds, onlyThisMonthJoined]);
+  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, muteExpiresById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, avatarById, lastActiveBucket, onlyExpiringMute, expiringMuteIds, joinedDaysBucket, onlyLongMute, longMuteIds, onlyThisMonthJoined, onlyThisWeekJoined, joinedSort]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, lastActiveBucket, onlyExpiringMute, joinedDaysBucket, onlyLongMute, onlyThisMonthJoined]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined, noteKeyword, onlyNeverOnline, avatarFilter, lastActiveBucket, onlyExpiringMute, joinedDaysBucket, onlyLongMute, onlyThisMonthJoined, onlyThisWeekJoined, joinedSort]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -1074,6 +1108,9 @@ export default function AdminAccountManagement({
     setJoinedDaysBucket('all');
     setOnlyLongMute(false);
     setOnlyThisMonthJoined(false);
+    // wo55-299/300 本批新增的筛选与排序也一起恢复默认。
+    setOnlyThisWeekJoined(false);
+    setJoinedSort('none');
     setSortBy('newest');
     setMsg('已清空全部筛选与排序，恢复默认列表。');
   }
@@ -1257,6 +1294,23 @@ export default function AdminAccountManagement({
       setMsg('已复制 ' + (account.display_name || account.username) + ' 的账号 ID。');
     } catch {
       setMsg('复制失败，请展开详细信息后手动复制账号 ID。');
+    }
+  }
+
+  // wo55-301 复制成员信息：用户名 / QQ 号 / 入班日期；QQ 号复用
+  // qqFromEmail 口径（纯数字@qq.com 才取本地部分），入班日期取 created_at
+  // 的 Asia/Shanghai 日期；缺失字段留空、不编造；复制失败用站内提示，
+  // 不用原生弹窗。
+  async function copyMemberInfo(account: Account) {
+    const qq = qqFromEmail(account.email);
+    const created = Date.parse(account.created_at);
+    const joinedDate = Number.isFinite(created) ? shanghaiDateKey(new Date(created)) : '';
+    const text = [`用户名：${account.username}`, `QQ 号：${qq}`, `入班日期：${joinedDate}`].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('已复制 ' + (account.display_name || account.username) + ' 的成员信息。');
+    } catch {
+      setMsg('复制失败，请重试或手动复制成员信息。');
     }
   }
 
@@ -1558,6 +1612,12 @@ export default function AdminAccountManagement({
               setOnlyThisMonthJoined(next);
               if (next) { setJoinedFrom(''); setJoinedTo(''); setOnlyTodayJoined(false); }
             }}>只看本月新成员（{thisMonthJoinedCount}）</button>
+          {/* wo55-299 只看本周新注册：注册时间在近 7 天内（与 wo55-283
+              本月口径不同）；与其他筛选可叠加，不互斥；开关旁显示本周
+              新注册计数。 */}
+          <button type="button" data-wo="wo55-299" className={['admin-pro-chip', onlyThisWeekJoined ? 'is-active' : ''].join(' ')}
+            aria-pressed={onlyThisWeekJoined}
+            onClick={() => setOnlyThisWeekJoined(v => !v)}>只看本周新注册（{thisWeekJoinedCount}）</button>
         </div>
       </div>
       <div className="admin-pro-actions-row">
@@ -1581,6 +1641,13 @@ export default function AdminAccountManagement({
         <button type="button" className="mini ghost" data-wo="wo55-241" onClick={toggleMuteRemainingSort}
           aria-label="切换禁言剩余时长升序降序">
           禁言剩余：{sortBy === 'mute_remaining_desc' ? '最长在前 ↓' : '最短在前 ↑'}
+        </button>
+        {/* wo55-300 入班天数排序切换：默认 → 最长在前 → 最短在前；
+            只改展示顺序；无入班日期的成员排最后。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-300"
+          onClick={() => setJoinedSort(current => current === 'none' ? 'longest' : current === 'longest' ? 'shortest' : 'none')}
+          aria-label="切换入班天数排序">
+          入班天数排序：{joinedSort === 'none' ? '默认' : joinedSort === 'longest' ? '最长在前' : '最短在前'}
         </button>
         <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)' }}>禁言剩余排序时，无禁言成员排最后</span>
         {/* wo55-192 一键清空全部筛选：搜索、状态、角色、平台、禁言状态、备注
@@ -1879,6 +1946,8 @@ export default function AdminAccountManagement({
           onClick={() => setModerationId(current => current === r.id ? null : r.id)}>纪律管理</button>}
         <button type="button" className="mini ghost" onClick={() => setDetailId(r.id)}>成员档案 / 活动记录</button>
         <button type="button" className="mini ghost" onClick={() => void copyAccountId(r)}>复制账号 ID</button>
+        {/* wo55-301 复制成员信息：用户名 / QQ 号 / 入班日期，缺失留空、不编造。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-301" onClick={() => void copyMemberInfo(r)}>复制成员信息</button>
         {/* wo55-134 写备注 / 改备注：打开行内站内输入框，备注只存本机。 */}
         <button type="button" className="mini ghost" onClick={() => {
           if (editingNoteId === r.id) setEditingNoteId(null);

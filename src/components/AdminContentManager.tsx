@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSignedUrls } from '../lib/media';
 import { confirmDialog, promptDialog } from '../lib/dialog';
@@ -87,6 +87,10 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
   const [contentDateOpen, setContentDateOpen] = useState(false);
   const [contentFrom, setContentFrom] = useState('');
   const [contentTo, setContentTo] = useState('');
+  // wo55-314：内容列表按作者筛选 chips（从当前已加载行派生作者，附各作
+  // 者条数；与 wo55-207 的全库搜索、状态筛选、发布时间筛选叠加；作者名
+  // 取 names 表，取不到显示「成员」，作者为空的归为「未知作者」）。
+  const [authorFilter, setAuthorFilter] = useState('all');
   const [rows, setRows] = useState<ContentRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -234,11 +238,15 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
   function switchKind(next: Kind) {
     setKind(next);
     setPage(0);
+    // wo55-314：切集合后作者筛选回到全部（各集合作者不同，旧筛选无意义）。
+    setAuthorFilter('all');
   }
 
   function switchStatus(next: StatusFilter) {
     setStatusFilter(next);
     setPage(0);
+    // wo55-314：切状态后作者筛选回到全部，避免旧筛选把新列表筛空。
+    setAuthorFilter('all');
   }
 
   async function moderate(row: ContentRow, action: Action) {
@@ -332,12 +340,29 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         ? '搜索心愿内容…'
         : '搜索时光胶囊标题…';
   // wo55-272：当前页已加载行按 created_at 落在起止区间内筛选；未打开日期筛选时不过滤。
-  const visibleRows = contentDateOpen ? rows.filter(row => {
+  const dateFilteredRows = contentDateOpen ? rows.filter(row => {
     const t = row.created_at ? new Date(row.created_at).getTime() : 0;
     if (contentFrom && t < new Date(contentFrom).getTime()) return false;
     if (contentTo && t > new Date(contentTo).getTime()) return false;
     return true;
   }) : rows;
+  // wo55-314：再按作者点选筛选（只筛当前页已加载行；作者为空的归为「未知作者」）。
+  const visibleRows = authorFilter === 'all'
+    ? dateFilteredRows
+    : dateFilteredRows.filter(row => (row.authorId ?? '') === authorFilter);
+  // wo55-314：各作者在当前已加载行的条数（按条数降序；键是 authorId，
+  // 显示名在渲染时取 names 表）。
+  const authorCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    rows.forEach(row => {
+      const key = row.authorId ?? '';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [rows]);
+  function authorLabel(authorId: string) {
+    return authorId ? (names[authorId] ?? '成员') : '未知作者';
+  }
 
   return (
     <div>
@@ -407,6 +432,31 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             <p className="admin-pro-panel-sub" style={{ margin: 0 }}>只筛选当前页已加载行的展示，不改服务端查询、不删除内容。</p>
           </div>
         )}
+        {/* wo55-314：内容列表按作者筛选 chips（从当前已加载行派生作者，附各作者条数；与状态/搜索/日期筛选叠加）。 */}
+        <div data-wo="wo55-314" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }} role="group" aria-label="按作者筛选">
+          <span style={{ fontSize: 12.5, color: '#64748b' }}>按作者筛选：</span>
+          <button
+            type="button"
+            className={['admin-pro-chip', authorFilter === 'all' ? 'is-active' : ''].join(' ')}
+            aria-pressed={authorFilter === 'all'}
+            style={btnStyle}
+            onClick={() => setAuthorFilter('all')}
+          >
+            全部作者（{rows.length}）
+          </button>
+          {authorCounts.map(([authorId, count]) => (
+            <button
+              key={authorId || '__unknown__'}
+              type="button"
+              className={['admin-pro-chip', authorFilter === authorId ? 'is-active' : ''].join(' ')}
+              aria-pressed={authorFilter === authorId}
+              style={btnStyle}
+              onClick={() => setAuthorFilter(authorId)}
+            >
+              {authorLabel(authorId)}（{count}）
+            </button>
+          ))}
+        </div>
       </section>
 
       {loading && <section className="admin-pro-panel"><p style={mut}>正在加载{kindLabel}…</p></section>}
@@ -414,7 +464,7 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
         <section className="admin-pro-panel">
           {/* wo55-208：表格上方批量栏（AdminProTable 内置：勾选当前页 + 已选 N 条 + 操作按钮）；key 保证切页/切集合/改搜索后勾选清空 */}
           <AdminProTable<ContentRow>
-            key={`${kind}-${statusFilter}-${page}-${query}-${contentDateOpen ? contentFrom + '~' + contentTo : 'nodate'}`}
+            key={`${kind}-${statusFilter}-${page}-${query}-${contentDateOpen ? contentFrom + '~' + contentTo : 'nodate'}-${authorFilter}`}
             batchActions={[
               { label: '批量隐藏', run: (selected) => void batchModerate(selected, 'hide') },
               { label: '批量删除', run: (selected) => void batchModerate(selected, 'delete') },
@@ -480,7 +530,8 @@ export default function AdminContentManager({ setMsg, setUndoableMsg }: {
             // wo55-207：当前页搜索已由上方的服务端搜索框替代，这里不再只搜当前页 20 条
             pageSize={PAGE_SIZE}
             // wo55-272：日期筛选筛空当前页时说明只筛了当前页已加载行。
-            emptyText={contentDateOpen && visibleRows.length === 0 ? '该日期范围内当前页暂无内容（只筛选当前页已加载的行）' : `没有符合条件的${kindLabel}`}
+            // wo55-314：作者筛选筛空当前页时同样说明只筛了当前页已加载行。
+            emptyText={visibleRows.length === 0 && authorFilter !== 'all' ? '该作者在当前页暂无内容（只筛选当前页已加载的行）' : contentDateOpen && visibleRows.length === 0 ? '该日期范围内当前页暂无内容（只筛选当前页已加载的行）' : `没有符合条件的${kindLabel}`}
             ariaLabel={`${kindLabel}列表`}
           />
           <div className="admin-pro-table-pager">

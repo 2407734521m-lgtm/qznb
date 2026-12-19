@@ -2,6 +2,7 @@ import { adminErrorMessage } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { confirmDialog } from '../lib/dialog';
+import { WEB_BASE_URL } from '../lib/webSync';
 import DateTimeField from './DateTimeField';
 
 const SESSION_DURATIONS = [
@@ -126,6 +127,33 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
     setMsg('清退指令已生效，当前游客会话将在配置刷新后自动结束。');
   }
 
+  // wo55-306 复制游客入口链接：本站没有单独的游客路由（游客入口是主站
+  // 登录页上的「游客登录」按钮，见 App.tsx 的 onGuestLogin；也没有 ?guest
+  // 这类入口参数），所以入口地址就是主站首页（站内已有 WEB_BASE_URL 口径，
+  // 与 AdminOpsStudio 的「入口：https://qianzhi.pw/」一致，不编造新路由）；
+  // 剪贴板不可用时用临时文本域兜底（复用 wo55-018 写法）。
+  const guestEntryUrl = WEB_BASE_URL + '/';
+  async function copyGuestEntryLink() {
+    try {
+      await navigator.clipboard.writeText(guestEntryUrl);
+      setMsg('已复制游客入口链接');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = guestEntryUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        setMsg('已复制游客入口链接');
+      } catch {
+        setMsg('复制失败：当前浏览器不允许访问剪贴板，请手动复制。');
+      }
+      ta.remove();
+    }
+  }
+
   const switches = [
     { key: 'guest_browse_enabled', label: '游客浏览总开关', detail: '关闭后停止新的游客进入，并让现有游客会话自动退出。' },
     { key: 'guest_entry_visible', label: '显示「游客登录」按钮', detail: '关闭后隐藏登录页、公开首页和登录入口关闭页中的游客按钮。' },
@@ -188,6 +216,16 @@ export default function AdminGuestAccess({ setMsg }: { setMsg: (message: string)
             })}
           </div>
           <p className="opsx-note" style={{ margin: '8px 0 0' }}>访问量、独立访客与实时访客时序图暂无数据源：本站不做 Cookie 追踪、也无访客会话统计表，待后端补聚合后再接，此处不展示编造数字。</p>
+        </div>
+        {/* wo55-306 复制游客入口链接：入口地址是主站首页（见上方函数注释的口径）；
+            打开后点登录页上的「游客登录」即可进入，需先开启游客浏览总开关并显示游客按钮。 */}
+        <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: '#ffffff', border: '1px solid rgba(236,72,153,.12)' }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 5 }}>游客入口链接</div>
+          <p className="admin-pro-panel-sub" style={{ margin: '0 0 10px' }}>把这个地址发给同学，打开主站首页后点「游客登录」即可进入。</p>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{guestEntryUrl}</span>
+            <button type="button" className="mini ghost" data-wo="wo55-306" onClick={() => void copyGuestEntryLink()}>复制游客入口链接</button>
+          </div>
         </div>
         {loading ? <p className="admin-pro-panel-sub">正在读取游客设置…</p> : (
           <>

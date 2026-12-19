@@ -77,6 +77,10 @@ export default function AdminReleaseCenter() {
   // wo55-257：按耗时排序切换（关 / 最长在前 / 最短在前）；打开时覆盖时间排序，
   // 算不出耗时的运行排在最后。
   const [durationSort, setDurationSort] = useState<'off' | 'desc' | 'asc'>('off');
+  // wo55-312：运行记录按分支名筛选 chips（从内存 runs 列表派生分支名，
+  // 附各分支条数；与 wo55-270 的提交信息/分支名搜索叠加，是点选筛选
+  // 不是搜索；分支为空的运行归为「未知分支」）。
+  const [branchFilter, setBranchFilter] = useState('all');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // wo55-240：运行记录导出后的轻提示（本页无 setMsg，用行内小字提示，5 秒后自动消失）。
   const [exportNote, setExportNote] = useState('');
@@ -139,9 +143,13 @@ export default function AdminReleaseCenter() {
     const bySearch = q
       ? byConclusion.filter(run => ((run.head_commit?.message ?? '') + ' ' + (run.head_branch ?? '')).toLocaleLowerCase().includes(q))
       : byConclusion;
+    // wo55-312：按分支名点选筛选（分支为空的运行归为「未知分支」）。
+    const byBranch = branchFilter === 'all'
+      ? bySearch
+      : bySearch.filter(run => (run.head_branch?.trim() ? run.head_branch : '未知分支') === branchFilter);
     // wo55-257：按耗时排序打开时按耗时排（缺失耗时排最后），否则按时间排。
     if (durationSort !== 'off') {
-      return [...bySearch].sort((a, b) => {
+      return [...byBranch].sort((a, b) => {
         const da = runDurationMs(a);
         const db = runDurationMs(b);
         if (da === null && db === null) return 0;
@@ -150,13 +158,23 @@ export default function AdminReleaseCenter() {
         return durationSort === 'desc' ? db - da : da - db;
       });
     }
-    const sorted = [...bySearch].sort((a, b) => {
+    const sorted = [...byBranch].sort((a, b) => {
       const ta = new Date(a.run_started_at || a.updated_at).getTime();
       const tb = new Date(b.run_started_at || b.updated_at).getTime();
       return sortNewest ? tb - ta : ta - tb;
     });
     return sorted;
-  }, [runs, workflowFilter, conclusionFilter, sortNewest, durationSort, runSearch]);
+  }, [runs, workflowFilter, conclusionFilter, sortNewest, durationSort, runSearch, branchFilter]);
+  // wo55-312：各分支的运行条数（从内存 runs 派生，按条数降序；分支为空
+  // 的运行归为「未知分支」）。
+  const branchCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    runs.forEach(run => {
+      const branch = run.head_branch?.trim() ? run.head_branch : '未知分支';
+      counts.set(branch, (counts.get(branch) ?? 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [runs]);
 
   // wo55-240：导出运行记录 CSV（当前内存 runs 列表，不按页面筛选再过滤；
   // 列取 WorkflowRun 已有字段：工作流、运行编号、结论、状态、开始时间、
@@ -356,6 +374,29 @@ export default function AdminReleaseCenter() {
         />
         {runSearch && <button type="button" className="mini ghost" onClick={() => setRunSearch('')}>清除搜索</button>}
       </label>
+      {/* wo55-312：运行记录按分支名筛选 chips（从内存 runs 派生分支名，附各分支条数；与结论筛选/搜索叠加）。 */}
+      <div data-wo="wo55-312" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }} role="group" aria-label="按分支筛选">
+        <span style={{ fontSize: 12.5, color: '#64748b' }}>按分支筛选：</span>
+        <button
+          type="button"
+          className={'admin-pro-chip' + (branchFilter === 'all' ? ' is-active' : '')}
+          aria-pressed={branchFilter === 'all'}
+          onClick={() => setBranchFilter('all')}
+        >
+          全部（{runs.length}）
+        </button>
+        {branchCounts.map(([branch, count]) => (
+          <button
+            key={branch}
+            type="button"
+            className={'admin-pro-chip' + (branchFilter === branch ? ' is-active' : '')}
+            aria-pressed={branchFilter === branch}
+            onClick={() => setBranchFilter(branch)}
+          >
+            {branch}（{count}）
+          </button>
+        ))}
+      </div>
       {/* wo55-240：导出运行记录后的轻提示。 */}
       {exportNote && <p style={{ fontSize: 12, color: '#178a68', margin: '0 0 10px' }}>{exportNote}</p>}
       {filteredRuns.slice(0, 8).map(run => {

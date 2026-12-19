@@ -333,6 +333,11 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // （starts_at 非空，不管是否已到时间；已提前发布的 starts_at 已清空，
   // 算立即发送），'immediate' = 立即发送（starts_at 为空）。
   const [historyScheduledFilter, setHistoryScheduledFilter] = useState<'all' | 'scheduled' | 'immediate'>('all');
+  // wo55-307 广播历史按阅读率排序：'none' = 不排序（默认发布时间倒序），
+  // 'desc' = 阅读率高到低，'asc' = 阅读率低到高；阅读率取已有的
+  // deliveryStats（已读/送达，与 wo55-228 导出同口径）；无送达记录的行
+  // 阅读率为空，两种方向都排最后；只切展示顺序，不改数据，与现有筛选叠加。
+  const [readRateSort, setReadRateSort] = useState<'none' | 'desc' | 'asc'>('none');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   // wo55-157 编辑定时：正在改时间的待发送行 id + 新时间（站内 AdminDateTimePicker）。
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
@@ -682,6 +687,24 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
     setMsg('已复制为草稿，改好后可重新发送');
   }
 
+  // wo55-308 已发送广播重新发送：把该条的标题/正文/类型/按钮文字/可见范围/
+  // 样式/投票选项填回上方发送表单（与 wo55-141 复制为草稿同口径），并把
+  // 发布时间切回立即发送（原定时已发过，不带旧时间）；不立即发送、不写库，
+  // 等管理员在表单里确认后再发。只挂在已发送（已生效）的行上。
+  function resendBroadcast(row: BroadcastRow) {
+    if (KIND_LABEL[row.kind]) setKind(row.kind);
+    if (AUDIENCE_LABEL[row.audience]) setAudience(row.audience);
+    if (row.kind === 'app_update') { setAudience('app'); setVisualStyle('update'); }
+    else if (VISUAL_STYLE_LABEL[row.visual_style]) setVisualStyle(row.visual_style);
+    setTitle(row.title ?? '');
+    setBody(row.body ?? '');
+    setButtonLabel(row.button_label || '知道了');
+    setOptionsText(rowOptions(row).join('\n'));
+    setWhenMode('now');
+    setStartAt('');
+    setMsg(`已把「${broadcastName(row)}」填回发送表单，确认后点发送即可重新发送。`);
+  }
+
   // wo55-121 删除草稿：站内确认，只删本机草稿，不动已发布公告。
   async function deleteDraft(id: string) {
     const d = drafts.find(x => x.id === id);
@@ -755,7 +778,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // starts_at 非空（不管是否已到时间），立即 = starts_at 为空；与状态筛选
   // 不同（状态里的「待发送」只算还没到时间的定时广播）。
   const filteredHistoryList = useMemo(() => {
-    return preStatusHistoryList.filter(row =>
+    const next = preStatusHistoryList.filter(row =>
       (historyAudience === 'all'
         || (historyAudience === '__aud_all__' ? row.audience === 'all'
           : historyAudience === '__other__' ? !(row.audience in AUDIENCE_LABEL)
@@ -763,7 +786,24 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
       && (historyStatus === 'all' || historyStatusOf(row) === historyStatus)
       && (historyScheduledFilter === 'all'
         || (historyScheduledFilter === 'scheduled' ? !!row.starts_at : !row.starts_at)));
-  }, [preStatusHistoryList, historyAudience, historyStatus, historyScheduledFilter]);
+    // wo55-307 按阅读率排序：有送达记录时阅读率 = 已读/送达（deliveryStats，
+    // 与 wo55-228 导出同口径），无送达记录的阅读率为空、两种方向都排最后。
+    if (readRateSort !== 'none') {
+      const rateOf = (row: BroadcastRow): number | null => {
+        const stats = deliveryStats[row.id];
+        return stats && stats.received > 0 ? stats.viewed / stats.received : null;
+      };
+      next.sort((a, b) => {
+        const ra = rateOf(a);
+        const rb = rateOf(b);
+        if (ra === null && rb === null) return 0;
+        if (ra === null) return 1;
+        if (rb === null) return -1;
+        return readRateSort === 'desc' ? rb - ra : ra - rb;
+      });
+    }
+    return next;
+  }, [preStatusHistoryList, historyAudience, historyStatus, historyScheduledFilter, readRateSort, deliveryStats]);
 
   // wo55-158 发送人选项：当前列表里出现过的 created_by，按显示名排序；
   // 无 created_by 的旧记录单列「未知发送人」。
@@ -1830,8 +1870,13 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           {/* wo55-228：导出 CSV 已加送达数/已读数/点击数/阅读率四列（见 exportHistoryCsv）。
               wo55-296：导出 CSV 再加「发送方式」列（定时发送/立即发送，取 starts_at 是否非空，与 wo55-251 同口径）。 */}
           <button type="button" className="mini ghost" data-wo="wo55-228" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
-          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all') && (
-            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); }}>清除筛选</button>
+          {/* wo55-307 广播历史按阅读率排序切换：默认 → 高到低 → 低到高循环；
+              阅读率取 deliveryStats（已读/送达），无送达记录的排最后。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-307" onClick={() => setReadRateSort(current => current === 'none' ? 'desc' : current === 'desc' ? 'asc' : 'none')}>
+            {readRateSort === 'none' ? '阅读率排序：默认' : readRateSort === 'desc' ? '阅读率高到低' : '阅读率低到高'}
+          </button>
+          {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all' || readRateSort !== 'none') && (
+            <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); setReadRateSort('none'); }}>清除筛选</button>
           )}
         </div>
         {/* wo55-103/104 公告批量操作栏：勾选后出现批量撤回 / 批量改定时。 */}
@@ -1920,6 +1965,10 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               )}
               {/* wo55-141 复制为草稿：标题/正文/类型填回上方编辑器，不自动发布、不写库。 */}
               <button type="button" className="mini ghost" onClick={() => copyAsDraft(row)}>复制为草稿</button>
+              {/* wo55-308 已发送广播重新发送：填回发送表单并切回立即发送，不立即发，等管理员确认。 */}
+              {historyStatusOf(row) === 'active' && (
+                <button type="button" className="mini ghost" data-wo="wo55-308" onClick={() => resendBroadcast(row)}>重新发送</button>
+              )}
               {/* wo55-177 复制标题+正文：标题与正文拼成纯文本进剪贴板，剪贴板
                   不可用时用临时文本域兜底（复用 wo55-018 写法），成功给轻提示。 */}
               <button type="button" className="mini ghost" data-wo="wo55-177" onClick={() => void copyBroadcastText(row)}>复制标题+正文</button>

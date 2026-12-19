@@ -64,6 +64,16 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 无处理人的记录），与申请人/状态/目标类型筛选叠加生效；处理人名取
   // decided_by_name（已处理项才有值），选项从已加载记录去重。
   const [handlerFilter, setHandlerFilter] = useState('');
+  // wo55-304：审批按「是否我处理」筛选：'all' = 全部，'mine' = 我处理的，
+  // 'others' = 他人处理的；与申请人/状态/目标类型/处理人（wo55-249）/
+  // 剩余期限分档/只看待我审批筛选叠加生效。未处理的记录（无 decided_by_name）
+  // 两边都不进。
+  const [handlerSelfFilter, setHandlerSelfFilter] = useState<'all' | 'mine' | 'others'>('all');
+  // wo55-304：当前登录人的显示名（供「我处理的」判定用）：决定记录里只有
+  // decided_by_name、没有 decided_by id，故用名字比对；名字取自本人 profiles
+  // 行（display_name 优先、没有用 username，与 RPC 的 decided_by_name
+  // 口径一致），取不到时用本人发起过的申请上的 requester_name 兜底。
+  const [myName, setMyName] = useState('');
   // wo55-250：待我审批批量驳回的统一理由框；逐条驳回时当作 p_note 传给
   // 已有的 admin_decide_sensitive_action；可留空（留空时批量驳回会站内
   // 二次确认），批量通过不读这个值。
@@ -102,8 +112,14 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     } else {
       setRows(Array.isArray(data) ? data as ApprovalRequest[] : []);
     }
+    // wo55-304：顺带取本人显示名（只读本人 profiles 行）；取不到不报错，
+    // 判定改走 myDisplayName 里本人申请上的 requester_name 兜底。
+    if (me) {
+      const { data: prof } = await supabase.from('profiles').select('display_name,username').eq('id', me).maybeSingle();
+      setMyName(prof?.display_name?.trim() || prof?.username?.trim() || '');
+    }
     setLoading(false);
-  }, []);
+  }, [me]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -177,6 +193,38 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 从已加载记录派生。
   const onlyMineCount = useMemo(() => rows.filter(item => isActionableForMe(item)).length, [rows, isActionableForMe]);
 
+  // wo55-304：当前登录人的显示名（myName 为主；myName 为空时用本人发起过
+  // 的申请上的 requester_name 兜底，仍取不到为空串，见下）。
+  const myDisplayName = useMemo(() => {
+    if (myName.trim()) return myName.trim();
+    const mine = rows.find(item => item.requester_id === me);
+    return mine?.requester_name?.trim() || '';
+  }, [myName, rows, me]);
+
+  // wo55-304：「我处理的」判定：本人以登录 id（me）锚定（与 wo55-168 待我
+  // 审批的本人判定一致：requester_id 与 me 比 id）；决定记录里没有
+  // decided_by id，只有 decided_by_name，故处理人比对走显示名
+  // （myDisplayName，与 RPC 的 decided_by_name 同口径 display_name/username）。
+  // myDisplayName 为空时谁都算不上「我处理的」，不猜。
+  const isHandledByMe = useCallback(
+    (item: ApprovalRequest) => myDisplayName !== '' && item.decided_by_name !== '' && item.decided_by_name === myDisplayName,
+    [myDisplayName],
+  );
+
+  // wo55-304：「是否我处理」三态计数（从已加载记录派生）；未处理记录
+  // （无 decided_by_name）两边都不进；myDisplayName 为空时两边都是 0，
+  // 不把未分类的已处理记录算进「他人处理」。
+  const handlerSelfCounts = useMemo(() => {
+    let mine = 0;
+    let others = 0;
+    rows.forEach(item => {
+      if (!item.decided_by_name) return;
+      if (myDisplayName !== '' && item.decided_by_name === myDisplayName) mine++;
+      else if (myDisplayName !== '') others++;
+    });
+    return { all: rows.length, mine, others };
+  }, [rows, myDisplayName]);
+
   // wo55-185：申请人选项从当前 rows 派生（按 requester_id 去重）；
   // 显示申请人名，取不到用 ID 前 8 位；括号里是该申请人的申请数。
   const applicantOptions = useMemo(() => {
@@ -242,9 +290,15 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     // wo55-290 只看待我审批：只留待审批且不是我发起的申请（wo55-168
     // 口径）；与申请人/状态/目标类型/处理人/剩余期限分档筛选叠加。
     const byMine = onlyMine ? byDeadline.filter(item => isActionableForMe(item)) : byDeadline;
+    // wo55-304：按「是否我处理」筛选（全部 / 我处理的 / 他人处理的）；
+    // 未处理的记录不进「他人处理」；与上面全部筛选叠加；导出（wo55-196）
+    // 走 visible，本筛选同样生效。
+    const bySelf = handlerSelfFilter === 'all' ? byMine
+      : handlerSelfFilter === 'mine' ? byMine.filter(item => isHandledByMe(item))
+      : byMine.filter(item => myDisplayName !== '' && !!item.decided_by_name && item.decided_by_name !== myDisplayName);
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
-    byMine.sort((a, b) => {
+    bySelf.sort((a, b) => {
       const rankA = isActionableForMe(a) ? 0 : 1;
       const rankB = isActionableForMe(b) ? 0 : 1;
       if (rankA !== rankB) return rankA - rankB;
@@ -260,8 +314,8 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-    return byMine;
-  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe, deadlineBucket, onlyMine, remainingSort]);
+    return bySelf;
+  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, handlerSelfFilter, approvalSort, isActionableForMe, isHandledByMe, myDisplayName, deadlineBucket, onlyMine, remainingSort]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -507,6 +561,24 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             <button type="button" className="mini ghost" onClick={() => setHandlerFilter('')}>恢复全部处理人</button>
           )}
         </div>
+        {/* wo55-304：按「是否我处理」筛选 chips：全部 / 我处理的 / 他人处理
+            的，附条数；未处理的记录（无处理人）两边都不进；「我」以当前登录
+            用户 id（me）锚定本人（wo55-168 口径），处理人比对走显示名
+            （决定记录里只有 decided_by_name）；与申请人/状态/目标类型/
+            处理人（wo55-249）/剩余期限分档/只看待我审批筛选叠加生效。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-304">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>是否我处理：</span>
+          <button type="button" className={'mini' + (handlerSelfFilter === 'all' ? '' : ' ghost')} onClick={() => setHandlerSelfFilter('all')}>
+            {`全部（${handlerSelfCounts.all}）`}
+          </button>
+          <button type="button" className={'mini' + (handlerSelfFilter === 'mine' ? '' : ' ghost')} onClick={() => setHandlerSelfFilter('mine')}>
+            {`我处理的（${handlerSelfCounts.mine}）`}
+          </button>
+          <button type="button" className={'mini' + (handlerSelfFilter === 'others' ? '' : ' ghost')} onClick={() => setHandlerSelfFilter('others')}>
+            {`他人处理的（${handlerSelfCounts.others}）`}
+          </button>
+          {rows.length > 0 && !myDisplayName && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>未取到当前登录人姓名，「我处理的 / 他人处理的」暂无结果。</span>}
+        </div>
         {/* wo55-267 审批记录按处理结果分组计数 chips：全部 / 已通过 / 已驳回 /
             待审批，附条数；复用已有状态筛选 state（filter）与状态计数
             （statusCounts），与上方状态卡同一口径（按记录已有 status 字段）；
@@ -640,7 +712,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={onlyMine ? '没有待你审批的申请。' : deadlineBucket !== 'all' ? '该剩余期限分档下没有待审批申请。' : handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={onlyMine ? '没有待你审批的申请。' : deadlineBucket !== 'all' ? '该剩余期限分档下没有待审批申请。' : handlerSelfFilter === 'mine' ? '没有你处理的审批记录。' : handlerSelfFilter === 'others' ? '没有他人处理的审批记录。' : handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
             batchActions={[
               // wo55-266：批量通过（与 wo55-250 批量驳回并列，勾选后出现在表格上方）。

@@ -356,6 +356,24 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     [series],
   );
 
+  // wo55-309：今日新增成员。口径复用已有 series：末日（今日）的 signups；
+  // series 为空时取不到，卡片写「未统计」。点卡片跳成员管理页签，跳法
+  // 同 wo55-254 的 goToReviewCenter（页签进 URL + popstate）。
+  const todaySignups = useMemo(() => {
+    if (!series.length) return null;
+    return series[series.length - 1].signups;
+  }, [series]);
+
+  // wo55-310：近 30 天日均新增成员。series 最后 30 天 signups 求和 /
+  // 实际天数（series 不足 30 天时按实际天数算，不补零、不编造）；
+  // series 为空时取不到，写「未统计」。
+  const avgDailySignups30d = useMemo(() => {
+    if (!series.length) return null;
+    const last30 = series.slice(-30);
+    const total = last30.reduce((sum, item) => sum + item.signups, 0);
+    return total / last30.length;
+  }, [series]);
+
   function goToReviewCenter() {
     try {
       const url = new URL(window.location.href);
@@ -889,6 +907,30 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
               sparkColor={CHART_COLORS[3]}
               onClick={goToReviewCenter}
             />
+            {/* wo55-309：今日新增成员（series 末日 signups）；取不到写「未统计」；
+                点卡片跳成员管理页签。AdminStatCard 不收 data-wo，标记挂在
+                display: contents 包裹层上，不影响网格布局。 */}
+            <div data-wo="wo55-309" style={{ display: 'contents' }}>
+              <AdminStatCard
+                label="今日新增成员"
+                value={todaySignups === null ? '未统计' : <DotDigits value={todaySignups.toLocaleString()} size="md" />}
+                hint="今日新增注册成员，点卡片去成员管理"
+                spark={series.map(item => item.signups)}
+                onClick={goToMembers}
+              />
+            </div>
+            {/* wo55-310：近 30 天日均新增成员（近 30 天新增总数 / 实际天数）；
+                取不到写「未统计」。 */}
+            <div data-wo="wo55-310" style={{ display: 'contents' }}>
+              <AdminStatCard
+                label="近 30 天日均新增成员"
+                value={avgDailySignups30d === null ? '未统计' : avgDailySignups30d.toFixed(1)}
+                unit={avgDailySignups30d === null ? undefined : '人/天'}
+                hint="近 30 天新增总数 / 实际天数"
+                spark={series.map(item => item.signups)}
+                sparkColor={CHART_COLORS[1]}
+              />
+            </div>
           </section>
 
           {/* wo55-160：周环比卡。本周 vs 上周关键指标；区间不足 14 天时

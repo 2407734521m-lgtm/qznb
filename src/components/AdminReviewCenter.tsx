@@ -201,6 +201,13 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // wo55-193 申诉按提交时间排序切换：只在申诉视图生效，覆盖全局待办
   // 排序（wo55-139）；默认最早提交在前（提交时间升序），点按切到最新在前。
   const [appealSortNewestFirst, setAppealSortNewestFirst] = useState(false);
+  // wo55-303 申诉按等待时长排序切换：只在申诉视图生效；等待时长 = 现在 −
+  // 提交时间（created_at），与提交时间升/降序单调等价，故与 wo55-193 提交
+  // 时间排序同向：最长在前 = 最早提交在前，最短在前 = 最新提交在前。本项
+  // 是独立切换（自己的 state 与按钮），点按时同步 wo55-193 的 state，
+  // 两处按钮的文案永不打架；已处理申诉也按现在 − 提交时间，不用
+  // handled_at 口径（与 wo55-226/288 的处理时长口径不同）。
+  const [appealWaitSort, setAppealWaitSort] = useState<'longest' | 'shortest'>('longest');
   // wo55-139 待办按等待时长排序：默认最久等待在前（现有 at 升序），
   // 切到最新在前时整队按 at 降序重排；批量栏与计数不受影响。
   const [waitSortNewestFirst, setWaitSortNewestFirst] = useState(false);
@@ -417,7 +424,10 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     loveRows.forEach(x => ids.add(x.author_id));
     ((sg.data ?? []) as SongRow[]).forEach(x => ids.add(x.author_id));
     ((gm.data ?? []) as GameRow[]).forEach(x => ids.add(x.profile_id));
-    ((rp.data ?? []) as ReportRow[]).forEach(x => { if (x.reporter_id) ids.add(x.reporter_id); });
+    ((rp.data ?? []) as ReportRow[]).forEach(x => { if (x.reporter_id) ids.add(x.reporter_id); if (x.handled_by) ids.add(x.handled_by); });
+    // wo55-302 举报导出「处理人」列要显示 handled_by 的名字：已处理举报
+    // （handledReports）的处理人 id 也收进人名查询，避免导出时只剩 id 前 8 位。
+    ((hr.data ?? []) as ReportRow[]).forEach(x => { if (x.reporter_id) ids.add(x.reporter_id); if (x.handled_by) ids.add(x.handled_by); });
     fbRows.forEach(x => { if (x.user_id) ids.add(x.user_id); });
     appealRows.forEach(x => ids.add(x.profile_id));
     ((ct.data ?? []) as ContactRow[]).forEach(x => ids.add(x.profile_id));
@@ -549,7 +559,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     ];
     // wo55-139 默认最久等待在前（at 升序），切到最新在前时整队按 at 降序重排。
     // wo55-193 申诉视图用自己的提交时间排序（默认最早在前），覆盖全局排序。
-    const newestFirst = filter === 'appeal' ? appealSortNewestFirst : waitSortNewestFirst;
+    // wo55-303 申诉视图改由等待时长排序驱动（与 wo55-193 双向同步，见上）：
+    // 最长在前 = at 升序，最短在前 = at 降序；等待时长 = 现在 − 提交时间。
+    const newestFirst = filter === 'appeal' ? appealWaitSort === 'shortest' : waitSortNewestFirst;
     all.sort((a, b) => newestFirst ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
     // wo55-225 已处理举报视图按处理时长排序：默认最长在前，点按切到最短在前；
     // 只在举报视图且处理结果不是「待处理」时生效（待处理没有 handled_at，无时长
@@ -585,7 +597,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       return byReasonLength.filter(x => x.kind === 'appeal' && x.row.profile_id === personFilter);
     }
     return byReasonLength;
-  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst, appealSortNewestFirst, reportReasonLengthFilter, reportDurationSort, reportOutcomeFilter]);
+  }, [love, songs, games, reportRowsInView, feedbacks, appealRowsInView, approvals, contacts, hits, hiddenPosts, filter, reportTargetFilter, personFilter, waitSortNewestFirst, appealWaitSort, reportReasonLengthFilter, reportDurationSort, reportOutcomeFilter]);
 
   // wo55-173 超期条数（当前种类筛选下、超期过滤前的条数）与超期过滤后的待办列表。
   const overdueCount = useMemo(() => preOverdueItems.filter(isOverdueItem).length, [preOverdueItems]);
@@ -940,16 +952,19 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // wo55-247 举报导出 CSV（写法照 wo55-138）：导出当前举报视图的举报
   // （reportRowsInView：处理结果/目标类型/举报人/原因长度筛选都生效）；
   // 列为举报 id / 举报人 / 目标类型 / 目标 id / 状态 / 提交时间 / 等待时长
-  // （小时）/ 处理时长 / 举报原因 / 处理备注。举报人取 reporter_id 的显示名，
-  // 无举报人写「匿名举报」；处理时长取 wo55-225 的 handleDurationText
+  // （小时）/ 处理时长 / 举报原因 / 处理备注 / 处理人。举报人取 reporter_id
+  // 的显示名，无举报人写「匿名举报」；处理时长取 wo55-225 的 handleDurationText
   // （handled_at − created_at），未处理（无 handled_at）留空，不编造。
   // wo55-289：新增「等待时长（小时）」列——提交时间到现在，保留 1 位小数，
   // 提交时间非法或在未来（负值脏数据）时留空。
+  // wo55-302：末尾再加「处理人」列，取 reports.handled_by（处理人 id，
+  // 外键指向 profiles）的显示名（personDisplayName：人名查不到时用 id
+  // 前 8 位）；无处理人（handled_by 为空，未处理举报）该格留空，不编造。
   function exportReportsCsv() {
     if (!reportRowsInView.length) { setMsg('当前视图没有举报可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
     const reportStatusLabel = (s: string) => s === 'pending' ? '待处理' : s === 'done' ? '已处理' : s === 'rejected' ? '已驳回' : s;
-    const lines = [['举报 id', '举报人', '目标类型', '目标 id', '状态', '提交时间', '等待时长（小时）', '处理时长', '举报原因', '处理备注'].map(escapeCell).join(',')];
+    const lines = [['举报 id', '举报人', '目标类型', '目标 id', '状态', '提交时间', '等待时长（小时）', '处理时长', '举报原因', '处理备注', '处理人'].map(escapeCell).join(',')];
     reportRowsInView.forEach(({ row: r }) => {
       lines.push([
         String(r.id),
@@ -962,6 +977,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         handleDurationText(r.created_at, r.handled_at) ?? '',
         r.reason ?? '',
         r.handle_note ?? '',
+        r.handled_by ? personDisplayName(r.handled_by) : '',
       ].map(escapeCell).join(','));
     });
     const stamp = new Date().toISOString().slice(0, 10);
@@ -1393,12 +1409,26 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </div>
         )}
         {/* wo55-193 申诉按提交时间排序切换：只在申诉视图出现，覆盖全局
-            待办排序（wo55-139）；默认最早提交在前，点按切到最新提交在前。 */}
+            待办排序（wo55-139）；默认最早提交在前，点按切到最新提交在前。
+            wo55-303：点按时同步等待时长排序 state，两处按钮文案一致。 */}
         {filter === 'appeal' && (
           <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ ...mut }}>申诉排序：</span>
-            <button type="button" className="mini ghost" title="点击切换申诉的提交时间排序" onClick={() => setAppealSortNewestFirst(v => !v)}>
+            <button type="button" className="mini ghost" title="点击切换申诉的提交时间排序" onClick={() => { const next = !appealSortNewestFirst; setAppealSortNewestFirst(next); setAppealWaitSort(next ? 'shortest' : 'longest'); }}>
               {appealSortNewestFirst ? '最新提交在前' : '最早提交在前'}
+            </button>
+          </div>
+        )}
+        {/* wo55-303 申诉按等待时长排序切换：只在申诉视图出现；等待时长 =
+            现在 − 提交时间（created_at），最长在前 = 最早提交在前；与 wo55-193
+            提交时间排序同向、双向同步（点这里同步改 wo55-193 的 state，点
+            那边也同步改这里），两处按钮文案永不打架；与申诉状态/申请人/
+            等待分档（wo55-288）筛选叠加。 */}
+        {filter === 'appeal' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-303">
+            <span style={{ ...mut }}>等待时长排序：</span>
+            <button type="button" className="mini ghost" title="点击切换申诉的等待时长排序" onClick={() => { const next = appealWaitSort === 'longest' ? 'shortest' : 'longest'; setAppealWaitSort(next); setAppealSortNewestFirst(next === 'shortest'); }}>
+              {appealWaitSort === 'longest' ? '等待时长最长在前' : '等待时长最短在前'}
             </button>
           </div>
         )}
@@ -1549,12 +1579,13 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         {/* wo55-247 导出举报 CSV：导出当前举报视图的举报（处理结果/目标类型/
             举报人/原因长度筛选都生效）；列含「举报人」「等待时长（小时）」
             （wo55-289）「处理时长」三列，未处理的等待时长按提交时间到现在算、
-            处理时长留空；无举报时禁用。 */}
+            处理时长留空；无举报时禁用。wo55-302：末尾再加「处理人」列。 */}
         {(filter === 'all' || filter === 'report') && (
-          <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-302">
             <button type="button" className="mini ghost" data-wo="wo55-247" disabled={reportRowsInView.length === 0} onClick={exportReportsCsv}>
               {`导出举报 CSV（${reportRowsInView.length} 条）`}
             </button>
+            <span style={{ ...mut }}>导出含「处理人」列。</span>
             {reportRowsInView.length === 0 && <span style={{ ...mut }}>当前视图没有举报可导出。</span>}
           </div>
         )}

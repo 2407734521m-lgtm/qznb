@@ -136,6 +136,9 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const [customTo, setCustomTo] = useState('');
   // wo55-166 通知正文全文搜索：只按正文关键词过滤（与上方通用搜索分开，后者还搜标题/成员/ID）。
   const [bodyQuery, setBodyQuery] = useState('');
+  // wo55-294 通知标题关键词搜索：只按标题关键词过滤（与上方通用搜索分开，
+  // 后者还搜正文/成员/ID；与 wo55-166 正文搜索对称，只看 title 字段）。
+  const [titleQuery, setTitleQuery] = useState('');
   // wo55-179 只看有链接的通知：打开时只显示 link 字段非空的通知。
   const [onlyWithLink, setOnlyWithLink] = useState(false);
   // wo55-275 只看置顶开关：打开后只列已置顶通知（复用 wo55-230 的置顶口径：
@@ -353,6 +356,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     const bq = bodyQuery.trim().toLocaleLowerCase();
+    // wo55-294：标题关键词（只看 title 字段）。
+    const tq = titleQuery.trim().toLocaleLowerCase();
     const startOf = (d: Date) => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
     const today = startOf(new Date());
     const list = rows.filter(n => {
@@ -395,6 +400,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         if (dateFilter === 'last7' && t < today - 6 * 864e5) return false;
       }
       if (bq && !(n.body || '').toLocaleLowerCase().includes(bq)) return false;
+      // wo55-294：再按标题关键词过滤（只看 title 字段）。
+      if (tq && !(n.title || '').toLocaleLowerCase().includes(tq)) return false;
       if (!q) return true;
       const p = profiles[n.profile_id];
       return [n.title, n.body, n.type, n.profile_id, p?.username, p?.display_name, p?.real_name]
@@ -406,7 +413,7 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       return sortOrder === 'desc' ? tb - ta : ta - tb;
     });
     return list;
-  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, pinnedIds]);
+  }, [rows, profiles, filter, query, archivedIds, typeFilter, dateFilter, sortOrder, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly, pinnedIds]);
 
   // wo55-202 通知类型分布（当前筛选下各类型数量）：按 shown（当前全部筛选
   // 结果，含类型筛选本身）分组；有记录的类型才列出，未分类单计；占比按 shown
@@ -465,7 +472,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   // wo55-229：未读按类型筛选变化时同样回到第 1 页。
   // wo55-255：按发送人筛选变化时同样回到第 1 页。
   // wo55-275：只看置顶开关变化时同样回到第 1 页。
-  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, onlyWithLink, unreadTypeFilter, pinnedOnly]);
+  // wo55-293/294：清除全部筛选与标题搜索变化时同样回到第 1 页。
+  useEffect(() => { setPage(1); }, [filter, typeFilter, dateFilter, sortOrder, query, pageSize, adminOnly, unreadOnly, recipientFilter, senderFilter, customRangeOpen, customFrom, customTo, bodyQuery, titleQuery, onlyWithLink, unreadTypeFilter, pinnedOnly]);
 
   // wo55-016 分页：页码夹在合法范围内，分组只对当前页条目做。
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / pageSize));
@@ -600,6 +608,35 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
       pagedBodyIds.forEach(id => { copy[id] = next; });
       return copy;
     });
+  }
+
+  // wo55-293 一键清除全部筛选：把类型/日期（快捷 chips 与自定义范围）/
+  // 收件人/发送人/未读（筛选药丸与开关）/仅管理员发送/只看有链接/只看置顶/
+  // 未读按类型/通用搜索/正文搜索/标题搜索全部恢复默认，排序恢复最新在前；
+  // 已归档（本次查看隐藏）与本机置顶不属于筛选条件，不动。
+  const hasActiveFilters = filter !== 'all' || query.trim() !== '' || bodyQuery.trim() !== '' || titleQuery.trim() !== ''
+    || typeFilter !== 'all' || dateFilter !== 'all' || customRangeOpen || customFrom !== '' || customTo !== ''
+    || sortOrder !== 'desc' || adminOnly || unreadOnly || recipientFilter !== 'all' || senderFilter !== 'all'
+    || unreadTypeFilter !== 'all' || onlyWithLink || pinnedOnly;
+  function clearAllFilters() {
+    setFilter('all');
+    setQuery('');
+    setBodyQuery('');
+    setTitleQuery('');
+    setTypeFilter('all');
+    setDateFilter('all');
+    setCustomRangeOpen(false);
+    setCustomFrom('');
+    setCustomTo('');
+    setSortOrder('desc');
+    setAdminOnly(false);
+    setUnreadOnly(false);
+    setRecipientFilter('all');
+    setSenderFilter('all');
+    setUnreadTypeFilter('all');
+    setOnlyWithLink(false);
+    setPinnedOnly(false);
+    setMsg('已清除全部筛选，恢复默认排序（最新在前）。');
   }
 
   // 按日期分组（今天 / 昨天 / 更早），只对当前页条目分组；组内顺序沿用当前排序。
@@ -799,6 +836,14 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
             aria-label="正文搜索" />
         </label>
         {bodyQuery.trim() && <button type="button" className="mini ghost" onClick={() => setBodyQuery('')}>清除正文搜索</button>}
+        {/* wo55-294 标题搜索：只按通知标题关键词过滤（前端过滤已有列表），与上方通用搜索、正文搜索分开。 */}
+        <label className="admin-pro-table-search">
+          <span aria-hidden="true">标</span>
+          <input value={titleQuery} onChange={e => setTitleQuery(e.target.value)}
+            placeholder="标题搜索：只按通知标题关键词过滤"
+            aria-label="标题搜索" />
+        </label>
+        {titleQuery.trim() && <button type="button" className="mini ghost" onClick={() => setTitleQuery('')}>清除标题搜索</button>}
         {([
           ['all', '全部', counts.all],
           ['unread', '未读', counts.unread],
@@ -944,6 +989,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
         {/* wo55-201 未读通知一键导出 CSV：只导当前筛选结果里的未读通知，列与上方导出相同；无未读时禁用。 */}
         <button type="button" className="mini ghost" data-wo="wo55-201" onClick={exportUnreadCsv} disabled={unreadShownCount === 0}>导出未读 CSV（{unreadShownCount} 条）</button>
         <button type="button" className="mini ghost" onClick={toggleExpandAll} disabled={!pagedBodyIds.length}>{allBodyExpanded ? '收起全部' : '展开全部正文'}</button>
+        {/* wo55-293 一键清除全部筛选：清空类型/日期/收件人/未读等全部筛选条件并恢复默认排序（最新在前）；无筛选生效时禁用。 */}
+        <button type="button" className="mini ghost" data-wo="wo55-293" onClick={clearAllFilters} disabled={!hasActiveFilters}>清除全部筛选</button>
         <button type="button" className="mini ghost" onClick={archiveAllRead} disabled={!shown.some(n => n.is_read)}>批量归档已读</button>
         {/* wo55-131 一键全部标记已读：对当前筛选结果里的未读通知逐条标记，完成后报成功/失败数。 */}
         <button type="button" className="mini ghost" onClick={() => void markAllRead()} disabled={markAllReadBusy || !shown.some(n => !n.is_read)}>

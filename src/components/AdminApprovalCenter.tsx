@@ -81,6 +81,15 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 只对待审批项分档（已处理/已过期项不进分档）；点分档时自动把状态切
   // 到「待审批」，避免与其他状态叠加筛空。
   const [deadlineBucket, setDeadlineBucket] = useState<'all' | 'soon' | 'later' | 'overdue'>('all');
+  // wo55-290 只看待我审批开关：只显示待审批且不是我发起的申请（wo55-168
+  // 待我审批口径）；打开时自动把状态切到「待审批」，与 wo55-278 分档点选
+  // 的自动切状态同理；只改展示/筛选，不改审批逻辑与权限。
+  const [onlyMine, setOnlyMine] = useState(false);
+  // wo55-291 审批待办按剩余期限排序切换：'asc' = 剩余最少在前（默认，与原
+  // 待办按到期升序一致），'desc' = 剩余最多在前；只在提交时间排序为默认
+  // 且状态为「待审批」时生效（wo55-197 的最新/最早在前优先）；点按切换时
+  // 自动把状态切到「待审批」并把提交时间排序切回默认，方便直接看到效果。
+  const [remainingSort, setRemainingSort] = useState<'asc' | 'desc'>('asc');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -164,6 +173,10 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     return counts;
   }, [rows]);
 
+  // wo55-290 待我审批计数：待审批且不是我发起的申请数（wo55-168 口径），
+  // 从已加载记录派生。
+  const onlyMineCount = useMemo(() => rows.filter(item => isActionableForMe(item)).length, [rows, isActionableForMe]);
+
   // wo55-185：申请人选项从当前 rows 派生（按 requester_id 去重）；
   // 显示申请人名，取不到用 ID 前 8 位；括号里是该申请人的申请数。
   const applicantOptions = useMemo(() => {
@@ -226,20 +239,29 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
       if (deadlineBucket === 'soon') return Number.isFinite(remain) && remain >= 0 && remain < 24 * 3600 * 1000;
       return Number.isFinite(remain) && remain >= 24 * 3600 * 1000;
     });
+    // wo55-290 只看待我审批：只留待审批且不是我发起的申请（wo55-168
+    // 口径）；与申请人/状态/目标类型/处理人/剩余期限分档筛选叠加。
+    const byMine = onlyMine ? byDeadline.filter(item => isActionableForMe(item)) : byDeadline;
     // wo55-168 待我审批的条目排在列表最前（任意筛选视图都置顶），再按原
     // 规则排：待办按到期升序、已办按提交降序。
-    byDeadline.sort((a, b) => {
+    byMine.sort((a, b) => {
       const rankA = isActionableForMe(a) ? 0 : 1;
       const rankB = isActionableForMe(b) ? 0 : 1;
       if (rankA !== rankB) return rankA - rankB;
       // wo55-197：非默认排序时按提交时间排；默认走原规则。
       if (approvalSort === 'newest') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       if (approvalSort === 'oldest') return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      if (filter === 'pending') return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
+      // wo55-291：待审批视图默认按剩余期限排，'asc' 剩余最少在前（原口径），
+      // 'desc' 剩余最多在前；剩余期限 = expires_at − 现在，与 wo55-278
+      // 分档同口径（已过有效期的待审批项剩余为负，排在最前）。
+      if (filter === 'pending') {
+        const diff = new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
+        return remainingSort === 'asc' ? diff : -diff;
+      }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-    return byDeadline;
-  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe, deadlineBucket]);
+    return byMine;
+  }, [rows, filter, applicantFilter, actionTypeFilter, handlerFilter, approvalSort, isActionableForMe, deadlineBucket, onlyMine, remainingSort]);
 
   const expiringSoon = (item: ApprovalRequest) =>
     item.status === 'pending' && new Date(item.expires_at).getTime() - Date.now() < 24 * 3600 * 1000;
@@ -250,10 +272,13 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 上有值，待处理项留空，不编造。
   // wo55-236：末尾再加「处理耗时（小时）」列，已处理行填
   // (decided_at − created_at)/3600000 保留 1 位小数，待处理行留空。
+  // wo55-292：再加「是否超期」列——按剩余期限是否已过期（expires_at −
+  // 现在 < 0 为「是」，未过期为「否」，与 wo55-278 分档同口径）；
+  // expires_at 取不到或非法时留空，不编造。
   function exportApprovalsCsv() {
     if (!visible.length) { setMsg('当前没有审批记录可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
-    const lines = [['申请', '目标', '申请人', '状态', '原因', '提交时间', '到期时间', '处理人', '处理时间', '处理备注', '处理耗时（小时）'].map(escapeCell).join(',')];
+    const lines = [['申请', '目标', '申请人', '状态', '原因', '提交时间', '到期时间', '处理人', '处理时间', '处理备注', '处理耗时（小时）', '是否超期'].map(escapeCell).join(',')];
     visible.forEach(item => {
       lines.push([
         actionLabel(item),
@@ -267,6 +292,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
         item.decided_at ? new Date(item.decided_at).toLocaleString() : '',
         item.decision_note ?? '',
         item.decided_at ? (() => { const ms = new Date(item.decided_at as string).getTime() - new Date(item.created_at).getTime(); return Number.isFinite(ms) && ms >= 0 ? (ms / 3600000).toFixed(1) : ''; })() : '',
+        (() => { const remain = new Date(item.expires_at).getTime() - Date.now(); return Number.isFinite(remain) ? (remain < 0 ? '是' : '否') : ''; })(),
       ].map(escapeCell).join(','));
     });
     const stamp = new Date().toISOString().slice(0, 10);
@@ -519,6 +545,20 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             {`已过期（${deadlineCounts.overdue}）`}
           </button>
         </div>
+        {/* wo55-290 只看待我审批开关：只显示待审批且不是我发起的申请
+            （wo55-168 口径）；打开时自动把状态切到「待审批」，再点一次恢复
+            全部；与 wo55-168 置顶不同（那是排序置顶，这里是筛选只看）。
+            wo55-291 审批待办按剩余期限排序切换：剩余最少在前 / 剩余最多在前；
+            点按切换时自动把状态切到「待审批」并把提交时间排序切回默认。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-290">
+          <button type="button" className={'mini' + (onlyMine ? '' : ' ghost')} onClick={() => { if (onlyMine) setOnlyMine(false); else { setOnlyMine(true); setFilter('pending'); } }}>
+            {onlyMine ? `✓ 只看待我审批（${onlyMineCount}）` : `只看待我审批（${onlyMineCount}）`}
+          </button>
+          <button type="button" className="mini ghost" data-wo="wo55-291" title="点击切换待审批的剩余期限排序" onClick={() => { setRemainingSort(v => v === 'asc' ? 'desc' : 'asc'); setFilter('pending'); setApprovalSort('default'); }}>
+            {remainingSort === 'asc' ? '剩余最少在前' : '剩余最多在前'}
+          </button>
+          {onlyMine && <span style={{ fontSize: 12.5, color: 'rgba(0,0,0,0.65)' }}>仅显示待你审批的申请（本人发起的除外）。</span>}
+        </div>
         {/* wo55-197 审批按提交时间排序切换：默认走原规则（待办按到期升序、
             已办按提交降序），点按切到最新在前、再点最早在前、再点回默认；
             待我审批置顶不受影响。wo55-196 导出当前筛选下的审批记录。 */}
@@ -600,7 +640,7 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             rowKey={item => item.id}
             searchKeys={item => `${actionLabel(item)} ${item.target_name} ${item.requester_name} ${item.reason} ${statusLabel[item.status]}`}
             searchPlaceholder="搜索申请、目标、申请人、原因…"
-            emptyText={deadlineBucket !== 'all' ? '该剩余期限分档下没有待审批申请。' : handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
+            emptyText={onlyMine ? '没有待你审批的申请。' : deadlineBucket !== 'all' ? '该剩余期限分档下没有待审批申请。' : handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
             batchActions={[
               // wo55-266：批量通过（与 wo55-250 批量驳回并列，勾选后出现在表格上方）。

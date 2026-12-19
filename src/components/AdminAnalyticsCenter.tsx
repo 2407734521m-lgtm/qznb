@@ -125,6 +125,11 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   // wo55-253：再加「近 90 天」选项；slice(-90) 取不到 90 天时按实际返回
   // 天数显示，并在区间切换行注明实际天数，不编造。
   const [trendDays, setTrendDays] = useState<7 | 30 | 90>(30);
+  // wo55-295 活跃 Top 榜统计窗口切换（近 7 天 / 近 30 天；默认近 7 天）：
+  // 只切榜单的统计窗口与文案/数据来源说明，不改 wo55-088/089 的活跃口径
+  // （最后活跃时间 = 登录与心跳两者较晚者）与沉寂提醒；窗口内无活跃成员时
+  // 榜单写「未统计」，不编造。导出 CSV 与榜单同窗口。
+  const [topWindow, setTopWindow] = useState<7 | 30>(7);
   // wo55-203 上次刷新时间：看板顶部的「刷新数据」按钮（重新拉取全部看板数据）
   // 已存在，本项补「上次刷新」的本机时间，让管理员知道当前数字的新鲜程度；
   // 与 RPC 返回的 generated_at（服务端生成时间）不同，这里记的是本机上一次
@@ -251,6 +256,13 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       .sort((a, b) => b.seenMs - a.seenMs)
       .slice(0, 10)
       .map((member, index) => ({ ...member, rank: index + 1 }));
+    // wo55-295：按统计窗口取活跃 Top 榜——窗口内有活跃记录的成员，按最后
+    // 活跃时间倒序取前 10 名（与 wo55-089 同口径，只多一道窗口过滤）。
+    const topActiveIn = (days: number) => seen
+      .filter(member => isActiveWithin(member, days))
+      .sort((a, b) => b.seenMs - a.seenMs)
+      .slice(0, 10)
+      .map((member, index) => ({ ...member, rank: index + 1 }));
     const dormant = seen
       .filter(member => !isActiveWithin(member, 30))
       .sort((a, b) => (Number.isFinite(a.seenMs) ? a.seenMs : 0) - (Number.isFinite(b.seenMs) ? b.seenMs : 0));
@@ -263,6 +275,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       // wo55-262 通知沉寂成员用全量沉寂名单（不只榜上前 10 名）。
       dormantAll: dormant,
       topActive,
+      // wo55-295：分窗口的活跃 Top 榜（近 7 天 / 近 30 天）。
+      topActive7: topActiveIn(7),
+      topActive30: topActiveIn(30),
     };
   }, [activity]);
 
@@ -398,15 +413,21 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   //（wo55-089），列与榜单展示一致（排名/成员/用户名/角色/最后活跃）；
   // 无数据时按钮禁用（按钮处）并提示，不编造；写法沿用 wo55-182 的
   // exportRetentionCsv。
+  // wo55-295：导出与榜单同统计窗口（近 7 天 / 近 30 天），文件名与提示带窗口。
   function exportTopActiveCsv() {
-    if (!activityStats || !activityStats.topActive.length) {
+    if (!activityStats) {
       setMsg('暂无活跃记录可导出。');
+      return;
+    }
+    const windowedTopActive = topWindow === 7 ? activityStats.topActive7 : activityStats.topActive30;
+    if (!windowedTopActive.length) {
+      setMsg(`近 ${topWindow} 天内暂无活跃记录可导出（未统计）。`);
       return;
     }
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const lines = [
       ['排名', '成员', '用户名', '角色', '最后活跃'].map(csvCell).join(','),
-      ...activityStats.topActive.map(member => [
+      ...windowedTopActive.map(member => [
         String(member.rank),
         member.display_name || member.username,
         member.username,
@@ -418,12 +439,12 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `活跃成员Top10-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `活跃成员Top10-近${topWindow}天-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMsg(`已导出活跃 Top 10 CSV（共 ${activityStats.topActive.length} 名）。`);
+    setMsg(`已导出活跃 Top 10 CSV（近 ${topWindow} 天，共 ${windowedTopActive.length} 名）。`);
   }
 
   // wo55-109/111：本周周报。口径：本周 = series 最后 7 天求和；上周 =
@@ -965,7 +986,21 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             <div className="admin-pro-panel-grid">
               <section className="admin-pro-panel">
                 <h3 className="admin-pro-panel-title">活跃成员 Top 榜</h3>
-                <p className="admin-pro-panel-sub">按最后活跃时间倒序，取最近活跃的前 10 名。</p>
+                {/* wo55-295：统计窗口切换（近 7 天 / 近 30 天）+ 窗口文案与数据来源说明；
+                    榜单只取窗口内有活跃记录的成员，按最后活跃时间倒序取前 10 名；
+                    窗口内无活跃成员时写「未统计」，不编造。 */}
+                <p className="admin-pro-panel-sub">统计窗口：近 {topWindow} 天内有活跃记录的成员，按最后活跃时间倒序取前 10 名；数据来源：admin_member_accounts 的最后活跃时间（登录或在线心跳两者较晚者）。</p>
+                <div data-wo="wo55-295" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }} role="group" aria-label="活跃 Top 榜统计窗口">
+                  {([7, 30] as const).map(days => (
+                    <button key={days} type="button"
+                      className={['admin-pro-chip', topWindow === days ? 'is-active' : ''].join(' ')}
+                      aria-pressed={topWindow === days}
+                      onClick={() => setTopWindow(days)}
+                      title={topWindow === days ? `当前只看近 ${days} 天活跃的成员` : `点按只看近 ${days} 天活跃的成员`}>
+                      近 {days} 天
+                    </button>
+                  ))}
+                </div>
                 <AdminProTable
                   ariaLabel="活跃成员 Top 榜"
                   columns={[
@@ -975,20 +1010,21 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                     { key: 'role', label: '角色', text: row => roleLabel(row.role) },
                     { key: 'last_seen_at', label: '最后活跃', text: row => row.last_seen_at ? timeAgo(row.last_seen_at) : '从未活跃' },
                   ]}
-                  rows={activityStats.topActive}
+                  rows={topWindow === 7 ? activityStats.topActive7 : activityStats.topActive30}
                   rowKey={row => row.id}
                   pageSize={10}
-                  emptyText="暂无活跃记录"
+                  emptyText={`近 ${topWindow} 天内暂无活跃记录（未统计）`}
                 />
                 {/* wo55-268 活跃 Top 10 导出 CSV：复用已加载的 topActive，
-                    列与榜单展示一致；无数据时禁用并提示。 */}
+                    列与榜单展示一致；无数据时禁用并提示。wo55-295：导出与榜单
+                    同统计窗口（近 7 天 / 近 30 天）。 */}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                   <button className="mini ghost" type="button" data-wo="wo55-268"
-                    disabled={activityStats.topActive.length === 0} onClick={exportTopActiveCsv}
-                    title={activityStats.topActive.length ? '导出活跃 Top 榜为 CSV' : '暂无活跃记录可导出'}>
-                    导出活跃 Top 10 CSV
+                    disabled={(topWindow === 7 ? activityStats.topActive7 : activityStats.topActive30).length === 0} onClick={exportTopActiveCsv}
+                    title={(topWindow === 7 ? activityStats.topActive7 : activityStats.topActive30).length ? `导出近 ${topWindow} 天活跃 Top 榜为 CSV` : '暂无活跃记录可导出'}>
+                    导出活跃 Top 10 CSV（近 {topWindow} 天）
                   </button>
-                  {activityStats.topActive.length === 0 && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', alignSelf: 'center' }}>暂无活跃记录可导出</span>}
+                  {(topWindow === 7 ? activityStats.topActive7 : activityStats.topActive30).length === 0 && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', alignSelf: 'center' }}>暂无活跃记录可导出</span>}
                 </div>
               </section>
 

@@ -296,11 +296,23 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-200 草稿箱按名称搜索：只筛本机草稿列表（名称或标题含关键词即命中），
   // 不改草稿内容与存储；关键词为空时显示全部草稿。
   const [draftQuery, setDraftQuery] = useState('');
+  // wo55-298 草稿箱按「有定时/无定时」筛选：'all' = 全部草稿，'scheduled' =
+  // 含 scheduled_at 的草稿（wo55-159 草稿定时），'unscheduled' = 未设定时
+  // 的草稿；只筛本机草稿列表，与 wo55-200 名称搜索叠加。
+  const [draftScheduleFilter, setDraftScheduleFilter] = useState<'all' | 'scheduled' | 'unscheduled'>('all');
   const filteredDrafts = useMemo(() => {
     const q = draftQuery.trim().toLocaleLowerCase();
-    if (!q) return drafts;
-    return drafts.filter(d => (d.name || '').toLocaleLowerCase().includes(q) || (d.title || '').toLocaleLowerCase().includes(q));
-  }, [drafts, draftQuery]);
+    let list = drafts;
+    if (q) list = list.filter(d => (d.name || '').toLocaleLowerCase().includes(q) || (d.title || '').toLocaleLowerCase().includes(q));
+    if (draftScheduleFilter === 'scheduled') list = list.filter(d => !!d.scheduled_at);
+    else if (draftScheduleFilter === 'unscheduled') list = list.filter(d => !d.scheduled_at);
+    return list;
+  }, [drafts, draftQuery, draftScheduleFilter]);
+  // wo55-298：有定时 / 无定时草稿条数（按本机草稿列表算，与筛选项显示一致）。
+  const draftScheduleCounts = useMemo(() => ({
+    scheduled: drafts.filter(d => !!d.scheduled_at).length,
+    unscheduled: drafts.filter(d => !d.scheduled_at).length,
+  }), [drafts]);
   // wo55-123/124 广播历史筛选：按类型 + 按标题关键词，前端过滤，不改查询。
   const [historyKind, setHistoryKind] = useState('all');
   const [historyTitleQuery, setHistoryTitleQuery] = useState('');
@@ -773,13 +785,17 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
   // wo55-228：再加送达数、已读数、点击数、阅读率四列，取行上已有的
   // deliveryStats（与 wo55-142 汇总卡同口径：已读/送达）；没有该行
   // 送达记录时四列留空，不编造。
+  // wo55-296（顶替原项：原项「导出 CSV 增加可见范围列」已由 wo55-124 落地，
+  // 表头与行值均有可见范围；本项改做再加「发送方式」列）：定时发送 =
+  // starts_at 非空（与 wo55-251 按是否定时发送筛选同口径），立即发送 =
+  // starts_at 为空；每行都有 starts_at 字段，无该字段的老行留空，不编造。
   function exportHistoryCsv() {
     if (!filteredHistoryList.length) {
       setMsg('当前筛选没有可导出的广播历史。');
       return;
     }
     const exportRows = [
-      ['发布时间', '类型', '标题', '可见范围', '状态', '送达数', '已读数', '点击数', '阅读率'],
+      ['发布时间', '类型', '标题', '可见范围', '发送方式', '状态', '送达数', '已读数', '点击数', '阅读率'],
       ...filteredHistoryList.map(row => {
         const stats = deliveryStats[row.id];
         const readRate = stats && stats.received > 0 ? `${Math.round((stats.viewed / stats.received) * 100)}%` : '';
@@ -788,6 +804,7 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
           KIND_LABEL[row.kind] ?? row.kind,
           row.title || '（无标题）',
           AUDIENCE_LABEL[row.audience] ?? row.audience,
+          row.starts_at ? '定时发送' : '立即发送',
           stateOf(row),
           stats ? String(stats.received) : '',
           stats ? String(stats.viewed) : '',
@@ -1459,10 +1476,27 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
             )}
           </div>
         )}
+        {/* wo55-298 草稿箱按「有定时/无定时」筛选：有定时的草稿含 scheduled_at
+            （wo55-159 草稿定时），无定时的不含；只筛本机草稿列表，与名称搜索叠加，附条数。 */}
+        {drafts.length > 0 && (
+          <div data-wo="wo55-298" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '8px 0 4px', alignItems: 'center' }} role="group" aria-label="草稿按定时筛选">
+            <span style={{ fontSize: 12, color: '#7a6a55' }}>定时：</span>
+            <button type="button" className={['admin-pro-chip', draftScheduleFilter === 'all' ? 'is-active' : ''].join(' ')}
+              aria-pressed={draftScheduleFilter === 'all'} onClick={() => setDraftScheduleFilter('all')}>全部草稿 {drafts.length}</button>
+            <button type="button" className={['admin-pro-chip', draftScheduleFilter === 'scheduled' ? 'is-active' : ''].join(' ')}
+              aria-pressed={draftScheduleFilter === 'scheduled'} onClick={() => setDraftScheduleFilter(current => current === 'scheduled' ? 'all' : 'scheduled')}>有定时 {draftScheduleCounts.scheduled}</button>
+            <button type="button" className={['admin-pro-chip', draftScheduleFilter === 'unscheduled' ? 'is-active' : ''].join(' ')}
+              aria-pressed={draftScheduleFilter === 'unscheduled'} onClick={() => setDraftScheduleFilter(current => current === 'unscheduled' ? 'all' : 'unscheduled')}>无定时 {draftScheduleCounts.unscheduled}</button>
+          </div>
+        )}
         {drafts.length === 0 ? (
           <p className="admin-pro-empty" style={{ margin: 0 }}>还没有草稿。在下面把公告填好，点「存为草稿」即可。</p>
         ) : filteredDrafts.length === 0 ? (
-          <p className="admin-pro-empty" style={{ margin: 0 }}>没有名称或标题匹配「{draftQuery.trim()}」的草稿。</p>
+          <p className="admin-pro-empty" style={{ margin: 0 }}>{draftQuery.trim()
+            ? `没有名称或标题匹配「${draftQuery.trim()}」的草稿。`
+            : draftScheduleFilter === 'scheduled'
+              ? '没有设定时发送的草稿。'
+              : '没有未设定时的草稿。'}</p>
         ) : (
           <div>
             {filteredDrafts.map(d => (
@@ -1793,7 +1827,8 @@ export default function AdminBroadcast({ me, setMsg }: { me: string; setMsg: (s:
               buttonStyle={SHEET_BTN}
             />
           </span>
-          {/* wo55-228：导出 CSV 已加送达数/已读数/点击数/阅读率四列（见 exportHistoryCsv）。 */}
+          {/* wo55-228：导出 CSV 已加送达数/已读数/点击数/阅读率四列（见 exportHistoryCsv）。
+              wo55-296：导出 CSV 再加「发送方式」列（定时发送/立即发送，取 starts_at 是否非空，与 wo55-251 同口径）。 */}
           <button type="button" className="mini ghost" data-wo="wo55-228" disabled={!filteredHistoryList.length} onClick={exportHistoryCsv}>导出 CSV</button>
           {(historyKind !== 'all' || historyTitleQuery.trim() || senderFilter !== 'all' || historyStatus !== 'all' || historyAudience !== 'all' || historyScheduledFilter !== 'all') && (
             <button type="button" className="mini ghost" onClick={() => { setHistoryKind('all'); setHistoryTitleQuery(''); setSenderFilter('all'); setHistoryStatus('all'); setHistoryAudience('all'); setHistoryScheduledFilter('all'); }}>清除筛选</button>

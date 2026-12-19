@@ -203,6 +203,9 @@ type RecordResult = {
   description: string;
   tab: string;
   memberQuery?: string;
+  // wo55-297：记录的创建时间（各表/RPC 返回的 created_at；16 类均已核对
+  // 返回该字段），供「只搜最近 7 天」开关按创建时间过滤。
+  createdAt?: string | null;
 };
 
 // wo55-145 命令面板搜索范围：16 类记录分类，与下方 Promise.allSettled 的 17 项
@@ -249,6 +252,10 @@ export default function AdminWorkspace({
   const [recordGroupFilter, setRecordGroupFilter] = useState<string | null>(null);
   // wo55-233：搜索结果视图切换（全部 / 仅记录 / 仅快捷动作；默认全部）。
   const [resultView, setResultView] = useState<'all' | 'records' | 'actions'>('all');
+  // wo55-297：只搜最近 7 天开关（默认关；打开时只显示创建时间在近 7 天内的
+  // 记录）。与搜索范围开关一样跨查询保留，不随换词重置；分组计数、导出、
+  // 键盘导航与渲染都以过滤后的结果为准。
+  const [recentOnly, setRecentOnly] = useState(false);
   const [recordSearching, setRecordSearching] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showBackTop, setShowBackTop] = useState(false);
@@ -302,17 +309,23 @@ export default function AdminWorkspace({
   // wo55-162：各类型命中数（按 recordResults 的 group 字段分组计数），
   // 按搜索范围开关的 16 类顺序排，只显示有命中的类型；招聘记录含申请与职位两项。
   // wo55-233：仅快捷动作视图下没有可见记录，分组计数为空（与导出同一口径）。
+  // wo55-297：分组计数以「只搜最近 7 天」过滤后的结果为准（与导出同一口径）。
+  const recentRecordResults = useMemo(() => {
+    if (!recentOnly) return recordResults;
+    const cutoff = Date.now() - 7 * 86400 * 1000;
+    return recordResults.filter(item => item.createdAt && Date.parse(item.createdAt) >= cutoff);
+  }, [recordResults, recentOnly]);
   const recordGroupCounts = useMemo(() => {
-    const base = resultView === 'actions' ? [] : recordResults;
+    const base = resultView === 'actions' ? [] : recentRecordResults;
     return SEARCH_SCOPES.map(scope => {
       const count = base.filter(item => item.group === scope.label).length;
       return { label: scope.label, count };
     }).filter(entry => entry.count > 0);
-  }, [recordResults, resultView]);
+  }, [recentRecordResults, resultView]);
   // wo55-162：按类型过滤后的结果（键盘导航、渲染与导出都以这份为准）。
   const displayedRecordResults = useMemo(() => (
-    recordGroupFilter ? recordResults.filter(item => item.group === recordGroupFilter) : recordResults
-  ), [recordResults, recordGroupFilter]);
+    recordGroupFilter ? recentRecordResults.filter(item => item.group === recordGroupFilter) : recentRecordResults
+  ), [recentRecordResults, recordGroupFilter]);
   // wo55-233：视图切换后的可见记录（仅快捷动作视图下为空；导出、计数文案、
   // 渲染与键盘导航都以这份为准）。
   const visibleRecordResults = useMemo(() => (
@@ -576,21 +589,21 @@ export default function AdminWorkspace({
       // wo55-145：禁用分类的查询不发请求（对应项直接给空结果，下标与 rows(index) 的映射不变）。
       const enabled = (scopeKey: string) => searchScopes[scopeKey] !== false;
       void Promise.allSettled([
-        enabled('members') ? supabase.from('profiles').select('id, display_name, username, role').or(`display_name.ilike.${pattern},username.ilike.${pattern}`).limit(4) : empty,
+        enabled('members') ? supabase.from('profiles').select('id, display_name, username, role, created_at').or(`display_name.ilike.${pattern},username.ilike.${pattern}`).limit(4) : empty,
         enabled('posts') ? supabase.from('posts').select('id, content, created_at, moderation_status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('feedbacks') ? supabase.from('feedbacks').select('id, kind, content, status').ilike('content', pattern).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('events') ? supabase.from('events').select('id, title, event_at').ilike('title', pattern).order('event_at', { ascending: false }).limit(4) : empty,
+        enabled('feedbacks') ? supabase.from('feedbacks').select('id, kind, content, status, created_at').ilike('content', pattern).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('events') ? supabase.from('events').select('id, title, event_at, created_at').ilike('title', pattern).order('event_at', { ascending: false }).limit(4) : empty,
         enabled('workOrders') ? (isSuper
-          ? supabase.from('zhi_work_orders').select('id, title, content, status').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4)
+          ? supabase.from('zhi_work_orders').select('id, title, content, status, created_at').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4)
           : empty) : empty,
-        enabled('love') ? supabase.from('love_wall_posts').select('id, content, recipient_name, status').or(`content.ilike.${pattern},recipient_name.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('song') ? supabase.from('song_posts').select('id, title, description, status').or(`title.ilike.${pattern},description.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('reports') ? supabase.from('reports').select('id, reason, target_type, status').or(`reason.ilike.${pattern},target_type.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('board') ? supabase.from('board_messages').select('id, title, content').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('invite') ? supabase.from('invite_codes').select('id, nickname, role, use_count, max_uses').ilike('nickname', pattern).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('game') ? supabase.from('game_profiles').select('id, game_name, game_uid, rank, status').or(`game_name.ilike.${pattern},game_uid.ilike.${pattern},rank.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('logs') ? supabase.from('admin_audit_logs').select('id, action, actor, target').or(`action.ilike.${pattern},actor.ilike.${pattern},target.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
-        enabled('musicDownloads') ? supabase.from('music_download_logs').select('id, song_name, artist, site_username, status').or(`song_name.ilike.${pattern},artist.ilike.${pattern},site_username.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('love') ? supabase.from('love_wall_posts').select('id, content, recipient_name, status, created_at').or(`content.ilike.${pattern},recipient_name.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('song') ? supabase.from('song_posts').select('id, title, description, status, created_at').or(`title.ilike.${pattern},description.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('reports') ? supabase.from('reports').select('id, reason, target_type, status, created_at').or(`reason.ilike.${pattern},target_type.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('board') ? supabase.from('board_messages').select('id, title, content, created_at').or(`title.ilike.${pattern},content.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('invite') ? supabase.from('invite_codes').select('id, nickname, role, use_count, max_uses, created_at').ilike('nickname', pattern).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('game') ? supabase.from('game_profiles').select('id, game_name, game_uid, rank, status, created_at').or(`game_name.ilike.${pattern},game_uid.ilike.${pattern},rank.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('logs') ? supabase.from('admin_audit_logs').select('id, action, actor, target, created_at').or(`action.ilike.${pattern},actor.ilike.${pattern},target.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
+        enabled('musicDownloads') ? supabase.from('music_download_logs').select('id, song_name, artist, site_username, status, created_at').or(`song_name.ilike.${pattern},artist.ilike.${pattern},site_username.ilike.${pattern}`).order('created_at', { ascending: false }).limit(4) : empty,
         // 招聘两张表不对管理员直接开放读：申请与职位一律走管理端同款
         // SECURITY DEFINER 列表 RPC，拿到列表后再在前端按同一清洗词过滤。
         enabled('recruit') ? (isSuper ? supabase.rpc('admin_list_recruit_applications', { p_limit: 100 }) : empty) : empty,
@@ -611,102 +624,115 @@ export default function AdminWorkspace({
         const needle = safe.toLocaleLowerCase();
         const rpcRows = <T,>(index: number, haystack: (row: T) => string): T[] =>
           rows<T>(index).filter(row => haystack(row).toLocaleLowerCase().includes(needle));
-        const recruitApps = rpcRows<{ id: number; name: string | null; qq_email: string | null; intro: string | null; position_title: string | null; status: string | null }>(13, row =>
+        const recruitApps = rpcRows<{ id: number; name: string | null; qq_email: string | null; intro: string | null; position_title: string | null; status: string | null; created_at: string | null }>(13, row =>
           `${row.name ?? ''} ${row.qq_email ?? ''} ${row.intro ?? ''} ${row.position_title ?? ''}`);
-        const recruitPositions = rpcRows<{ id: number; title: string | null; department: string | null; is_open: boolean | null }>(14, row =>
+        const recruitPositions = rpcRows<{ id: number; title: string | null; department: string | null; is_open: boolean | null; created_at: string | null }>(14, row =>
           `${row.title ?? ''} ${row.department ?? ''}`).slice(0, Math.max(0, 4 - recruitApps.length));
         const next: RecordResult[] = [
-          ...rows<{ id: string; display_name: string | null; username: string | null; role: string | null }>(0).map(row => ({
+          ...rows<{ id: string; display_name: string | null; username: string | null; role: string | null; created_at: string }>(0).map(row => ({
             id: `profile-${row.id}`,
             label: row.display_name || row.username || '未命名成员',
             group: '成员记录',
             description: `${row.username ? `@${row.username} · ` : ''}${row.role ?? 'member'}`,
             tab: 'accounts',
             memberQuery: row.username || row.display_name || '',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; content: string | null; moderation_status: string | null }>(1).map(row => ({
+          ...rows<{ id: string; content: string | null; moderation_status: string | null; created_at: string }>(1).map(row => ({
             id: `post-${row.id}`,
             label: (row.content || '无文字动态').slice(0, 56),
             group: '动态记录',
             description: `审核状态：${row.moderation_status ?? 'visible'}`,
             tab: 'moderate',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; kind: string | null; content: string | null; status: string | null }>(2).map(row => ({
+          ...rows<{ id: string; kind: string | null; content: string | null; status: string | null; created_at: string }>(2).map(row => ({
             id: `feedback-${row.id}`,
             label: (row.content || '反馈').slice(0, 56),
             group: '反馈记录',
             description: `${row.kind ?? '反馈'} · ${row.status ?? ''}`,
             tab: 'feedback',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; title: string | null }>(3).map(row => ({
+          ...rows<{ id: string; title: string | null; created_at: string }>(3).map(row => ({
             id: `event-${row.id}`,
             label: row.title || '未命名活动',
             group: '活动记录',
             description: '打开活动管理',
             tab: 'events',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; title: string | null; status: string | null }>(4).map(row => ({
+          ...rows<{ id: string; title: string | null; status: string | null; created_at: string }>(4).map(row => ({
             id: `work-order-${row.id}`,
             label: row.title || '未命名工单',
             group: '工单记录',
             description: `状态：${row.status ?? ''}`,
             tab: 'zhiOrders',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; content: string | null; recipient_name: string | null; status: string | null }>(5).map(row => ({
+          ...rows<{ id: string; content: string | null; recipient_name: string | null; status: string | null; created_at: string }>(5).map(row => ({
             id: `love-${row.id}`,
             label: (row.content || '表白内容').slice(0, 56),
             group: '表白记录',
             description: `收件人：${row.recipient_name ?? '—'} · ${row.status ?? ''}`,
             tab: 'loveWall',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: string; title: string | null; description: string | null; status: string | null }>(6).map(row => ({
+          ...rows<{ id: string; title: string | null; description: string | null; status: string | null; created_at: string }>(6).map(row => ({
             id: `song-${row.id}`,
             label: (row.title || row.description || '歌声投稿').slice(0, 56),
             group: '歌声记录',
             description: `状态：${row.status ?? ''}`,
             tab: 'songWall',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; reason: string | null; target_type: string | null; status: string | null }>(7).map(row => ({
+          ...rows<{ id: number; reason: string | null; target_type: string | null; status: string | null; created_at: string }>(7).map(row => ({
             id: `report-${row.id}`,
             label: (row.reason || '举报').slice(0, 56),
             group: '举报记录',
             description: `${row.target_type ?? ''} · ${row.status ?? ''}`,
             tab: 'moderate',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; title: string | null; content: string | null }>(8).map(row => ({
+          ...rows<{ id: number; title: string | null; content: string | null; created_at: string }>(8).map(row => ({
             id: `board-${row.id}`,
             label: (row.title || row.content || '公告').slice(0, 56),
             group: '公告记录',
             description: '打开公告管理',
             tab: 'board',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; nickname: string | null; role: string | null; use_count: number | null; max_uses: number | null }>(9).map(row => ({
+          ...rows<{ id: number; nickname: string | null; role: string | null; use_count: number | null; max_uses: number | null; created_at: string }>(9).map(row => ({
             id: `invite-${row.id}`,
             label: row.nickname ? `邀请码 · ${row.nickname}` : `邀请码 #${row.id}`,
             group: '邀请码记录',
             description: `${row.role ?? ''} · 已用 ${row.use_count ?? 0}/${row.max_uses ?? '—'}`,
             tab: 'invite',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; game_name: string | null; game_uid: string | null; rank: string | null; status: string | null }>(10).map(row => ({
+          ...rows<{ id: number; game_name: string | null; game_uid: string | null; rank: string | null; status: string | null; created_at: string }>(10).map(row => ({
             id: `game-${row.id}`,
             label: (row.game_name || row.game_uid || '段位记录').slice(0, 56),
             group: '段位记录',
             description: `段位：${row.rank ?? '—'} · ${row.status ?? ''}`,
             tab: 'game',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; action: string | null; actor: string | null; target: string | null }>(11).map(row => ({
+          ...rows<{ id: number; action: string | null; actor: string | null; target: string | null; created_at: string }>(11).map(row => ({
             id: `log-${row.id}`,
             label: row.action || '日志',
             group: '日志记录',
             description: `操作人：${row.actor ?? '—'} · 目标：${row.target ?? '—'}`,
             tab: 'logs',
+            createdAt: row.created_at,
           })),
-          ...rows<{ id: number; song_name: string | null; artist: string | null; site_username: string | null; status: string | null }>(12).map(row => ({
+          ...rows<{ id: number; song_name: string | null; artist: string | null; site_username: string | null; status: string | null; created_at: string }>(12).map(row => ({
             id: `musicdl-${row.id}`,
             label: `${row.song_name ?? '未知歌曲'}${row.artist ? ` - ${row.artist}` : ''}`.slice(0, 56),
             group: '音乐下载记录',
             description: `${row.site_username ?? ''} · ${row.status ?? ''}`,
             tab: 'musicDownloads',
+            createdAt: row.created_at,
           })),
           ...recruitApps.slice(0, 4).map(row => ({
             id: `recruit-app-${row.id}`,
@@ -714,6 +740,7 @@ export default function AdminWorkspace({
             group: '招聘记录',
             description: `申请 ${row.position_title ?? ''} · ${row.status ?? ''}`,
             tab: 'recruit',
+            createdAt: row.created_at,
           })),
           ...recruitPositions.map(row => ({
             id: `recruit-position-${row.id}`,
@@ -721,22 +748,25 @@ export default function AdminWorkspace({
             group: '招聘记录',
             description: `${row.department ?? ''} · ${row.is_open ? '在招' : '已关闭'}`,
             tab: 'recruit',
+            createdAt: row.created_at,
           })),
-          ...rpcRows<{ id: string; to_name: string | null; from_name: string | null; status: string | null }>(15, row =>
+          ...rpcRows<{ id: string; to_name: string | null; from_name: string | null; status: string | null; created_at: string | null }>(15, row =>
             `${row.to_name ?? ''} ${row.from_name ?? ''}`).slice(0, 4).map(row => ({
             id: `quiz-${row.id}`,
             label: `${row.from_name ?? '小陈'} → ${row.to_name ?? ''} 的问答`.slice(0, 56),
             group: '问答记录',
             description: `状态：${row.status ?? ''}`,
             tab: 'coupleQuiz',
+            createdAt: row.created_at,
           })),
-          ...rpcRows<{ id: string; action_type: string | null; target_name: string | null; reason: string | null; status: string | null }>(16, row =>
+          ...rpcRows<{ id: string; action_type: string | null; target_name: string | null; reason: string | null; status: string | null; created_at: string | null }>(16, row =>
             `${row.target_name ?? ''} ${row.reason ?? ''} ${row.action_type ?? ''}`).slice(0, 4).map(row => ({
             id: `approval-${row.id}`,
             label: row.action_type === 'delete_member_account' ? '永久删除成员账号' : '设置角色',
             group: '审批记录',
             description: `${row.target_name ?? ''} · ${row.status ?? ''} · ${(row.reason ?? '').slice(0, 28)}`,
             tab: 'approvals',
+            createdAt: row.created_at,
           })),
         ];
         setRecordResults(next);
@@ -966,6 +996,7 @@ export default function AdminWorkspace({
   // wo55-150：导出当前命令面板搜索结果 CSV（分类、标题、说明、目标页签；目标页签取 tabs 里的页签名）。
   // wo55-162：导出以当前分组过滤后的可见结果为准。
   // wo55-233：导出以视图切换后的可见记录为准（仅快捷动作视图下无记录可导）。
+  // wo55-297：导出以「只搜最近 7 天」过滤后的可见记录为准（visibleRecordResults 已串联该过滤）。
   function exportRecordResultsCsv() {
     if (!visibleRecordResults.length) return;
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -1509,6 +1540,17 @@ export default function AdminWorkspace({
                       {label}
                     </button>
                   ))}
+                  {/* wo55-297 只搜最近 7 天：打开时只显示创建时间在近 7 天内的记录
+                      （创建时间取各表/RPC 返回的 created_at；无创建时间的记录开启
+                      时不显示）；分组计数、导出、键盘导航与渲染都以过滤后的结果为准。 */}
+                  <button type="button"
+                    className={['admin-pro-chip', recentOnly ? 'is-active' : ''].join(' ')}
+                    data-wo="wo55-297" aria-pressed={recentOnly}
+                    onClick={() => { setRecentOnly(value => !value); setActiveIndex(0); }}
+                    title={recentOnly ? '点按恢复搜全部时间' : '点按只搜近 7 天内创建的记录'}>
+                    只搜最近 7 天
+                  </button>
+                  {recentOnly && <span style={{ fontSize: 12, color: '#7a6a55' }}>只显示近 7 天内创建的记录（按创建时间）</span>}
                 </div>
               )}
               {/* wo55-150 搜索结果导出 CSV：导出当前 recordResults（分类、标题、说明、目标页签）；无结果时禁用并提示。
@@ -1521,7 +1563,7 @@ export default function AdminWorkspace({
                     title={visibleRecordResults.length ? '导出当前搜索结果为 CSV' : '暂无搜索结果可导出'}>
                     导出搜索结果 CSV{visibleRecordResults.length ? `（${visibleRecordResults.length} 条）` : ''}
                   </button>
-                  {!recordSearching && visibleRecordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {visibleRecordResults.length} 条记录{recordGroupFilter ? `（只看${recordGroupFilter}，全部 ${recordResults.length} 条）` : ''}</span>}
+                  {!recordSearching && visibleRecordResults.length > 0 && <span style={{ fontSize: 12, color: '#7a6a55' }}>共 {visibleRecordResults.length} 条记录{recordGroupFilter ? `（只看${recordGroupFilter}，全部 ${recentRecordResults.length} 条）` : ''}{recentOnly ? ' · 只搜最近 7 天' : ''}</span>}
                 </div>
               )}
               {/* wo55-162 分组计数：结果顶部显示各类型命中数（如表白记录 3 · 举报记录 2），点类型只看该类，再点恢复全部；只显示有命中的类型。 */}

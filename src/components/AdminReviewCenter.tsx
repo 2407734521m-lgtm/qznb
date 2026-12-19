@@ -220,6 +220,15 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
   // >24小时即 ≥24 小时，与 wo55-173 超期口径一致）；与种类/目标类型/
   // 超期/排序等现有筛选叠加；换种类筛选时回到全部。
   const [waitBucketFilter, setWaitBucketFilter] = useState<'all' | 'lt1' | '1to24' | 'gt24'>('all');
+  // wo55-287 待处理积压（等待超过 72 小时）筛选开关：点「超期积压」统计卡
+  // 切换；与只看超期（wo55-173，>24 小时）/ 等待分档（wo55-264）是不同
+  // 口径，互斥：打开时清掉只看超期与等待分档，避免叠加筛空。
+  const [onlyBacklog72, setOnlyBacklog72] = useState(false);
+  // wo55-288 申诉按等待时长分档筛选：'all' / 'lt24'（<24小时）/ '24to72'
+  // （24–72小时）/ 'gt72'（>72小时）；只在申诉视图出现；等待时长复用
+  // wo55-226 口径（已处理用 handled_at − created_at，未处理用现在 −
+  // created_at）；与申诉状态/申请人/全局等待分档筛选叠加；换种类筛选时回到全部。
+  const [appealWaitBucket, setAppealWaitBucket] = useState<'all' | 'lt24' | '24to72' | 'gt72'>('all');
   // wo55-265 举报处理「常用理由」快捷填入：单条举报处理原来走 promptDialog
   // （reportHandle 里「驳回原因（可选）」），本页没有行内举报处理理由框，
   // 故给每条未处理举报加一行内理由输入框（见举报卡片内），上方放 5 个快捷
@@ -500,6 +509,20 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     const ms = end - new Date(a.created_at).getTime();
     return (Math.max(0, ms) / 3600000).toFixed(1);
   }
+  // wo55-288 申诉等待时长（小时，数值版）：与 appealWaitHours 同一口径，
+  // 供分档筛选与计数用；提交/处理时间非法时返回 NaN（调用方排除，不编造）。
+  function appealWaitHoursNum(a: AppealRow): number {
+    const end = a.handled_at ? new Date(a.handled_at).getTime() : Date.now();
+    const ms = end - new Date(a.created_at).getTime();
+    return Number.isFinite(ms) ? Math.max(0, ms) / 3600000 : NaN;
+  }
+  // wo55-289 举报等待时长（小时）：提交时间到现在，保留 1 位小数；提交
+  // 时间非法或在未来（负值脏数据）时返回 ''，导出时留空，不编造。
+  function reportWaitHours(r: ReportRow): string {
+    const ms = Date.now() - new Date(r.created_at).getTime();
+    if (!Number.isFinite(ms) || ms < 0) return '';
+    return (ms / 3600000).toFixed(1);
+  }
   function isOverdueItem(item: Item): boolean {
     return waitHours(item.at) >= 24;
   }
@@ -581,24 +604,70 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
     });
     return next;
   }, [preOverdueItems]);
+  // wo55-287 待处理积压统计：待办总数与等待超过 72 小时的积压数，只用已
+  // 加载的十类待办数据（与 counts.all 同口径：各队列各取 100 条内的待处理
+  // 项，不含已处理记录）；取不到的数不编造。
+  const backlogStats = useMemo(() => {
+    const ats = [
+      ...love.map(r => r.created_at), ...songs.map(r => r.created_at), ...games.map(r => r.created_at),
+      ...reports.map(r => r.created_at), ...feedbacks.map(r => r.created_at), ...appeals.map(r => r.created_at),
+      ...approvals.map(r => r.created_at), ...contacts.map(r => r.created_at), ...hits.map(r => r.created_at),
+      ...hiddenPosts.map(r => r.created_at),
+    ];
+    return { total: ats.length, backlog72: ats.filter(at => waitHours(at) >= 72).length };
+  }, [love, songs, games, reports, feedbacks, appeals, approvals, contacts, hits, hiddenPosts]);
+  // wo55-288 申诉等待时长分档计数：从当前申诉视图的待办（preOverdueItems
+  // 里 kind='appeal' 的项，含已处理记录）派生，计数口径不含本筛选自身；
+  // 提交时间非法的行只计入「全部」，不进任何一档。
+  const appealWaitBucketCounts = useMemo(() => {
+    const next = { all: 0, lt24: 0, '24to72': 0, gt72: 0 };
+    preOverdueItems.forEach(item => {
+      if (item.kind !== 'appeal') return;
+      next.all++;
+      const h = appealWaitHoursNum(item.row);
+      if (!Number.isFinite(h)) return;
+      if (h < 24) next.lt24++;
+      else if (h <= 72) next['24to72']++;
+      else next.gt72++;
+    });
+    return next;
+  }, [preOverdueItems]);
   const items = useMemo<Item[]>(() => {
-    const base = onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems;
+    // wo55-287 积压筛选：只留等待超过 72 小时的待办；已处理记录（举报/
+    // 申诉的 handled 项）不是待办，直接排除；与只看超期（wo55-173）叠加
+    // 前已在点卡时互斥清掉。
+    const base0 = onlyOverdue ? preOverdueItems.filter(isOverdueItem) : preOverdueItems;
+    const base = onlyBacklog72
+      ? base0.filter(item => !((item.kind === 'report' || item.kind === 'appeal') && item.handled) && waitHours(item.at) >= 72)
+      : base0;
     // wo55-248 待办队列按目标类型过滤：只在全部待办视图生效，只留举报/
     // 申诉里 target_type 等于所选类型的条目，其他种类不受影响（点「全部」
     // 恢复）；与 wo55-137 举报视图的目标类型筛选叠加口径一致、视图不同。
     const byTarget = (filter !== 'all' || todoTargetFilter === 'all') ? base
       : base.filter(item => (item.kind === 'report' || item.kind === 'appeal') && item.row.target_type === todoTargetFilter);
+    // wo55-288 申诉按等待时长分档过滤：只在申诉视图生效；提交时间非法的
+    // 行不在任何一档里（只留在「全部」）；与全局等待分档（wo55-264）叠加。
+    const byAppealBucket = (filter === 'appeal' && appealWaitBucket !== 'all')
+      ? byTarget.filter(item => {
+        if (item.kind !== 'appeal') return true;
+        const h = appealWaitHoursNum(item.row);
+        if (!Number.isFinite(h)) return false;
+        if (appealWaitBucket === 'lt24') return h < 24;
+        if (appealWaitBucket === '24to72') return h >= 24 && h <= 72;
+        return h > 72;
+      })
+      : byTarget;
     // wo55-264 待办按等待时长分档过滤：与超期/目标类型/种类筛选叠加；
     // 已处理记录（举报/申诉的 handled 项）不是待办，不受本筛选影响、直接保留。
-    if (waitBucketFilter === 'all') return byTarget;
-    return byTarget.filter(item => {
+    if (waitBucketFilter === 'all') return byAppealBucket;
+    return byAppealBucket.filter(item => {
       if ((item.kind === 'report' || item.kind === 'appeal') && item.handled) return true;
       const h = waitHours(item.at);
       if (waitBucketFilter === 'lt1') return h < 1;
       if (waitBucketFilter === '1to24') return h >= 1 && h < 24;
       return h >= 24;
     });
-  }, [preOverdueItems, onlyOverdue, filter, todoTargetFilter, waitBucketFilter]);
+  }, [preOverdueItems, onlyOverdue, onlyBacklog72, filter, todoTargetFilter, waitBucketFilter, appealWaitBucket]);
 
   const counts: Record<'all' | Kind, number> = {
     all: love.length + songs.length + games.length + reports.length + feedbacks.length + appeals.length
@@ -870,15 +939,17 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
 
   // wo55-247 举报导出 CSV（写法照 wo55-138）：导出当前举报视图的举报
   // （reportRowsInView：处理结果/目标类型/举报人/原因长度筛选都生效）；
-  // 列为举报 id / 举报人 / 目标类型 / 目标 id / 状态 / 提交时间 / 处理时长 /
-  // 举报原因 / 处理备注。举报人取 reporter_id 的显示名，无举报人写「匿名举报」；
-  // 处理时长取 wo55-225 的 handleDurationText（handled_at − created_at），
-  // 未处理（无 handled_at）留空，不编造。
+  // 列为举报 id / 举报人 / 目标类型 / 目标 id / 状态 / 提交时间 / 等待时长
+  // （小时）/ 处理时长 / 举报原因 / 处理备注。举报人取 reporter_id 的显示名，
+  // 无举报人写「匿名举报」；处理时长取 wo55-225 的 handleDurationText
+  // （handled_at − created_at），未处理（无 handled_at）留空，不编造。
+  // wo55-289：新增「等待时长（小时）」列——提交时间到现在，保留 1 位小数，
+  // 提交时间非法或在未来（负值脏数据）时留空。
   function exportReportsCsv() {
     if (!reportRowsInView.length) { setMsg('当前视图没有举报可导出。'); return; }
     const escapeCell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
     const reportStatusLabel = (s: string) => s === 'pending' ? '待处理' : s === 'done' ? '已处理' : s === 'rejected' ? '已驳回' : s;
-    const lines = [['举报 id', '举报人', '目标类型', '目标 id', '状态', '提交时间', '处理时长', '举报原因', '处理备注'].map(escapeCell).join(',')];
+    const lines = [['举报 id', '举报人', '目标类型', '目标 id', '状态', '提交时间', '等待时长（小时）', '处理时长', '举报原因', '处理备注'].map(escapeCell).join(',')];
     reportRowsInView.forEach(({ row: r }) => {
       lines.push([
         String(r.id),
@@ -887,6 +958,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
         r.target_id,
         reportStatusLabel(r.status),
         new Date(r.created_at).toLocaleString(),
+        reportWaitHours(r),
         handleDurationText(r.created_at, r.handled_at) ?? '',
         r.reason ?? '',
         r.handle_note ?? '',
@@ -1220,9 +1292,29 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           {counts.all > 0 ? ` 当前共 ${counts.all} 件待办。` : ' 当前没有待办。'}
           已处理的历史仍在各原栏目里查看。
         </p>
+        {/* wo55-287 待处理积压统计卡：待办总数 + 等待超过 72 小时的积压数，
+            只用已加载的十类待办数据（与上方「当前共 N 件待办」同口径）；点卡片
+            跳到对应筛选——总数看全部待办，积压只看等待超过 72 小时的待办，
+            再点一次取消；打开积压时清掉只看超期与等待分档，避免叠加筛空。 */}
+        <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }} data-wo="wo55-287">
+          <button type="button"
+            onClick={() => { setFilter('all'); setOnlyBacklog72(false); setOnlyOverdue(false); setWaitBucketFilter('all'); }}
+            style={{ flex: '1 1 140px', textAlign: 'left', border: `1px solid ${filter === 'all' && !onlyBacklog72 && !onlyOverdue && waitBucketFilter === 'all' ? '#1677ff' : '#edf1f3'}`, borderRadius: 10, padding: '8px 10px', background: '#fff', color: 'rgba(0,0,0,0.88)', cursor: 'pointer', fontFamily: 'inherit' }}>
+            <div style={{ ...mut }}>待办总数</div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{backlogStats.total} 件</div>
+            <div style={{ ...mut }}>点按查看全部待办</div>
+          </button>
+          <button type="button"
+            onClick={() => { if (onlyBacklog72) { setOnlyBacklog72(false); } else { setFilter('all'); setOnlyBacklog72(true); setOnlyOverdue(false); setWaitBucketFilter('all'); } }}
+            style={{ flex: '1 1 140px', textAlign: 'left', border: `1px solid ${onlyBacklog72 ? '#c23a3a' : '#edf1f3'}`, borderRadius: 10, padding: '8px 10px', background: '#fff', color: 'rgba(0,0,0,0.88)', cursor: 'pointer', fontFamily: 'inherit' }}>
+            <div style={{ ...mut }}>超期积压</div>
+            <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{backlogStats.backlog72} 件</div>
+            <div style={{ ...mut }}>等待超过 72 小时，点按只看积压</div>
+          </button>
+        </div>
         <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
           {FILTERS.map(([k, label]) => (
-            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); setWaitBucketFilter('all'); }}>
+            <button key={k} className={'mini' + (filter === k ? '' : ' ghost')} onClick={() => { setFilter(k); setReportTargetFilter('all'); setReportOutcomeFilter('pending'); setAppealStatusFilter('pending'); setAppealSortNewestFirst(false); setPersonFilter('all'); setReportReasonLengthFilter('all'); setReportDurationSort('longest'); setTodoTargetFilter('all'); setWaitBucketFilter('all'); setOnlyBacklog72(false); setAppealWaitBucket('all'); }}>
               {label}{counts[k] ? `（${counts[k]}）` : ''}
             </button>
           ))}
@@ -1307,6 +1399,27 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
             <span style={{ ...mut }}>申诉排序：</span>
             <button type="button" className="mini ghost" title="点击切换申诉的提交时间排序" onClick={() => setAppealSortNewestFirst(v => !v)}>
               {appealSortNewestFirst ? '最新提交在前' : '最早提交在前'}
+            </button>
+          </div>
+        )}
+        {/* wo55-288 申诉按等待时长分档筛选：只在申诉视图出现，<24小时 /
+            24–72小时 / >72小时，附条数；与 wo55-264 待办分档不同（那是全类
+            待办的 <1小时/1–24小时/>24小时，这里只筛申诉、档位也不同）；
+            已处理申诉按 handled_at − created_at 计等待时长，未处理按现在计。 */}
+        {filter === 'appeal' && (
+          <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }} data-wo="wo55-288">
+            <span style={{ ...mut }}>等待时长：</span>
+            <button type="button" className={'mini' + (appealWaitBucket === 'all' ? '' : ' ghost')} onClick={() => setAppealWaitBucket('all')}>
+              {`全部（${appealWaitBucketCounts.all}）`}
+            </button>
+            <button type="button" className={'mini' + (appealWaitBucket === 'lt24' ? '' : ' ghost')} onClick={() => setAppealWaitBucket('lt24')}>
+              {`<24小时（${appealWaitBucketCounts.lt24}）`}
+            </button>
+            <button type="button" className={'mini' + (appealWaitBucket === '24to72' ? '' : ' ghost')} onClick={() => setAppealWaitBucket('24to72')}>
+              {`24–72小时（${appealWaitBucketCounts['24to72']}）`}
+            </button>
+            <button type="button" className={'mini' + (appealWaitBucket === 'gt72' ? '' : ' ghost')} onClick={() => setAppealWaitBucket('gt72')}>
+              {`>72小时（${appealWaitBucketCounts.gt72}）`}
             </button>
           </div>
         )}
@@ -1434,8 +1547,9 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
           </div>
         )}
         {/* wo55-247 导出举报 CSV：导出当前举报视图的举报（处理结果/目标类型/
-            举报人/原因长度筛选都生效）；列含「举报人」「处理时长」两列，未处理
-            的处理时长留空；无举报时禁用。 */}
+            举报人/原因长度筛选都生效）；列含「举报人」「等待时长（小时）」
+            （wo55-289）「处理时长」三列，未处理的等待时长按提交时间到现在算、
+            处理时长留空；无举报时禁用。 */}
         {(filter === 'all' || filter === 'report') && (
           <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="mini ghost" data-wo="wo55-247" disabled={reportRowsInView.length === 0} onClick={exportReportsCsv}>
@@ -1574,7 +1688,7 @@ export default function AdminReviewCenter({ me, isSuper, setMsg, go }: {
       )}
 
       {!loading && items.length === 0 && (
-        <div style={card}><p style={mut}>{counts.all === 0 ? '全部处理完了，没有待办。' : (filter === 'report' && reportOutcomeFilter !== 'pending') || (filter === 'appeal' && appealStatusFilter !== 'pending') ? '这个筛选下没有已处理记录。' : '这个分类没有待办。'}</p></div>
+        <div style={card}><p style={mut}>{counts.all === 0 ? '全部处理完了，没有待办。' : onlyBacklog72 ? '没有等待超过 72 小时的待办。' : (filter === 'report' && reportOutcomeFilter !== 'pending') || (filter === 'appeal' && appealStatusFilter !== 'pending') ? '这个筛选下没有已处理记录。' : '这个分类没有待办。'}</p></div>
       )}
 
       {items.map(item => {

@@ -474,16 +474,21 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <FloatField label="账号" value={ident} error={terr('ident', ident.trim() ? null : '请输入登录账号')}>
               {/* 液态玻璃第二批：账号框换成上游 liquid-glass 的 GlassInput（旧
                   glass/GlassInput 退役；浮动标签与报错仍由 FloatField 负责，
-                  不重复显示；w-full 沿用原来满宽，清空按钮文案改中文）。 */}
-              <LiquidGlassInput value={ident} onValueChange={v => { setIdent(v); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" clearLabel="清空账号" className="w-full" />
+                  不重复显示；w-full 沿用原来满宽，清空按钮文案改中文）。
+                  2026-12-20 修复遮挡：用 size="lg"（48px）不用默认 md（40px），
+                  40px 装不下浮动标签 + 14px 正文（标签浮起占 13..24px，正文
+                  需从 22px 起，40px 高会挤在一起）；48px 刚好。 */}
+              <LiquidGlassInput size="lg" value={ident} onValueChange={v => { setIdent(v); setUsernameThrottled(false); setRecoveryMessage(''); }} onBlur={touch('ident')} placeholder="QQ 邮箱 / 用户名" autoComplete="username" aria-label="账号" clearLabel="清空账号" className="w-full" />
             </FloatField>
             <FloatField label="密码" value={pw} error={terr('pwLogin', pw ? null : '请输入密码')}>
               <InputGlow error={!!terr('pwLogin', pw ? null : '请输入密码')}>
                 {/* 液态玻璃第二批：密码框也换成上游 GlassInput（旧 PasswordField
                     退役）。上游没有内置显隐切换，显隐按钮放进 end 槽，文案与
                     aria 与原来 PasswordField 一致；清空水滴对密码框没用，关掉；
-                    回车登录、disabled、InputGlow 红光与 FloatField 报错都不动。 */}
-                <LiquidGlassInput value={pw} onValueChange={setPw} onBlur={touch('pwLogin')}
+                    回车登录、disabled、InputGlow 红光与 FloatField 报错都不动。
+                    2026-12-20 修复遮挡：同账号框，用 size="lg"（48px）装浮动
+                    标签 + 正文；md 40px 太矮会挤在一起。 */}
+                <LiquidGlassInput size="lg" value={pw} onValueChange={setPw} onBlur={touch('pwLogin')}
                   type={showPw ? 'text' : 'password'} placeholder="密码" autoComplete="current-password"
                   aria-label="密码" clearable={false} disabled={codeSent}
                   onKeyDown={e => e.key === 'Enter' && doLogin()} className="w-full"

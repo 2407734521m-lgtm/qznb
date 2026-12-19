@@ -199,3 +199,42 @@
   background: rgba(255, 255, 255, .8) !important;
   border-color: rgba(31, 42, 58, .14) !important;
 }
+
+/* 液态玻璃输入框（登录页账号/密码，2026-12-20 修复遮挡错位）：
+ * 根因：旧浮动标签框的规则（styles-form-ux.css）把 GlassInput 里
+ * 的原生 input 也画成一个 52px 高的白盒（白底 + 1px 边框 + 22px
+ * 顶距），而玻璃面是 host 自己的胶囊、满宽——两层盒子尺寸与位置
+ * 都对不上：玻璃胶囊左右各露一截（用户看到的“深色层错位、双层
+ * 重影”）、清空水滴与“显示”按钮落在白盒之外、浮动标签压在两层
+ * 接缝上（“账/密”首字在接缝处对比度骤降，看起来像被盖住）。
+ * 修法：原生 input 不再自己画盒——透明底、无边框、无阴影、跟
+ * host 等高，文字用 22px 顶距避开浮动标签；唯一的框就是玻璃面
+ * 本身（无 WebGL 时是 host 的磨砂白底，两者同一尺寸，同样单层）。
+ * 只命中 [data-glass-host] 里的 input：注册/找回表单仍用原生
+ * input，旧白盒设计一字不动。浮动标签、报错文案与变红、抖动、
+ * 回车登录、密码显隐、清空功能都不动。
+ * 特异性 (0,7,1)：压过 styles-form-ux 的 (0,5,1)/(0,6,1) 52px
+ * 规则与 fx4-glow 的 (0,6,1)；fx4-glow :focus 是 (0,7,1) 平手，
+ * 下面另写 :focus 变体 (0,8,1) 兜底。 */
+.login-card .float-field [data-glass-host] input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="hidden"]) {
+  min-height: 0 !important;
+  height: 100%;
+  margin: 0 !important;
+  padding: 22px 0 4px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none;
+}
+.login-card .float-field [data-glass-host] input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="hidden"]):focus {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* 键盘焦点改由整个玻璃胶囊描边提示（旧 input 外发光圈在新盒子
+   上位置不对）；点按聚焦时也会画圈，与旧 halo 的行为一致。 */
+.login-card .float-field [data-glass-host]:focus-within {
+  outline: 2px solid var(--visual-accent, #667fae);
+  outline-offset: 3px;
+}

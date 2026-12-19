@@ -405,6 +405,8 @@ export default function Home() {
   // 首页只显示帖子：向下翻自动加载。哨兵放在帖子列表末尾，进入视口就调
   // 现有 loadMore()，逻辑不变。每次只触发一页：触发后立即断开观察，
   // 可见数变化后 effect 重建观察器，才会监听下一页，避免一次触发重复加页。
+  // 帖子墙 AnimatedList 传 reveal="onMount"：它会追加条目，默认 whileInView once
+  // 只触发一次，追加条目会卡在 opacity 0 变成整屏空白（2026-12-20 修）。
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const ioSupported = typeof window !== 'undefined' && 'IntersectionObserver' in window;
   useEffect(() => {
@@ -589,7 +591,7 @@ export default function Home() {
             {filter === 'feed' && <button type="button" className="vh-wall-compose" onClick={() => nav('/feed?compose=1')}>去发第一条动态</button>}
           </div>
         ) : (
-          <AnimatedList className="vh-wall-list">
+          <AnimatedList className="vh-wall-list" reveal="onMount">
             {visibleItems.map((item, itemIndex) => item.kind === 'love' ? (
               <AnimatedListItem key={`love-${item.id}`} index={itemIndex}>
               <Link className="vh-wall-card" to={`/love-wall?post=${item.id}`} aria-label="查看这条表白" onClick={saveHomeScroll}>

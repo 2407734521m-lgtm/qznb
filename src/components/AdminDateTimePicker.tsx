@@ -44,9 +44,13 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-export default function AdminDateTimePicker({ value, onChange }: {
+// wo55-169 hint 用途：'schedule'（默认，定时发布提示）与 'range'（日期范围
+// 筛选，中性提示，不提自动发布/定时）；AdminBroadcast 与 BoardMgr 的
+// 用法是真定时发布，保持默认不动。
+export default function AdminDateTimePicker({ value, onChange, hint = 'schedule' }: {
   value: string;
   onChange: (iso: string) => void;
+  hint?: 'schedule' | 'range';
 }) {
   const cur = shanghaiParts(new Date(value));
   const nowParts = shanghaiParts(new Date());
@@ -80,10 +84,14 @@ export default function AdminDateTimePicker({ value, onChange }: {
         <OptionSheet title="分钟" value={String(cur.minute)} options={minuteOptions} onChange={v => set({ minute: Number(v) })}
           buttonText={`${String(cur.minute).padStart(2, '0')} 分`} buttonStyle={SHEET_BTN} />
       </div>
-      <p style={{ margin: '6px 0 0', fontSize: 12.5, color: isPast ? '#be123c' : undefined }}>
-        {isPast
-          ? `所选时间 ${formatShanghai(value)} 已过去，保存后会立即发布；想定时请选将来的时间。`
-          : `将于 ${formatShanghai(value)}（北京时间）自动发布，到时前成员看不到。`}
+      {/* wo55-169 hint='range' 时底部提示改为中性筛选文案（不提自动发布、
+          不提定时）；默认 'schedule' 保持现有定时发布文案不变。 */}
+      <p data-wo={hint === 'range' ? 'wo55-169' : undefined} style={{ margin: '6px 0 0', fontSize: 12.5, color: hint === 'schedule' && isPast ? '#be123c' : undefined }}>
+        {hint === 'range'
+          ? `所选时间 ${formatShanghai(value)}（北京时间），筛选创建时间落在该区间内的记录。`
+          : isPast
+            ? `所选时间 ${formatShanghai(value)} 已过去，保存后会立即发布；想定时请选将来的时间。`
+            : `将于 ${formatShanghai(value)}（北京时间）自动发布，到时前成员看不到。`}
       </p>
     </div>
   );

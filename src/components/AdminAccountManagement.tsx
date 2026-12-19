@@ -67,6 +67,30 @@ function qqFromEmail(email: string | null): string {
   return m ? m[1] : '';
 }
 
+// wo55-170/172 上海日期键（YYYY-MM-DD）：今日注册过滤与入班天数都按
+// Asia/Shanghai 当天算，不依赖浏览器本地时区。
+function shanghaiDateKey(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
+// wo55-172 入班天数：created_at 的上海日期起算到今天的上海日期，纯前端
+// 展示；created_at 无效时返回 null（调用处显示「暂无记录」）。
+function daysSinceJoined(createdAt: string): number | null {
+  const created = Date.parse(createdAt);
+  if (!Number.isFinite(created)) return null;
+  const today = Date.parse(shanghaiDateKey(new Date()) + 'T00:00:00+08:00');
+  const start = Date.parse(shanghaiDateKey(new Date(created)) + 'T00:00:00+08:00');
+  return Math.max(0, Math.round((today - start) / 864e5));
+}
+
+// wo55-172 入班天数展示文案（如「入班 128 天」）。
+function joinedDaysLabel(createdAt: string): string {
+  const days = daysSinceJoined(createdAt);
+  return days === null ? '暂无记录' : `入班 ${days} 天`;
+}
+
 // wo55-067 导入校验预览的类型：只校验、不写库。
 type ImportRow = { line: number; displayName: string; username: string; role: string };
 type ImportError = { line: number; reason: string };
@@ -172,6 +196,10 @@ export default function AdminAccountManagement({
   // 不用原生日期选择器）；只按 created_at 前端过滤，空值表示不限。
   const [joinedFrom, setJoinedFrom] = useState('');
   const [joinedTo, setJoinedTo] = useState('');
+  // wo55-170 只看今日注册快捷开关：按 created_at 的 Asia/Shanghai 当天
+  // 过滤；与 wo55-116 入班日期范围互斥——打开时清空起止日期，选日期
+  // 范围时关掉本开关，避免两者叠加筛空（照 wo55-165/wo55-014 的互斥写法）。
+  const [onlyTodayJoined, setOnlyTodayJoined] = useState(false);
   // wo55-120 禁言中徽标：成员 id → 徽标文案；只存复用已有
   // admin_member_moderation 查询确认禁言中的成员（不新查表、不新 RPC）。
   const [mutedById, setMutedById] = useState<Record<string, string>>({});
@@ -281,11 +309,23 @@ export default function AdminAccountManagement({
     return counts;
   }, [rows]);
 
+  // wo55-170 今日注册人数（Asia/Shanghai 当天，created_at 口径）。
+  const todayJoinedCount = useMemo(() => {
+    const todayKey = shanghaiDateKey(new Date());
+    return rows.filter(r => {
+      const created = Date.parse(r.created_at);
+      return Number.isFinite(created) && shanghaiDateKey(new Date(created)) === todayKey;
+    }).length;
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     // wo55-116 起止日期按 created_at 比较（只比较日期部分，含起止当天）。
     const fromTime = joinedFrom ? Date.parse(joinedFrom + 'T00:00:00') : NaN;
     const toTime = joinedTo ? Date.parse(joinedTo + 'T23:59:59') : NaN;
+    // wo55-170 今日注册按 Asia/Shanghai 当天比较（与上面起止日期互斥，
+    // 打开开关时起止日期已清空，见下方开关 onClick）。
+    const todayKey = shanghaiDateKey(new Date());
     const matched = rows.filter((r) => {
       if (status === 'active' && !r.joined) return false;
       if (status === 'disabled' && r.joined) return false;
@@ -300,6 +340,8 @@ export default function AdminAccountManagement({
       // wo55-135 只看重复 QQ：只留 QQ 号对应 2 个及以上成员的成员。
       if (onlyDupQq && !dupQqIds.has(r.id)) return false;
       const created = Date.parse(r.created_at);
+      // wo55-170 只看今日注册：created_at 落在 Asia/Shanghai 当天才留。
+      if (onlyTodayJoined && (!Number.isFinite(created) || shanghaiDateKey(new Date(created)) !== todayKey)) return false;
       if (Number.isFinite(fromTime) && (!Number.isFinite(created) || created < fromTime)) return false;
       if (Number.isFinite(toTime) && (!Number.isFinite(created) || created > toTime)) return false;
       if (!q) return true;
@@ -319,9 +361,9 @@ export default function AdminAccountManagement({
       if (sortBy === 'oldest') return time(a.created_at) - time(b.created_at);
       return time(b.created_at) - time(a.created_at);
     });
-  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds]);
+  }, [rows, query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, mutedById, onlyNoted, memberNotes, onlyDupQq, dupQqIds, onlyTodayJoined]);
 
-  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq]);
+  useEffect(() => { setPage(0); }, [query, status, roleFilter, platformFilter, sortBy, joinedFrom, joinedTo, muteFilter, onlyNoted, onlyDupQq, onlyTodayJoined]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -579,7 +621,7 @@ export default function AdminAccountManagement({
       return;
     }
     const exportRows = [
-      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线', '禁言状态', '备注'],
+      ['显示名称', '用户名', '角色', '账号状态', '最近使用平台', '注册时间', '最近上线', '最后活跃', '禁言状态', '备注'],
       ...accounts.map(account => [
         account.display_name || account.username,
         account.username,
@@ -588,6 +630,9 @@ export default function AdminAccountManagement({
         account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
         account.created_at,
         lastSeenAt(account) || '',
+        // wo55-171 最后活跃列：复用 lastSeenAt 口径（登录时间与在线心跳
+        // 较晚者），无记录填「从未上线」。
+        lastSeenAt(account) ? stamp(lastSeenAt(account)) : '从未上线',
         // wo55-152 导出含禁言状态与备注：禁言状态复用 wo55-120 的 mutedById
         // 徽标口径（只含禁言期内）；已查过且无禁言记「未禁言」，还没查过的
         // 成员（禁言状态只按当前页查）如实记「未核查」，不编造；备注取
@@ -631,6 +676,8 @@ export default function AdminAccountManagement({
       '最近使用平台': account.client_platform === 'mobile' ? '移动端软件' : account.client_platform === 'web' ? '网页版' : '待识别',
       '注册时间': account.created_at,
       '最近上线': lastSeenAt(account) || '',
+      // wo55-171 JSON 同口径加 last_active 字段，无记录填「从未上线」。
+      'last_active': lastSeenAt(account) || '从未上线',
     }));
     const json = JSON.stringify(records, null, 2);
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8;' }));
@@ -1052,10 +1099,20 @@ export default function AdminAccountManagement({
       <div className="admin-pro-table-filter" role="group" aria-label="入班日期范围">
         <span className="admin-pro-table-filter-label">入班日期</span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
-          <DateTimeField mode="date" value={joinedFrom} onChange={setJoinedFrom} placeholder="开始日期" clearable style={{ width: 150, margin: 0 }} />
+          <DateTimeField mode="date" value={joinedFrom} onChange={v => { setJoinedFrom(v); if (v && onlyTodayJoined) setOnlyTodayJoined(false); }} placeholder="开始日期" clearable style={{ width: 150, margin: 0 }} />
           <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12.5 }}>至</span>
-          <DateTimeField mode="date" value={joinedTo} onChange={setJoinedTo} placeholder="结束日期" clearable style={{ width: 150, margin: 0 }} />
+          <DateTimeField mode="date" value={joinedTo} onChange={v => { setJoinedTo(v); if (v && onlyTodayJoined) setOnlyTodayJoined(false); }} placeholder="结束日期" clearable style={{ width: 150, margin: 0 }} />
           {(joinedFrom || joinedTo) && <button type="button" className="mini ghost" onClick={() => { setJoinedFrom(''); setJoinedTo(''); }}>清除日期</button>}
+          {/* wo55-170 只看今日注册快捷开关：按 Asia/Shanghai 当天过滤，
+              打开时清空起止日期范围（与 wo55-116 互斥，照 wo55-165/wo55-014
+              写法）；开关旁显示今日注册计数。 */}
+          <button type="button" data-wo="wo55-170" className={['admin-pro-chip', onlyTodayJoined ? 'is-active' : ''].join(' ')}
+            aria-pressed={onlyTodayJoined}
+            onClick={() => {
+              const next = !onlyTodayJoined;
+              setOnlyTodayJoined(next);
+              if (next) { setJoinedFrom(''); setJoinedTo(''); }
+            }}>只看今日注册（{todayJoinedCount}）</button>
         </div>
       </div>
       <div className="admin-pro-actions-row">
@@ -1077,8 +1134,8 @@ export default function AdminAccountManagement({
       </div>
       {!(loading && rows.length === 0) && <p className="admin-pro-panel-note">当前 {filtered.length} 个账号 · 第 {page + 1}/{pageCount} 页。所在地区来自成员主动分享，仅超级管理员可查看；不采集 IP 定位。</p>}
       <div className="admin-pro-actions-row">
-        <button type="button" className="mini" onClick={() => void exportFilteredCsv()}>导出当前筛选 CSV</button>
-        <button type="button" className="mini ghost" onClick={() => void exportFilteredJson()}>导出当前筛选 JSON</button>
+        <button type="button" className="mini" data-wo="wo55-171" onClick={() => void exportFilteredCsv()}>导出当前筛选 CSV</button>
+        <button type="button" className="mini ghost" data-wo="wo55-171" onClick={() => void exportFilteredJson()}>导出当前筛选 JSON</button>
         {/* wo55-117 导出已选成员 CSV（常驻按钮）：无选中时禁用并提示，
             有选中时只导出选中行；导出逻辑复用已有的 exportSelectedCsv。 */}
         <button type="button" className="mini ghost" disabled={selected.size === 0} onClick={() => void exportSelectedCsv()}>
@@ -1300,6 +1357,8 @@ export default function AdminAccountManagement({
 
       <div className="admin-pro-detail-list" style={{ marginTop: 10 }}>
         <div className="admin-pro-detail-row"><span>注册时间</span><span>{stamp(r.created_at)}</span></div>
+        {/* wo55-172 入班天数：按 created_at 起算到今天的天数，纯前端展示。 */}
+        <div className="admin-pro-detail-row"><span>入班天数</span><span data-wo="wo55-172">{joinedDaysLabel(r.created_at)}</span></div>
         <div className="admin-pro-detail-row"><span>最近上线</span><span>{stamp(lastSeenAt(r))}</span></div>
         <div className="admin-pro-detail-row"><span>最近使用平台</span><span>{r.client_platform === 'mobile' ? '移动端软件' : r.client_platform === 'web' ? '网页版' : '待识别'}</span></div>
         <div className="admin-pro-detail-row"><span>所在地区</span><span>{r.location || '未分享'}</span></div>

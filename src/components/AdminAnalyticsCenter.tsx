@@ -120,6 +120,9 @@ const countItems: Array<[keyof Totals, string]> = [
  */
 export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: string) => void }) {
   const [days, setDays] = useState(30);
+  // wo55-181：趋势图区间切换（近 7 天 / 近 30 天），默认近 30 天；
+  // 只对趋势图做前端切片，不改 days（RPC 区间）与周报/环比等其他卡片口径。
+  const [trendDays, setTrendDays] = useState<7 | 30>(30);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -165,10 +168,6 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
 
   const totals = data?.totals;
   const series = data?.series ?? [];
-  const labels = useMemo(
-    () => series.map(item => new Date(item.day).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })),
-    [series],
-  );
   const contentTotals = useMemo(
     () => series.map(item => item.posts + item.comments + item.photos + item.chat_messages),
     [series],
@@ -177,6 +176,19 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
   const contentDelta = useMemo(() => deltaPctFor(contentTotals), [series]);
   const activeDelta = useMemo(() => deltaPctFor(series.map(item => item.content_active_members)), [series]);
   const recentDays = useMemo(() => series.slice(-7).reverse(), [series]);
+
+  // wo55-181：趋势图前端切片（只切趋势图；指标卡、周环比、周报、
+  // 最近 7 天明细表仍用完整 series，不动口径）。区间比当前 RPC 区间
+  // 长时 slice(-n) 取全部已有天数，不编造。
+  const trendSeries = useMemo(() => series.slice(-trendDays), [series, trendDays]);
+  const trendLabels = useMemo(
+    () => trendSeries.map(item => new Date(item.day).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })),
+    [trendSeries],
+  );
+  const trendContentTotals = useMemo(
+    () => trendSeries.map(item => item.posts + item.comments + item.photos + item.chat_messages),
+    [trendSeries],
+  );
 
   // wo55-063：累计注册成员曲线（不新增后端字段）。区间末日 = 当前注册总数，
   // 往前按每日新增倒推；区间开始前的注册数不拆日，只进基数。
@@ -190,6 +202,9 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     }
     return out;
   }, [series, totals]);
+
+  // wo55-181：累计注册曲线的趋势图切片（与 trendSeries 同区间取尾段）。
+  const trendCumulative = useMemo(() => cumulativeMembers.slice(-trendDays), [cumulativeMembers, trendDays]);
 
   // wo55-144 审核量异常波动提醒：最近 1 天举报+反馈数，对比前 7 天日均
   // （不含今天）；超过 2 倍才提醒，低于平时无需提醒。series 不足 8 天或
@@ -478,6 +493,37 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     setMsg(`已导出成员增长 CSV（近 ${data?.days ?? series.length} 天，共 ${series.length} 天明细）。`);
   }
 
+  // wo55-182：导出留存 CSV（浏览器本地生成，照 wo55-064 的写法）。
+  // 列：注册周、注册人数、近 7 天活跃占比、近 30 天活跃占比；占比取
+  // wo55-161 已算好的 rate7/rate30（与表内一致），不另算口径。
+  // 无留存数据时不导出并提示（按钮同时禁用，见下方留存简表区）。
+  function exportRetentionCsv() {
+    if (!retentionCohorts || retentionCohorts.cohorts.length === 0) {
+      setMsg('暂无留存数据可导出。');
+      return;
+    }
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['注册周', '注册人数', '近 7 天活跃占比', '近 30 天活跃占比'].map(csvCell).join(','),
+      ...retentionCohorts.cohorts.map(cohort => [
+        cohort.weekStart,
+        String(cohort.total),
+        `${cohort.rate7.toFixed(1)}%`,
+        `${cohort.rate30.toFixed(1)}%`,
+      ].map(csvCell).join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `成员留存-${retentionCohorts.cohorts[retentionCohorts.cohorts.length - 1].weekStart}_${retentionCohorts.cohorts[0].weekStart}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg(`已导出留存 CSV（共 ${retentionCohorts.cohorts.length} 个注册周）。`);
+  }
+
   // wo55-127 数据看板导出 JSON：只导出前端已加载的统计数据（totals + series +
   // 活跃度汇总），不新调 RPC。weeklyReport 不在这里导出，它有自己的 .md 下载。
   function exportDashboardJson() {
@@ -744,6 +790,15 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                     pageSize={8}
                     emptyText="暂无留存数据"
                   />
+                  {/* wo55-182：导出留存 CSV（注册周、注册人数、近 7 天/近 30 天活跃占比）；
+                      无留存数据时按钮禁用并提示。 */}
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                    <button className="mini ghost" type="button" data-wo="wo55-182"
+                      disabled={retentionCohorts.cohorts.length === 0} onClick={exportRetentionCsv}
+                      title={retentionCohorts.cohorts.length ? '导出留存简表为 CSV' : '暂无留存数据可导出'}>
+                      导出留存 CSV
+                    </button>
+                  </div>
                   {retentionCohorts.missingCreated > 0 && (
                     <p className="admin-pro-panel-sub" style={{ margin: '8px 0 0' }}>另有 {retentionCohorts.missingCreated} 人无注册日期，未计入分组。</p>
                   )}
@@ -760,17 +815,28 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             </section>
           )}
 
+          {/* wo55-181：趋势图区间切换（近 7 天 / 近 30 天）。只切下方四张趋势图
+              （内容活动、审核、累计注册、内容增长）的前端切片；指标卡、周环比、
+              周报、最近 7 天明细表的口径不动。 */}
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">每日内容活动趋势</h3>
             <p className="admin-pro-panel-sub">按每日创建时间统计。已删除的动态和评论不计入；聊天仅统计消息数量，不读取消息正文。</p>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0' }} role="group" aria-label="趋势图区间" data-wo="wo55-181">
+              {([7, 30] as const).map(value => (
+                <button key={value} type="button" className={'admin-pro-chip' + (trendDays === value ? ' is-active' : '')} aria-pressed={trendDays === value} onClick={() => setTrendDays(value)}>
+                  近 {value} 天
+                </button>
+              ))}
+              <span style={{ fontSize: 12, color: '#7a6a55', alignSelf: 'center' }}>只切趋势图，其他卡片口径不动</span>
+            </div>
             <AreaChart
-              labels={labels}
+              labels={trendLabels}
               ariaLabel="每日动态、评论、照片和聊天消息趋势"
               series={[
-                { key: 'posts', label: '动态', color: CHART_COLORS[0], values: series.map(item => item.posts) },
-                { key: 'comments', label: '评论', color: CHART_COLORS[3], values: series.map(item => item.comments) },
-                { key: 'photos', label: '照片', color: CHART_COLORS[1], values: series.map(item => item.photos) },
-                { key: 'chat_messages', label: '聊天消息', color: CHART_COLORS[2], values: series.map(item => item.chat_messages) },
+                { key: 'posts', label: '动态', color: CHART_COLORS[0], values: trendSeries.map(item => item.posts) },
+                { key: 'comments', label: '评论', color: CHART_COLORS[3], values: trendSeries.map(item => item.comments) },
+                { key: 'photos', label: '照片', color: CHART_COLORS[1], values: trendSeries.map(item => item.photos) },
+                { key: 'chat_messages', label: '聊天消息', color: CHART_COLORS[2], values: trendSeries.map(item => item.chat_messages) },
               ]}
             />
           </section>
@@ -779,11 +845,11 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             <h3 className="admin-pro-panel-title">每日审核趋势</h3>
             <p className="admin-pro-panel-sub">按每日创建时间统计举报与反馈的提交数。只计数量，不展示举报/反馈内容与提交人。</p>
             <AreaChart
-              labels={labels}
+              labels={trendLabels}
               ariaLabel="每日举报与反馈提交数趋势"
               series={[
-                { key: 'reports', label: '举报', color: CHART_COLORS[3], values: series.map(item => item.reports ?? 0) },
-                { key: 'feedbacks', label: '反馈', color: CHART_COLORS[2], values: series.map(item => item.feedbacks ?? 0) },
+                { key: 'reports', label: '举报', color: CHART_COLORS[3], values: trendSeries.map(item => item.reports ?? 0) },
+                { key: 'feedbacks', label: '反馈', color: CHART_COLORS[2], values: trendSeries.map(item => item.feedbacks ?? 0) },
               ]}
             />
           </section>
@@ -792,10 +858,10 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
             <h3 className="admin-pro-panel-title">注册成员累计趋势</h3>
             <p className="admin-pro-panel-sub">按当日累计注册成员。区间末日等于当前注册总数，往前按每日新增倒推；区间开始前的注册数只进基数，不拆日。</p>
             <AreaChart
-              labels={labels}
+              labels={trendLabels}
               ariaLabel="累计注册成员趋势"
               series={[
-                { key: 'members', label: '累计注册成员', color: CHART_COLORS[1], values: cumulativeMembers },
+                { key: 'members', label: '累计注册成员', color: CHART_COLORS[1], values: trendCumulative },
               ]}
             />
           </section>
@@ -803,7 +869,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
           <section className="admin-pro-panel">
             <h3 className="admin-pro-panel-title">内容增长</h3>
             <p className="admin-pro-panel-sub">每日内容活动总量（动态 + 评论 + 照片 + 聊天消息）。</p>
-            <BarChart labels={labels} values={contentTotals} ariaLabel="每日内容活动总量柱状图" />
+            <BarChart labels={trendLabels} values={trendContentTotals} ariaLabel="每日内容活动总量柱状图" />
           </section>
 
           <div className="admin-pro-panel-grid">

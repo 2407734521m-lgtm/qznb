@@ -11,7 +11,9 @@ repository root, i.e. the parent of this script's directory).
 What it scans
 --------------
 Every .tsx/.ts file under the input dirs. String literals and template
-literals are collected (``${...}`` interpolations are blanked out), and a
+literals are collected; string literals inside ``${...}`` interpolations
+are collected recursively as their own literals (at runtime they become
+part of the class list, e.g. ``${cond ? '-right-px' : 'right-0'}``), and a
 literal is treated as a class list only when every whitespace-separated
 token looks like a Tailwind utility. This deliberately covers more than
 bare ``className="..."`` attributes: upstream stores most of its class
@@ -250,11 +252,63 @@ def token_plausible(token):
 # Literal extraction
 # ---------------------------------------------------------------------------
 
+def _string_end(text, i):
+    """Return the index just past the closing quote of the string at `i`.
+
+    Backtick strings may contain nested ``${...}`` interpolations; those
+    are skipped as balanced brace groups so a '}' inside one never ends
+    an enclosing interpolation early.
+    """
+    q, n = text[i], len(text)
+    i += 1
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if q == "`" and text[i:i + 2] == "${":
+            i = _interp_end(text, i + 2)
+            continue
+        if c == q:
+            return i + 1
+        if q != "`" and c == "\n":
+            return i
+        i += 1
+    return i
+
+
+def _interp_end(text, i):
+    """Return the index just past the '}' matching the '${' at ``i - 2``.
+
+    Quoted strings inside the interpolation are skipped whole, so
+    braces inside them (e.g. in a nested template literal) do not
+    disturb the brace depth count.
+    """
+    depth, n = 1, len(text)
+    while i < n and depth:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c in "\"'`":
+            i = _string_end(text, i)
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+        i += 1
+    return i
+
+
 def extract_literals(text):
     """Yield the contents of every string/template literal in `text`.
 
     ``//`` and ``/* */`` comments are skipped (outside strings only);
-    ``${...}`` interpolations inside template literals are blanked out.
+    ``${...}`` interpolations inside template literals are scanned
+    recursively: any string literal inside an interpolation (e.g. the
+    branches of ``${cond ? '-right-px' : 'right-0'}``) is yielded as its
+    own literal, because at runtime it becomes part of the class list.
     """
     out, i, n = [], 0, len(text)
     while i < n:
@@ -276,14 +330,14 @@ def extract_literals(text):
                     j += 2
                     continue
                 if q == "`" and text[j:j + 2] == "${":
-                    depth, j = 1, j + 2
-                    while j < n and depth:
-                        if text[j] == "{":
-                            depth += 1
-                        elif text[j] == "}":
-                            depth -= 1
-                        j += 1
+                    end = _interp_end(text, j + 2)
+                    # String literals inside the interpolation are
+                    # class-list fragments at runtime; collect them
+                    # separately so a non-class string there cannot
+                    # poison the surrounding literal's plausibility.
+                    out.extend(extract_literals(text[j + 2:end - 1]))
                     buf.append(" ")
+                    j = end
                     continue
                 if text[j] == q:
                     break
@@ -1271,10 +1325,15 @@ def apply_variant(variant, sel, media):
 
     # Arbitrary variants containing &: the template is the selector with
     # & standing for the element itself ('_' is Tailwind's space).
+    # This includes [:where(&)]: the upstream Tailwind output for e.g.
+    # [:where(&)]:text-white is :where(.<escaped full token>), i.e. the
+    # variant wraps the element's own selector. Do NOT short-circuit it
+    # to the bare selector: the :where() wrapper is what Tailwind emits,
+    # and it is also what keeps this rule at zero specificity (matching
+    # upstream), so it cannot outrank a same-property rule that the
+    # element's other classes (e.g. a demo tint) set.
     if variant.startswith("[") and "&" in variant:
         template = variant[1:-1].replace("_", " ")
-        if template == ":where(&)":
-            return sel, media  # self-selector; keeps variant ordering
         return template.replace("&", sel), media
     if re.fullmatch(r"\[@media\((.+)\)\]", variant):
         inner = re.sub(r":(?=\S)", ": ",

@@ -184,7 +184,13 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 back.fillRect(x - 2, h / 2 - 1.5, 4, 4)
               }
             },
-            refract: 22 * OPTICS,
+            // No rim bend: the lens bends the painted text's light onto the
+            // capsule's top/bottom rims, where it shows as a ghost echo of the
+            // glyph (a second "新" peeking over the badge's bottom edge). The
+            // badge is only 22px tall, so the text sits ~5px from the rim and
+            // any bend reaches it. Tint, blur and rim light keep the glass
+            // look; the text stays crisp and single.
+            refract: 0,
             magnify: 0.1,
             dispersion: 0.12,
             blurCenter: 0,

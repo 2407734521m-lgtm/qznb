@@ -3735,10 +3735,16 @@ function ChatInner() {
             <GlassSearch
               query={messageSearchQuery}
               onQueryChange={nextQuery => {
+                // 在 React 提交新状态前先废弃旧请求，避免旧结果抢先写回。
+                messageSearchRequestIdRef.current += 1;
                 setMessageSearchQuery(nextQuery);
                 if (nextQuery.trim()) {
                   setMessageSearchLoading(true);
                   setMessageSearchError(false);
+                } else {
+                  setMessageSearchLoading(false);
+                  setMessageSearchError(false);
+                  setMessageSearchResults([]);
                 }
               }}
               label="搜索关键词"

@@ -684,6 +684,14 @@ export default function AdminWorkspace({
         return;
       }
       if (typing || event.metaKey || event.ctrlKey) return;
+      if (event.key === '/') {
+        // 工单 #55 第 3 批 wo55-077：未在输入框打字时按 / 打开命令面板并聚焦搜索框，
+        // 与 Ctrl/⌘ K 同行为；输入框内按 / 正常输入（上面 typing 守卫已放行）。
+        event.preventDefault();
+        setQuery('');
+        setPaletteOpen(true);
+        return;
+      }
       if (event.altKey && /^[1-8]$/.test(event.key)) {
         const id = favoriteIds[Number(event.key) - 1];
         if (id) {
@@ -707,12 +715,15 @@ export default function AdminWorkspace({
         const destinations: Record<string, string> = {
           o: 'overview',
           p: 'opsStudio',
+          d: 'analytics',
           a: 'accounts',
           r: 'reviewCenter',
           f: 'feedback',
           l: 'logs',
           s: 'settings',
           c: 'communication',
+          n: 'notifications',
+          b: 'broadcast',
         };
         const id = destinations[key];
         if (id) {
@@ -840,8 +851,25 @@ export default function AdminWorkspace({
       },
       {
         id: 'action-shortcuts', label: '快捷键说明', group: '快捷动作',
-        description: 'Ctrl/⌘ K 搜索；? 打开说明；g 后接 o/p/a/r/f/l/s/c 跳页；Alt+1–8 打开常用功能',
+        description: 'Ctrl/⌘ K 或 / 搜索；? 打开说明；g 后接 o/p/d/a/r/f/l/s/c/n/b 跳页；Alt+1–8 打开常用功能',
         run: () => setQuery('快捷键'),
+      },
+      // 工单 #55 第 3 批 wo55-079：命令面板直达动作，均复用 choose(tabId) 切页并关闭面板、清空搜索词。
+      {
+        id: 'action-goto-todo', label: '跳转待办聚合', group: '快捷动作', description: '打开审核中心，集中处理全部待办队列',
+        run: () => choose('reviewCenter'),
+      },
+      {
+        id: 'action-goto-analytics', label: '跳转数据分析', group: '快捷动作', description: '打开数据分析，看趋势和增长',
+        run: () => choose('analytics'),
+      },
+      {
+        id: 'action-goto-logs', label: '跳转操作日志', group: '快捷动作', description: '打开操作日志，审查管理操作记录',
+        run: () => choose('logs'),
+      },
+      {
+        id: 'action-goto-accounts', label: '跳转成员管理', group: '快捷动作', description: '打开账号管理，管理成员账号与角色',
+        run: () => choose('accounts'),
       },
       ...FONT_SIZES.map((size): CommandAction => ({
         id: `action-font-size-${size}`,
@@ -1170,6 +1198,10 @@ export default function AdminWorkspace({
                 onKeyDown={handleCommandKeyDown} placeholder="搜功能、拼音首字母、动作，或输入 2 字以上搜记录…" />
               <kbd>ESC</kbd>
             </div>
+            {/* 工单 #55 第 3 批 wo55-080：常驻快捷键提示，与实际行为一致。 */}
+            <p style={{ margin: 0, padding: '8px 16px 0', fontSize: 12, color: '#7a6a55' }}>
+              / 搜索 · Ctrl/⌘ K 搜索 · g 字母跳页 · Alt+数字开收藏 · ? 帮助
+            </p>
             <div className="admin-command-results">
               {commandActions.map((item, index) => (
                 <button type="button" key={item.id}
@@ -1212,7 +1244,7 @@ export default function AdminWorkspace({
                 <div className="admin-command-empty">没有找到匹配的功能、动作或记录</div>
               )}
             </div>
-            <div className="admin-command-foot"><span>↑ ↓ 选择</span><span>Enter 执行/打开</span><span>? 快捷键</span><span>Esc 关闭</span></div>
+            <div className="admin-command-foot"><span>↑ ↓ 选择</span><span>Enter 执行/打开</span><span>/ 搜索</span><span>? 快捷键</span><span>Esc 关闭</span></div>
           </section>
         </div>
       )}

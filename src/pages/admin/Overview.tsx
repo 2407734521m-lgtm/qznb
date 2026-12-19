@@ -111,6 +111,110 @@ function TodoCenter({ go }: { go: (tab: string) => void }) {
   </>;
 }
 
+/* ---------------- 异常提醒（工单 #55 第 3 批 wo55-073~076） ---------------- */
+// 三行各自独立取数、独立失败兜底，取数失败的行只显示“暂无数据”，不编造数字：
+// - 举报激增：reports 表按 created_at 直接计数（与待办中心同一张表、同一口径），
+//   近 24 小时 vs 前 24 小时；激增 = 近 24 小时 ≥ 前 24 小时 2 倍且绝对增量 ≥ 3。
+// - 登录失败：复用 admin_security_overview 的 auth_failures_24h（与系统中心同一 RPC）；
+//   该 RPC 只授超管，内容管理员调会报 42501，此时该行显示“暂无数据”——
+//   admin_audit_logs 里没有可核实的登录失败计数口径（只有 admin_login_success），不编造兜底。
+// - 待审积压：复用总览已加载的 admin_todo_counts（reports pending + feedbacks open
+//   + admin_private.sensitive_action_requests pending，与审核中心汇总行同一口径）；
+//   总数 ≥ 20 为积压。
+type AnomalyData = {
+  reportsLast24h: number | null;
+  reportsPrev24h: number | null;
+  loginFailures24h: number | null;
+};
+function AnomalyAlertsCard({ go, todo }: { go: (tab: string) => void; todo: Record<string, number> | null }) {
+  const reduce = useReducedMotion();
+  const [data, setData] = useState<AnomalyData | null>(null);
+
+  async function load() {
+    const now = Date.now();
+    const since24h = new Date(now - 24 * 3600 * 1000).toISOString();
+    const since48h = new Date(now - 48 * 3600 * 1000).toISOString();
+    const [last, prev, security] = await Promise.all([
+      supabase.from('reports').select('id', { count: 'exact', head: true }).gte('created_at', since24h),
+      supabase.from('reports').select('id', { count: 'exact', head: true }).gte('created_at', since48h).lt('created_at', since24h),
+      supabase.rpc('admin_security_overview'),
+    ]);
+    const securityData = (security.data ?? null) as { login?: { auth_failures_24h?: number } } | null;
+    setData({
+      reportsLast24h: last.error ? null : (last.count ?? 0),
+      reportsPrev24h: prev.error ? null : (prev.count ?? 0),
+      loginFailures24h: typeof securityData?.login?.auth_failures_24h === 'number'
+        ? securityData.login.auth_failures_24h : null,
+    });
+  }
+  useEffect(() => { void load(); }, []);
+
+  const hasReports = data !== null && data.reportsLast24h !== null && data.reportsPrev24h !== null;
+  const reportsSurge = hasReports
+    && (data as AnomalyData).reportsLast24h as number >= ((data as AnomalyData).reportsPrev24h as number) * 2
+    && ((data as AnomalyData).reportsLast24h as number) - ((data as AnomalyData).reportsPrev24h as number) >= 3;
+  const loginKnown = data !== null && data.loginFailures24h !== null;
+  const loginHigh = loginKnown && (data as AnomalyData).loginFailures24h as number >= 10;
+  const backlog = todo === null
+    ? null
+    : (todo.reports ?? 0) + (todo.feedbacks ?? 0) + (todo.approvals ?? 0);
+  const backlogHigh = backlog !== null && backlog >= 20;
+  const hasAnomaly = reportsSurge || loginHigh || backlogHigh;
+  const allKnown = hasReports && loginKnown && backlog !== null;
+
+  const rows: { key: string; label: string; detail: string; anomalous: boolean; badge: string; tab: string }[] = [
+    {
+      key: 'reports', label: '举报激增',
+      detail: hasReports
+        ? `近 24 小时 ${(data as AnomalyData).reportsLast24h} 条 · 前 24 小时 ${(data as AnomalyData).reportsPrev24h} 条`
+        : '暂无数据',
+      anomalous: reportsSurge, badge: reportsSurge ? '激增' : '正常', tab: 'reviewCenter',
+    },
+    {
+      key: 'login', label: '登录失败',
+      detail: loginKnown ? `近 24 小时 ${(data as AnomalyData).loginFailures24h} 次` : '暂无数据',
+      anomalous: loginHigh, badge: loginHigh ? '偏高' : '正常', tab: 'security',
+    },
+    {
+      key: 'backlog', label: '待审积压',
+      detail: backlog !== null
+        ? `举报 ${todo?.reports ?? 0} + 反馈 ${todo?.feedbacks ?? 0} + 审批 ${todo?.approvals ?? 0}，共 ${backlog} 条`
+        : '暂无数据',
+      anomalous: backlogHigh, badge: backlogHigh ? '积压' : '正常', tab: 'reviewCenter',
+    },
+  ];
+
+  return <motion.section className="admin-pro-panel" aria-label="异常提醒" {...riseProps(reduce, 0.33)}>
+    <div className="admin-pro-panel-head">
+      <div><h3 className="admin-pro-panel-title">异常提醒</h3><p className="admin-pro-panel-sub">近 24 小时举报、登录失败与待审积压监测</p></div>
+      <button className="mini ghost" type="button" onClick={() => void load()}>刷新</button>
+    </div>
+    {data === null && <p className="admin-pro-empty">正在统计…</p>}
+    {data !== null && (
+      <>
+        <div className="admin-pro-list">
+          {rows.map(row => (
+            <div key={row.key} className="admin-pro-list-row" style={{ gap: 8 }}>
+              <strong style={{ flexShrink: 0 }}>{row.label}</strong>
+              <span style={{ flex: 1, color: '#7a6a55', fontSize: 13 }}>{row.detail}</span>
+              <span className={['admin-pro-status-pill', row.anomalous ? 'is-error' : 'is-healthy'].join(' ')}>{row.badge}</span>
+              {row.anomalous && (
+                <button className="mini ghost" type="button" onClick={() => go(row.tab)}>去处理</button>
+              )}
+            </div>
+          ))}
+        </div>
+        {allKnown && !hasAnomaly && (
+          <p className="admin-pro-panel-note" style={{ marginTop: 8 }}>近 24 小时无异常</p>
+        )}
+      </>
+    )}
+    <p className="admin-pro-panel-note" style={{ marginTop: 8 }}>
+      阈值口径：举报近 24 小时 ≥ 前 24 小时 2 倍且增加 ≥ 3 条为激增；登录失败 24 小时 ≥ 10 次为偏高；待审积压 ≥ 20 条为积压。
+    </p>
+  </motion.section>;
+}
+
 /* ---------------- 客户端构成（总览底部卡） ---------------- */
 // 数据来自 admin_client_stats RPC：按 member_presence 每位成员最近一次上报的 client 聚合，
 // 只给管理员看计数与版本分布，不展示成员身份。
@@ -719,6 +823,8 @@ export default function Overview({ setMsg, go, isSuper }: { setMsg: (s: string) 
       </div>
 
       <CrossSiteSection />
+
+      <AnomalyAlertsCard go={go} todo={todo} />
 
       <div className="admin-pro-overview-trio">
         <motion.section className="admin-pro-panel" aria-label="待处理任务" {...riseProps(reduce, 0.36)}>

@@ -19,6 +19,15 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new Error('Loading chunk 42 failed.'))).toBe(true);
   });
 
+  it('认出 Vite 分块 CSS/JS 预加载失败的报错（旧部署哈希已删时 __vitePreload 抛的）', () => {
+    expect(
+      isChunkLoadError(new Error('Unable to preload CSS for https://qianzhi.pw/assets/Chat-CSd6DYot.css')),
+    ).toBe(true);
+    expect(
+      isChunkLoadError(new Error('Unable to preload JS for https://qianzhi.pw/assets/Chat-xxx.js')),
+    ).toBe(true);
+  });
+
   it('业务报错不是分块错误', () => {
     expect(isChunkLoadError(new Error('Network Error'))).toBe(false);
     expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(false);
@@ -68,6 +77,16 @@ describe('loadWithChunkRetry（带假 window，测自动刷新防抖）', () => 
   it('两次都取不到分块：自动硬刷新一次并抛错', async () => {
     const importFn = vi.fn().mockRejectedValue(chunkError());
     await expect(loadWithChunkRetry(importFn)).rejects.toThrow('Failed to fetch dynamically imported module');
+    expect(importFn).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(store.get(CHUNK_RELOAD_KEY)).toBeTruthy();
+  });
+
+  it('CSS 预加载失败两次：同样自动硬刷新一次并抛错', async () => {
+    const cssError = () =>
+      new Error('Unable to preload CSS for https://qianzhi.pw/assets/Chat-CSd6DYot.css');
+    const importFn = vi.fn().mockRejectedValue(cssError());
+    await expect(loadWithChunkRetry(importFn)).rejects.toThrow('Unable to preload CSS');
     expect(importFn).toHaveBeenCalledTimes(2);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(store.get(CHUNK_RELOAD_KEY)).toBeTruthy();

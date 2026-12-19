@@ -23,7 +23,11 @@ export const CHUNK_RELOAD_KEY = 'qz_chunk_reload_at';
 const RELOAD_GUARD_MS = 60_000;
 
 // 分块加载失败的报错特征：Vite 动态 import 404 时的固定文案（含各浏览器
-// 变体与 webpack 风格的 ChunkLoadError）。只认这些，不认业务报错。
+// 变体与 webpack 风格的 ChunkLoadError），以及 Vite __vitePreload 在分块
+// CSS/JS 预加载取不到时抛的 "Unable to preload CSS/JS for …"——后者与 JS
+// 分块 404 是同一类旧部署/网络问题：新部署后旧哈希分块被删，浏览器拿着
+// 旧入口来取就 404；之前漏认它，CSS 预加载失败直接走到"页面出错了"，
+// 没有重试、没有自动刷新。只认这些，不认业务报错。
 export function isChunkLoadError(error: unknown): boolean {
   const message =
     error instanceof Error
@@ -31,7 +35,7 @@ export function isChunkLoadError(error: unknown): boolean {
       : typeof error === 'string'
         ? error
         : '';
-  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk \d+ failed|ChunkLoadError/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk \d+ failed|ChunkLoadError|Unable to preload (CSS|JS) for/i.test(
     message,
   );
 }

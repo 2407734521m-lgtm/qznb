@@ -1,5 +1,5 @@
 import { adminErrorMessage } from '../lib/errorMessage';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import DateTimeField from './DateTimeField';
 
@@ -58,6 +58,11 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   // wo55-213 歌名搜索（服务端 ilike('song_name')），复用成员搜索的应用模式。
   const [songQuery, setSongQuery] = useState('');
   const [songApplied, setSongApplied] = useState('');
+  // wo55-274：下载记录按设备筛选（device_label 分组 chips，附条数；与状态
+  // 筛选/日期范围/成员与歌名搜索叠加，走服务端筛选；device_label 为空或
+  // 缺失的归为「未知设备」，内部键 '__unknown__'）。
+  const [deviceFilter, setDeviceFilter] = useState('all');
+  const [deviceCounts, setDeviceCounts] = useState<Record<string, number>>({});
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({ all: 0, success: 0, failed: 0, unavailable: 0 });
@@ -70,16 +75,23 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
   const aliveRef = useRef(true);
 
   // 服务端筛选：状态 / 日期范围 / 成员名（site_username 模糊匹配）。
-  const buildQuery = useCallback((status: string, head = false) => {
-    let query = supabase.from('music_download_logs').select(head ? 'id' : COLUMNS, { count: 'exact', head });
+  // wo55-274：再按设备筛选（device_label 精确匹配；未知设备 = device_label
+  // 为空或缺失）。cols 供设备分组统计复用同一筛选口径（不含设备筛选本身，
+  // 见下方 skipDevice）。
+  const buildQuery = useCallback((status: string, head = false, cols?: string, skipDevice = false) => {
+    let query = supabase.from('music_download_logs').select(cols ?? (head ? 'id' : COLUMNS), { count: 'exact', head });
     if (status !== 'all') query = query.eq('status', status);
     if (dateFrom) query = query.gte('created_at', new Date(dateFrom + 'T00:00:00').toISOString());
     if (dateTo) query = query.lte('created_at', new Date(dateTo + 'T23:59:59').toISOString());
     if (memberApplied.trim()) query = query.ilike('site_username', '%' + memberApplied.trim().replace(/[%_]/g, '') + '%');
     // wo55-213 歌名走服务端 ilike('song_name')。
     if (songApplied.trim()) query = query.ilike('song_name', '%' + songApplied.trim().replace(/[%_]/g, '') + '%');
+    if (!skipDevice && deviceFilter !== 'all') {
+      if (deviceFilter === '__unknown__') query = query.or('device_label.is.null,device_label.eq.');
+      else query = query.eq('device_label', deviceFilter);
+    }
     return query;
-  }, [dateFrom, dateTo, memberApplied, songApplied]);
+  }, [dateFrom, dateTo, memberApplied, songApplied, deviceFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,6 +118,16 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
       nextCounts[key] = countResults[index].count ?? 0;
     });
     setCounts(nextCounts);
+    // wo55-274：设备分组条数（同一状态/日期/成员/歌名筛选口径下，不含设备
+    // 筛选本身；只取前 1000 条的 device_label 分组统计，见下方提示）。
+    const { data: devData } = await buildQuery(filter, false, 'device_label', true).limit(1000);
+    if (!aliveRef.current) return;
+    const nextDeviceCounts: Record<string, number> = {};
+    ((devData ?? []) as { device_label?: string | null }[]).forEach(r => {
+      const key = r.device_label && r.device_label.trim() ? r.device_label : '__unknown__';
+      nextDeviceCounts[key] = (nextDeviceCounts[key] ?? 0) + 1;
+    });
+    setDeviceCounts(nextDeviceCounts);
     setLoading(false);
   }, [buildQuery, filter, page]);
 
@@ -135,6 +157,12 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
 
   function changeFilter(next: string) {
     setFilter(next);
+    setPage(0);
+  }
+
+  // wo55-274：切设备筛选时回到第 1 页。
+  function changeDevice(next: string) {
+    setDeviceFilter(next);
     setPage(0);
   }
 
@@ -184,6 +212,16 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  // wo55-274：设备 chips 选项（按条数降序）；当前选中的设备即使在其他筛选
+  // 下暂无记录也保留在选项里，避免筛选中途选项消失。全部设备的条数取各
+  // 设备分组之和（前 1000 条内统计，见下方提示）。
+  const deviceOptions = useMemo(() => {
+    const keys = Object.keys(deviceCounts);
+    if (deviceFilter !== 'all' && !keys.includes(deviceFilter)) keys.push(deviceFilter);
+    return keys.sort((a, b) => (deviceCounts[b] ?? 0) - (deviceCounts[a] ?? 0));
+  }, [deviceCounts, deviceFilter]);
+  const deviceAllCount = useMemo(() => Object.values(deviceCounts).reduce((sum, n) => sum + n, 0), [deviceCounts]);
+
   return (
     <div>
       <div className="admin-pro-panel">
@@ -202,6 +240,29 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
             </button>
           ))}
         </div>
+        {/* wo55-274：下载记录按设备筛选 chips（全部 + 各设备，附条数；与状态/日期/搜索叠加）。 */}
+        <div data-wo="wo55-274" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }} role="group" aria-label="按设备筛选下载记录">
+          <button
+            type="button"
+            aria-pressed={deviceFilter === 'all'}
+            onClick={() => changeDevice('all')}
+            className={'admin-pro-chip' + (deviceFilter === 'all' ? ' is-active' : '')}
+          >
+            全部设备（{deviceAllCount}）
+          </button>
+          {deviceOptions.map(key => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={deviceFilter === key}
+              onClick={() => changeDevice(key)}
+              className={'admin-pro-chip' + (deviceFilter === key ? ' is-active' : '')}
+            >
+              {key === '__unknown__' ? '未知设备' : key}（{deviceCounts[key] ?? 0}）
+            </button>
+          ))}
+        </div>
+        {total > 1000 && <p className="admin-pro-panel-sub" style={{ margin: '6px 0 0' }}>设备条数按当前筛选的前 1000 条统计；总数超过 1000 条时可能不完整。</p>}
         <div className="opsx-filter-row">
           <div className="opsx-field">
             <label className="admin-pro-panel-sub" style={{ display: 'block', marginBottom: 4 }}>开始日期</label>
@@ -236,7 +297,7 @@ export default function AdminMusicDownloads({ setMsg }: { setMsg?: (s: string) =
         <div className="opsx-filter-row">
           <button type="button" className="mini" onClick={applyMemberSearch}>搜索成员</button>
           <button type="button" className="mini" onClick={applySongSearch}>搜索歌名</button>
-          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setSongQuery(''); setSongApplied(''); setDateFrom(''); setDateTo(''); setPage(0); }}>清除筛选</button>
+          <button type="button" className="mini ghost" onClick={() => { setMemberQuery(''); setMemberApplied(''); setSongQuery(''); setSongApplied(''); setDateFrom(''); setDateTo(''); setDeviceFilter('all'); setPage(0); }}>清除筛选</button>
           <button type="button" className="mini ghost" onClick={() => { setMsg && setMsg(''); void load(); }}>刷新</button>
           <button type="button" className="mini ghost" disabled={exporting} onClick={() => void exportCsv()}>
             {exporting ? '导出中…' : '导出 CSV'}

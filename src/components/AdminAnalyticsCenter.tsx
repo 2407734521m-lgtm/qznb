@@ -260,6 +260,8 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       active30d: seen.filter(member => isActiveWithin(member, 30)).length,
       dormantCount: dormant.length,
       dormantTop: dormant.slice(0, 10),
+      // wo55-262 通知沉寂成员用全量沉寂名单（不只榜上前 10 名）。
+      dormantAll: dormant,
       topActive,
     };
   }, [activity]);
@@ -338,6 +340,7 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
     () => series.map(item => (item.reports ?? 0) + (item.feedbacks ?? 0)),
     [series],
   );
+
   function goToReviewCenter() {
     try {
       const url = new URL(window.location.href);
@@ -360,6 +363,67 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
       window.dispatchEvent(new PopStateEvent('popstate'));
       window.scrollTo({ top: 0 });
     } catch { /* URL 写入失败不影响当前页 */ }
+  }
+
+  // wo55-262 沉寂成员提醒加「发通知」按钮：复用 wo55-133 的 handoff 机制——
+  // 把沉寂成员 id 写进本机键 qznb-admin-notify-recipients，跳到通知中心
+  // 页签；通知中心挂载时读到即预填收件人并打开发送表单（只取仍在班的
+  // 成员、最多 100 位）。不发明新的跨页签通信方式；切页沿用 wo55-090
+  // 的「页签进 URL + popstate」机制。
+  function notifyDormantMembers() {
+    if (!activityStats || !activityStats.dormantAll.length) {
+      setMsg('当前没有沉寂成员（30 天未活跃，含从未活跃），无需通知。');
+      return;
+    }
+    const ids = activityStats.dormantAll.map(member => member.id);
+    try {
+      localStorage.setItem('qznb-admin-notify-recipients', JSON.stringify(ids));
+    } catch {
+      setMsg('本机存储不可用，无法把收件人带到通知中心。');
+      return;
+    }
+    setMsg(`已选 ${ids.length} 位沉寂成员，正在打开通知中心填写通知（只带入仍在班的成员）。`);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'notifications');
+      window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0 });
+    } catch {
+      setMsg(`已选 ${ids.length} 位沉寂成员收件人，请手动打开通知中心发送。`);
+    }
+  }
+
+  // wo55-268 看板活跃 Top 10 导出 CSV：复用已加载的 activityStats.topActive
+  //（wo55-089），列与榜单展示一致（排名/成员/用户名/角色/最后活跃）；
+  // 无数据时按钮禁用（按钮处）并提示，不编造；写法沿用 wo55-182 的
+  // exportRetentionCsv。
+  function exportTopActiveCsv() {
+    if (!activityStats || !activityStats.topActive.length) {
+      setMsg('暂无活跃记录可导出。');
+      return;
+    }
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      ['排名', '成员', '用户名', '角色', '最后活跃'].map(csvCell).join(','),
+      ...activityStats.topActive.map(member => [
+        String(member.rank),
+        member.display_name || member.username,
+        member.username,
+        roleLabel(member.role),
+        member.last_seen_at ? timeAgo(member.last_seen_at) : '从未活跃',
+      ].map(csvCell).join(',')),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `活跃成员Top10-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg(`已导出活跃 Top 10 CSV（共 ${activityStats.topActive.length} 名）。`);
   }
 
   // wo55-109/111：本周周报。口径：本周 = series 最后 7 天求和；上周 =
@@ -916,6 +980,16 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                   pageSize={10}
                   emptyText="暂无活跃记录"
                 />
+                {/* wo55-268 活跃 Top 10 导出 CSV：复用已加载的 topActive，
+                    列与榜单展示一致；无数据时禁用并提示。 */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  <button className="mini ghost" type="button" data-wo="wo55-268"
+                    disabled={activityStats.topActive.length === 0} onClick={exportTopActiveCsv}
+                    title={activityStats.topActive.length ? '导出活跃 Top 榜为 CSV' : '暂无活跃记录可导出'}>
+                    导出活跃 Top 10 CSV
+                  </button>
+                  {activityStats.topActive.length === 0 && <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', alignSelf: 'center' }}>暂无活跃记录可导出</span>}
+                </div>
               </section>
 
               <section className="admin-pro-panel">
@@ -934,6 +1008,20 @@ export default function AdminAnalyticsCenter({ setMsg }: { setMsg: (message: str
                   pageSize={10}
                   emptyText="暂无沉寂成员"
                 />
+                {/* wo55-262 沉寂成员提醒加「发通知」按钮：榜首一个按钮，带入
+                    全部沉寂成员（不只榜上前 10 名），复用 wo55-133 的 handoff
+                   （本机键 qznb-admin-notify-recipients + 跳通知中心页签）；
+                    通知中心只取仍在班的成员、最多 100 位。无沉寂成员时禁用并注明。 */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  <button className="mini ghost" type="button" data-wo="wo55-262"
+                    disabled={activityStats.dormantCount === 0} onClick={notifyDormantMembers}
+                    title={activityStats.dormantCount ? '把沉寂成员设为通知中心收件人' : '暂无沉寂成员，无需通知'}>
+                    通知沉寂成员（{activityStats.dormantCount}）
+                  </button>
+                  {activityStats.dormantCount === 0
+                    ? <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', alignSelf: 'center' }}>暂无沉寂成员，无需通知</span>
+                    : <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.65)', alignSelf: 'center' }}>点后跳到通知中心，收件人已填好；只带入仍在班的成员（最多 100 位）</span>}
+                </div>
               </section>
             </div>
           ) : null}

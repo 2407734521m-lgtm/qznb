@@ -96,6 +96,9 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
   // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项开关。
   const [appSearch, setAppSearch] = useState('');
   const [dupOnly, setDupOnly] = useState(false);
+  // wo55-273：申请列表按提交时间排序切换（默认新在前；只改展示顺序，
+  // 与现有职位/状态筛选、搜索、只看重复项叠加）。
+  const [appSortNewest, setAppSortNewest] = useState(true);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -208,14 +211,20 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
     [applications, duplicateKeys],
   );
   // wo55-209 按姓名/QQ 邮箱过滤已加载申请；wo55-210 只看重复项时只留重复投递。
+  // wo55-273：再按提交时间排序（默认新在前，切换后旧在前）。
   const visibleApplications = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
-    return applications.filter(a => {
+    const list = applications.filter(a => {
       if (q && !a.name.toLowerCase().includes(q) && !a.qq_email.toLowerCase().includes(q)) return false;
       if (dupOnly && !duplicateKeys.has(`${a.qq_email.trim().toLowerCase()}|${a.position_id}`)) return false;
       return true;
     });
-  }, [applications, appSearch, dupOnly, duplicateKeys]);
+    return [...list].sort((a, b) => {
+      const ta = new Date(a.created_at).getTime();
+      const tb = new Date(b.created_at).getTime();
+      return appSortNewest ? tb - ta : ta - tb;
+    });
+  }, [applications, appSearch, dupOnly, duplicateKeys, appSortNewest]);
 
   const fullPositions = useMemo(
     () => positions.filter(p => p.is_open && (p.approved_count + (p.holder_names ?? []).length) >= p.quota),
@@ -757,6 +766,12 @@ export default function AdminRecruit({ setMsg }: { setMsg: (s: string) => void }
             ]}
             onChange={setStatusFilter}
             buttonText={statusFilter === 'all' ? '全部状态' : STATUS_LABEL[statusFilter as 'pending' | 'approved' | 'rejected']} />
+          {/* wo55-273：申请列表按提交时间排序切换（默认新在前）。 */}
+          <button type="button" className="mini ghost" data-wo="wo55-273" aria-pressed={appSortNewest}
+            onClick={() => setAppSortNewest(v => !v)}
+            title="切换申请列表按提交时间的排序">
+            {appSortNewest ? '提交时间：新在前 ↓' : '提交时间：旧在前 ↑'}
+          </button>
           {/* wo55-209 按姓名/QQ 邮箱搜索已加载的申请。 */}
           <input
             data-wo="wo55-209"

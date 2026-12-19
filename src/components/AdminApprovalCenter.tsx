@@ -69,6 +69,9 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
   // 二次确认），批量通过不读这个值。
   const [batchRejectReason, setBatchRejectReason] = useState('');
   const [batchRejectBusy, setBatchRejectBusy] = useState(false);
+  // wo55-266：待我审批批量通过的进行中标志（与 wo55-250 批量驳回的
+  // batchRejectBusy 对应）；通过不读统一理由框，不需要理由 state。
+  const [batchApproveBusy, setBatchApproveBusy] = useState(false);
   // wo55-197：审批按提交时间排序切换：'default' 走原规则（待办按到期升
   // 序、已办按提交降序），'newest' / 'oldest' 按提交时间排；待我审批置
   // 顶（wo55-168）不受排序切换影响。
@@ -336,6 +339,45 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
     await load();
   }
 
+  // wo55-266 待我审批批量通过：照 wo55-250 批量驳回的现有实现方式（多选、
+  // 逐条调已有通过逻辑、结果汇总成功/失败数），只把驳回换成通过；只处理
+  // 勾选中「待审批且不是我发起」的申请（wo55-168 待我审批口径；本人发起
+  // 或已处理的勾选项跳过并计入汇总）；不需要统一理由框（通过不读理由，
+  // p_note 传空串）；批准会立即执行，先站内二次确认（confirmDialog，不用
+  // 原生弹窗）；逐条失败不中断整批，跑完汇总成功/失败数与失败明细，再刷新列表。
+  async function batchApprove(selectedItems: ApprovalRequest[]) {
+    if (batchApproveBusy) return;
+    const targets = selectedItems.filter(item => isActionableForMe(item));
+    const skipped = selectedItems.length - targets.length;
+    if (!targets.length) {
+      setMsg('选中的申请里没有可由你通过的待审批项（本人发起或已处理的申请不进批量通过）。');
+      return;
+    }
+    if (!(await confirmDialog(
+      `确定要批量通过选中的 ${targets.length} 项待审批申请吗？批准后将立即执行对应操作，此操作可能不可逆。`,
+      { danger: true, confirmText: '确认批量通过' },
+    ))) return;
+    setBatchApproveBusy(true);
+    let ok = 0;
+    const fails: { label: string; reason: string }[] = [];
+    for (const item of targets) {
+      const { error: decisionError } = await supabase.rpc('admin_decide_sensitive_action', {
+        p_request_id: item.id,
+        p_approve: true,
+        p_note: '',
+      });
+      if (decisionError) fails.push({ label: `${actionLabel(item)}（${item.target_name}）`, reason: adminErrorMessage(decisionError) });
+      else ok++;
+    }
+    setBatchApproveBusy(false);
+    const failText = fails.length
+      ? `\n失败明细：\n${fails.slice(0, 10).map(f => `${f.label}：${f.reason}`).join('\n')}${fails.length > 10 ? `\n另有 ${fails.length - 10} 条失败未列出。` : ''}`
+      : '';
+    setMsg(`批量通过完成：成功 ${ok} 项，失败 ${fails.length} 项。`
+      + (skipped > 0 ? `跳过 ${skipped} 项（本人发起或非待审批）。` : '') + failText);
+    await load();
+  }
+
   return (
     <div className="admin-approvals-page">
       <div className="admin-pro-stat-grid">
@@ -408,6 +450,26 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
           {handlerFilter !== '' && (
             <button type="button" className="mini ghost" onClick={() => setHandlerFilter('')}>恢复全部处理人</button>
           )}
+        </div>
+        {/* wo55-267 审批记录按处理结果分组计数 chips：全部 / 已通过 / 已驳回 /
+            待审批，附条数；复用已有状态筛选 state（filter）与状态计数
+            （statusCounts），与上方状态卡同一口径（按记录已有 status 字段）；
+            点选只改 filter，与申请人/目标类型/处理人筛选叠加生效。已过期不在
+            这组 chips 里，仍可点上方「已过期」状态卡切换。 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }} data-wo="wo55-267">
+          <span style={{ fontSize: 13, color: 'rgba(0,0,0,0.65)' }}>处理结果：</span>
+          <button type="button" className={'mini' + (filter === 'all' ? '' : ' ghost')} onClick={() => setFilter('all')}>
+            {`全部（${rows.length}）`}
+          </button>
+          <button type="button" className={'mini' + (filter === 'approved' ? '' : ' ghost')} onClick={() => setFilter('approved')}>
+            {`已通过（${statusCounts.approved}）`}
+          </button>
+          <button type="button" className={'mini' + (filter === 'rejected' ? '' : ' ghost')} onClick={() => setFilter('rejected')}>
+            {`已驳回（${statusCounts.rejected}）`}
+          </button>
+          <button type="button" className={'mini' + (filter === 'pending' ? '' : ' ghost')} onClick={() => setFilter('pending')}>
+            {`待审批（${statusCounts.pending}）`}
+          </button>
         </div>
         {/* wo55-197 审批按提交时间排序切换：默认走原规则（待办按到期升序、
             已办按提交降序），点按切到最新在前、再点最早在前、再点回默认；
@@ -492,7 +554,11 @@ export default function AdminApprovalCenter({ setMsg, me }: { setMsg: (message: 
             searchPlaceholder="搜索申请、目标、申请人、原因…"
             emptyText={handlerFilter !== '' ? '该处理人没有符合筛选的审批记录。' : applicantFilter !== '' ? '该申请人没有符合状态筛选的申请。' : actionTypeFilter !== 'all' ? '该类型下没有符合筛选的申请。' : filter === 'pending' ? '目前没有待审批申请。' : '这个状态下暂无审批记录。'}
             ariaLabel="审批申请列表"
-            batchActions={[{ label: '批量驳回', run: selected => { void batchReject(selected); } }]}
+            batchActions={[
+              // wo55-266：批量通过（与 wo55-250 批量驳回并列，勾选后出现在表格上方）。
+              { label: '批量通过', run: selected => { void batchApprove(selected); } },
+              { label: '批量驳回', run: selected => { void batchReject(selected); } },
+            ]}
           />
         )}
       </section>

@@ -450,8 +450,14 @@ export default function Member() {
         {/* 液态玻璃第一批：身份区游戏称号徽章换 GlassBadge（文案仍是 gameBadgeText 的「游戏名 · 段位」；
             GlassBadge 自身 pointer-events-none 且无 onClick，所以包一层 button 保留点按查看详情；
             段位档位色与游戏图标随旧 GameBadge 一起换掉——玻璃徽章只按自身蓝色绘制。
-            同页下方「同玩此游戏」列表里的 GameBadge（size sm）本次不动） */}
-        {effBadge && <div className="mp-badge-row"><button type="button" className="mp-badge-glass-btn" onClick={() => setGx(gx === 'game' ? null : 'game')} aria-label="查看游戏称号详情"><GlassBadge>{gameBadgeText(effBadge.game_name, effBadge.rank)}</GlassBadge></button>{ownPrivate && <span className="mp-private-note">仅自己可见</span>}</div>}
+            同页下方「同玩此游戏」列表里的 GameBadge（size sm）本次不动）
+            静止显示：GlassBadge 默认是流动文字——玻璃引擎在 canvas 里按 speed 平铺滚动文案
+            （glass-badge.tsx 的 step 累加 offset、paint 循环填字），宿主再宽也会滑出视口、
+            两端裁切；PR #1153 只压住了无 WebGL 回退层的 CSS 跑马灯，引擎跑起来时回退层是
+            visibility:hidden，管不到 canvas。成员页这处要可读不要流动：speed={0} 冻结 offset，
+            文案落在宿主内静止完整显示；dotColor="transparent" 去掉平铺分隔点，否则 x=0 那份
+            的分隔点会在胶囊左缘留 2px 白点。上游组件一字未动，只传公开 props。 */}
+        {effBadge && <div className="mp-badge-row"><button type="button" className="mp-badge-glass-btn" onClick={() => setGx(gx === 'game' ? null : 'game')} aria-label="查看游戏称号详情"><GlassBadge speed={0} dotColor="transparent">{gameBadgeText(effBadge.game_name, effBadge.rank)}</GlassBadge></button>{ownPrivate && <span className="mp-private-note">仅自己可见</span>}</div>}
         {ownStatusNote && <div className="mp-game-status-note">{ownStatusNote}</div>}
         {typeof locState?.no === 'number' && <div className="mp-stamp" aria-hidden="true">NO. {String(locState.no).padStart(2, '0')}</div>}
           </div>

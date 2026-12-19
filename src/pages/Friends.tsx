@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { confirmDialog } from '../lib/dialog';
 import ChatConversationItem from '../components/chatcn/ChatConversationItem';
 import './Friends.chatcn.css';
 import '../styles-chat-telegram.css';
+import './Friends.tg-mobile.css';
 import { showUndoToast } from '../components/SwipeToDelete';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
@@ -147,13 +148,49 @@ function GroupConversationAvatar({ size = 58 }: { size?: number }) {
   return <span className="chatcn-group-avatar" style={{ width: size, height: size }} aria-hidden="true"><svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3" /><path d="M2.5 20v-1.3a6.5 6.5 0 0 1 11.2-4.4" /><circle cx="18" cy="9" r="2.3" /><path d="M16.2 14.3a5.4 5.4 0 0 1 5.3 5.4V20h-4.2" /></svg></span>;
 }
 
+// Telegram 手机列表：字母头像按人取纯色（nazmul 列表结构思路：首字母 +
+// 纯色圆头像，颜色按人稳定取；本站自写，不搬上游代码；上游无 LICENSE，
+// 详见 THIRD_PARTY_NOTICES.md）。紫渐变是用户截图点名的「又大又紫」，
+// 只在手机列表生效，桌面保持原紫渐变（见 Friends.chatcn.css 的回落值）。
+const TG_AVATAR_COLORS = ['#2f80ed', '#27ae60', '#f2994a', '#e05d44', '#8e6cc8', '#2bb3c0', '#e26d9d'];
+function tgAvatarColor(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  return TG_AVATAR_COLORS[hash % TG_AVATAR_COLORS.length];
+}
+
+// 与 Friends.tg-mobile.css 同一断点（≤768px）：只在手机列表用纯色头像。
+function useIsMobileList(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 768px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setIsMobile(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
+
 function FriendAvatar({ person, size = 48 }: { person: Friend; size?: number }) {
   const { thumbUrl, fullUrl } = useThumbSignedUrl('avatars', person.avatar_path, '128');
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const isMobile = useIsMobileList();
   useEffect(() => { setSrc(thumbUrl ?? fullUrl); setFailed(false); }, [thumbUrl, fullUrl]);
+  const avatarStyle = {
+    width: size,
+    height: size,
+    // --im-avatar-bg 只在手机上设：Friends.chatcn.css 用 var() 接它，
+    // 未设时回落原紫渐变，桌面一字不动。
+    ...(isMobile ? { '--im-avatar-bg': tgAvatarColor(person.id) } as CSSProperties : null),
+  } as CSSProperties;
   return (
-    <div className="im-list-avatar" style={{ width: size, height: size }}>
+    <div className="im-list-avatar" style={avatarStyle}>
       <span aria-hidden="true">{(person.display_name ?? person.username ?? '?').slice(0, 1)}</span>
       {src && !failed && <img src={src} alt="" ref={el => { if (el?.complete && el.naturalWidth > 0) el.classList.add('is-loaded'); }} onLoad={event => event.currentTarget.classList.add('is-loaded')} onError={() => {
         // 小图缺图时回落原图；原图也失败才隐藏、露字母兜底。

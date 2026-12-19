@@ -685,9 +685,12 @@ body:has(.qz-island-host[data-docked="false"]:not(.is-fullscreen-suppressed)) .i
   background: linear-gradient(145deg, #5B8DEF, #7C6CE8);
   box-shadow: 0 8px 20px rgba(70,100,200,.26), inset 0 1px 0 rgba(255,255,255,.5);
 }
+/* 字母头像底色：--im-avatar-bg 只在手机列表由 FriendAvatar 按人设纯色
+   （Telegram 做法，见 Friends.tsx 的 tgAvatarColor）；未设时回落原紫渐变，
+   桌面一字不动。 */
 .im-list-avatar {
   position: relative;
-  background: linear-gradient(145deg, #5B8DEF, #7C6CE8) !important;
+  background: var(--im-avatar-bg, linear-gradient(145deg, #5B8DEF, #7C6CE8)) !important;
   color: #fff !important;
   border: 0 !important;
   font-size: 20px;

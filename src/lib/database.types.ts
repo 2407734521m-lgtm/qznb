@@ -1295,6 +1295,140 @@ export type Database = {
           },
         ]
       }
+      chat_message_mentions: {
+        Row: {
+          created_at: string
+          mentioned_profile_id: string
+          message_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          mentioned_profile_id: string
+          message_id: number
+        }
+        Update: {
+          created_at?: string
+          mentioned_profile_id?: string
+          message_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_message_mentions_mentioned_profile_id_fkey"
+            columns: ["mentioned_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_message_mentions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_room_mutes: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          id: string
+          muted_by: string | null
+          profile_id: string
+          reason: string
+          revoked_at: string | null
+          revoked_by: string | null
+          room_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          muted_by?: string | null
+          profile_id: string
+          reason: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          room_id: number
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          muted_by?: string | null
+          profile_id?: string
+          reason?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          room_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_room_mutes_muted_by_fkey"
+            columns: ["muted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_room_mutes_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_room_mutes_revoked_by_fkey"
+            columns: ["revoked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_room_mutes_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_room_reads: {
+        Row: {
+          message_id: number
+          profile_id: string
+          read_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: number
+          profile_id: string
+          read_at?: string
+        }
+        Update: {
+          message_id?: number
+          profile_id?: string
+          read_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_room_reads_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_room_reads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comments: {
         Row: {
           author_id: string
@@ -1458,10 +1592,13 @@ export type Database = {
           disappearing_mode: string
           disappearing_seconds: number | null
           disappearing_started_at: string | null
+          dissolved_at: string | null
+          dissolved_by: string | null
           group_avatar_path: string | null
           group_name: string | null
           id: number
           updated_at: string
+          visibility: string
         }
         ComputedFields: never
         Insert: {
@@ -1471,10 +1608,13 @@ export type Database = {
           disappearing_mode?: string
           disappearing_seconds?: number | null
           disappearing_started_at?: string | null
+          dissolved_at?: string | null
+          dissolved_by?: string | null
           group_avatar_path?: string | null
           group_name?: string | null
           id?: number
           updated_at?: string
+          visibility?: string
         }
         Update: {
           conversation_type?: string
@@ -1483,15 +1623,25 @@ export type Database = {
           disappearing_mode?: string
           disappearing_seconds?: number | null
           disappearing_started_at?: string | null
+          dissolved_at?: string | null
+          dissolved_by?: string | null
           group_avatar_path?: string | null
           group_name?: string | null
           id?: number
           updated_at?: string
+          visibility?: string
         }
         Relationships: [
           {
             foreignKeyName: "conversations_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_dissolved_by_fkey"
+            columns: ["dissolved_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -2513,6 +2663,8 @@ export type Database = {
           forwarded_from_name: string | null
           forwarded_from_sender_id: string | null
           id: number
+          recalled_at: string | null
+          recalled_by: string | null
           reply_to_id: number | null
           sender_id: string
         }
@@ -2528,6 +2680,8 @@ export type Database = {
           forwarded_from_name?: string | null
           forwarded_from_sender_id?: string | null
           id?: number
+          recalled_at?: string | null
+          recalled_by?: string | null
           reply_to_id?: number | null
           sender_id: string
         }
@@ -2542,6 +2696,8 @@ export type Database = {
           forwarded_from_name?: string | null
           forwarded_from_sender_id?: string | null
           id?: number
+          recalled_at?: string | null
+          recalled_by?: string | null
           reply_to_id?: number | null
           sender_id?: string
         }
@@ -2563,6 +2719,13 @@ export type Database = {
           {
             foreignKeyName: "messages_forwarded_from_sender_id_fkey"
             columns: ["forwarded_from_sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_recalled_by_fkey"
+            columns: ["recalled_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -4294,6 +4457,14 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_create_room: {
+        Args: {
+          p_group_name: string
+          p_member_ids?: string[]
+          p_visibility?: string
+        }
+        Returns: number
+      }
       admin_decide_appeal: {
         Args: { p_approve: boolean; p_id: number; p_reply?: string }
         Returns: Json
@@ -4313,6 +4484,10 @@ export type Database = {
       admin_delete_member_segment: {
         Args: { p_segment_id: string }
         Returns: boolean
+      }
+      admin_dissolve_room: {
+        Args: { p_reason: string; p_room_id: number }
+        Returns: undefined
       }
       admin_email_campaign_history: {
         Args: Record<PropertyKey, never>
@@ -4611,6 +4786,18 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      admin_list_room_messages: {
+        Args: { p_before_id?: number; p_limit?: number; p_room_id: number }
+        Returns: Json
+      }
+      admin_list_rooms: {
+        Args: {
+          p_include_dissolved?: boolean
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: Json
+      }
       admin_list_time_capsules_meta: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -4785,6 +4972,10 @@ export type Database = {
         Returns: Json
       }
       admin_resource_usage: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_restore_room: {
+        Args: { p_room_id: number }
+        Returns: undefined
+      }
       admin_retry_report_send: { Args: { p_log_id: string }; Returns: Json }
       admin_review_recruit_application: {
         Args: {
@@ -4831,6 +5022,27 @@ export type Database = {
       admin_rollback_native_app_release: {
         Args: { p_release_id: number }
         Returns: number
+      }
+      admin_room_add_member: {
+        Args: { p_member_ids: string[]; p_room_id: number }
+        Returns: number
+      }
+      admin_room_mute_member: {
+        Args: {
+          p_duration_hours?: number
+          p_reason: string
+          p_room_id: number
+          p_target_profile_id: string
+        }
+        Returns: string
+      }
+      admin_room_remove_member: {
+        Args: { p_room_id: number; p_target_profile_id: string }
+        Returns: undefined
+      }
+      admin_room_unmute_member: {
+        Args: { p_reason: string; p_room_id: number; p_target_profile_id: string }
+        Returns: undefined
       }
       admin_save_guest_access_setting: {
         Args: { p_key: string; p_value: string }
@@ -4922,6 +5134,10 @@ export type Database = {
       admin_set_report_subscription_enabled: {
         Args: { p_enabled: boolean; p_subscription_id: string }
         Returns: Json
+      }
+      admin_set_room_visibility: {
+        Args: { p_room_id: number; p_visibility: string }
+        Returns: undefined
       }
       admin_set_secondary_password: {
         Args: { p_pin: string }
@@ -5119,7 +5335,11 @@ export type Database = {
         Returns: undefined
       }
       create_group_conversation: {
-        Args: { p_group_name: string; p_member_ids: string[] }
+        Args: {
+          p_group_name: string
+          p_member_ids: string[]
+          p_visibility?: string
+        }
         Returns: number
       }
       create_invite_code: {
@@ -5192,11 +5412,13 @@ export type Database = {
         Returns: {
           conversation_id: number
           created_by: string
+          dissolved_at: string | null
           group_avatar_path: string
           group_name: string
           member_count: number
           members: Json
           my_role: string
+          visibility: string
         }[]
       }
       get_my_growth_summary: {
@@ -5236,6 +5458,15 @@ export type Database = {
           question: string
           total_votes: number
           vote_count: number
+        }[]
+      }
+      get_room_message_reads: {
+        Args: { p_message_id: number }
+        Returns: {
+          display_name: string | null
+          profile_id: string
+          read_at: string
+          username: string
         }[]
       }
       get_storage_usage: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -5310,12 +5541,20 @@ export type Database = {
       }
       invite_nickname: { Args: Record<PropertyKey, never>; Returns: string }
       is_member: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_room_muted: {
+        Args: { p_room_id: number }
+        Returns: boolean
+      }
       is_username_login_device: {
         Args: { p_token_hash: string; p_username: string }
         Returns: boolean
       }
       join_class: { Args: { code: string }; Returns: boolean }
       join_with_code: { Args: { code: string }; Returns: string }
+      join_public_room: {
+        Args: { p_room_id: number }
+        Returns: undefined
+      }
       leave_group_conversation: {
         Args: { p_conversation_id: number }
         Returns: undefined
@@ -5331,6 +5570,16 @@ export type Database = {
       list_orphan_files: {
         Args: { p_bucket: string; p_limit?: number; p_offset?: number }
         Returns: Json
+      }
+      list_public_rooms: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          group_name: string
+          last_message_at: string | null
+          member_count: number
+          room_id: number
+        }[]
       }
       list_storage_files: {
         Args: {
@@ -5449,6 +5698,10 @@ export type Database = {
       }
       mark_conversation_read: {
         Args: { p_conversation_id: number; p_send_receipt?: boolean }
+        Returns: number
+      }
+      mark_room_message_read: {
+        Args: { p_message_id: number }
         Returns: number
       }
       match_member_segment: { Args: { p_rules: Json }; Returns: Json }
@@ -5612,6 +5865,7 @@ export type Database = {
         Returns: {
           conversation_created_at: string
           conversation_id: number
+          dissolved_at: string | null
           group_avatar_path: string
           group_name: string
           last_message_at: string
@@ -5623,6 +5877,7 @@ export type Database = {
           muted: boolean
           pinned_at: string | null
           unread_count: number
+          visibility: string
         }[]
       }
       my_hidden_conversations: {
@@ -5742,6 +5997,10 @@ export type Database = {
         Args: { p_bucket: string; p_new_path: string; p_old_path: string }
         Returns: Json
       }
+      recall_room_message: {
+        Args: { p_message_id: number; p_reason?: string }
+        Returns: undefined
+      }
       record_auth_login_failure: {
         Args: { p_failure_class: string; p_method: string }
         Returns: undefined
@@ -5857,6 +6116,10 @@ export type Database = {
         }[]
       }
       send_friend_request: { Args: { target: string }; Returns: string }
+      send_room_message: {
+        Args: { p_body: string; p_reply_to_id?: number; p_room_id: number }
+        Returns: number
+      }
       set_chat_background: {
         Args: { p_background: string; p_conversation_id: number }
         Returns: undefined

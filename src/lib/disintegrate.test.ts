@@ -234,11 +234,27 @@ describe('disintegrateElement 提交时序（点删即真删）', () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['commit', 'resolved']);
   });
+
+  it('detach 与粒子收尾打 console 标记（复验以 console 为准）', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    stubWebGL2Available();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    await disintegrateElement(el, { onCommit: vi.fn() });
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/\[disintegrate\] detach at \+\d+ms/));
+    expect(info).toHaveBeenCalledWith(
+      expect.stringMatching(/\[disintegrate\] particle effect finished, canvas mounted=(true|false), frames=\d+/),
+    );
+  });
 });
 
 /** 菜单打开时预抓快照（2026-12-20 复查根因）：点确认时 take() 命中
- * 缓存才不用现抓。同一元素同一尺寸只抓一次，尺寸变了才重抓；
- * 预抓失败不抛错（点删时现抓兜底）。 */
+ * 缓存才不用现抓。只防“同一轮重复抓”，不记“已抓好”——库的 prepare()
+ * 即使内部快照被静默取消也会正常 resolve，resolve 不等于缓存真有
+ * 快照，记了就是假成功、还会拦住重试；预抓失败不抛错
+ * （点删时现抓兜底）。 */
 describe('prepareDisintegrateFor 菜单打开时预抓快照', () => {
   it('调库的 prepare()，传该气泡元素', async () => {
     stubMatchMedia(false);
@@ -251,7 +267,24 @@ describe('prepareDisintegrateFor 菜单打开时预抓快照', () => {
     expect(mockState.prepareCalls[0]).toEqual([el]);
   });
 
-  it('同一元素同一尺寸只抓一次，尺寸变了才重抓', async () => {
+  it('正在抓时同一尺寸重复调用只抓一次；抓完后再调会重新抓（不记“已抓好”）', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    prepareDisintegrateFor(el);
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(1);
+    // 第一轮已 resolve，且只记“正在抓”不记“已抓好”：再调一次应重新
+    // 抓，而不是被“已抓好”的守卫拦住（2026-12-20 第二轮复验根因：
+    // 库静默取消时 resolve 不等于缓存真有快照）。
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(2);
+  });
+
+  it('正在抓时尺寸变了也重抓', async () => {
     stubMatchMedia(false);
     let size = { width: 200, height: 80 };
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
@@ -264,9 +297,6 @@ describe('prepareDisintegrateFor 菜单打开时预抓快照', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     prepareDisintegrateFor(el);
-    prepareDisintegrateFor(el);
-    await flushMicrotasks();
-    expect(mockState.prepareCalls).toHaveLength(1);
     size = { width: 220, height: 80 };
     prepareDisintegrateFor(el);
     await flushMicrotasks();

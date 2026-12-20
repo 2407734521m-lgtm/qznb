@@ -89,7 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => { if (alive) setLoading(false); }, 8000);
     supabase.auth.getSession()
       .then(({ data }) => { clearTimeout(timer); finish(data.session); })
-      .catch(() => { clearTimeout(timer); if (alive) setLoading(false); });
+      .catch((error) => {
+        clearTimeout(timer);
+        // 审计第 6 批 D-04：getSession 失败此前静默按未登录处理；只记一条日志，
+        // 不弹错、不改流程。getSession 的错误不含密码/令牌。
+        console.warn('auth session load failed', error);
+        if (alive) setLoading(false);
+      });
     const { data } = supabase.auth.onAuthStateChange((_e, s) => {
       if (!alive) return;
       setSession(s);

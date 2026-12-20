@@ -823,7 +823,11 @@ function Shell() {
         const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
           .eq('profile_id', session.user.id).eq('is_read', false);
         if (alive) setNotifUnreadCount(count ?? 0);
-      } catch {}
+      } catch (error) {
+        // 审计第 6 批 D-04：通知未读数拉取失败此前静默、红点停在旧值；只记一条日志，
+        // 不弹错、不改流程（下次切页/刷新红点时再拉）。
+        console.warn('notification unread count load failed', error);
+      }
     })();
     return () => { alive = false; };
   }, [session, loc.pathname]);
@@ -1278,7 +1282,7 @@ function Shell() {
           counts = JSON.parse(localStorage.getItem('ca_popup_counts') || '{}');
           const oldSeen: number[] = JSON.parse(localStorage.getItem('ca_popup_seen') || '[]');
           oldSeen.forEach(id => { if (!(String(id) in counts)) counts[String(id)] = 1; });
-        } catch {}
+        } catch { /* 本地计数损坏就按空计数继续，不挡公告加载 */ }
         const now = new Date().toISOString();
         const { data } = await supabase.from('board_messages')
           // select('*')：is_draft 列随迁移上线，迁移前行里没有该字段也能正常读；
@@ -1293,7 +1297,11 @@ function Shell() {
           .order('created_at', { ascending: false }).limit(10);
         const fresh = ((data ?? []) as any[]).filter(a => !a.is_draft && (counts[String(a.id)] || 0) < (a.popup_times ?? 1));
         if (alive && fresh.length) setLoginPop(fresh[0]);
-      } catch { /* 忽略 */ }
+      } catch (error) {
+        // 审计第 6 批 D-04：登录弹窗公告拉取失败此前静默无弹窗；只记一条日志，
+        // 不弹错、不改流程（下次登录再拉）。
+        console.warn('login popup announcement load failed', error);
+      }
     })();
     return () => { alive = false; };
   }, [session]);
@@ -1501,8 +1509,10 @@ function Shell() {
       try {
         const { data, error } = await supabase.rpc('public_guest_landing');
         if (alive && !error) { setSiteConfig(data ?? null); siteConfigReadyRef.current = true; }
-      } catch {
+      } catch (e) {
         // 保留上一次成功配置；短暂网络故障不应让维护页闪烁。
+        // 只记日志不抛错：与本文件 829 / 1303 行的 load failed 口径一致。
+        console.warn('site config load failed', e);
       } finally {
         inFlight = false;
         if (alive && initial) setSiteConfigLoading(false);

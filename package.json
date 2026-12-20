@@ -20,7 +20,8 @@
     "test:recruit-security-sql": "node scripts/test-recruit-security-sql.mjs",
     "test:storage-files-sql": "node scripts/test-storage-files-sql.mjs",
     "test:excel-import-sql": "node scripts/test-excel-import-sql.mjs",
-    "test:survey-sql": "node scripts/test-survey-sql.mjs"
+    "test:survey-sql": "node scripts/test-survey-sql.mjs",
+    "test:group-chat-sql": "node scripts/test-group-chat-sql.mjs"
   },
   "dependencies": {
     "@chatscope/chat-ui-kit-react": "^2.1.1",

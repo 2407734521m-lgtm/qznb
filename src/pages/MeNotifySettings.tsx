@@ -1,6 +1,7 @@
 import { useAuth } from '../auth';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import SettingsShell from '../components/SettingsShell';
+import NotificationChannelSection from '../components/NotificationChannelSection';
 import OptionSheet from '../components/OptionSheet';
 import BellToggle from '../components/fx4/BellToggle';
 
@@ -16,7 +17,7 @@ const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
 /** 通知设置：独立子页（原为设置页内展开面板，2026-11-07 拆出） */
 export default function MeNotifySettings() {
   const uid = useAuth().session!.user.id;
-  const { prefs, setPrefs, syncState } = useUserPreferences(uid);
+  const { prefs, setPrefs, syncState, reloadPreferences } = useUserPreferences(uid);
 
   return (
     <SettingsShell title="通知设置">
@@ -26,6 +27,9 @@ export default function MeNotifySettings() {
           <BellToggle checked={prefs.notifications[key] !== false} onChange={e => setPrefs(old => ({ ...old, notifications: { ...old.notifications, [key]: e.target.checked } }))} ariaLabel={LABELS[key]} />
         </label>
       ))}
+      {/* 通知渠道（工单 #55 第 13 批 528）：只走偏好渠道 RPC；保存后立刻让本页的
+          整份偏好 hook 重读云端，避免它下次整份推送把旧渠道值盖回去。 */}
+      <NotificationChannelSection onSaved={reloadPreferences} />
       <div className="qz-settings-subsection">
         <p><b>免打扰时段</b></p>
         {/* 免打扰开关回到站内 BellToggle：上游 Switch 的开启轨道是单色平铺

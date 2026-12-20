@@ -1509,10 +1509,8 @@ function Shell() {
       try {
         const { data, error } = await supabase.rpc('public_guest_landing');
         if (alive && !error) { setSiteConfig(data ?? null); siteConfigReadyRef.current = true; }
-      } catch (e) {
+      } catch {
         // 保留上一次成功配置；短暂网络故障不应让维护页闪烁。
-        // 只记日志不抛错：与本文件 829 / 1303 行的 load failed 口径一致。
-        console.warn('site config load failed', e);
       } finally {
         inFlight = false;
         if (alive && initial) setSiteConfigLoading(false);

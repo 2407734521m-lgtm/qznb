@@ -37,6 +37,14 @@ const discoverCards: DiscoverSwipeCardData[] = [
     photo: questionsPhoto,
   },
   {
+    id: 'topics',
+    to: '/topics',
+    category: '社区',
+    title: '话题广场',
+    description: '从成员动态里的 #标签，发现大家最近在聊什么。',
+    photo: questionsPhoto,
+  },
+  {
     id: 'particle-flower',
     to: '/particle-flower',
     category: '互动',
@@ -137,6 +145,14 @@ const discoverCards: DiscoverSwipeCardData[] = [
     category: '日常',
     title: '心愿',
     description: '记录想完成的心愿，随时回来查看。',
+    photo: fatePhoto,
+  },
+  {
+    id: 'fate-notebook',
+    to: '/fate-notebook',
+    category: '日常',
+    title: '命运笔记本',
+    description: '抽一张幸运签，看看今天的小运气。',
     photo: fatePhoto,
   },
   {

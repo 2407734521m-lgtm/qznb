@@ -50,6 +50,20 @@ function List({ count }: { count: number }) {
   );
 }
 
+function NotifList({ filter }: { filter: 'all' | 'unread' }) {
+  // Friends 页「消息」通知列表的用法：切换「全部/未读」或搜一下会重新挂载条目，用 reveal="onMount"
+  const items = filter === 'all' ? ['通知 A', '通知 B'] : ['通知 C', '通知 D'];
+  return (
+    <AnimatedList className="notif" reveal="onMount">
+      {items.map((label, i) => (
+        <AnimatedListItem key={label} index={i}>
+          <span>{label}</span>
+        </AnimatedListItem>
+      ))}
+    </AnimatedList>
+  );
+}
+
 describe('AnimatedList 追加条目可见性', () => {
   it('容器进视口后追加的新条目要显示出来，不能卡在 opacity 0', async () => {
     const { rerender } = render(<List count={2} />);
@@ -65,6 +79,23 @@ describe('AnimatedList 追加条目可见性', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 800)); });
     const third = screen.getByText('帖子 2').closest('.fx-animated-item') as HTMLElement;
     const fourth = screen.getByText('帖子 3').closest('.fx-animated-item') as HTMLElement;
+    expect(third.style.opacity).toBe('1');
+    expect(fourth.style.opacity).toBe('1');
+  });
+
+  it('Friends 通知列表：切换「全部/未读」或搜一下重新挂载的条目也要显示', async () => {
+    const { rerender } = render(<NotifList filter="all" />);
+    // 容器进视口：触发 whileInView="show"
+    act(() => { observers.forEach((o) => o.trigger(true)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 800)); });
+    const first = screen.getByText('通知 A').closest('.fx-animated-item') as HTMLElement;
+    expect(first.style.opacity).toBe('1');
+
+    // 模拟点「未读」切换：条目重新挂载（key 换了）
+    rerender(<NotifList filter="unread" />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 800)); });
+    const third = screen.getByText('通知 C').closest('.fx-animated-item') as HTMLElement;
+    const fourth = screen.getByText('通知 D').closest('.fx-animated-item') as HTMLElement;
     expect(third.style.opacity).toBe('1');
     expect(fourth.style.opacity).toBe('1');
   });

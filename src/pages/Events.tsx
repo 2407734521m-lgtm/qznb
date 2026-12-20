@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import BackButton from '../components/BackButton';
 import { confirmDialog, alertDialog } from '../lib/dialog';
@@ -28,6 +29,26 @@ export default function Events() {
   const [loadError, setLoadError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
   const spotlight = useSpotlight();
+  // 工单 #55 第 9 批 488：活动页挂问卷入口——只有进行中的问卷时才显示，
+  // 没有就不显示，不加假入口。只读 list_surveys 的聚合字段，不读提交人。
+  const [openSurveyCount, setOpenSurveyCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const { data, error } = await (supabase as any).rpc('list_surveys');
+        if (!alive || error) return;
+        const surveys = (data as { surveys?: unknown } | null)?.surveys;
+        const open = Array.isArray(surveys)
+          ? (surveys as Array<{ status?: string }>).filter((s) => s.status === 'open').length
+          : 0;
+        setOpenSurveyCount(open);
+      } catch {
+        // 问卷读不到不影响活动页本身，入口静默不显示。
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   async function load() {
     // F4：重试入口复用 load()，开头先置 loading 以显示骨架、清掉旧报错卡。
@@ -72,6 +93,18 @@ export default function Events() {
       <div className="hero"><h1><BoxReveal text="班级活动" /></h1><p>聚 会 · 出 游 · 纪 念 日</p></div>
       {/* 效果第二轮批次3 P5：光束连接流程条（纯信息不可点，第三节点下显示最近一期未结束活动日期） */}
       <AnimatedBeam upcomingLabel={nextUpcomingLabel(list, Date.now())} />
+      {openSurveyCount > 0 && (
+        <Link
+          to="/surveys"
+          className="card"
+          style={{ display: 'block', textDecoration: 'none', color: 'inherit', marginBottom: 12 }}
+        >
+          <div style={{ fontSize: 15, fontWeight: 700 }}>问卷调查进行中（{openSurveyCount} 项）</div>
+          <div style={{ fontSize: 13, color: 'var(--mut)', marginTop: 4 }}>
+            有正在进行的班级问卷或投票，去参与 →
+          </div>
+        </Link>
+      )}
       {list.map(e => {
         const joined = e.my_status === 'registered';
         const checkedIn = joined && !!e.my_checked_in_at;

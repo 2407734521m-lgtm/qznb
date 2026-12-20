@@ -84,8 +84,11 @@ if (fs.existsSync(path.join(process.cwd(), 'dist/assets'))) {
 
 assert.match(mainApp, /allowCode\s*\?\s*<>[\s\S]*?临时访问码/,
   'maintenance page must only show visitor code entry when explicitly enabled');
-assert.match(mainApp, /siteConfig\?\.maintenance, siteConfig\?\.maintenance_access_codes_enabled, loc\.pathname/,
+assert.match(mainApp, /maintenanceActive, siteConfig\?\.maintenance_access_codes_enabled, loc\.pathname/,
   'changing the visitor code switch must immediately revalidate active maintenance access');
+// P1-7（2026-12-20）：maintenanceActive 由 RPC 的 maintenance_effective（手动开关与定时计划
+// 在库内一次算出）派生，旧版回退 siteConfig.maintenance 字符串；开关或计划窗变化时它
+// 都会变，上面这条断言仍覆盖“切换后立即重验通行码”的原意。
 assert.match(maintenanceToggle, /maintenance_access_codes_disabled_revoke[\s\S]*?access_sessions[\s\S]*?revoked_at/,
   'disabling visitor codes must revoke existing temporary sessions at the database boundary');
 

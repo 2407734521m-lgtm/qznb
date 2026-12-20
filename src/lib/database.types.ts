@@ -5573,6 +5573,10 @@ export type Database = {
         Args: { p_limit?: number; p_offset?: number }
         Returns: Json
       }
+      get_my_notification_preferences: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_my_shared_region: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6359,6 +6363,10 @@ export type Database = {
       unhide_conversation: {
         Args: { p_conversation_id: number }
         Returns: undefined
+      }
+      update_my_notification_preferences: {
+        Args: { p_channels: Json }
+        Returns: Json
       }
       update_zhi_work_order: {
         Args: { p_admin_reply?: string; p_order_id: number; p_status: string }

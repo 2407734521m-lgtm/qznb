@@ -507,3 +507,46 @@ SOFTWARE.
 - License: MIT（核心；`ee/` 与 `apps/meteor/ee/` 目录另有商业许可，未碰）。
 - 只借模型思路，未抄代码：公开/私有频道、群成员与角色、已读回执、@提及、禁言、撤回、解散软删。Rocket.Chat 是 Meteor + Mongo 栈，没法原样跑在本站 Supabase 架构上；群聊复用本站已有的 conversations（type='group'）/ conversation_members / messages 表，新表只有 chat_room_reads、chat_message_mentions、chat_room_mutes，RPC 与界面全部按本站表结构与口径自己写（后端契约见 `docs/wo55-big10-chat-contract.md`）。
 - Local implementation: `src/lib/groupChat.ts`（@ 解析、发送失败文案映射）、`src/pages/Chat.tsx`（群发消息、逐条已读、@ 选择器、撤回、已解散只读）、`src/pages/Friends.tsx`（群聊分组、发现公开群）。
+
+## qcod/laravel-gamify — 积分 / 徽章 / 等级成长体系（工单 #55 第 11 批，2026-12-20）
+
+- Repository: https://github.com/qcod/laravel-gamify（master 分支，2026-12-20 实查）
+- License: **MIT**。仓库根 `LICENSE.md` 原文（Copyright (c) QCode.in <saquibeweb@gmail.com>）与 GitHub API 的 license 字段（spdx_id MIT）一致；**清单里记的 GPL-3.0 是错的，以实查为准**。
+- 直接抄（按用户 2026-12-19 “直接照搬”口径与 2026-12-20 13:21 纠正“不要自己写代码、去抄”）：PHP/Laravel 包无法原样跑在本站 TypeScript + Supabase 架构上，按原样逐行移植成 SQL，只改必须适配本站的地方（表名、列名、RPC 名、uuid 主键）。
+- Ported verbatim from upstream:
+  - `database/migrations/create_gamify_tables.php.stub` — `reputations` 表 → `point_ledger`（name → reason、subject_type+subject_id → ref_type+ref_id、payee_id → profile_id、point → points）；`badges` 表 → `badges`（name / description / icon / level 原样）；`user_badges` 表 → `member_badges`（PK 对 + unlocked_at 即 created_at）。
+  - `README` 的 `PostCreated`：`public $points = 20` → 发动态 +20；`tests/Fixtures/Fake/PointTypes/FakeCreatePostPoint.php` 的 `public $allowDuplicates = false` → 同一 subject 只记一次（唯一索引 + `ON CONFLICT DO NOTHING`）；`FakeCreatePostPoint::payee()` 返回 `subject->user` → 被点赞记给动态作者。
+  - `tests/Fixtures/Badges/FirstContribution.php`：qualifier `$user->posts()->count() == 1`，描述原文 'Great! This is the begining of great things.'（拼写 beginig 为上游原文，原样保留）；`tests/Fixtures/Badges/FirstThousandPoints.php`：qualifier `$user->getPoints() >= 1000`，描述原文 'Congrats! you have reached 1000 points.'。徽章名取上游默认名（`BadgeType::getDefaultBadgeName()`），图标取上游默认图标（`getDefaultIcon()`：`images/badges/<kebab 类名>.svg`），level 均默认 1。
+  - `src/Listeners/SyncBadges.php` + `src/HasBadges.php` 的 `syncBadges()`：每次积分变动后全部徽章 qualifier 跑一遍，通过即解锁、不通过即收回（`tests/Feature/BadgeTest.php` 实证：addPoint(1001) 得徽章，reducePoint(10) 后徽章数为 0）。
+  - `config/gamify.php` 的 `badge_levels`（beginner=1, intermediate=2, advanced=3，默认 1）：成员等级 = 已解锁徽章的最高 level。
+  - `src/HasReputations.php` 的 `givePoint()` 流程（qualifier 门控 → 写账本行 → 加余额 → 触发 `ReputationChanged`）：本站触发器函数即此流程的移植，余额改为账本求和，事件改为立即跑徽章同步；自赞排除即 `PointType::qualifier()` 门控（仿 `FakeWelcomeUserWithFalseQualifier`）。
+  - `src/helpers.php` 的 `short_number()`（1K+ / 1M+ / 1B+）：前端按此规则格式化总分展示。
+- Local adaptations（只改必须适配处）：
+  - 表名 / 列名 / RPC 名按本站口径（`reputations` → `point_ledger` 等）；主键 uuid（上游 increments 整数）。
+  - 被点赞 / 活动签到：上游无此二 PointType，分值取仓库夹具里最小的已有分值 10（`FakeCreatePostPoint` / `FakePayeeFieldPoint` 的 `$points = 10`）；见后端契约 `docs/wo55-big11-points-contract.md` §4。
+  - 余额不另存缓存列：上游另在 users 表缓存 `reputation` 列（`add_reputation_on_user_table` 迁移），本站按任务 501 口径只用账本求和，不另加缓存列、避免双源。
+  - `reputations.meta` 字段、删帖撤分（`undoPoint()` / `Reputation::undo()`）、`ReputationChanged` 广播未移植（本批 10 项之外，以后另立项）。
+  - 徽章中文显示名建议（First Contribution → 初露锋芒；First Thousand Points → 千分达成）只写在契约里，不存库；level 名 beginner / intermediate / advanced 同样只取配置键原文。
+- Local implementation: `supabase/migrations/20261220160000_wo55_big11_points.sql`（表、RPC、触发器、视图）、`scripts/test-points-sql.mjs`（PGlite 回归）、`docs/wo55-big11-points-contract.md`（后端契约）。
+
+MIT License
+
+Copyright (c) QCode.in <saquibeweb@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

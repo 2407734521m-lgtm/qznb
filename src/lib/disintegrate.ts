@@ -20,6 +20,16 @@
  * 后约 1 秒内气泡像素纹丝不动，消息根本没“立刻消失”。
  * prepareDisintegrate() 只预下载 JS 分块，不抓快照，别再把它当预抓。
  *
+ * 再注意（2026-12-20 第二轮复验根因）：预抓本身也靠不住——库的
+ * prepare() 即使内部快照被静默取消（AbortError 直接吞掉）也会正常
+ * resolve，resolve 不等于库里真有缓存。之前在 resolve 时记
+ * preparedSnapshots 是假成功，还会拦住重试：等预抓 2 秒那组，预抓
+ * 没跑完就被 take() 废掉再现抓一遍，等于抓了两次，detach 被拖到约
+ * 2 秒，反而比不等预抓的快手速组更慢。所以现在只记“正在抓”
+ * （preparingSnapshots），不记“已抓好”，去重交给库自己；行隐身后
+ * 立即读 computed opacity 验证（见 Chat.tsx withdrawMessage），没隐
+ * 掉就直接拿掉消息，不再把“立刻消失”押在预抓和 detach 上。
+ *
  * 安全网（按优先级）：
  * 1. 元素不存在/不可见/已不在文档里 → 直接提交，不播动画。
  * 2. 用户要求减弱动效 → 直接提交，不播动画。
@@ -154,10 +164,12 @@ export function prepareDisintegrate(): void {
   void loadDisintegrator().catch(() => undefined);
 }
 
-/** 已预抓完快照的元素（按最后一次抓取时的尺寸记）：再点删时库的
- * take() 直接用缓存快照，不用现抓。 */
-const preparedSnapshots = new WeakMap<HTMLElement, { width: number; height: number }>();
-/** 正在预抓的元素：同一尺寸抓一次，抓完才记进 preparedSnapshots。 */
+/** 正在预抓的元素（按抓取时的尺寸记）：同一元素同一尺寸、同一轮
+ * 只抓一次，抓完就从这里删掉。这里只记“正在抓”，绝不记“已抓好”——
+ * 库的 prepare() 即使内部快照被静默取消（AbortError 直接吞掉）也会
+ * 正常 resolve，resolve 不等于库里真有缓存（2026-12-20 第二轮复验
+ * 根因：记“已抓好”是假成功，还会拦住重试）。去重交给库自己
+ * （库内 prepared.has 会挡重复排队）。 */
 const preparingSnapshots = new WeakMap<HTMLElement, { width: number; height: number }>();
 
 function snapshotSizeMatches(
@@ -173,16 +185,19 @@ function snapshotSizeMatches(
 
 /** 菜单打开时预抓该气泡的快照：调库的 prepare()，后台抓、不阻塞。
  * 点确认时 take() 命中缓存快照，detach 几毫秒内到，消息立刻消失。
- * 同一元素同一尺寸只抓一次；尺寸变了（旋转/键盘）才重抓。
+ * 同一元素同一尺寸、正在抓时只调一次；抓完就删掉在抓标记，下次
+ * 菜单打开再调也重新抓——不要记“已抓好”：库的 prepare() 即使内部
+ * 快照被静默取消也会正常 resolve，resolve 不等于缓存真有快照
+ * （2026-12-20 第二轮复验根因），记了就是假成功，还拦住重试。
  * 预抓失败不抛错：点删时现抓兜底，行隐身仍保证立刻消失。 */
 export function prepareDisintegrateFor(element: HTMLElement | null | undefined): void {
   if (!element || !element.isConnected) return;
   const rect = element.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
   const size = { width: rect.width, height: rect.height };
-  if (snapshotSizeMatches(preparedSnapshots.get(element), rect)) return;
   if (snapshotSizeMatches(preparingSnapshots.get(element), rect)) return;
   preparingSnapshots.set(element, size);
+  const requestedAt = performance.now();
   void loadDisintegrator()
     .then((disintegrator) => {
       if (!disintegrator) return undefined;
@@ -190,7 +205,9 @@ export function prepareDisintegrateFor(element: HTMLElement | null | undefined):
     })
     .then(() => {
       preparingSnapshots.delete(element);
-      preparedSnapshots.set(element, size);
+      // 库不暴露“快照到底缓存了没有”，这里只能报耗时，不能报
+      // cached=true：prepare() 即使内部被取消也会正常 resolve。
+      console.info(`[disintegrate] prepare resolved in +${Math.round(performance.now() - requestedAt)}ms, cached=? (library does not expose cache state)`);
     })
     .catch(() => {
       preparingSnapshots.delete(element);
@@ -272,10 +289,16 @@ export async function disintegrateElement(
   options?: DisintegrateOptions,
 ): Promise<void> {
   const onCommit = options?.onCommit;
+  // 复验时间线起点：点确认到 detach 的毫秒数以这里为准。
+  const startedAt = performance.now();
   let committed = false;
-  const commitOnce = () => {
+  const commitOnce = (source: 'detach' | 'early' = 'early') => {
     if (committed) return;
     committed = true;
+    if (source === 'detach') {
+      // 可观测性：点确认到 detach（真删点）的毫秒数，复验以 console 为准。
+      console.info(`[disintegrate] detach at +${Math.round(performance.now() - startedAt)}ms`);
+    }
     try {
       onCommit?.();
     } catch {
@@ -314,14 +337,28 @@ export async function disintegrateElement(
         return;
       }
       // 手机与桌面同一份上游 scatter 飞散，不再按指针粗细改参数。
+      // 可观测性：粒子画布是否挂载、跑了多少帧（复验以 console 为准，
+      // 像素统计作交叉核对）。rAF 不可用时只记帧数 0，不卡住。
+      const canvasesBefore = document.querySelectorAll('canvas').length;
+      let effectFrames = 0;
+      let effectDone = false;
+      const countFrame = () => {
+        effectFrames += 1;
+        if (!effectDone) requestAnimationFrame(countFrame);
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(countFrame);
       const operation = disintegrator.remove(element, {
         effect: sharedEffect,
-        detach: commitOnce,
+        detach: () => commitOnce('detach'),
       });
       const timeout = new Promise<void>((resolve) => {
         setTimeout(resolve, FINISH_TIMEOUT_MS);
       });
       await Promise.race([operation.finished.then(() => undefined), timeout]);
+      effectDone = true;
+      console.info(
+        `[disintegrate] particle effect finished, canvas mounted=${document.querySelectorAll('canvas').length > canvasesBefore}, frames=${effectFrames}`,
+      );
     } catch (error) {
       // 库抛错（快照失败、上下文丢失等）：先记一条可观测的警告，再走
       // 300ms 淡出兜底——用户能看到行在消失，提交仍执行，绝不无声 resolve。

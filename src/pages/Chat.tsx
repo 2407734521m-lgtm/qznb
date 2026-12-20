@@ -3112,6 +3112,11 @@ function ChatInner() {
     // 1) 点确认瞬间行先隐身（视觉上消息立刻没了），RPC 同一刻发出；
     // 2) detach 时把消息从列表拿掉，粒子用删除前抓的快照在原位飞散 1100ms；
     // 3) 动画播完再结算 RPC：失败把原消息插回原位并报错，成功拉回占位。
+    // 行隐身必须可验证（2026-12-20 第二轮复验：慢的那组采样像素纹丝
+    // 不动，静态读代码找不到还原机制）：隐身后立即读一次 computed
+    // opacity，没隐掉就直接把消息从列表拿掉，别等 detach 和动画——
+    // detach 晚（现抓约 1 秒）就全晚。拿掉后 RPC 失败仍按下面逻辑插回
+    // 原位，不丢消息；粒子没了也认——消息立刻消失优先于粒子。
     // 占位必须等动画播完才拉回：早拉的话实时 UPDATE 会先把占位并进
     // 隐身的行里，detach 再把它拿掉，占位就再也回不来了。
     // RPC 失败时把原消息插回原位，只报失败，不丢消息。
@@ -3119,7 +3124,19 @@ function ChatInner() {
     const bubble = findBubbleEl(messageId)
       ?? document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
     const rowEl = findMessageEl(messageId);
-    if (rowEl) rowEl.style.opacity = '0';
+    if (rowEl) {
+      rowEl.style.opacity = '0';
+      let hidden = false;
+      try {
+        hidden = window.getComputedStyle(rowEl).opacity === '0';
+      } catch {
+        hidden = false;
+      }
+      if (!hidden) {
+        console.warn('[disintegrate] row hide failed');
+        removeMessageById(messageId);
+      }
+    }
     const recall = inGroup
       ? supabase.rpc('recall_room_message', { p_message_id: messageId })
       : supabase.rpc('delete_chat_message', { p_message_id: messageId });

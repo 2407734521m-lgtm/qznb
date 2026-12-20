@@ -1248,3 +1248,58 @@
   .im-page .im-audio-card { min-width: min(220px, 68vw); padding: 8px 9px; gap: 9px; }
   .im-page .im-audio-symbol { flex-basis: 32px; width: 32px; height: 32px; }
 }
+
+/* 工单 #55 第 10 批 496：群聊 @ 选择器，贴在输入条上方（.im-composer 是
+   sticky 定位祖先，bottom: 100% 贴在输入条顶沿）。白底，浅色/深色壁纸都可读。 */
+.im-page .im-mention-picker {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid #e5e8ea;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(31, 42, 58, .16);
+}
+.im-page .im-mention-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.im-page .im-mention-item--active { background: #eef5ff; }
+.im-page .im-mention-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1f2a3a;
+  font-size: 14px;
+  font-weight: 600;
+}
+.im-page .im-mention-sub {
+  flex: none;
+  color: #7a8894;
+  font-size: 12px;
+}
+/* 工单 #55 第 10 批 495：“已读 N 人”可点开谁已读。 */
+.im-page .tg-read-count-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

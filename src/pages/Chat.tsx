@@ -15,7 +15,8 @@ import { useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import DgImageMagnifier from '../components/dg/DgImageMagnifier';
 import { useCall } from '../lib/call';
-import { groupRoleLabel, parseGroupRole } from '../lib/roles';
+import { groupRoleLabel, isGroupAdmin, parseGroupRole } from '../lib/roles';
+import { insertAtMention, parseAtQuery, roomSendErrorText, type RoomReadEntry } from '../lib/groupChat';
 import { useScrollLock } from '../lib/useScrollLock';
 import { useGroupCall } from '../lib/groupCall';
 import { goBackOr } from '../components/BackButton';
@@ -440,6 +441,25 @@ function ChatInner() {
   const [groupInviteFriends, setGroupInviteFriends] = useState<ChatPeer[]>([]);
   const [groupInviteSelectedIds, setGroupInviteSelectedIds] = useState<string[]>([]);
   const [groupInviteBusy, setGroupInviteBusy] = useState(false);
+  // 工单 #55 第 10 批群聊：解散态（get_group_conversation_details 的
+  // dissolved_at）、群禁言态（is_room_muted）、逐条已读数（495）。
+  const [groupVisibility, setGroupVisibility] = useState('private');
+  const [groupDissolvedAt, setGroupDissolvedAt] = useState<string | null>(null);
+  const [roomMuted, setRoomMuted] = useState(false);
+  const [roomReadCounts, setRoomReadCounts] = useState<Record<number, number>>({});
+  const roomReadFetchedRef = useRef(new Set<number>());
+  const roomReadRefreshTimerRef = useRef<number | null>(null);
+  // @ 选择器（496）：输入框里打 @ 弹出群成员，选中插入 `@用户名 `（末尾
+  // 补空格，后端解析才认；@全体成员 提醒除自己外全体成员）。
+  const [mentionPicker, setMentionPicker] = useState<{ start: number; query: string } | null>(null);
+  const [mentionPickerIndex, setMentionPickerIndex] = useState(0);
+  // “谁已读”小窗（495）：点某条自己消息的“已读 N 人”打开。
+  const [readersSheet, setReadersSheet] = useState<{ messageId: number; entries: RoomReadEntry[]; loading: boolean } | null>(null);
+  // 工单 #55 第 10 批：群聊输入锁——已解散群只读、被群禁言不可发言，
+  // 与站内全站禁言 chatBlocked 并列；后端 RPC/RLS 再拦一次，前端只做
+  // 提示与防误触，不代替后端。
+  const groupComposerLocked = isGroup && (groupDissolvedAt !== null || roomMuted);
+  const composerLocked = chatBlocked || groupComposerLocked;
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
   const [autoPlayMediaId, setAutoPlayMediaId] = useState<number | null>(null);
   const activeMediaIdRef = useRef<number | null>(null);
@@ -774,6 +794,39 @@ function ChatInner() {
       : peer ? [{ id: peer.id, username: peer.username, display_name: peer.display_name }] : [];
     return members.map(member => ({ value: member.id, label: member.display_name ?? member.username }));
   }, [isGroup, groupMembers, peer, me]);
+  // 工单 #55 第 10 批 496：输入框打 @ 的候选人（群成员除自己 + 全体成员）。
+  // 与格式栏「创建@」的 @[名字](id) 不同：这里插的是纯文本 @用户名 + 空格，
+  // 只有这种写法后端解析才认、被 @ 的人才收到提醒。
+  const mentionCandidates = useMemo(() => {
+    if (!isGroup || !mentionPicker) return [];
+    const query = mentionPicker.query.trim().toLowerCase();
+    const members = groupMembers
+      .filter(member => member.id !== me)
+      .filter(member => !query
+        || member.username.toLowerCase().includes(query)
+        || (member.display_name ?? '').toLowerCase().includes(query));
+    const list: Array<{ key: string; label: string; username: string }> = [];
+    if (!query || '全体成员'.includes(query) || 'all'.includes(query)) {
+      list.push({ key: 'all', label: '全体成员', username: '全体成员' });
+    }
+    members.slice(0, 8).forEach(member => list.push({
+      key: member.id,
+      label: member.display_name ?? member.username,
+      username: member.username,
+    }));
+    return list;
+  }, [isGroup, groupMembers, me, mentionPicker]);
+  function applyMentionCandidate(candidate: { username: string }) {
+    if (!mentionPicker) return;
+    const cursor = readComposerRange()?.end ?? text.length;
+    const next = insertAtMention(text, mentionPicker.start, cursor, candidate.username);
+    setText(next.text);
+    notifyTyping(next.text);
+    pendingSelRef.current = { start: next.cursor, end: next.cursor };
+    setMentionPicker(null);
+    setMentionPickerIndex(0);
+    inputRef.current?.focus({ preventScroll: true });
+  }
   const sharedFileMessages = useMemo(
     () => msgs.filter(message => !message.deleted_at && stripChatBubbleEffect(message.body).startsWith('[[im-file:')),
     [msgs],
@@ -1239,6 +1292,39 @@ function ChatInner() {
     }, 400);
   }
 
+  // 工单 #55 第 10 批 495：逐条已读回执。水位式回执（mark_conversation_read）
+  // 一字不动；这里额外按条记：最新一条他人消息标已读、自己最近 10 条取
+  // 已读数。mark_room_message_read 对自己的消息不写行、只返回人数；关掉
+  // 「发送已读回执」时服务端不写行、人数不涨（与水位口径一致）。窗口不可
+  // 见时不标（与 markReadSoon 同款门），失败静默，不挡聊天。
+  function refreshRoomReadCounts() {
+    if (!isGroupRef.current || !cid || document.visibilityState !== 'visible') return;
+    const list = msgsRef.current.filter(message => !message.deleted_at);
+    if (list.length === 0) return;
+    const latest = list[list.length - 1];
+    const ownIds = list.filter(message => message.sender_id === me).slice(-10).map(message => message.id);
+    const targets = new Set<number>(ownIds);
+    if (latest && latest.sender_id !== me) targets.add(latest.id);
+    const pending = [...targets].filter(id => !roomReadFetchedRef.current.has(id));
+    if (pending.length === 0) return;
+    pending.forEach(id => roomReadFetchedRef.current.add(id));
+    void Promise.all(pending.map(async id => {
+      const { data, error } = await supabase.rpc('mark_room_message_read', { p_message_id: id });
+      return { id, count: !error && typeof data === 'number' ? data : null };
+    })).then(results => {
+      const next: Record<number, number> = {};
+      results.forEach(({ id, count }) => { if (count !== null) next[id] = count; });
+      if (Object.keys(next).length > 0) setRoomReadCounts(prev => ({ ...prev, ...next }));
+    });
+  }
+  function scheduleRoomReadRefresh() {
+    if (roomReadRefreshTimerRef.current !== null) window.clearTimeout(roomReadRefreshTimerRef.current);
+    roomReadRefreshTimerRef.current = window.setTimeout(() => {
+      roomReadRefreshTimerRef.current = null;
+      refreshRoomReadCounts();
+    }, 600);
+  }
+
   async function loadMeta(conversationId: number, requestId: number) {
     const { data: members } = await supabase.from('conversation_members')
       .select('profile_id,last_receipt_message_id')
@@ -1287,6 +1373,7 @@ function ChatInner() {
     if (requestId !== loadSequenceRef.current) return;
     setLoadingMsgs(false);
     await loadMeta(conversationId, requestId);
+    scheduleRoomReadRefresh();
   }
 
   async function loadOlder() {
@@ -1355,6 +1442,7 @@ function ChatInner() {
       if (!stillCurrent()) return;
       if (members) recomputeReceipts(members as Array<{ profile_id: string; last_receipt_message_id: number | null }>);
       if (stickToBottomRef.current) markReadSoon();
+      if (stickToBottomRef.current) scheduleRoomReadRefresh();
     } finally {
       incrementalInFlightRef.current = false;
       if (incrementalQueuedRef.current && stillCurrent()) {
@@ -1388,12 +1476,21 @@ function ChatInner() {
     // 点3：角标只由 msgs effect 计数，handler 不再直接 +1，避免双计。
     if (payload.eventType === 'INSERT' && isNew && row.sender_id !== me && stickToBottomRef.current) {
       markReadSoon();
+      scheduleRoomReadRefresh();
     }
     if (payload.eventType === 'INSERT' && isNew) void fetchReactionsFor([row.id]);
   }
 
   useEffect(() => {
     loadInitial();
+    // 切会话时复位群聊态，避免上一个群的解散/禁言/已读数串到新会话。
+    setGroupVisibility('private');
+    setGroupDissolvedAt(null);
+    setRoomMuted(false);
+    setRoomReadCounts({});
+    roomReadFetchedRef.current = new Set();
+    setMentionPicker(null);
+    setReadersSheet(null);
     let peerLookupActive = true;
     void (async () => {
       const { data: groupRows, error: groupError } = await supabase.rpc('get_group_conversation_details', { p_conversation_id: Number(cid) });
@@ -1406,7 +1503,13 @@ function ChatInner() {
         setGroupRenameValue(group.group_name ?? '');
         setMyGroupRole(parseGroupRole(group.my_role));
         setGroupMembers(Array.isArray(group.members) ? group.members as unknown as Array<{ id: string; username: string; display_name: string | null; avatar_path: string | null; role: string; joined_at: string }> : []);
+        setGroupVisibility(typeof group.visibility === 'string' ? group.visibility : 'private');
+        setGroupDissolvedAt(typeof group.dissolved_at === 'string' ? group.dissolved_at : null);
         setPeer(null);
+        // 群禁言态：读失败就当未禁言，不挡聊天；真禁言时发送 RPC 再拦一次。
+        void supabase.rpc('is_room_muted', { p_room_id: Number(cid) }).then(({ data, error }) => {
+          if (peerLookupActive && !error && typeof data === 'boolean') setRoomMuted(data);
+        });
         return;
       }
       isGroupRef.current = false;
@@ -2155,6 +2258,10 @@ function ChatInner() {
   async function persistMediaMessage(body: string, effect: ChatBubbleEffect | null, cleanupPaths: string[] = []) {
     // F4：受限时不落库；调用方会把这条错误显示出来。
     if (chatBlocked) throw new Error('私聊功能已禁用，暂时无法发送消息。');
+    // 工单 #55 第 10 批：媒体仍走直接 INSERT（契约规定），已解散群与群禁言
+    // 由 RLS 策略拦；这里先给人话，免得只剩存储层报错。
+    if (isGroup && groupDissolvedAt !== null) throw new Error('该群已解散，无法发送消息。');
+    if (isGroup && roomMuted) throw new Error('你已被禁言，暂时无法在本群发言。');
     if (!cid) throw new Error('聊天已关闭，无法发送媒体。');
     const decoratedBody = withChatBubbleEffect(body, effect);
     const { data: inserted, error: sendError } = await supabase.from('messages').insert({
@@ -2545,11 +2652,27 @@ function ChatInner() {
     const startedAt = Date.now();
     (async () => {
       try {
-        const { data, error: sendError } = await supabase.from('messages')
-          .insert({ conversation_id: Number(cid), sender_id: me, body: entry.body, reply_to_id: entry.replyToId })
-          .select('id').single();
-        if (sendError) throw sendError;
-        const realId = (data as { id: number }).id;
+        let realId: number;
+        if (isGroupRef.current) {
+          // 工单 #55 第 10 批 494：群文字走 send_room_message（成员身份、
+          // 全站禁言、群禁言、解散、@ 解析都在服务端做）。气泡特效标记以
+          // [[im- 开头，后端会当成媒体体拒掉，先剥掉再发、只留正文。
+          const plainBody = stripChatBubbleEffect(entry.body);
+          if (plainBody !== entry.body) toast.info('群聊消息暂不支持气泡特效，已按普通文本发送。');
+          const { data, error: sendError } = await supabase.rpc('send_room_message', {
+            p_room_id: Number(cid),
+            p_body: plainBody,
+            p_reply_to_id: entry.replyToId ?? undefined,
+          });
+          if (sendError) throw sendError;
+          realId = data as number;
+        } else {
+          const { data, error: sendError } = await supabase.from('messages')
+            .insert({ conversation_id: Number(cid), sender_id: me, body: entry.body, reply_to_id: entry.replyToId })
+            .select('id').single();
+          if (sendError) throw sendError;
+          realId = (data as { id: number }).id;
+        }
         const wait = Math.max(0, 1200 - (Date.now() - startedAt));
         window.setTimeout(() => {
           if (!mountedRef.current) return;
@@ -2562,6 +2685,14 @@ function ChatInner() {
       } catch (err) {
         console.error('chat send failed', err);
         if (!mountedRef.current) return;
+        if (isGroupRef.current) {
+          // 群发送失败按后端错误码给人话，并把禁言/解散态同步到输入区。
+          const mapped = roomSendErrorText(err as { code?: string; message?: string });
+          if (mapped) setError(mapped);
+          const message = (err as { message?: string })?.message ?? '';
+          if (/muted in this group/i.test(message)) setRoomMuted(true);
+          if (/group is dissolved/i.test(message)) setGroupDissolvedAt(new Date().toISOString());
+        }
         setOutbox(prev => prev.map(e => e.tempKey === entry.tempKey ? { ...e, phase: 'failed' } : e));
         setActiveScreenEffect(current => current?.messageId === entry.tempKey ? null : current);
       }
@@ -2877,6 +3008,9 @@ function ChatInner() {
   function send(effect: ChatBubbleEffect | null = null) {
     // F4：受限时不入队（输入区已置灰，这里是防键盘/特效面板绕过）。
     if (chatBlocked) return;
+    // 工单 #55 第 10 批 499/498：已解散群只读、被群禁言不可发言。
+    if (isGroup && groupDissolvedAt !== null) { setError('该群已解散，无法发送消息。'); return; }
+    if (isGroup && roomMuted) { setError('你已被禁言，暂时无法在本群发言。'); return; }
     const b = text.trim();
     if (!b || !cid) return;
     try { localStorage.removeItem('qz-chat-draft-' + cid); } catch { /* 静默 */ }
@@ -2963,7 +3097,10 @@ function ChatInner() {
   }
 
   async function withdrawMessage(messageId: number) {
-    const ok = await confirmDialog('确定撤回这条消息吗？撤回后对话双方都无法再查看原内容。', { confirmText: '确认撤回', danger: true });
+    // 工单 #55 第 10 批 500：群消息走 recall_room_message（本人、群主、
+    // 群管、站管可撤；行不删，只清正文打撤回标记）；私聊仍走 delete_chat_message。
+    const inGroup = isGroupRef.current;
+    const ok = await confirmDialog(inGroup ? '确定撤回这条群消息吗？撤回后群成员都无法再查看原内容。' : '确定撤回这条消息吗？撤回后对话双方都无法再查看原内容。', { confirmText: '确认撤回', danger: true });
     if (!ok) return;
     // 点确认即真删：onCommit 在动画开始（库抓完快照、detach）那一刻调，
     // 消息立刻从列表拿掉、RPC 同一刻发出；粒子只是删除前快照的遗影，
@@ -2973,9 +3110,10 @@ function ChatInner() {
     const bubble = document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
     const commitWithdraw = () => {
       removeMessageById(messageId);
-      void supabase.rpc('delete_chat_message', {
-        p_message_id: messageId,
-      }).then(({ error: deleteError }) => {
+      const recall = inGroup
+        ? supabase.rpc('recall_room_message', { p_message_id: messageId })
+        : supabase.rpc('delete_chat_message', { p_message_id: messageId });
+      void recall.then(({ error: deleteError }) => {
         if (deleteError) {
           if (original) mergeMessages([original]);
           setError('撤回失败：' + deleteError.message);
@@ -2996,6 +3134,18 @@ function ChatInner() {
     } catch {
       toast.error('复制失败，请检查浏览器剪贴板权限。');
     }
+  }
+
+  // 工单 #55 第 10 批 495：点“已读 N 人”看谁已读（get_room_message_reads）。
+  async function openReadersSheet(messageId: number) {
+    setReadersSheet({ messageId, entries: [], loading: true });
+    const { data, error } = await supabase.rpc('get_room_message_reads', { p_message_id: messageId });
+    if (error) {
+      setReadersSheet(null);
+      toast.error('读取已读名单失败，请稍后重试。');
+      return;
+    }
+    setReadersSheet({ messageId, entries: (data ?? []) as RoomReadEntry[], loading: false });
   }
 
   async function openForwardPicker(message: ChatMessage) {
@@ -3526,16 +3676,24 @@ function ChatInner() {
       }
       const showTime = !samePrevious && !dateSeparatorLabel;
       const inlineMeta = editingId !== m.id && showTime && canShowInlineMeta(displayBody, Boolean(m.reply_to_id));
-      const receiptLabel = mine && m.id === latestOutgoingMessageId && userPreferences.chat.showReadReceipts
+      // 工单 #55 第 10 批 495：群聊逐条已读数（mark_room_message_read 返回值），
+      // 有数就按条显示；没数时最新一条回落到水位式已读人数，不编造。
+      const perMessageReadCount = isGroup ? roomReadCounts[m.id] : undefined;
+      const groupReadCount = isGroup && mine
+        ? (perMessageReadCount !== undefined ? perMessageReadCount : (m.id === latestOutgoingMessageId ? groupReadMemberCount : undefined))
+        : undefined;
+      const receiptLabel = mine && userPreferences.chat.showReadReceipts
         ? (isGroup
-          ? (groupReadMemberCount > 0 ? `已读 ${groupReadMemberCount} 人` : '已送达')
-          : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id ? '已读' : '已送达'))
+          ? (groupReadCount !== undefined ? (groupReadCount > 0 ? `已读 ${groupReadCount} 人` : '已送达') : '')
+          : (m.id === latestOutgoingMessageId
+            ? (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id ? '已读' : '已送达')
+            : ''))
         : '';
       // Telegram 双勾：每条自己消息都带，读过变实色；群聊只有最新一条能按
       // 已读人数判定，其余按已送达显示（服务端不给逐条已读数，不编造）。
       // 关掉「已读回执」偏好时不画双勾，与原文字回执同一开关。
       const isRead = mine && userPreferences.chat.showReadReceipts && (isGroup
-        ? (m.id === latestOutgoingMessageId && groupReadMemberCount > 0)
+        ? (groupReadCount !== undefined && groupReadCount > 0)
         : (otherLastReadMessageId !== null && otherLastReadMessageId >= m.id));
       const position = samePrevious && sameNext ? 'normal' : samePrevious ? 'last' : sameNext ? 'first' : 'single';
       const senderName = mine ? '我' : isGroup
@@ -3575,7 +3733,7 @@ function ChatInner() {
                 ) : (
                   <MessageContent onMentionClick={openMemberPage} body={displayBody} messageId={m.id} autoPlayMedia={autoPlayMediaId === m.id} onMediaEnded={handleMediaEnded} onMediaAutoplayBlocked={handleMediaAutoplayBlocked} />
                 )}
-                {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{mine && userPreferences.chat.showReadReceipts && <span className={'tg-checks' + (isRead ? ' is-read' : '')} aria-label={isRead ? '已读' : '已送达'}><SentIcon /></span>}{mine && isGroup && m.id === latestOutgoingMessageId && groupReadMemberCount > 0 && <span className="tg-read-count"> · 已读 {groupReadMemberCount} 人</span>}</span>}
+                {inlineMeta && <span className={'im-inline-meta ' + (mine ? 'mine' : 'theirs')}>{messageTimeLabel(m.created_at)}{mine && userPreferences.chat.showReadReceipts && <span className={'tg-checks' + (isRead ? ' is-read' : '')} aria-label={isRead ? '已读' : '已送达'}><SentIcon /></span>}{mine && isGroup && groupReadCount !== undefined && groupReadCount > 0 && <button type="button" className="tg-read-count tg-read-count-btn" onClick={event => { event.stopPropagation(); void openReadersSheet(m.id); }}> · 已读 {groupReadCount} 人</button>}</span>}
                 {m.edited_at && !deleted && <div className="im-edited-mark">已编辑</div>}
                 {groups.length > 0 && <div className="im-reaction-groups">
                   {groups.map(groupItem => {
@@ -3587,7 +3745,9 @@ function ChatInner() {
               {!inlineMeta && (showTime || receiptLabel) && <div className={'im-message-footer ' + (mine ? 'mine' : 'theirs')}>
                 {showTime && <span>{messageTimeLabel(m.created_at)}</span>}
                 {mine && userPreferences.chat.showReadReceipts && <span className={'tg-checks' + (isRead ? ' is-read' : '')} aria-label={isRead ? '已读' : '已送达'}><SentIcon /></span>}
-                {receiptLabel && <span>{receiptLabel}</span>}
+                {receiptLabel && (mine && isGroup && groupReadCount !== undefined && groupReadCount > 0
+                  ? <button type="button" className="tg-read-count-btn" onClick={event => { event.stopPropagation(); void openReadersSheet(m.id); }}>{receiptLabel}</button>
+                  : <span>{receiptLabel}</span>)}
               </div>}
             </div>
           </Message.CustomContent>
@@ -3614,7 +3774,7 @@ function ChatInner() {
               aria-label={showStickers ? '关闭附件菜单' : '打开附件菜单'}
               aria-expanded={showStickers}
               aria-controls="chat-attachment-tray"
-              disabled={uploading || recording || chatBlocked}
+              disabled={uploading || recording || composerLocked}
               onPointerDown={startAttachmentButtonPress}
               onPointerUp={endAttachmentButtonPress}
               onPointerCancel={endAttachmentButtonPress}
@@ -3625,7 +3785,7 @@ function ChatInner() {
             >{showStickers ? '×' : '＋'}{pendingAttachmentEffect && <span className="im-attachment-effect-indicator" aria-hidden="true">✦</span>}</button>
             <button type="button" className={'im-format-btn' + (showFormatPanel ? ' im-format-btn--on' : '')}
               aria-label={showFormatPanel ? '收起文字格式' : '打开文字格式'} aria-expanded={showFormatPanel}
-              title="文字格式" disabled={uploading || recording || chatBlocked}
+              title="文字格式" disabled={uploading || recording || composerLocked}
               onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
               onClick={event => {
                 // This control only opens/closes the format toolbar. It never applies
@@ -3646,23 +3806,57 @@ function ChatInner() {
                 inputRef.current?.focus({ preventScroll: true });
               }}>Aa</button>
             <textarea ref={inputRef} className="im-input" rows={1} enterKeyHint="send"
-              value={text} onChange={e => { setText(e.target.value); notifyTyping(e.target.value); }}
+              value={text} onChange={e => {
+                const next = e.target.value;
+                setText(next);
+                notifyTyping(next);
+                // 工单 #55 第 10 批 496：群聊里打 @ 弹出成员选择器。
+                if (isGroup) {
+                  const cursor = e.target.selectionStart ?? next.length;
+                  setMentionPicker(parseAtQuery(next, cursor));
+                  setMentionPickerIndex(0);
+                } else if (mentionPicker) {
+                  setMentionPicker(null);
+                }
+              }}
               onKeyDown={event => {
+                // @ 选择器开着时：上下键换人、回车选人、Esc 收起，不触发发送。
+                if (mentionPicker && isGroup) {
+                  if (event.key === 'Escape') { event.preventDefault(); setMentionPicker(null); return; }
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setMentionPickerIndex(current => {
+                      const total = mentionCandidates.length;
+                      if (total === 0) return 0;
+                      return event.key === 'ArrowDown' ? (current + 1) % total : (current - 1 + total) % total;
+                    });
+                    return;
+                  }
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    const candidate = mentionCandidates[mentionPickerIndex];
+                    if (candidate) { event.preventDefault(); applyMentionCandidate(candidate); return; }
+                  }
+                }
                 if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 send();
               }}
               onPointerDown={() => setFormatMoreOpen(false)}
-              onSelect={() => {
+              onSelect={event => {
                 const sel = readComposerSelection();
                 setComposerSel(sel);
                 // 只记真实选区：点一下之前的字只是挪光标，栏要收起来（composerSel
                 // 置 null），但快照不能清——点格式按钮时 Android 会先把选区弄丢，
                 // 快照是那一下的唯一依据。
                 if (sel) composerSelRef.current = sel;
+                // 光标挪动也重算 @ 选择器（点选 @ 段内再打字能继续筛）。
+                if (isGroup) {
+                  const el = event.currentTarget;
+                  setMentionPicker(parseAtQuery(el.value, el.selectionStart ?? el.value.length));
+                }
               }}
               onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-              placeholder={chatBlocked ? '私聊功能已禁用' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : '消息'} disabled={chatBlocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
+              placeholder={chatBlocked ? '私聊功能已禁用' : isGroup && groupDissolvedAt !== null ? '该群已解散，仅可查看历史消息' : isGroup && roomMuted ? '你已被禁言，暂时无法在本群发言' : recording ? '正在录音…' : voiceDraft ? '语音已录好，可试听后发送' : uploading ? '正在发送媒体…' : '消息'} disabled={composerLocked || recording || Boolean(voiceDraft) || uploading} maxLength={2000} autoComplete="off" aria-label="输入消息"></textarea>
             {!isGroup && (
               <OptionSheet
                 value={disappearingOptionValue(disappearingMode, disappearingSeconds)}
@@ -3714,7 +3908,7 @@ function ChatInner() {
               className={'im-mic' + (recording ? ' recording' : '') + (recordCancelProgress >= 1 ? ' cancel-armed' : '')}
               aria-label={recording ? '松开发送前试听，向左滑动取消' : '按住录音，松开发送前试听'}
               title="按住录音，松开发送前试听；向左滑动取消"
-              disabled={uploading || chatBlocked}
+              disabled={uploading || composerLocked}
               onPointerDown={startVoicePointer}
               onPointerMove={moveVoicePointer}
               onPointerUp={endVoicePointer}
@@ -3724,7 +3918,7 @@ function ChatInner() {
               {recording ? '■' : <svg width="15" height="18" viewBox="0 0 18 22" fill="none" aria-hidden="true"><rect x="6" y="1" width="6" height="13" rx="3" stroke="currentColor" strokeWidth="1.7" /><path d="M3 10.5v1a6 6 0 0 0 12 0v-1M9 17.5V21M6 21h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>}
             </button>}
             {text.trim() && <button type="button" className="im-send" aria-label="发送消息；长按选择发送特效" title="长按选择发送特效"
-              disabled={uploading || recording || chatBlocked}
+              disabled={uploading || recording || composerLocked}
               onPointerDown={startSendButtonPress} onPointerUp={endSendButtonPress}
               onPointerCancel={endSendButtonPress}
               onContextMenu={event => { event.preventDefault(); openMessageEffectsPicker(); }}
@@ -3890,7 +4084,7 @@ function ChatInner() {
                 {!isGroup && peerAvatarUrl ? <img src={peerAvatarUrl} alt="" onError={event => { const el = event.currentTarget; if (peerAvatarFullUrl && el.src !== peerAvatarFullUrl) el.src = peerAvatarFullUrl; else el.style.display = 'none'; }} /> : <span>{isGroup ? '群' : (name.trim().charAt(0).toUpperCase() || '友')}</span>}
               </button>
               <div className="im-profile-name">{peer?.display_name ?? name}</div>
-              <div className="im-profile-username">{isGroup ? groupMembers.length + ' 位成员 · 群聊' : peer?.username ? '@' + peer.username : '一对一私密会话'}</div>
+              <div className="im-profile-username">{isGroup ? groupMembers.length + ' 位成员 · 群聊' + (groupDissolvedAt !== null ? ' · 已解散' : '') + (groupVisibility === 'public' ? ' · 公开群' : '') : peer?.username ? '@' + peer.username : '一对一私密会话'}</div>
               {!isGroup && (
                 <GlassDropdownMenu>
                   <GlassButtonGroup aria-label="联系人快捷操作">
@@ -4225,6 +4419,12 @@ function ChatInner() {
           消失的私信已开启：{disappearingMode === 'after_read' ? '对方看完 30 秒后消息消失' : `消息在发送 ${formatDisappearingDuration(disappearingSeconds ?? 0)} 后消失`}
         </div>
       )}
+      {/* 工单 #55 第 10 批 499：已解散群只读查看，历史消息留档、不可再发言。 */}
+      {isGroup && groupDissolvedAt !== null && (
+        <div className="im-disappearing-banner" role="status">
+          该群已解散，仅可查看历史消息，不可再发言。{groupVisibility === 'public' ? '这是一个公开群。' : ''}
+        </div>
+      )}
       <div ref={listWrapRef} className="im-list-wrap">
         <MessageList
           ref={messageListRef as React.Ref<HTMLDivElement>}
@@ -4353,7 +4553,7 @@ function ChatInner() {
               {canEdit && <button type="button" onClick={() => { setActionFor(null); setTapbackAnchor(null); setEditingId(message.id); setEditingText(stripChatBubbleEffect(message.body)); }}>
                 <span className="im-context-action-icon">✎</span><span>编辑</span>
               </button>}
-              {mine && !deleted && <button type="button" className="danger" onClick={() => { setActionFor(null); setTapbackAnchor(null); void withdrawMessage(message.id); }}>
+              {(mine || (isGroup && isGroupAdmin(myGroupRole))) && !deleted && <button type="button" className="danger" onClick={() => { setActionFor(null); setTapbackAnchor(null); void withdrawMessage(message.id); }}>
                 <span className="im-context-action-icon">⌫</span><span>撤回</span>
               </button>}
               <button type="button" onClick={() => { setActionFor(null); setTapbackAnchor(null); }}>
@@ -4363,6 +4563,33 @@ function ChatInner() {
           </section>
         </div>;
       })()}
+      {readersSheet && (
+        <div className="im-forward-overlay" role="presentation" onClick={() => setReadersSheet(null)}>
+          <section className="im-forward-sheet" role="dialog" aria-modal="true" aria-label="谁已读" onClick={event => event.stopPropagation()}>
+            <header className="im-forward-header">
+              <div>
+                <div className="im-forward-title">谁已读</div>
+                <div className="im-forward-subtitle">{readersSheet.loading ? '正在读取…' : readersSheet.entries.length > 0 ? `共 ${readersSheet.entries.length} 人已读` : '还没有人已读'}</div>
+              </div>
+              <button type="button" className="im-forward-close" onClick={() => setReadersSheet(null)} aria-label="关闭">×</button>
+            </header>
+            <div className="im-forward-target-list" role="list" aria-label="已读名单">
+              {readersSheet.loading ? (
+                <div className="im-forward-empty" role="status">正在读取…</div>
+              ) : readersSheet.entries.length === 0 ? (
+                <div className="im-forward-empty">还没有人已读这条消息。</div>
+              ) : readersSheet.entries.map(entry => (
+                <div key={entry.profile_id} className="im-forward-target">
+                  <span className="im-forward-target-copy">
+                    <span className="im-forward-target-name">{entry.display_name ?? entry.username}</span>
+                    <span className="im-forward-target-meta">@{entry.username} · {new Date(entry.read_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
       {error && <div className="im-error">{error}</div>}
       {forwardingMessageId !== null && <div className="im-forward-overlay" role="presentation" onClick={closeForwardPicker}>
         <section className="im-forward-sheet" role="dialog" aria-modal="true" aria-label="转发消息" onClick={event => event.stopPropagation()}>
@@ -4571,6 +4798,19 @@ function ChatInner() {
         </div>
       )}
       <form ref={composerRef} className="im-composer" onSubmit={e => { e.preventDefault(); send(); }}>
+        {/* 工单 #55 第 10 批 496：群聊 @ 选择器，贴在输入条上方。 */}
+        {isGroup && mentionPicker && mentionCandidates.length > 0 && (
+          <div className="im-mention-picker" role="listbox" aria-label="选择要 @ 的成员">
+            {mentionCandidates.map((candidate, index) => (
+              <button key={candidate.key} type="button" role="option" aria-selected={index === mentionPickerIndex}
+                className={'im-mention-item' + (index === mentionPickerIndex ? ' im-mention-item--active' : '')}
+                onMouseDown={event => { event.preventDefault(); applyMentionCandidate(candidate); }}>
+                <span className="im-mention-name">{candidate.label}</span>
+                <span className="im-mention-sub">@{candidate.username}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <input ref={imageRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => sendImage(e.target.files?.[0])} />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={e => sendImage(e.target.files?.[0])} />
         <input ref={fileRef} type="file" hidden onChange={e => sendFile(e.target.files?.[0])} />
@@ -4586,7 +4826,7 @@ function ChatInner() {
             </span>
           </div>
         )}
-        <div className={'im-input-wrap' + (chatBlocked ? ' im-input-wrap--blocked' : '')}>
+        <div className={'im-input-wrap' + (composerLocked ? ' im-input-wrap--blocked' : '')}>
           {composerInner}
         </div>
         {composerTrailing}

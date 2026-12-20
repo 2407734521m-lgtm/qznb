@@ -500,3 +500,10 @@ SOFTWARE.
 - Wiring in `src/pages/Friends.tsx`: 数据层一字不动（`my_friends` / `friend_requests` / `my_conversations` / `my_group_conversations` / `my_blocked_members` / `member_directory` / `my_hidden_conversations` 等 RPC、realtime 订阅、15 秒兜底刷新、置顶/免打扰 RPC、隐藏 5 秒撤销、草稿、未读、群聊创建、好友申请/拉黑）；原来顶栏“全部”下拉里的筛选挪进汉堡菜单、原来顶栏头像按钮挪进菜单顶部头像行；页签（私信/消息、找人/私信/好友/请求/黑名单）改成 nazmul 蓝激活态的文件夹式文字条；找人/好友/请求/黑名单/消息 tab 的行改成 nazmul 行结构，操作按钮与处理函数全保留。
 - Deleted in the same change (Roshan 轮下线，见 git 历史）: `src/components/telegram/`（RoshanSidebar / RoshanMessagelist / RoshanSwitchButton / roshan.css 及其单测）、`src/pages/Friends.tg-mobile.css`（上一轮自研的 nazmul 结构思路样式，已被实抄取代）、`src/pages/Friends.chatcn.css` 与 `src/components/chatcn/`（ChatConversationItem，leonickson1/chatcn 的 MIT 提取件，桌面列表随旧壳一起删）；`tailwind.config.js` 的 Roshan 配色（`dark_theme: #333333`、`primary: #8C8C8C`）同步删除。`@mui/material` / `@emotion/react` / `@emotion/styled`（只为 Roshan 引进）同步从 package.json 移除。
 - Not used: `iamsufiyan560/telegram_UI_CLONE`（备选，未对照）；`skiddgoddamn/telegram-native-ui`（任务定不采用）。
+
+## Rocket.Chat — 班级群聊模型参考（工单 #55 第 10 批，2026-12-20）
+
+- Repository: https://github.com/RocketChat/Rocket.Chat
+- License: MIT（核心；`ee/` 与 `apps/meteor/ee/` 目录另有商业许可，未碰）。
+- 只借模型思路，未抄代码：公开/私有频道、群成员与角色、已读回执、@提及、禁言、撤回、解散软删。Rocket.Chat 是 Meteor + Mongo 栈，没法原样跑在本站 Supabase 架构上；群聊复用本站已有的 conversations（type='group'）/ conversation_members / messages 表，新表只有 chat_room_reads、chat_message_mentions、chat_room_mutes，RPC 与界面全部按本站表结构与口径自己写（后端契约见 `docs/wo55-big10-chat-contract.md`）。
+- Local implementation: `src/lib/groupChat.ts`（@ 解析、发送失败文案映射）、`src/pages/Chat.tsx`（群发消息、逐条已读、@ 选择器、撤回、已解散只读）、`src/pages/Friends.tsx`（群聊分组、发现公开群）。

@@ -82,6 +82,15 @@
   `mine_submitted` 为当前登录人是否已提交（后端内部用去重键判定，不暴露他人信息）。
 - 失败：`42501 not logged in`（未登录）。
 
+### `admin_list_surveys` —— 管理员读全部问卷列表（486，后端补丁 20261220140000）
+
+- 签名：`admin_list_surveys() returns jsonb`，无参数。
+- 返回：`{ "surveys": [ { "id", "title", "description", "kind", "is_anonymous", "status", "ends_at", "created_at", "created_by", "response_count", "mine_submitted" } ] }`。
+- 返回全部状态（含草稿），草稿在前、其次进行中、最后已截止，各组内按创建时间倒序；
+  字段与 `list_surveys` 一致，另加 `created_by`；绝不返 `member_id` / `dedup_key`。
+- 权限：仅 `admin` / `super_admin`（走 `my_role()`，含二级 PIN 门）。
+- 失败：`42501 not authorized`（未登录 / 非管理员 / 未完成二级 PIN）。
+
 ### `get_survey` —— 成员读问卷详情（487）
 
 - 签名：`get_survey(p_survey_id bigint) returns jsonb`。

@@ -145,7 +145,7 @@
 }
 
 .login-card .float-field.is-shaking {
-  animation: float-field-shake 420ms ease-in-out;
+  animation: float-field-shake 360ms ease-in-out;
 }
 
 /* 报错文案进场：从下方 4px 处淡入滑出 220ms；每次抖动时文案随 shakeTick

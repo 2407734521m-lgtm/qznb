@@ -46,9 +46,9 @@
     gap: 1px !important;
     interpolate-size: allow-keywords;
     transition:
-      width 420ms cubic-bezier(.22, 1, .36, 1),
-      left 420ms cubic-bezier(.22, 1, .36, 1),
-      right 420ms cubic-bezier(.22, 1, .36, 1),
+      width 320ms cubic-bezier(.22, 1, .36, 1),
+      left 320ms cubic-bezier(.22, 1, .36, 1),
+      right 320ms cubic-bezier(.22, 1, .36, 1),
       padding 320ms cubic-bezier(.22, 1, .36, 1),
       gap 320ms cubic-bezier(.22, 1, .36, 1),
       border-radius 320ms cubic-bezier(.22, 1, .36, 1),
@@ -62,9 +62,9 @@
     scrollbar-width: none;
     transform-origin: center;
     transition:
-      max-width 420ms cubic-bezier(.22, 1, .36, 1),
+      max-width 320ms cubic-bezier(.22, 1, .36, 1),
       opacity 220ms ease,
-      transform 420ms cubic-bezier(.22, 1, .36, 1);
+      transform 320ms cubic-bezier(.22, 1, .36, 1);
   }
 
   .tabbar.dock-collapsed .dock-scroll {

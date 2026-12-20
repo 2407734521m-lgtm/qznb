@@ -32,10 +32,10 @@ export default function FloatField({ label, value, hint, error, children }: {
   useEffect(() => {
     if (shakeTick === 0) return;
     // 先撤下 class、下一拍再挂上，否则 class 一直挂着动画不会重播；
-    // 抖完（420ms 动画 + 余量）撤下，下一轮才能再触发。
+    // 抖完（360ms 动画 + 余量）撤下，下一轮才能再触发。
     setShaking(false);
     const on = window.setTimeout(() => setShaking(true), 30);
-    const off = window.setTimeout(() => setShaking(false), 520);
+    const off = window.setTimeout(() => setShaking(false), 460);
     return () => { window.clearTimeout(on); window.clearTimeout(off); };
   }, [shakeTick]);
   return (

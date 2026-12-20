@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { timeAgo } from '../lib/time';
 import { useAuth } from '../auth';
+import { isSiteAdmin } from '../lib/roles';
 import { useThumbSignedUrl } from '../lib/media';
 import type { ProfileSummary as Profile } from '../types/profile';
 import { confirmDialog } from '../lib/dialog';
@@ -81,7 +82,7 @@ export default function Board() {
     (dir ?? []).forEach(x => { pm[x.id] = x; });
     setProfiles(pm);
     const { data: r } = await supabase.rpc('my_role');
-    setIsAdmin(r === 'admin' || r === 'super_admin');
+    setIsAdmin(isSiteAdmin(r));
     // 标记已读：打开公告板即视为看过
     supabase.from('board_reads').upsert({ profile_id: me, last_seen_at: new Date().toISOString() }, { onConflict: 'profile_id' }).then(() => {
       window.dispatchEvent(new Event('board-read'));

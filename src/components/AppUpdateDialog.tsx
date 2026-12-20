@@ -42,6 +42,7 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
   useScrollLock(true);
   const [showRetry, setShowRetry] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
+  const redirectTimerRef = useRef<number | null>(null);
   const shownRef = useRef(false);
   useEffect(() => {
     if (shownRef.current) return;
@@ -69,6 +70,7 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
   }, []);
   useEffect(() => () => {
     if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+    if (redirectTimerRef.current !== null) window.clearTimeout(redirectTimerRef.current);
   }, []);
   // APK 地址来自后台配置，只允许 HTTPS，避免错误或不安全协议触发跳转。
   let updateUrl = '';
@@ -95,7 +97,9 @@ export default function AppUpdateDialog({ currentName, info, onIgnore, app }: {
       } catch { /* 桥调用失败就落回下载监听兜底 */ }
     }
     // 先让下载页画出来，再触发下载监听（页面不会真跳转，壳会接住 .apk）。
-    window.setTimeout(() => { window.location.assign(updateUrl); }, 60);
+    // 定时器须记下来：卸载时清掉，否则测试环境拆掉 jsdom 后它再触发，
+    // 回调里的 window 已不存在，会报 ReferenceError（PR #1180 CI 实测）。
+    redirectTimerRef.current = window.setTimeout(() => { window.location.assign(updateUrl); }, 60);
   };
   if (phase === 'downloading') {
     return (

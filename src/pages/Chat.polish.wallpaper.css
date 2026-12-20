@@ -717,7 +717,7 @@
   overflow: hidden;
   color: #fff;
   border-radius: 50%;
-  background: linear-gradient(135deg, #8eb7ff, #c6a5ff);
+  background: #8eb7ff; /* P2-3: 头像占位渐变改单色 */
   font-size: 20px;
   font-weight: 800;
 }

@@ -60,7 +60,7 @@ function Illustration({ index }: { index: number }) {
             <div style={{ ...line('34%', 0.75) }} />
           </div>
           <div style={{ height: 92, borderRadius: 12, marginBottom: 11,
-            background: 'linear-gradient(135deg,#33507e,#7d9cc4 55%,#c8d9ee)' }} />
+            background: '#33507e' }} /> // P2-3: 引导页装饰渐变改单色
           <div style={{ ...line('82%'), marginBottom: 7 }} />
           <div style={{ ...line('56%') }} />
         </div>
@@ -201,7 +201,7 @@ export default function GuideCarousel({ onDone }: { onDone: () => void }) {
               initial={{ y: 56, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 20, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 26 }}
               style={{ width: '100%', maxWidth: 340, padding: 15, border: 0, borderRadius: 999,
-                color: '#101521', background: 'linear-gradient(110deg,#dce8ff,#a9c7ff)',
+                color: '#101521', background: '#a9c7ff', // P2-3: 装饰渐变改单色
                 fontSize: 15, fontWeight: 750, cursor: 'pointer' }}>
               开始使用
             </motion.button>

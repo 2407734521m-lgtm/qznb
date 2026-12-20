@@ -1,4 +1,5 @@
 import { errorMessage } from '../lib/errorMessage';
+import { isSiteAdmin } from '../lib/roles';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
@@ -155,7 +156,7 @@ export default function AlbumDetail() {
     if (photoError) { setErr('照片列表加载失败：' + photoError.message); return; }
     setPhotos(((p ?? []) as P[]));
     const { data: r } = await supabase.rpc('my_role');
-    setIsAdmin(r === 'admin' || r === 'super_admin');
+    setIsAdmin(isSiteAdmin(r));
   }
   useEffect(() => { load(); }, [id]);
 

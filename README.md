@@ -40,7 +40,6 @@ npm run dev
 npm run typecheck
 npm run build
 npm run check:styles
-npm run check:admin-styles
 ```
 
 本地运行需要配置项目对应的 Supabase URL 和 publishable/anon key。不要把 service-role key、Resend API key 或其他服务端密钥放入前端环境变量或提交到仓库。

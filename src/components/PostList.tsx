@@ -1,4 +1,5 @@
 import { errorMessage } from '../lib/errorMessage';
+import { isSiteAdmin } from '../lib/roles';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -365,7 +366,7 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
       if (append) setProfiles(current => ({ ...current, ...pm2 })); else setProfiles(pm2);
     }
     const { data: r } = await supabase.rpc('my_role');
-    setIsAdmin(r === 'admin' || r === 'super_admin');
+    setIsAdmin(isSiteAdmin(r));
     } finally {
       setInitialLoading(false);
     }

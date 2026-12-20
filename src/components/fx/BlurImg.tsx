@@ -3,7 +3,7 @@ import './fx.css';
 
 /**
  * 模糊到清晰（动效图鉴 01）：图片从 blur(14px) + 透明开始，
- * 加载完成后模糊程度和透明度一起回到正常，700ms cubic-bezier(0.16, 1, 0.3, 1)。
+ * 加载完成后模糊程度和透明度一起回到正常，640ms cubic-bezier(0.16, 1, 0.3, 1)。
  * 已缓存的图片也能正确入场（ref 里检查 complete）。
  */
 export default function BlurImg({ src, srcSet, sizes, fallbackSrc, alt = '', className = '', style, loading = 'lazy', draggable, onError }: {

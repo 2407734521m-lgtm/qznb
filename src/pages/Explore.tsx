@@ -45,6 +45,15 @@ const discoverCards: DiscoverSwipeCardData[] = [
     photo: questionsPhoto,
   },
   {
+    // 工单 #55 第 9 批 487：问卷调查入口（与话题广场/命运笔记本同一份入口数据）。
+    id: 'surveys',
+    to: '/surveys',
+    category: '社区',
+    title: '问卷调查',
+    description: '参与班级问卷与投票，每人每份限答一次，截止后公示结果。',
+    photo: questionsPhoto,
+  },
+  {
     id: 'particle-flower',
     to: '/particle-flower',
     category: '互动',

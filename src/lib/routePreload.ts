@@ -55,6 +55,8 @@ export const ROUTE_PRELOAD_ENTRIES: PreloadEntry[] = [
   { pattern: /^\/jobs\/\d+$/, key: 'job-detail', load: () => import('../pages/JobDetail') },
   { pattern: /^\/daily$/, key: 'daily', load: () => import('../pages/Daily') },
   { pattern: /^\/topics$/, key: 'topics', load: () => import('../pages/Topics') },
+  { pattern: /^\/surveys$/, key: 'surveys', load: () => import('../pages/Surveys') },
+  { pattern: /^\/surveys\//, key: 'survey-detail', load: () => import('../pages/SurveyDetail') },
 ];
 
 export const { preload: preloadRoute } = createRoutePreloader(ROUTE_PRELOAD_ENTRIES);

@@ -152,7 +152,7 @@ export default function MeGrowth() {
     <main className="page" style={{ paddingBottom: 16, color: '#203b4b' }}>
       <BackButton fallback="/me" />
       <header style={{ margin: '8px 0 16px' }}>
-        <div style={{ fontSize: 10, letterSpacing: 2, color: '#63818c' }}>GROWTH · COMMUNITY FOOTPRINT</div>
+        <div style={{ fontSize: 10, letterSpacing: 2, color: '#737d8b' }}>GROWTH · COMMUNITY FOOTPRINT</div>
         <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div>
             <h1 style={{ fontSize: 23, margin: '5px 0' }}>成长档案</h1>
@@ -179,9 +179,9 @@ export default function MeGrowth() {
         <h2 style={{ fontSize: 15, margin: '0 0 12px' }}>我的贡献</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
           {Object.entries({ '发布动态': counts?.posts, '参与评论': counts?.comments, '上传照片': counts?.photos, '公告留言': counts?.notices, '活动报名': counts?.events }).map(([label, value]) =>
-            <div key={label} style={{ padding: 12, borderRadius: 13, background: '#f4f8f9' }}>
-              <div style={{ fontSize: 23, fontWeight: 800, color: '#176477' }}>{loading || value === undefined || value === null ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 34, height: 23, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : value}</div>
-              <div style={{ fontSize: 11, color: '#71838b' }}>{label}</div>
+            <div key={label} style={{ padding: 12, borderRadius: 13, background: '#f6f7f9' }}>
+              <div style={{ fontSize: 23, fontWeight: 800, color: '#526b8c' }}>{loading || value === undefined || value === null ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 34, height: 23, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : value}</div>
+              <div style={{ fontSize: 11, color: 'var(--mut)' }}>{label}</div>
             </div>
           )}
         </div>
@@ -196,7 +196,7 @@ export default function MeGrowth() {
               size={48}
               label="社区荣誉获得进度"
               centerText={`${earnedCount}/${badges.length}`}
-              color="#176477"
+              color="#526b8c"
             />
           )}
         </div>
@@ -209,11 +209,11 @@ export default function MeGrowth() {
         </div>
         <p style={{ fontSize: 11, color: 'var(--mut)', lineHeight: 1.6, margin: '0 0 10px' }}>只能选择已经获得的荣誉。公开显示需要在隐私设置中开启“社区荣誉”。</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 9 }}>
-          {badges.map(item => <div key={item.title} style={{ padding: 12, borderRadius: 14, border: '1px solid ' + (item.earned ? '#c7e3e2' : '#e9eef0'), background: item.earned ? '#f0f8f7' : '#fafbfc', opacity: item.earned ? 1 : .62 }}>
-            <div style={{ fontSize: 11, color: '#176477', fontWeight: 800 }}>{item.mark}</div>
+          {badges.map(item => <div key={item.title} style={{ padding: 12, borderRadius: 14, border: '1px solid ' + (item.earned ? '#d9dee5' : '#e9eef0'), background: item.earned ? '#f6f7f9' : '#fafbfc', opacity: item.earned ? 1 : .62 }}>
+            <div style={{ fontSize: 11, color: '#526b8c', fontWeight: 800 }}>{item.mark}</div>
             <div style={{ fontSize: 13, fontWeight: 750, marginTop: 5 }}>{item.title}</div>
             <div style={{ fontSize: 10.5, color: 'var(--mut)', marginTop: 3, lineHeight: 1.5 }}>{item.note}</div>
-            {item.earned && <div style={{ fontSize: 10, color: '#63818c', marginTop: 6 }}>获得于 {dateLabel(item.date)}</div>}
+            {item.earned && <div style={{ fontSize: 10, color: '#737d8b', marginTop: 6 }}>获得于 {dateLabel(item.date)}</div>}
             <button type="button" className="mini ghost" disabled={!item.earned || titleBusy || selectedTitle === item.title}
               aria-pressed={selectedTitle === item.title}
               onClick={() => void setHomeTitle(item.title)}

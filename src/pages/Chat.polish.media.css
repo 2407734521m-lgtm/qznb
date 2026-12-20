@@ -1,0 +1,931 @@
+/* Chat.polish split (2026-12-20 审计第 8 批)：原 src/pages/Chat.polish.css 第 2423–3350 行。
+   媒体刷新、转发归属、旧版输入框表面、Tapback 锁定、手势反馈与录音态。
+   八个分块按 Chat.tsx 里的 import 顺序串联，顺序即层叠语义，勿调换；
+   构建产物与拆分前逐字节一致（见 audit-batch8-record.md）。 */
+/* Media message refresh: custom controls replace browser-native media chrome. */
+.im-page .im-audio-card {
+  display: flex; align-items: center; gap: 11px;
+  min-width: min(62vw, 286px); max-width: min(78vw, 340px); padding: 3px 1px;
+}
+.im-page .im-audio-symbol {
+  width: 38px; height: 38px; border: 0 !important; border-radius: 50%;
+  display: grid; place-items: center; flex: none; color: #fff !important;
+  background: var(--chat-bubble-out) !important; box-shadow: 0 4px 11px rgba(52,120,212,.2);
+  font-size: 13px; font-weight: 750;
+}
+.im-page .im-audio-symbol:disabled { opacity: .55; }
+.im-page .im-audio-main { flex: 1; min-width: 0; }
+.im-page .im-waveform {
+  display: block !important; width: 100%; height: 36px !important;
+  margin: 0 !important; overflow: hidden; cursor: pointer;
+}
+.im-page .im-waveform wave { min-height: 36px; }
+.im-page .im-audio-meta {
+  display: flex; justify-content: space-between; gap: 12px; margin-top: 5px;
+  color: #8390a3; font-size: 10px; line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.im-page .im-audio-fallback { display: none !important; }
+.im-page .im-audio-fallback-progress { display: flex; align-items: center; height: 36px; }
+.im-page .im-audio-fallback-progress input,
+.im-page .im-video-seek {
+  width: 100%; min-width: 0; height: 18px; margin: 0; accent-color: var(--chat-bubble-out); cursor: pointer;
+}
+.im-page .im-audio-fallback-progress input {
+  appearance: none; -webkit-appearance: none; border-radius: 999px;
+}
+.im-page .im-audio-fallback-progress input::-webkit-slider-thumb,
+.im-page .im-video-seek::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none; width: 12px; height: 12px;
+  border: 2px solid #fff; border-radius: 50%; background: var(--chat-bubble-out);
+  box-shadow: 0 1px 4px rgba(36,65,105,.22);
+}
+.im-page .im-audio-fallback-progress input::-moz-range-thumb,
+.im-page .im-video-seek::-moz-range-thumb {
+  width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%;
+  background: var(--chat-bubble-out); box-shadow: 0 1px 4px rgba(36,65,105,.22);
+}
+.im-page .im-bubble.mine .im-audio-symbol { color: var(--chat-bubble-out) !important; background: #fff !important; }
+.im-page .im-bubble.mine .im-audio-meta { color: rgba(255,255,255,.78); }
+
+.im-page .im-video-player {
+  position: relative; width: min(100%, 360px); max-width: 100%;
+  aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate;
+  border: 1px solid rgba(21,36,58,.12); border-radius: 15px;
+  background: #e9eef5; box-shadow: 0 7px 18px rgba(30,49,77,.13);
+}
+.im-page .im-video-player video {
+  display: block; width: 100%; height: 100%; object-fit: contain; background: #101827;
+}
+.im-page .im-video-placeholder {
+  position: absolute; inset: 0; z-index: 1; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  color: #64748b;
+  background: radial-gradient(ellipse at 50% 35%, rgba(255,255,255,.98), transparent 56%),
+    linear-gradient(145deg, #edf2f8, #dce5f1);
+  font-size: 11px; letter-spacing: .04em; pointer-events: none;
+}
+.im-page .im-video-placeholder-icon {
+  display: grid; place-items: center; width: 46px; height: 46px; padding-left: 3px;
+  border: 1px solid rgba(255,255,255,.92); border-radius: 50%; color: var(--chat-bubble-out);
+  background: rgba(255,255,255,.78); box-shadow: 0 6px 18px rgba(45,70,110,.12); font-size: 15px;
+}
+.im-page .im-video-big-play {
+  position: absolute; z-index: 3; left: 50%; top: 50%; display: grid; place-items: center;
+  width: 52px; height: 52px; padding-left: 4px; transform: translate(-50%, -50%);
+  border: 1px solid rgba(255,255,255,.75); border-radius: 50%; color: #fff;
+  background: rgba(24,42,68,.55); box-shadow: 0 5px 20px rgba(12,27,48,.25), inset 0 1px 0 rgba(255,255,255,.2);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 18px;
+}
+.im-page .im-video-controls {
+  position: absolute; z-index: 4; right: 0; bottom: 0; left: 0;
+  display: flex; align-items: center; gap: 8px; min-height: 42px;
+  padding: 14px 10px 7px; color: #fff;
+  background: linear-gradient(180deg, transparent, rgba(7,15,28,.76));
+}
+.im-page .im-video-play-toggle,
+.im-page .im-video-fullscreen {
+  display: grid; place-items: center; width: 25px; height: 25px; flex: none;
+  padding: 0; border: 0; border-radius: 50%; color: #fff;
+  background: rgba(255,255,255,.14); font-size: 11px;
+}
+.im-page .im-video-time {
+  flex: none; color: rgba(255,255,255,.94); font-size: 10px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.im-page .im-video-seek { flex: 1; height: 15px; accent-color: #fff; }
+.im-page .im-video-seek::-webkit-slider-thumb { background: #fff; }
+.im-page .im-video-seek::-moz-range-thumb { background: #fff; }
+.im-page .im-video-error {
+  position: absolute; z-index: 5; inset: 0; display: grid; place-items: center;
+  padding: 12px; color: #fff; background: rgba(25,39,60,.78); font-size: 12px;
+}
+.im-page .im-video-controls button:disabled { opacity: .45; }
+@media (max-width: 600px) {
+  .im-page .im-audio-card { min-width: min(68vw, 280px); gap: 9px; }
+  .im-page .im-video-player { width: min(74vw, 320px); }
+  .im-page .im-video-controls { gap: 6px; padding-right: 8px; padding-left: 8px; }
+  .im-page .im-video-time { font-size: 9px; }
+}
+
+
+/* Final composer normalization.
+   Keep the format control, editable text area and microphone in one stable flex row.
+   The previous layered rules could let the textarea's native focus treatment leak
+   through the glass surface as blue vertical seams on mobile browsers. */
+.im-page .im-composer {
+  position: relative;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  box-sizing: border-box;
+  gap: 10px !important;
+}
+
+.im-page .im-input-wrap {
+  display: flex !important;
+  flex: 1 1 0% !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  width: auto !important;
+  box-sizing: border-box;
+  gap: 8px;
+  overflow: hidden;
+  padding: 0 9px !important;
+  border: 1px solid rgba(255,255,255,.76) !important;
+  border-radius: 28px !important;
+  background: rgba(255,255,255,.60) !important;
+  box-shadow: 0 7px 20px rgba(42,61,94,.065), inset 0 1px 0 rgba(255,255,255,.88) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.42) !important;
+  backdrop-filter: blur(22px) saturate(1.42) !important;
+}
+
+.im-page .im-input-wrap:focus-within {
+  border-color: rgba(115,157,216,.55) !important;
+  background: rgba(255,255,255,.74) !important;
+  box-shadow: 0 0 0 3px rgba(112,155,218,.10), 0 7px 20px rgba(42,61,94,.065), inset 0 1px 0 rgba(255,255,255,.92) !important;
+}
+
+.im-page .im-format-btn {
+  display: grid !important;
+  flex: 0 0 32px !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  color: #586981 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  line-height: 1 !important;
+}
+
+.im-page textarea.im-input {
+  display: block !important;
+  flex: 1 1 0% !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  min-height: 48px;
+  height: 48px;
+  margin: 0 !important;
+  padding: 13px 0 11px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  color: #202830 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.im-page textarea.im-input:focus,
+.im-page textarea.im-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.im-page .im-mic {
+  display: grid !important;
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.68) !important;
+  border-radius: 50% !important;
+  color: #35465d !important;
+  background: rgba(255,255,255,.48) !important;
+  box-shadow: 0 5px 15px rgba(42,61,94,.06), inset 0 1px 0 rgba(255,255,255,.82) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.32) !important;
+  backdrop-filter: blur(16px) saturate(1.32) !important;
+}
+
+.im-page .im-mic svg {
+  display: block;
+  width: 18px;
+  height: 22px;
+}
+
+.im-page .im-composer > .fx-voice-glow {
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  left: 0;
+  width: auto;
+  height: 8px;
+  margin: 0;
+}
+
+
+/* Forwarded-message attribution and the conversation picker are scoped to chat. */
+.im-page .im-forwarded-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px;
+  color: rgba(93, 112, 139, .88);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: .01em;
+}
+
+.im-page .im-forward-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 10px 10px max(10px, env(safe-area-inset-bottom));
+  background: rgba(24, 35, 52, .22);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.im-page .im-forward-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  max-height: min(82dvh, 660px);
+  min-height: 300px;
+  overflow: hidden;
+  color: #202b3b;
+  background: #fff;
+  border: 1px solid rgba(117, 137, 165, .18);
+  border-radius: 25px;
+  box-shadow: 0 24px 70px rgba(28, 43, 67, .22), inset 0 1px 0 #fff;
+}
+
+.im-page .im-forward-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 18px 13px;
+  border-bottom: 1px solid rgba(111, 132, 163, .12);
+}
+
+.im-page .im-forward-title {
+  color: #1c293c;
+  font-size: 16px;
+  font-weight: 760;
+}
+
+.im-page .im-forward-subtitle {
+  max-width: min(68vw, 320px);
+  margin-top: 3px;
+  overflow: hidden;
+  color: #7b8798;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.im-page .im-forward-close {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  color: #607086;
+  background: #f4f6f9;
+  border: 1px solid rgba(99, 120, 148, .1);
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.im-page .im-forward-search-wrap {
+  flex: 0 0 auto;
+  padding: 12px 16px 9px;
+}
+
+.im-page .im-forward-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 14px;
+  color: #263348;
+  background: #f3f5f8;
+  border: 1px solid rgba(105, 125, 154, .13);
+  border-radius: 14px;
+  outline: none;
+  font-size: 14px;
+}
+
+.im-page .im-forward-search:focus {
+  border-color: rgba(76, 125, 190, .38);
+  box-shadow: 0 0 0 3px rgba(76, 125, 190, .08);
+}
+
+.im-page .im-forward-target-list {
+  flex: 1 1 auto;
+  min-height: 70px;
+  overflow: auto;
+  padding: 2px 10px 10px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.im-page .im-forward-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 8px;
+  color: #273449;
+  background: transparent;
+  border: 0;
+  border-radius: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease;
+}
+
+.im-page .im-forward-target.selected {
+  background: #f0f5fc;
+}
+
+.im-page .im-forward-avatar {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: #536982;
+  background: #edf2f7;
+  border: 1px solid rgba(102, 127, 159, .12);
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 730;
+}
+
+.im-page .im-forward-avatar.group {
+  color: #586b86;
+  background: #e9eef7;
+}
+
+.im-page .im-forward-target-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.im-page .im-forward-target-name {
+  overflow: hidden;
+  color: #243147;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.im-page .im-forward-target-meta {
+  color: #8793a4;
+  font-size: 11px;
+}
+
+.im-page .im-forward-check {
+  display: grid;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: #fff;
+  background: transparent;
+  border: 1.5px solid #c5ceda;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.im-page .im-forward-target.selected .im-forward-check {
+  background: #347cc7;
+  border-color: #347cc7;
+}
+
+.im-page .im-forward-empty {
+  padding: 30px 12px;
+  color: #8793a4;
+  font-size: 13px;
+  text-align: center;
+}
+
+.im-page .im-forward-progress {
+  flex: 0 0 auto;
+  padding: 8px 18px;
+  color: #6480a2;
+  background: #f6f8fb;
+  font-size: 12px;
+}
+
+.im-page .im-forward-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(111, 132, 163, .12);
+  color: #8995a6;
+  font-size: 12px;
+}
+
+.im-page .im-forward-submit {
+  min-width: 96px;
+  min-height: 40px;
+  padding: 0 18px;
+  color: #fff;
+  background: #347cc7;
+  border: 0;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.im-page .im-forward-submit:disabled,
+.im-page .im-forward-close:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+@media (min-width: 620px) {
+  .im-page .im-forward-overlay {
+    align-items: center;
+    padding: 20px;
+  }
+  .im-page .im-forward-sheet {
+    max-height: min(76dvh, 660px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-forward-target {
+    transition: none;
+  }
+}
+
+
+/* Integrated chat surfaces: solid colors, no glass or floating cards.
+   The header and composer inherit the conversation canvas; only controls that
+   need a hit area retain a subtle, fully opaque fill. */
+.im-page .im-head {
+  color: var(--im-ink, #1d293b) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.im-page .im-head .im-back,
+.im-page .im-head .im-icon {
+  color: #52627b !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.im-page .im-message-column .im-bubble {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-clip: border-box !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.im-page .im-message-column .im-bubble.mine {
+  color: #fff !important;
+  background: #0a84ff !important;
+  border-radius: 20px 20px 5px 20px !important;
+}
+
+.im-page .im-message-column .im-bubble.theirs {
+  color: #17181b !important;
+  background: #e9e9eb !important;
+  border-radius: 20px 20px 20px 5px !important;
+}
+
+.im-page .im-message-column .im-bubble.mine::after {
+  background: #0a84ff !important;
+}
+
+.im-page .im-message-column .im-bubble.theirs::after {
+  background: #e9e9eb !important;
+}
+
+.im-page .im-composer {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Legacy opaque composer surface removed; the final glass capsule is defined below. */
+
+.im-page .im-plus,
+.im-page .im-icon,
+.im-page .im-timer,
+.im-page .im-mic {
+  color: #53647b !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.im-page .im-mic.recording {
+  color: #fff !important;
+  background: #d95f6e !important;
+  box-shadow: none !important;
+}
+
+.im-page .im-day {
+  color: #707b8c !important;
+  background: #f0f1f3 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+
+
+.im-page .im-sticker-tray,
+.im-page .im-reply-banner {
+  color: #53637a !important;
+  background: #f5f6f8 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.im-page .im-sticker-choice,
+.im-page .im-reply-banner button,
+.im-page .im-action-btn {
+  background: #e9edf2 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.im-page .im-reaction-chip {
+  background: #eef0f3 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .im-page .im-head .im-back:hover,
+  .im-page .im-head .im-icon:hover,
+  .im-page .im-plus:hover,
+  .im-page .im-icon:hover,
+  .im-page .im-timer:hover,
+  .im-page .im-mic:not(:disabled):hover {
+    background: #eef1f5 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+
+
+/* Native-style Tapback: selected reactions stay visibly latched while the picker is open. */
+.im-page .im-tapback-dock button[aria-pressed="true"] {
+  color: #075fc4;
+  background: linear-gradient(145deg, #e9f3ff, #d8eaff);
+  box-shadow: 0 3px 10px rgba(10, 92, 190, .14), inset 0 1px 0 rgba(255,255,255,.98);
+  transform: translateY(-2px) scale(1.06);
+}
+.im-page .im-tapback-dock button[aria-pressed="true"]:active {
+  transform: translateY(-2px) scale(1.12);
+  background: #cfe4ff;
+}
+.im-page .im-tapback-dock button:focus-visible {
+  outline: 2px solid rgba(10,124,255,.72);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-tapback-dock button {
+    transition: none !important;
+  }
+}
+
+
+/* Native iMessage gesture feedback: the bubble tracks the finger, then springs home. */
+.im-page .im-message-column .im-bubble {
+  transition: transform .24s cubic-bezier(.2,.86,.22,1);
+}
+.im-page .im-message-column .im-bubble.im-swipe-active {
+  z-index: 2;
+  will-change: transform;
+  transition: none !important;
+}
+.im-page .im-message-column .im-bubble.im-swipe-active::before {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255,255,255,.92);
+  border-radius: 50%;
+  color: #0876eb;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(24, 59, 110, .18), inset 0 1px 0 #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: var(--im-swipe-progress, 0);
+  transform: translateY(-50%) scale(calc(.72 + var(--im-swipe-progress, 0) * .28));
+}
+.im-page .im-message-column .im-bubble.theirs.im-swipe-active::before {
+  color: #526174;
+  background: #ffffff;
+}
+
+/* The lifted copy used by the Tapback sheet should read as a raised native bubble. */
+.im-page .im-tapback-preview {
+  transform-origin: center center;
+  border: 1px solid rgba(255,255,255,.92);
+  box-shadow:
+    0 18px 44px rgba(18, 33, 58, .24),
+    0 3px 8px rgba(18, 33, 58, .10),
+    0 0 0 1px rgba(255,255,255,.42);
+  will-change: transform, opacity;
+}
+.im-page .im-tapback-preview.mine {
+  background: #0a7cff;
+}
+.im-page .im-tapback-preview.theirs {
+  background: #e9e9eb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-message-column .im-bubble,
+  .im-page .im-message-column .im-bubble.im-swipe-active {
+    transition: none !important;
+  }
+  .im-page .im-tapback-preview {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+
+/* Voice messages expose a restrained active state instead of changing their layout. */
+.im-page .im-audio-card {
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.im-page .im-audio-card[data-playback-state="playing"] .im-audio-symbol {
+  box-shadow: 0 0 0 4px rgba(52,120,212,.12), 0 5px 14px rgba(52,120,212,.22);
+}
+.im-page .im-audio-card[data-playback-state="playing"] .im-waveform {
+  filter: saturate(1.12);
+}
+.im-page .im-audio-card[data-playback-state="loading"] .im-audio-symbol {
+  cursor: wait;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-audio-card { transition: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-msg-fresh:not(.im-outbox-msg):not(.im-msg-static) {
+    animation: none !important;
+  }
+}
+
+
+/* Voice recording status and pre-send draft controls. */
+.im-page .im-voice-recording-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 35px;
+  margin: 0 10px 8px;
+  padding: 7px 11px;
+  border: 1px solid rgba(217,95,110,.18);
+  border-radius: 14px;
+  color: #7f4650;
+  background: linear-gradient(135deg, rgba(255,248,249,.98), rgba(255,238,241,.86));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.im-page .im-voice-record-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #d95f6e;
+  box-shadow: 0 0 0 4px rgba(217,95,110,.12);
+  animation: im-voice-record-pulse 1.2s ease-in-out infinite;
+}
+.im-page .im-voice-record-hint {
+  margin-left: auto;
+  color: #a45d67;
+  white-space: nowrap;
+}
+.im-page .im-voice-cancel-track {
+  width: 34px;
+  height: 4px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(164,93,103,.14);
+}
+.im-page .im-voice-cancel-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #d95f6e;
+  transition: width .08s linear;
+}
+.im-page .im-voice-recording-status.cancel-armed {
+  color: #a52f43;
+  border-color: rgba(217,95,110,.38);
+  background: #ffeaed;
+}
+.im-page .im-voice-recording-status.cancel-armed .im-voice-record-hint {
+  color: #a52f43;
+  font-weight: 700;
+}
+@keyframes im-voice-record-pulse {
+  0%,100% { box-shadow: 0 0 0 3px rgba(217,95,110,.10); opacity: .78; }
+  50% { box-shadow: 0 0 0 6px rgba(217,95,110,.16); opacity: 1; }
+}
+
+.im-page .im-mic {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.im-page .im-mic.cancel-armed {
+  color: #fff !important;
+  background: #a83249 !important;
+  transform: scale(.92);
+  box-shadow: 0 0 0 5px rgba(217,95,110,.18), 0 7px 18px rgba(190,58,80,.24) !important;
+}
+
+.im-page .im-voice-draft-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 10px 9px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255,255,255,.96);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(242,247,253,.94));
+  box-shadow: 0 7px 20px rgba(43,62,96,.075), inset 0 1px 0 #fff;
+  animation: im-voice-draft-in .22s cubic-bezier(.2,.85,.25,1) both;
+}
+.im-page .im-voice-draft-play {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0 0 0 2px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--chat-bubble-out);
+  box-shadow: 0 4px 11px rgba(52,120,212,.18);
+  font-size: 13px;
+}
+.im-page .im-voice-draft-play:disabled,
+.im-page .im-voice-draft-actions button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.im-page .im-voice-draft-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.im-page .im-voice-draft-title {
+  margin-bottom: 3px;
+  color: #43536a;
+  font-size: 11px;
+  font-weight: 650;
+}
+.im-page .im-voice-draft-seek {
+  display: block;
+  width: 100%;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--chat-bubble-out);
+}
+.im-page .im-voice-draft-times {
+  display: flex;
+  justify-content: space-between;
+  color: #8290a3;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.im-page .im-voice-draft-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+}
+.im-page .im-voice-draft-actions button {
+  min-width: 48px;
+  padding: 5px 9px;
+  border: 1px solid rgba(126,145,169,.16);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.im-page .im-voice-draft-discard {
+  color: #7b8798;
+  background: #f4f6f9;
+}
+.im-page .im-voice-draft-send {
+  color: #fff;
+  background: var(--chat-bubble-out);
+}
+.im-page .im-voice-draft-audio {
+  display: none;
+}
+@keyframes im-voice-draft-in {
+  from { opacity: 0; transform: translateY(5px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.im-page .im-audio-speed {
+  flex: none;
+  min-width: 32px;
+  padding: 2px 6px;
+  border: 1px solid rgba(122,145,174,.22);
+  border-radius: 999px;
+  color: #4777b4;
+  background: rgba(255,255,255,.66);
+  font-size: 10px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.im-page .im-bubble.mine .im-audio-speed {
+  color: #fff;
+  border-color: rgba(255,255,255,.28);
+  background: rgba(255,255,255,.14);
+}
+@media (max-width: 420px) {
+  .im-page .im-voice-recording-status { gap: 7px; margin-right: 7px; margin-left: 7px; padding-right: 8px; padding-left: 9px; }
+  .im-page .im-voice-record-hint { font-size: 11px; }
+  .im-page .im-voice-cancel-track { width: 26px; }
+  .im-page .im-voice-draft-preview { gap: 8px; margin-right: 7px; margin-left: 7px; padding: 9px; }
+  .im-page .im-voice-draft-actions button { min-width: 44px; padding-right: 7px; padding-left: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-voice-record-dot,
+  .im-page .im-voice-draft-preview {
+    animation: none !important;
+  }
+  .im-page .im-voice-cancel-track > span,
+  .im-page .im-mic.cancel-armed {
+    transition: none !important;
+  }
+}
+
+
+/* iMessage-style edge-to-edge chat canvas:
+   the wallpaper continues behind the contact header and the bottom composer;
+   the input field itself remains a compact rounded control. */
+.im-page.im-page {
+  background: var(--im-wallpaper, #ffffff) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+.im-page.im-page::before,
+.im-page.im-page::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}

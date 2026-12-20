@@ -289,7 +289,7 @@ export default function MeContent() {
     <main className="page" style={{ paddingBottom: 16 }}>
       <BackButton fallback="/me" />
       <header style={{ margin: '8px 0 16px' }}>
-        <div style={{ fontSize: 10, letterSpacing: 2, color: '#63818c' }}>MY CONTENT · PERSONAL ARCHIVE</div>
+        <div style={{ fontSize: 10, letterSpacing: 2, color: '#737d8b' }}>MY CONTENT · PERSONAL ARCHIVE</div>
         <h1 style={{ fontSize: 23, margin: '5px 0' }}>我的全部内容</h1>
         <p style={{ margin: 0, color: 'var(--mut)', fontSize: 13 }}>集中查看你发布、上传、收藏和记录的内容</p>
       </header>
@@ -365,7 +365,7 @@ export default function MeContent() {
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
         {SECTIONS.map(item => <button key={item.key} className="card" onClick={() => nav(item.to)}
           style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', border: '1px solid #e7eef0', color: 'inherit' }}>
-          <span style={{ width: 42, height: 42, flex: '0 0 42px', borderRadius: 13, display: 'grid', placeItems: 'center', background: '#eaf4f5', color: '#176477', fontSize: 12, fontWeight: 800 }}>{item.mark}</span>
+          <span style={{ width: 42, height: 42, flex: '0 0 42px', borderRadius: 13, display: 'grid', placeItems: 'center', background: '#eef2f7', color: '#526b8c', fontSize: 12, fontWeight: 800 }}>{item.mark}</span>
           <span style={{ minWidth: 0, flex: 1 }}>
             <strong style={{ display: 'block', fontSize: 13 }}>{item.title} · {loading ? <span className="fx-skel-wrap" style={{ display: 'inline-block', width: 20, height: 12, verticalAlign: 'middle' }}><span className="fx-skel" style={{ display: 'block', width: '100%', height: '100%' }} /></span> : counts?.[item.key] ?? 0}</strong>
             <small style={{ display: 'block', color: 'var(--mut)', fontSize: 11, lineHeight: 1.5, marginTop: 3 }}>{item.description}</small>

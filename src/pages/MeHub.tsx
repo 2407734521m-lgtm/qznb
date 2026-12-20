@@ -15,6 +15,7 @@ import AppealButton from '../components/AppealButton';
 import GameBadge from '../components/GameBadge';
 import BubbleMenu, { type BubbleMenuItem } from '../components/fx4/BubbleMenu';
 import PointsBadgesSection from '../components/PointsBadgesSection';
+import CreditSection from '../components/CreditSection';
 import MoltenMetal from '../components/fx4/MoltenMetal';
 import { BellRingIcon } from '../components/fx6/icons/FreeFxIcons';
 import { slideConfirmDialog } from '../lib/dialog';
@@ -371,6 +372,9 @@ export default function MeHub() {
 
       {/* 工单 #55 第 11 批（509 + 505）：我的积分 / 徽章——当前等级、进度条、徽章墙、账本、积分榜入口。 */}
       <PointsBadgesSection postCount={stats.posts} likeCount={stats.likes} />
+
+      {/* 工单 #55 第 12 批（516 + 518）：我的信用分——分数、等级、变动记录、受限时申诉入口。 */}
+      <CreditSection />
 
       <section className="me-hub-quick" aria-label="快捷入口">
         <header className="me-hub-quick-head">

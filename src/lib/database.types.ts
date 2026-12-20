@@ -5545,6 +5545,14 @@ export type Database = {
         }[]
       }
       get_member_badges: { Args: { p_profile_id: string }; Returns: Json }
+      get_member_credit: {
+        Args: { p_profile_id: string }
+        Returns: Json
+      }
+      get_my_credit: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_my_growth_summary: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5877,6 +5885,10 @@ export type Database = {
       member_create_appeal: {
         Args: { p_reason: string; p_target_id: string; p_target_type: string }
         Returns: Json
+      }
+      member_credit_allows: {
+        Args: { p_profile_id: string; p_scope: string }
+        Returns: boolean
       }
       member_detail: {
         Args: { p_as_visitor?: boolean; uid: string }

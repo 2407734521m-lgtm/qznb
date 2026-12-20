@@ -8,6 +8,7 @@ import AvatarCropper from '../components/AvatarCropper';
 import Photo from '../components/Photo';
 import { setShot, takeShot, shotFrom, flyTo } from '../lib/transition';
 import GameBadge from '../components/GameBadge';
+import CreditSection from '../components/CreditSection';
 import { GlassBadge } from '../components/liquid-glass';
 import { GlassCard } from '../components/liquid-glass/glass-card';
 import { gameBadgeText } from '../data/games';
@@ -560,6 +561,9 @@ export default function Member() {
         </label>
       )}
       {upMsg && <p className="mp-msg">{upMsg}</p>}
+      {/* 工单 #55 第 12 批（516 + 518）：只给本人看自己的完整信用区；
+          看他人时无公开读等级 RPC，本批不渲染他人信用区（契约 §8.1）。 */}
+      {selfView && <CreditSection />}
       {gx === 'game' && effBadge && (
         <motion.section className="mp-card" {...itemProps(1)}>
           <div className="mp-game-title">游戏称号</div>

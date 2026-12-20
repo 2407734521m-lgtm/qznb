@@ -1,27 +1,21 @@
-import { resolveBrandTitle } from './lib/brand';
-import { DelayedPageSkeleton, RouteLoading } from './components/fx/Skeleton';
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { RouteLoading } from './components/fx/Skeleton';
+import React, { Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, useLocation } from 'react-router-dom';
 const App = lazyWithRetry(() => import('./App'));
-const Admin = lazyWithRetry(() => import('./pages/Admin'));
-const AdminLogin = lazyWithRetry(() => import('./pages/AdminLogin'));
 const IntroAnimation = lazyWithRetry(() => import('./components/IntroAnimation'));
-import { AuthProvider, useAuth } from './auth';
+import { AuthProvider } from './auth';
 import QianzhiIslandProvider from './components/QianzhiIslandProvider';
-import { supabase } from './lib/supabase';
 import { DialogHost } from './lib/dialog';
 import FxToaster from './components/fx3/FxToaster';
 import ErrorBoundary from './components/ErrorBoundary';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import TestSwitchFab from './components/TestSwitchFab';
-import { detectInstalledAdminApp } from './lib/installedApp';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
 import { initColorScheme } from './lib/colorScheme';
 import { applyFontSize, readFontSize } from './lib/fontSize';
-import AppUpdateDialog from './components/AppUpdateDialog';
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
 import './styles.css';
 import './styles-editorial.css';
@@ -79,148 +73,20 @@ import './styles-toast.css';
 import './components/liquid-glass/liquid-glass-utils.css';
 import './components/liquid-glass/liquid-glass-tints.css';
 
-// 只有精确匹配的管理员域名可以挂载后台；其他任何域名都不能加载 AdminShell。
-const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
-
 // 换壁纸 Material You 适配：首帧前同步套缓存 token，刷新不闪烁；
-// 缓存未命中时由 App 动态加载分析模块补算。后台域名不套用（后台壁纸独立）。
-if (!isAdminHost) {
-  try { applyWallpaperMaterial(readCachedTokens(getWallpaper())); } catch { /* ignore */ }
-  // 外观偏好首帧前套用（个人中心与设置作用域），刷新不闪烁。
-  try { initColorScheme(); } catch { /* ignore */ }
-}
-
-// 主站不承载后台界面，也不再跳转：后台只在 admin.qianzhi.pw 上打开（用户 2026-11-07 定）。
+// 缓存未命中时由 App 动态加载分析模块补算。
+try { applyWallpaperMaterial(readCachedTokens(getWallpaper())); } catch { /* ignore */ }
+// 外观偏好首帧前套用（个人中心与设置作用域），刷新不闪烁。
+try { initColorScheme(); } catch { /* ignore */ }
 
 // Sonner Toast（139 ToastStack 呈现升级在 FxToaster：最多 3 条堆叠、方向 A 白卡+色点、
 // 手机底部避让 Dock；纸面冷白底色沿用 styles-toast.css）。
-// 主站根部与 AdminShell 根部各挂一个；两棵树同一时间只挂载一棵，不会重复弹。
+// 主站根部挂一个。
 function PaperToaster() {
   return <FxToaster />;
 }
 
-function AdminShell() {
-  const { session, loading } = useAuth();
-  const [role, setRole] = useState<string | null>(null);
-  const [verifiedUid, setVerifiedUid] = useState<string | null>(null);
-  const [roleRefresh, setRoleRefresh] = useState(0);
-  useEffect(() => {
-    setRole(null);
-    setVerifiedUid(null);
-    if (!session) return;
-    let live = true;
-    const uid = session.user.id;
-    const markUnavailable = () => {
-      if (!live) return;
-      setRole('');
-      setVerifiedUid(uid);
-    };
-    const timer = setTimeout(markUnavailable, 8000);
-    supabase.rpc('my_role').then(
-      ({ data, error }) => {
-        clearTimeout(timer);
-        if (!live) return;
-        setRole(error ? '' : (data ?? ''));
-        setVerifiedUid(uid);
-      },
-      () => {
-        clearTimeout(timer);
-        markUnavailable();
-      }
-    );
-    return () => { live = false; clearTimeout(timer); };
-  }, [session?.user.id, session?.access_token, roleRefresh]);
-  // 管理版应用（青春管理）更新：后台域名走的是本 AdminShell 而非主站 App，
-  // 更新检查必须挂在这里主站那套才够不着。逻辑与主站学生版一致：进应用与
-  // 切回前台时查 public_admin_app_update()，序号更高就弹更新框。
-  const [adminUpdate, setAdminUpdate] = useState<any>(null);
-  const [updateDismissed, setUpdateDismissed] = useState(false);
-  const adminUpdateCodeRef = useRef('');
-  useEffect(() => {
-    const check = () => {
-      if (!detectInstalledAdminApp()) return;
-      supabase.rpc('public_admin_app_update').then(({ data, error }) => {
-        if (error || !data) return;
-        const code = String((data as any).app_version_code || '');
-        if (adminUpdateCodeRef.current && adminUpdateCodeRef.current !== code) setUpdateDismissed(false);
-        adminUpdateCodeRef.current = code;
-        setAdminUpdate(data);
-      });
-    };
-    check();
-    const onVis = () => { if (document.visibilityState === 'visible') check(); };
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, []);
-  // 网站包自检（与主站 App Shell 同款，AdminShell 此前缺这套）：定期比对线上
-  // 脚本包与本页正在跑的包，不一致自动刷新一次。没有它时，管理版应用会一直
-  // 躺在缓存里的旧页面上，新功能和更新框永远到不了（2026-11-08 真机实证）。
-  useEffect(() => {
-    let reloading = false;
-    const checkFresh = async () => {
-      if (reloading || document.visibilityState !== 'visible') return;
-      try {
-        const current = document.querySelector('script[src*="assets/index-"]')?.getAttribute('src') || '';
-        const currentName = current.split('/').pop() || '';
-        if (!currentName) return;
-        const res = await fetch('/?fresh=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' });
-        if (!res.ok) return;
-        const html = await res.text();
-        const found = html.match(/assets\/(index-[^"']+\.js)/);
-        if (found && found[1] !== currentName) {
-          const last = Number(sessionStorage.getItem('qz_admin_fresh_reload_at') || 0);
-          if (Date.now() - last < 60000) return;
-          sessionStorage.setItem('qz_admin_fresh_reload_at', String(Date.now()));
-          reloading = true;
-          location.reload();
-        }
-      } catch { /* 网络不稳就跳过，下次再查 */ }
-    };
-    const onVis = () => { void checkFresh(); };
-    document.addEventListener('visibilitychange', onVis);
-    const timer = window.setInterval(checkFresh, 5 * 60 * 1000);
-    return () => { document.removeEventListener('visibilitychange', onVis); window.clearInterval(timer); };
-  }, []);
-  // 后台标签标题：跟随后台设置里的网站标题，格式为「<网站标题> · 管理后台」。
-  useEffect(() => {
-    let live = true;
-    supabase.from('site_settings').select('key, value').in('key', ['site_title'])
-      .then(({ data }) => {
-        if (!live) return;
-        const t = (data ?? []).find((x: any) => x.key === 'site_title')?.value;
-        document.title = `${resolveBrandTitle(t)} · 管理后台`;
-      });
-    return () => { live = false; };
-  }, []);
-  // Keep AdminLogin mounted while the password + secondary PIN flow is pending.
-  // The DB returns a restricted role until the current Supabase session verifies its PIN.
-  if (loading) return <DelayedPageSkeleton />;
-  const isAdmin = Boolean(session) && (role === 'admin' || role === 'super_admin');
-  const adminApp = detectInstalledAdminApp();
-  const latestAdminCode = adminUpdate ? Number(adminUpdate.app_version_code || 0) : 0;
-  const adminMinCode = adminUpdate ? Number(adminUpdate.app_min_code || 0) : 0;
-  const adminForced = adminUpdate?.app_force_update === 'true' || (adminMinCode > 0 && !!adminApp && adminApp.code < adminMinCode);
-  let adminIgnored = false;
-  try { adminIgnored = localStorage.getItem('qz_admin_app_update_ignored') === String(latestAdminCode); } catch { /* storage unavailable */ }
-  const showAdminUpdate = !!adminApp && !!adminUpdate && latestAdminCode > adminApp.code
-    && !!adminUpdate.app_apk_url && !updateDismissed && (adminForced || !adminIgnored);
-  const ignoreAdminUpdate = () => {
-    try { localStorage.setItem('qz_admin_app_update_ignored', String(latestAdminCode)); } catch { /* storage unavailable */ }
-    setUpdateDismissed(true);
-  };
-  const adminUpdateDialog = showAdminUpdate && adminApp ? (
-    <AppUpdateDialog app="admin" currentName={adminApp.name} info={{ ...adminUpdate, app_force_update: adminForced ? 'true' : 'false' }} onIgnore={ignoreAdminUpdate} />
-  ) : null;
-  if (!isAdmin) return (<><div className="glow" />{adminUpdateDialog}<PaperToaster /><AdminLogin showBack={false} onAuthenticated={() => setRoleRefresh(value => value + 1)} /></>);
-  return (<>
-    <div className="glow" />
-    {adminUpdateDialog}
-    <PaperToaster />
-    <Admin verifiedRole={role === 'super_admin' ? 'super_admin' : 'admin'} />
-  </>);
-}
-
-// 开场动画（方向一：品牌浮现）：只在主站播，后台不播；每次冷打开播一次，
+// 开场动画（方向一：品牌浮现）：每次冷打开播一次，
 // 同一标签页会话内只播一次，点按跳过。IntroAnimation 自己管淡出，
 // 这里只负责挂载与会话去重。
 function SiteIntro() {
@@ -241,10 +107,8 @@ function SiteIntro() {
 
 // 字体大小设置启动时重读套用（缩放系数写 --qz-font-scale，见
 // lib/fontSize.ts），否则刷新后回到默认、当次设置白调。设备级存储，
-// 不并入云端同步；后台域名也套用自己的档位（与主站不同 origin、
-// localStorage 不互通），但后台不写 body 字号、只靠 zoom 缩放内容区。
-if (isAdminHost) applyFontSize(readFontSize(), { writeBodyFontSize: false });
-else applyFontSize(readFontSize());
+// 不并入云端同步。
+applyFontSize(readFontSize());
 
 // A9：某页渲染崩溃后，全局 ErrorBoundary 原先一直停在报错页，切路由也不恢复，只能整页刷新。
 // 按 pathname 做 key，换页即重置边界（同页重复崩仍正常显示报错，不死循环；
@@ -258,12 +122,12 @@ createRoot(document.getElementById('root')!).render(
   <React.StrictMode><HashRouter><AuthProvider>
     <RouteErrorBoundary>
       <Suspense fallback={<RouteLoading />}>
-        {isAdminHost ? <AdminShell /> : <QianzhiIslandProvider><App /></QianzhiIslandProvider>}
+        <QianzhiIslandProvider><App /></QianzhiIslandProvider>
       </Suspense>
-      {!isAdminHost ? <SiteIntro /> : null}
+      <SiteIntro />
       <TestSwitchFab />
     </RouteErrorBoundary>
-    {!isAdminHost ? <PaperToaster /> : null}
+    <PaperToaster />
     <DialogHost />
   </AuthProvider></HashRouter></React.StrictMode>
 );

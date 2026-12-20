@@ -80,7 +80,7 @@ export default function WelcomeOverlay({ nick, onDone }: { nick: string; onDone:
           <h1 style={{ fontSize: 25, lineHeight: 1.4, margin: '0 0 8px', fontWeight: 750 }}>四川省平昌中学</h1>
           <div style={{ color: '#d4dced', fontSize: 15 }}>{BRAND_NAME} — {BRAND_SUBTITLE}</div>
           <p style={{ color: '#aeb8cc', fontSize: 14, lineHeight: 1.8, margin: '22px 0 24px' }}>
-            {nick ? `欢迎回来，${nick}` : '欢迎来到我们的班级档案'}<br />我们会帮助你更好地管理个人资料与隐私。
+            {nick ? `欢迎回来，${nick}` : '欢迎来到 Class Memory'}<br />我们会帮助你更好地管理个人资料与隐私。
           </p>
           <button type="button" onClick={() => setStep('privacy')}
             style={{ width: '100%', padding: 14, border: 0, borderRadius: 999, color: '#101521',

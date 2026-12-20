@@ -254,6 +254,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       }
     };
     void refresh();
+    // P2-5 owner=groupCall.status：每 10 秒只调 group-call-token status（参与人数），
+    // 轻量 Edge Function 调用，不是全量拉取；仅页面可见时跑，切页/卸载即停。
     const timer = window.setInterval(() => { void refresh(); }, 10000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -406,6 +408,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       }
     };
     void verifyMembership();
+    // P2-5 owner=groupCall.membership：每 15 秒核对一次“是否还在群聊中”，通话中被
+    // 移出群时断开；仅页面可见时跑，切页/卸载即停。
     const timer = window.setInterval(() => { void verifyMembership(); }, 15000);
     document.addEventListener('visibilitychange', verifyMembership);
     return () => {

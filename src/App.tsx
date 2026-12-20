@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import FloatingDock from './components/FloatingDock';
 import CodeInput from './components/CodeInput';
 import { EASE } from './lib/motion';
+import { isSiteAdmin } from './lib/roles';
 import {
   pageStackCoverAnimate,
   pageStackCoverInitial,
@@ -108,7 +109,7 @@ import { alertDialog } from './lib/dialog';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
 import MusicIsland from './components/MusicIsland';
-import { BRAND_NAME, BRAND_SUBTITLE, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
+import { BRAND_NAME, BRAND_SUBTITLE, DEFAULT_BANNER_TEXT, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
 
 // Dock 保留四个高频入口：首页、发现、私聊、我的。（2026-11-15 用户定：
 // 第二栏改回「发现」，取代 PR #518 的「回忆」；「回忆」入口在「我的 → 内容管理」。
@@ -484,7 +485,7 @@ function PublicLanding({ data, onLogin, onGuestLogin, showGuestEntry }: { data: 
   const notices = Array.isArray(data?.notices) ? data.notices : [];
   const title = resolveBrandTitle(data?.site_title);
   const subtitle = resolveBrandSubtitle(data?.site_subtitle);
-  const bannerText = data?.home_banner_text || '把我们的青春，留在这里';
+  const bannerText = data?.home_banner_text || DEFAULT_BANNER_TEXT; // P2-1: 默认文案走 brand.ts
   const bannerUrl = typeof data?.home_banner_url === 'string' && (data.home_banner_url.startsWith('https://') || data.home_banner_url.startsWith('http://')) ? data.home_banner_url : '';
   const heroImg = bannerUrl;
   return (<><div className="glow" /><main style={{ width: 'min(100% - 28px, 820px)', margin: '0 auto', padding: '22px 0 48px', color: '#202632' }}>
@@ -704,7 +705,7 @@ function Shell() {
     window.addEventListener('qznb-settings-changed', syncMotion);
     return () => window.removeEventListener('qznb-settings-changed', syncMotion);
   }, []);
-  const isAdmin = role === 'admin' || role === 'super_admin';
+  const isAdmin = isSiteAdmin(role); // P1-2: 站点角色，见 src/lib/roles.ts
   // 招聘页对外公开：未登录游客也能打开 /jobs 看职位、应聘、查进度。
   const isJobsPage = loc.pathname === '/jobs' || loc.pathname.startsWith('/jobs/');
   const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
@@ -1456,12 +1457,26 @@ function Shell() {
   const [showLogin, setShowLogin] = useState(false);
   const [guestEntryOpen, setGuestEntryOpen] = useState(false);
   const [maintenanceAccess, setMaintenanceAccess] = useState(false);
+  // P1-4/P1-7（2026-12-20）：优先读 RPC 新字段（guest 对象 / maintenance_effective），
+  // 旧扁平字段只作一版兼容回退；旧版 RPC（未部署新迁移）仍能工作。
+  const guestCfg = siteConfig?.guest ?? null;
+  const guestBrowseAvailable = guestCfg?.browse_available ?? siteConfig?.guest_browse_available;
+  const guestEntryVisible = guestCfg?.entry_visible ?? siteConfig?.guest_entry_visible;
+  const guestSessionMinutes = guestCfg?.session_minutes ?? siteConfig?.guest_session_minutes;
+  const guestSessionEpoch = guestCfg?.session_epoch ?? siteConfig?.guest_session_epoch;
+  const guestShowLoveWall = guestCfg?.show_love_wall ?? siteConfig?.guest_show_love_wall;
+  const guestShowAnnouncements = guestCfg?.show_announcements ?? siteConfig?.guest_show_announcements;
+  const maintenanceActive = siteConfig?.maintenance_effective === true
+    ? true
+    : siteConfig?.maintenance_effective === false
+      ? false
+      : siteConfig?.maintenance === 'true'; // 旧版 RPC 回退：只有字符串字段
   // A visitor enters guest browse once per tab. Do not silently restart an expired or revoked session.
   const guestAutoEntryStarted = useRef(false);
 
-  // 临时通行权保存在当前标签页，并由服务端每 5 秒复核；撤销后会自动退回维护页。
+  // 临时通行权保存在当前标签页，并由服务端每 30 秒复核（另见 focus/visibility 即时复核）；撤销后会自动退回维护页。
   useEffect(() => {
-    if (siteConfig?.maintenance !== 'true' || siteConfig?.maintenance_access_codes_enabled !== true) { setMaintenanceAccess(false); return; }
+    if (!maintenanceActive || siteConfig?.maintenance_access_codes_enabled !== true) { setMaintenanceAccess(false); return; }
     let alive = true;
     let checking = false;
     const validate = async () => {
@@ -1489,7 +1504,7 @@ function Shell() {
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => { alive = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
-  }, [siteConfig?.maintenance, siteConfig?.maintenance_access_codes_enabled, loc.pathname]);
+  }, [maintenanceActive, siteConfig?.maintenance_access_codes_enabled, loc.pathname]);
   useEffect(() => {
     let alive = true;
     let inFlight = false;
@@ -1526,32 +1541,32 @@ function Shell() {
       return;
     }
     if (session || loading || siteConfigLoading || !siteConfig) return;
-    if (siteConfig.maintenance === 'true') return;
-    if (siteConfig.guest_browse_available !== true || guestAutoEntryStarted.current) return;
+    if (maintenanceActive) return;
+    if (guestBrowseAvailable !== true || guestAutoEntryStarted.current) return;
 
     guestAutoEntryStarted.current = true;
     enterGuest(
       '游客',
-      Number(siteConfig.guest_session_minutes || 60),
-      String(siteConfig.guest_session_epoch || '1')
+      Number(guestSessionMinutes || 60),
+      String(guestSessionEpoch || '1')
     );
   }, [
     guest, session?.user.id, loading, siteConfigLoading,
-    siteConfig?.maintenance, siteConfig?.guest_browse_available,
-    siteConfig?.guest_session_minutes, siteConfig?.guest_session_epoch,
+    maintenanceActive, guestBrowseAvailable,
+    guestSessionMinutes, guestSessionEpoch,
     enterGuest,
   ]);
 
   // 管理员关闭游客模式、结束计划或清退会话版本变化时，当前游客会被撤销。
   useEffect(() => {
     if (!guest || siteConfigLoading || !siteConfig) return;
-    const available = siteConfig.guest_browse_available === true;
-    const currentEpoch = String(siteConfig.guest_session_epoch ?? '1');
+    const available = guestBrowseAvailable === true;
+    const currentEpoch = String(guestSessionEpoch ?? '1');
     if (!available || guest.sessionEpoch !== currentEpoch) {
       leaveGuest();
       setShowLogin(false);
     }
-  }, [guest, siteConfigLoading, siteConfig?.guest_browse_available, siteConfig?.guest_session_epoch]);
+  }, [guest, siteConfigLoading, guestBrowseAvailable, guestSessionEpoch]);
 
   // 每个已登录站点会话仅持有一个匿名 Presence 连接。
   useEffect(() => {
@@ -1727,7 +1742,7 @@ function Shell() {
   // 维护模式下仍显示维护页，与登录分支口径一致。
   if (!session && isJobsPage) {
     if (siteConfigLoading) return <DelayedPageSkeleton />;
-    if (siteConfig?.maintenance === 'true' && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
     return (
       <div style={{ minHeight: '100dvh', background: '#ffffff' }}>
         <Routes>
@@ -1745,7 +1760,7 @@ function Shell() {
   // 早退分支会在路由之前拦截，所以这里要像招聘页一样单独放行。
   if (!session && isAuthAuthorizePage) {
     if (siteConfigLoading) return <DelayedPageSkeleton />;
-    if (siteConfig?.maintenance === 'true' && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
     return (
       <div style={{ minHeight: '100dvh', background: '#ffffff' }}>
         <Routes>
@@ -1762,7 +1777,7 @@ function Shell() {
   }} /></>);
   if (!session && guest) {
     if (siteConfigLoading) return <DelayedPageSkeleton />;
-    if (siteConfig?.maintenance === 'true' && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={() => { leaveGuest(); }} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={() => { leaveGuest(); }} onAccessGranted={() => setMaintenanceAccess(true)} />;
     return <GuestBrowse
       nickname={guest.nickname}
       expiresAt={guest.expiresAt}
@@ -1771,25 +1786,25 @@ function Shell() {
       loginEnabled={siteConfig?.close_login_entry !== 'true'}
       onOpenLogin={() => setShowLogin(true)}
       onCloseLogin={() => setShowLogin(false)}
-      showLoveWall={siteConfig?.guest_show_love_wall === true}
-      showAnnouncements={siteConfig?.guest_show_announcements === true}
+      showLoveWall={guestShowLoveWall === true}
+      showAnnouncements={guestShowAnnouncements === true}
       onExit={() => { setShowLogin(false); leaveGuest(); }}
     />;
   }
   if (!session) {
     if (siteConfigLoading) return <DelayedPageSkeleton />;
-    if (siteConfig?.maintenance === 'true' && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
-    if (siteConfig?.guest_browse_available === true && !guestAutoEntryStarted.current) {
+    if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    if (guestBrowseAvailable === true && !guestAutoEntryStarted.current) {
       return <DelayedPageSkeleton />;
     }
     // 配置拉不到（siteConfig 为空）时也显示游客入口：游客浏览默认开启，
     // 不能因为一次配置请求失败就让登录页看起来没有游客功能（App v3.0 教训）。
     // 只有配置明确说不可用/隐藏时才不显示。
     const showGuestEntry = !siteConfig
-      || (siteConfig.guest_browse_available === true && siteConfig.guest_entry_visible === true);
+      || (guestBrowseAvailable === true && guestEntryVisible === true);
     const openGuestEntry = () => setGuestEntryOpen(true);
     const finishGuestEntry = (nickname: string) => {
-      enterGuest(nickname, Number(siteConfig?.guest_session_minutes || 60), String(siteConfig?.guest_session_epoch || '1'));
+      enterGuest(nickname, Number(guestSessionMinutes || 60), String(guestSessionEpoch || '1'));
       setGuestEntryOpen(false);
     };
     if (showLogin && siteConfig?.close_login_entry !== 'true') return <><div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><button className="mini ghost" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 }} onClick={() => setShowLogin(false)}>返回公开首页</button><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
@@ -1798,7 +1813,7 @@ function Shell() {
     return <><div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
   }
   // 维护模式：后台开关开着时，主站所有人只显示维护页。
-  if (siteConfig?.maintenance === 'true' && !maintenanceAccess) {
+  if (maintenanceActive && !maintenanceAccess) {
     return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={!!session} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
   }
 
@@ -1908,6 +1923,11 @@ function Shell() {
               <Route path="/jobs/status" element={<JobStatus />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
               <Route path="/explore" element={<Explore />} />
+              {/* P1-6（2026-12-20 复核结论：不要改成外跳重定向）：这个空 div 是有意的锚点，
+                  音乐页本身由 MusicIsland 的全屏 iframe（music.qianzhi.pw）渲染：
+                  isMusicPage=true 时挂载/前置 iframe、握手 HELLO、续播会话；
+                  改成 Navigate 外跳会摧毁站内播放器、续播与灵动岛。独立打开见
+                  MusicIsland 连接失败后的“在新页面打开音乐空间”链接。 */}
               <Route path="/music" element={<div className="qz-music-route-anchor" aria-hidden="true" />} />
               <Route path="/topics" element={<Topics />} />
               <Route path="/surveys" element={<Surveys />} />
@@ -2026,7 +2046,7 @@ function Shell() {
             </p>
             <div style={{
               padding: '14px 15px', borderRadius: 17,
-              background: 'linear-gradient(145deg,#fbfcfd,#f6f7f9)',
+              background: '#f8f9fa', // P2-3: 近白渐变改单色
               border: '1px solid #e7eaee',
             }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#202733', marginBottom: 8 }}>分享前请了解</div>

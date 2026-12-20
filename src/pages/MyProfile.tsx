@@ -1,4 +1,5 @@
 import { errorMessage } from '../lib/errorMessage';
+import { isSiteAdmin } from '../lib/roles';
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
 import { useNavigate } from 'react-router-dom';
@@ -448,7 +449,7 @@ export default function MyProfile() {
 
       <div className="card me-edit-section">
         <div className="me-edit-account-title">账号</div>
-        {(role === 'admin' || role === 'super_admin') &&
+        {isSiteAdmin(role) &&
           <button type="button" onClick={() => { window.location.href = 'https://admin.qianzhi.pw/'; }}
             className="me-edit-account-row">
             管理后台 <span className="me-edit-chevron" aria-hidden="true">›</span></button>}

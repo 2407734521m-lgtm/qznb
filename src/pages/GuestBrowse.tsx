@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
+import { DEFAULT_BANNER_TEXT, resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import GlassButton from '../components/glass/GlassButton';
 import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
@@ -45,7 +45,7 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
   const subtitle = resolveBrandSubtitle(siteConfig?.site_subtitle);
   const configuredBanner = typeof siteConfig?.home_banner_text === 'string' ? siteConfig.home_banner_text.trim() : '';
   const banner = !configuredBanner || /^(测试|test|demo)$/i.test(configuredBanner)
-    ? '让分享与连接，自然发生。'
+    ? DEFAULT_BANNER_TEXT
     : configuredBanner;
   const bannerUrl = typeof siteConfig?.home_banner_url === 'string' && /^https?:\/\//.test(siteConfig.home_banner_url)
     ? siteConfig.home_banner_url : '';

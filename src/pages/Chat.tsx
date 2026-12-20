@@ -15,6 +15,7 @@ import { useDelayedLoading } from '../components/fx/Skeleton';
 import BlurImg from '../components/fx/BlurImg';
 import DgImageMagnifier from '../components/dg/DgImageMagnifier';
 import { useCall } from '../lib/call';
+import { groupRoleLabel, parseGroupRole } from '../lib/roles';
 import { useScrollLock } from '../lib/useScrollLock';
 import { useGroupCall } from '../lib/groupCall';
 import { goBackOr } from '../components/BackButton';
@@ -926,6 +927,8 @@ function ChatInner() {
     });
 
     if (expiredIds.size > 0) {
+      // P2-5：本地只做展示过滤；真正删除只走这一条 RPC 权威链路（幂等，
+      // 按 expires_at 删除）。加载时若发现过期行也会调同一次 RPC 补删。
       setMsgs(prev => prev.filter(message => !expiredIds.has(message.id)));
       if (cid) {
         void supabase.rpc('cleanup_expired_messages', { p_conversation_id: Number(cid) })
@@ -1401,7 +1404,7 @@ function ChatInner() {
         setIsGroup(true);
         setName(group.group_name ?? loc.state?.name ?? '群聊');
         setGroupRenameValue(group.group_name ?? '');
-        setMyGroupRole(group.my_role ?? 'member');
+        setMyGroupRole(parseGroupRole(group.my_role));
         setGroupMembers(Array.isArray(group.members) ? group.members as unknown as Array<{ id: string; username: string; display_name: string | null; avatar_path: string | null; role: string; joined_at: string }> : []);
         setPeer(null);
         return;
@@ -3984,7 +3987,7 @@ function ChatInner() {
                   {groupMembers.map(member => <div className="chatcn-chat-group-member" key={member.id}>
                     <span className="chatcn-chat-group-member-avatar">{member.display_name?.slice(0, 1) ?? member.username.slice(0, 1)}</span>
                     <span><strong>{member.display_name ?? member.username}</strong><small>@{member.username}</small></span>
-                    <em>{member.role === 'owner' ? '群主' : member.role === 'admin' ? '管理员' : '成员'}</em>
+                    <em>{groupRoleLabel(member.role)}</em> // P1-2: 群聊角色，与站点角色分开
                     {myGroupRole === 'owner' && member.id !== me && <button type="button" className="chatcn-group-member-action" disabled={groupActionBusy} onClick={async () => {
                       setGroupActionBusy(true);
                       const { error } = await supabase.rpc('transfer_group_ownership', { p_conversation_id: Number(cid), p_new_owner: member.id });

@@ -165,7 +165,7 @@ export default function QuestionBox() {
         <>
           <section className="question-compose question-panel">
             <div className="question-panel-title">写给 {target?.display_name ?? target?.username ?? 'TA'}</div>
-            <p className="question-muted">问题会以匿名形式送达。平台会保留必要记录用于防骚扰和违规处理。</p>
+            <p className="question-muted">问题对其他成员匿名送达；内容管理员 / 超级管理员为处理违规可查看提问者，平台保留必要记录用于防骚扰和违规处理。</p>
             <form onSubmit={sendQuestion}>
               <textarea value={questionText} maxLength={300} onChange={event => setQuestionText(event.target.value)}
                 placeholder="想问 TA 什么？" rows={4} />

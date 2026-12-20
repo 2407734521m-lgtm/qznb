@@ -17,6 +17,7 @@
 // （public/app/ 下的三个 APK），回退地址同样过 HTTPS 校验。
 
 import { detectInstalledAdminApp, detectInstalledApp, isBelowMinCode, isNewerAppCode } from './installedApp';
+import { isSiteAdmin } from './roles';
 
 export type AppDownloadId = 'main' | 'admin' | 'musicdl';
 
@@ -187,7 +188,7 @@ export function buildAppEntries(input: {
     currentName: current?.id === 'musicdl' ? current.name : '',
     currentCode: current?.id === 'musicdl' ? current.code : 0,
   });
-  const isAdminRole = input.role === 'admin' || input.role === 'super_admin';
+  const isAdminRole = isSiteAdmin(input.role);
   if (isAdminRole || current?.id === 'admin') {
     entries.push(entryFromSettings('admin', '青春管理（管理版 App）', '管理后台 App，审核、广播、成员管理都在里面。', settings, current, input.base));
   }

@@ -68,12 +68,12 @@
   will-change: transform;
 }
 
-/* 模糊到清晰：从 blur(14px) + 透明回到清晰，700ms；比单纯淡入柔和 */
+/* 模糊到清晰：从 blur(14px) + 透明回到清晰，640ms（装饰特效上限）；比单纯淡入柔和 */
 .fx-blur-in { filter: blur(14px); opacity: 0; }
 .fx-blur-in.fx-in {
   filter: blur(0);
   opacity: 1;
-  transition: filter .7s cubic-bezier(.16, 1, .3, 1), opacity .7s cubic-bezier(.16, 1, .3, 1);
+  transition: filter .64s cubic-bezier(.16, 1, .3, 1), opacity .64s cubic-bezier(.16, 1, .3, 1);
 }
 
 /* 小加载提示：不画假内容形状，只有一行小字，缓慢呼吸，不抢眼 */

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchMembersByIds } from '../lib/memberDirectory';
 import { useAuth } from '../auth';
+import { isSiteAdmin } from '../lib/roles';
 import { confirmDialog, promptDialog, alertDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import { getSignedUrls, downscaleImage, makeThumbFile, thumbPathFor, uploadThumbBestEffort, uploadWithProgress } from '../lib/media';
@@ -12,7 +13,6 @@ import FallingText from '../components/fx3/FallingText';
 import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import FreeFxLoader from '../components/fx6/loaders/FreeFxLoaders';
-import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
 import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import { invalidateHomeCache } from './Home';
@@ -120,7 +120,6 @@ export default function LoveWall() {
   const [editingComment, setEditingComment] = useState<{ id: string; text: string } | null>(null);
   const [savingComment, setSavingComment] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [estimates, setEstimates] = useState<ReviewEstimates | null>(null);
   const [pick, setPick] = useState<{ file: File; kind: 'image' | 'video'; url: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -141,11 +140,10 @@ export default function LoveWall() {
         .order('created_at', { ascending: false }).limit(100);
       mineList = (mineData || []) as MyPost[];
       setMyPosts(mineList);
-      if (mineList.some(x => x.status === 'pending')) setEstimates(await fetchReviewEstimates());
-      else setEstimates(null);
+      // P1-1 先发后审：新发布直接 published，不再产生 pending；排队估计只剩
+      // 段位（MyProfile）还在用，表白墙不再拉 my_review_estimates。
     } else {
       setMyPosts([]);
-      setEstimates(null);
     }
     const ids = [...pubList.map(x => x.id), ...mineList.map(x => x.id)];
     if (ids.length) {
@@ -190,7 +188,7 @@ export default function LoveWall() {
 
   useEffect(() => {
     if (!session) { setIsAdmin(false); return; }
-    supabase.rpc('my_role').then(({ data }) => setIsAdmin(data === 'admin' || data === 'super_admin'));
+    supabase.rpc('my_role').then(({ data }) => setIsAdmin(isSiteAdmin(data)));
   }, [session]);
 
   // 从首页「写表白」直达：?compose=1 时直接打开写表白弹窗。
@@ -511,7 +509,7 @@ export default function LoveWall() {
       categoryFg: cc.fg,
       content: p.content,
       recipientName: p.recipient_name,
-      timeLabel: p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at),
+      timeLabel: p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at), // P1-1: 无 pending 分支
       commentCount: counts[p.id] || 0,
       authorLabel: p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学')),
       mediaCount: (mediaByPost[p.id] || []).length,
@@ -639,8 +637,7 @@ export default function LoveWall() {
     <div style={{ display: 'grid', gap: 12 }}>
       {shown.map(p => {
         const cc = loveCategoryColor(p.category);
-        const statusText = p.status === 'pending' ? '审核中' : p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at);
-        const est = mine && p.status === 'pending' ? estimates?.byId.get(p.id) : undefined;
+        const statusText = p.status === 'rejected' ? '未通过' : p.status === 'hidden' ? '已被隐藏' : timeAgo(p.created_at);
         const canDelete = mine && !!session?.user.id && (p as MyPost).author_id === session.user.id;
         return <article key={p.id} id={`love-post-${p.id}`} style={{ padding: 17, borderRadius: 18, border: focusedPostId === p.id ? '1.5px solid #d97831' : '1px solid #e9ebf0', background: '#fff', boxShadow: focusedPostId === p.id ? '0 0 0 4px rgba(217,120,49,.16), 0 8px 28px #202a3d0a' : '0 8px 28px #202a3d0a', transition: 'border-color .3s ease, box-shadow .3s ease' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
@@ -655,8 +652,7 @@ export default function LoveWall() {
             style={{ lineHeight: 1.8, margin: '10px 0 12px', fontSize: 14.5 }}
           />
           {(mediaByPost[p.id] || []).length > 0 && <LoveMediaGrid items={mediaByPost[p.id]} />}
-          <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'pending' ? '审核通过后公开展示' : p.status === 'published' ? '已公开展示' : p.status === 'hidden' ? '已被隐藏，其他同学看不到' : '未公开展示'}</div>
-          {est && <div style={{ fontSize: 11, color: '#606673', marginTop: 4 }}>{estimateText(est, estimates?.adminActive ?? false)}</div>}
+          <div style={{ fontSize: 11, color: '#606673' }}>{p.is_anonymous ? '匿名同学' : (mine ? '我发布的' : ((p as PublicPost).author_display_name || '班级同学'))} · {p.status === 'published' ? '已公开展示' : p.status === 'hidden' ? '已被隐藏，其他同学看不到' : '未公开展示'}</div>
           {(canDelete || (mine && (p.status === 'hidden' || p.status === 'rejected'))) && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10, paddingTop: 9, borderTop: '1px solid #f0f2f6' }}>
               {mine && (p.status === 'hidden' || p.status === 'rejected') && (
@@ -818,7 +814,7 @@ export default function LoveWall() {
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '14px 0 4px', cursor: 'pointer' }}>
             <span>
               <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#202632' }}>匿名发布</span>
-              <span style={{ display: 'block', fontSize: 12, color: '#606673', marginTop: 2, lineHeight: 1.5 }}>{anon ? '开启：墙上显示为「匿名同学」，不显示你的名字' : '关闭：墙上会显示你的名字'}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#606673', marginTop: 2, lineHeight: 1.5 }}>{anon ? '开启：其他成员只看到「匿名同学」；内容管理员 / 超级管理员为处理违规可查看作者，平台保留必要记录' : '关闭：墙上会显示你的名字'}</span>
             </span>
             {/* 上游 Checkbox 的默认 label 是英文 "Remember this device"；行里已有「匿名发布」
                 文字，这里传空 label，不渲染它自带的英文。 */}

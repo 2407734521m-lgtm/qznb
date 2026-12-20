@@ -490,7 +490,7 @@ export default function MeSettings() {
         .qz-app-result-force{color:#a33b2e;font-weight:600}
         .qz-app-result-err{color:#a33b2e}
         .qz-app-notes{white-space:pre-line}
-        .qz-island-settings-stage{height:160px;margin:12px 0 14px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:14px;background:linear-gradient(135deg,#f3f0eb,#eae6df)}
+        .qz-island-settings-stage{height:160px;margin:12px 0 14px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:14px;background:#efebe6 /* P2-3: 装饰渐变改单色 */}
         .qz-island-settings-stage:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:rgba(5,5,6,.35)}
         .qz-island-settings-preview{position:absolute;left:50%;display:flex;align-items:center;justify-content:flex-start;padding:0 10px;overflow:hidden;border-radius:999px;background:#050506;box-shadow:0 5px 14px rgba(0,0,0,.2);transition:width .14s ease,height .14s ease,top .14s ease,transform .14s ease}
         .qz-island-settings-preview-dot{flex:0 0 auto;color:rgba(255,255,255,.9);font-size:10px;line-height:1;margin-right:6px}

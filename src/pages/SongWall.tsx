@@ -3,14 +3,14 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
 import { useSignedUrl } from '../lib/media';
 import type { SongWallPost as Song, PublicSongWallPost } from '../types/song';
-import { fetchReviewEstimates, estimateText, type ReviewEstimates } from '../lib/reviewEstimate';
-import { moderationBlockMessage } from '../lib/moderation';
-import { confirmDialog } from '../lib/dialog';
+import { hasPendingReport, moderationBlockMessage } from '../lib/moderation';
+import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
+import { toast } from 'sonner';
 import Waves from '../components/fx/Waves';
 import AppealButton from '../components/AppealButton';
 
-function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | PublicSongWallPost; mine: boolean; estText?: string; onDelete?: (song: Song) => void; deleting?: boolean }) {
+function SongCard({ song, mine, onDelete, onReport, deleting }: { song: Song | PublicSongWallPost; mine: boolean; onDelete?: (song: Song) => void; onReport?: (song: Song | PublicSongWallPost) => void; deleting?: boolean }) {
   const url = useSignedUrl('song-audio', song.audio_path);
   const status = 'status' in song ? song.status : 'published';
   return <article style={{ border: '1px solid #e9ebf0', background: '#fff', borderRadius: 14, padding: 13 }}>
@@ -19,12 +19,12 @@ function SongCard({ song, mine, estText, onDelete, deleting }: { song: Song | Pu
         <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>{song.title}</div>
         <div style={{ color: '#606673', fontSize: 11, marginTop: 4 }}>{mine ? '我的投稿' : '匿名同学'} · {new Date(song.created_at).toLocaleDateString()}</div>
       </div>
-      {mine && <span style={{ flexShrink: 0, fontSize: 10, borderRadius: 999, padding: '4px 7px', background: status === 'published' ? '#e6f4ea' : '#f1f3f6', color: status === 'published' ? '#1a7a4a' : '#606673' }}>{status === 'pending' ? '审核中' : status === 'published' ? '已发布' : status === 'rejected' ? '未通过' : '已被隐藏'}</span>}
+      {mine && <span style={{ flexShrink: 0, fontSize: 10, borderRadius: 999, padding: '4px 7px', background: status === 'published' ? '#e6f4ea' : '#f1f3f6', color: status === 'published' ? '#1a7a4a' : '#606673' }}>{status === 'published' ? '已发布' : status === 'rejected' ? '未通过' : '已被隐藏'}</span>}
     </div>
-    {estText && <div style={{ color: '#606673', fontSize: 11, marginTop: 6 }}>{estText}</div>}
     {song.description && <p style={{ color: '#333946', fontSize: 12, lineHeight: 1.7, margin: '9px 0' }}>{song.description}</p>}
     {url ? <audio controls preload="none" src={url} style={{ width: '100%', height: 36, marginTop: 8 }} /> : <div className="fx-skel-wrap" role="status" aria-label="音频链接加载中" style={{ marginTop: 8 }}><div className="fx-skel" style={{ width: '100%', height: 36 }} /></div>}
     {mine && 'author_id' in song && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 9 }}>{(status === 'hidden' || status === 'rejected') && <AppealButton targetType="song" targetId={song.id} />}<button disabled={deleting} onClick={() => onDelete?.(song)} style={{ border: '1px solid #f0caca', borderRadius: 999, padding: '6px 11px', background: '#fff8f8', color: '#a33b3b', fontSize: 11, cursor: deleting ? 'wait' : 'pointer' }}>{deleting ? '删除中…' : '删除我的投稿'}</button></div>}
+    {!mine && onReport && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 9 }}><button type="button" onClick={() => onReport(song)} style={{ border: '1px solid #e9ebf0', borderRadius: 999, padding: '6px 11px', background: '#fff', color: '#606673', fontSize: 11, cursor: 'pointer' }}>举报</button></div>}
   </article>;
 }
 
@@ -40,7 +40,6 @@ export default function SongWall() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [estimates, setEstimates] = useState<ReviewEstimates | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function load() {
@@ -54,11 +53,9 @@ export default function SongWall() {
       if (mineError) setNotice('我的投稿暂时无法加载，请稍后重试。');
       else {
         const list = (mineData || []) as Song[];
-        setMySongs(list);
-        if (list.some(x => x.status === 'pending')) setEstimates(await fetchReviewEstimates());
-        else setEstimates(null);
+        setMySongs(list); // P1-1 先发后审：新发布直接 published，不再拉排队估计
       }
-    } else { setMySongs([]); setEstimates(null); }
+    } else { setMySongs([]); }
     setLoading(false);
   }
   useEffect(() => { void load(); }, [session?.user.id]);
@@ -97,6 +94,23 @@ export default function SongWall() {
       }
       setNotice('提交失败：' + (error instanceof Error ? error.message : '请稍后重试；如果持续失败，请联系管理员。'));
     } finally { setBusy(false); }
+  }
+
+  // P1-1：歌声墙此前没有举报入口（表白墙有）。target_type='song' 与后台
+  // insights 映射（reports r join song_posts on r.target_type='song'）一致。
+  async function reportSong(song: Song | PublicSongWallPost) {
+    if (!session) return;
+    const reason = await promptDialog('举报这段歌声，请输入原因：');
+    if (!reason || !reason.trim()) return;
+    if (await hasPendingReport(session.user.id, 'song', song.id)) {
+      alertDialog('你已提交过针对该内容的待处理举报，请等待管理员审核。');
+      return;
+    }
+    const { error } = await supabase.from('reports').insert({
+      reporter_id: session.user.id, target_type: 'song', target_id: song.id, reason: reason.trim().slice(0, 200),
+    });
+    if (error) alertDialog('举报失败：' + error.message);
+    else toast.success('已举报，管理员会处理');
   }
 
   async function deleteSong(song: Song) {
@@ -154,8 +168,7 @@ export default function SongWall() {
     <div style={{ display: 'grid', gap: 10 }}>
       {showSkeleton && <FeedSkeleton count={2} />}
       {visible.map(song => {
-        const est = mine && 'status' in song && song.status === 'pending' ? estimates?.byId.get(song.id) : undefined;
-        return <SongCard key={song.id} song={song} mine={mine} estText={est ? estimateText(est, estimates?.adminActive ?? false) : undefined} onDelete={deleteSong} deleting={deletingId === song.id} />;
+        return <SongCard key={song.id} song={song} mine={mine} onDelete={deleteSong} onReport={reportSong} deleting={deletingId === song.id} />;
       })}
       {!loading && !visible.length && <div style={{ textAlign: 'center', padding: 24, border: '1px dashed #dfe3ea', borderRadius: 14, color: '#606673', fontSize: 12 }}>{mine ? '你还没有投稿。' : '还没有公开作品，来发布第一段歌声吧。'}</div>}
     </div>

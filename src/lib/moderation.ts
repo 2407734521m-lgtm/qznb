@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 export type ModerationKind = 'post' | 'comment' | 'love' | 'song';
 
 /** 举报目标类型（reports.target_type），与各举报入口 insert 时用的值一致。 */
-export type ReportTargetType = 'member' | 'post' | 'love_wall' | 'love_wall_comment';
+export type ReportTargetType = 'member' | 'post' | 'love_wall' | 'love_wall_comment' | 'song'; // P1-1: 'song' 与后台 insights 映射一致
 
 /**
  * 举报去重（F7）：同一举报人对同一目标是否已有待处理举报。

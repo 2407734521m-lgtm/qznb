@@ -6,6 +6,8 @@
 export const BRAND_NAME = 'Class Memory';
 export const BRAND_SUBTITLE = 'Our Class · Our Story';
 export const BRAND_MARK = 'CM';
+/** 首页横幅未配置时的唯一默认文案（P2-1：不再用旧品牌口号）。 */
+export const DEFAULT_BANNER_TEXT = '让分享与连接，自然发生。';
 
 const RETIRED_TITLES = ['堯', '我们的班级', '青春档案', 'class', 'class-youth-archive'];
 const RETIRED_SUBTITLES = ['连接人与内容', '我们的班级', '青春档案', 'class', 'class-youth-archive'];

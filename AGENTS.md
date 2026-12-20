@@ -17,7 +17,6 @@ Run the relevant checks after implementation:
 npm run typecheck
 npm run build
 npm run check:styles
-npm run check:admin-styles
 ```
 
 A green build does not replace visual inspection; verify on mobile and desktop viewports.

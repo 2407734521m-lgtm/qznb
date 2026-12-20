@@ -80,6 +80,28 @@ Color rules:
 - Do not use success, warning or danger colors as decoration.
 - Check text and icon contrast against every area theme.
 
+### Gradient decision (2026-12-20 consistency remediation, P2-3)
+
+- Decorative multi-stop gradients are out. Controls, bubbles and buttons use
+  flat solid colors from the token table above.
+- Private messaging: sent bubbles use a flat restrained blue tint
+  (`#1f7ef2` on white text); the send button is flat `#2b7de9`. Received
+  bubbles stay quiet gray. No gradient on bubbles or the send button.
+- Exceptions, each with a named reason (do not copy them elsewhere):
+  - Main-site dialog primary buttons keep the user-confirmed warm-orange
+    gradient `linear-gradient(135deg,#de8f3e,#bf671f)` (user confirmed
+    2026-12-08: 「就这样，不用改了」).
+  - Photo legibility scrims (e.g. hero overlay `linear-gradient(90deg,#10182873,transparent 70%)`)
+    are functional, not decorative.
+  - Near-white surface shading (`#fff` → `#edf3fc` range) on cards and
+    sheets is the retained quiet-surface treatment, not a color gradient.
+  - Theme-preview dots show the two user-chosen theme colors; they are a
+    preview swatch, not decoration.
+- Glass (`backdrop-filter: blur`) belongs only to floating layers (island,
+  dock, dialogs, composer overlays). A parent and its child must never both
+  blur: the chat context overlay/sheet already force `backdrop-filter: none`.
+  Audit new blur usage against this rule; do not add blur to message content.
+
 ### 3.2 Typography
 
 Use the existing system stack unless repository inspection confirms an already licensed and consistently loaded typeface:
@@ -298,7 +320,6 @@ The repository README documents these checks:
 npm run typecheck
 npm run build
 npm run check:styles
-npm run check:admin-styles
 ```
 
 Run relevant checks after implementation. A successful build does not replace visual inspection. Verify production behavior separately from local or preview behavior.

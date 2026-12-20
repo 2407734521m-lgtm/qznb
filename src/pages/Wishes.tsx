@@ -92,7 +92,7 @@ export default function Wishes() {
       </div>
       <div style={{ columns: 2, columnGap: 10 }}>
         {list.map(w => (
-          <div key={w.id} className="card" style={{ breakInside: 'avoid', marginBottom: 10, background: 'linear-gradient(135deg,#ffd47918,#ff9ec618)' }}>
+          <div key={w.id} className="card" style={{ breakInside: 'avoid', marginBottom: 10, background: '#fff9ec' }}>
             {editId === w.id ? <div style={{ marginBottom: 8 }}>
               <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={3} maxLength={300} style={{ width: '100%' }} />
               <div className="row" style={{ gap: 7 }}>

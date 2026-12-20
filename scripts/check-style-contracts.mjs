@@ -136,3 +136,40 @@ assert(chatPolishParts.every((f) => chatEntry.includes(`import './${f}';`)), 'al
 
 if (process.exitCode) process.exit(process.exitCode);
 console.log('Visual contracts passed: white default canvas, preserved user wallpaper, and accessible homepage states.');
+
+/* 一致性整改 P2-1/P2-2（2026-12-20）：品牌门禁与动效时长检查。 */
+import { readdirSync as __readdir } from 'node:fs';
+function __walk(dir, out = []) {
+  for (const e of __readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) __walk(full, out);
+    else if (/\.(tsx?|css)$/.test(e.name)) out.push(full);
+  }
+  return out;
+}
+const __brandAllow = new Set(['src/lib/brand.ts', 'src/lib/__tests__/brand.test.ts']);
+for (const f of __walk(srcDir)) {
+  const rel = f.slice(join(dirname(fileURLToPath(import.meta.url)), '..').length + 1);
+  if (__brandAllow.has(rel)) continue;
+  const src = readFileSync(f, 'utf8');
+  assert(!src.includes('青春档案'), `retired brand copy must not re-enter production code: ${rel} contains 青春档案 (allowed only in src/lib/brand.ts)`);
+  assert(!src.includes('我们的班级档案'), `retired brand copy must not re-enter production code: ${rel} contains 我们的班级档案`);
+  assert(!src.includes('把我们的青春，留在这里'), `retired banner copy must not re-enter production code: ${rel} (use DEFAULT_BANNER_TEXT from src/lib/brand.ts)`);
+  assert(!src.includes('欢迎来到堯'), `retired brand copy must not re-enter production code: ${rel} contains 欢迎来到堯`);
+}
+function __maxMotionMs(source) {
+  let max = 0;
+  for (const m of source.matchAll(/(?:animation|transition)[^;{}]*;/g)) {
+    for (const v of m[0].matchAll(/(\d*\.?\d+)(ms|s)\b/g)) {
+      max = Math.max(max, v[2] === 's' ? parseFloat(v[1]) * 1000 : parseFloat(v[1]));
+    }
+  }
+  return max;
+}
+// 核心交互样式：动效时长上限 640ms（装饰特效，DESIGN §6）；420ms 为岛过渡禁词。
+// 范围不含 fx4/fx5/liquid-glass 等效果库与环境氛围动画（另行分批收敛）。
+for (const f of ['../src/styles-motion-polish.css', '../src/styles.css', '../src/styles-form-ux.css', '../src/styles-motion-premium.css', '../src/pages/Chat.polish.composer.css', '../src/pages/Chat.polish.core.css', '../src/pages/Chat.polish.bubbles.css']) {
+  const src = read(f);
+  assert(!__maxMotionMs(src) || __maxMotionMs(src) <= 640, `motion duration in ${f} must not exceed the 640ms decorative cap (DESIGN §6), got ${__maxMotionMs(src)}ms`);
+  assert(!src.includes('420ms'), `420ms is banned in ${f} (island transition literal; use <=320ms)`);
+}

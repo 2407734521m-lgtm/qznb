@@ -89,10 +89,16 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
     setRefreshing(false);
   }
 
+  // 审计第 7 批（C-13）：alog() 失败不再静默，给可见提示；彻底删除改走带服务端审计的 RPC，不再经 alog。
+  async function logAudit(action: string, detail: unknown) {
+    const ok = await alog(action, detail);
+    if (!ok) setMsg('审计日志写入失败：本次操作已生效，但审计记录可能缺失，请稍后在审计日志页核对。');
+  }
+
   async function hidePost(p: Post, hide: boolean) {
     if (!(await confirmDialog(hide ? '隐藏这条帖子？（进回收站，可恢复）' : '恢复这条帖子？'))) return;
     const { error } = await supabase.rpc('admin_set_post_hidden', { p_id: p.id, p_hidden: hide });
-    if (!error) { await alog(hide ? 'post_hide' : 'post_restore', { id: p.id }); load(); }
+    if (!error) { await logAudit(hide ? 'post_hide' : 'post_restore', { id: p.id }); load(); }
     else setMsg('失败：' + adminErrorMessage(error));
   }
   async function setPin(p: Post, pinned: boolean, featured: boolean) {
@@ -111,9 +117,10 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
   async function delPost(p: Post) {
     if (!(await confirmDialog('彻底删除这条帖子？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
-    const { error } = await supabase.from('posts').delete().eq('id', p.id);
-    if (!error) { await alog('post_delete', { id: p.id }); load(); }
-    else setMsg('失败：' + adminErrorMessage(error));
+    // 审计第 7 批（C-13）：彻底删除走 admin_purge_post，删除与审计同一事务，不再先删后补 alog。
+    const { data, error } = await supabase.rpc('admin_purge_post', { p_id: p.id });
+    if (!error && data) { load(); }
+    else setMsg('失败：' + (error ? adminErrorMessage(error) : '帖子不存在或已被删除'));
   }
   async function restoreModerated(kind: 'post' | 'comment', id: number) {
     if (!(await confirmDialog('恢复显示这条内容？恢复后其他同学可以重新看到，相关命中记录会标记为已解决。', { confirmText: '确认恢复' }))) return;
@@ -129,7 +136,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
   async function hideCmt(c: Cmt, hide: boolean) {
     if (!(await confirmDialog(hide ? '隐藏这条评论？' : '恢复这条评论？'))) return;
     const { error } = await supabase.rpc('admin_set_comment_hidden', { p_id: c.id, p_hidden: hide });
-    if (!error) { await alog(hide ? 'comment_hide' : 'comment_restore', { id: c.id }); load(); }
+    if (!error) { await logAudit(hide ? 'comment_hide' : 'comment_restore', { id: c.id }); load(); }
     else setMsg('失败：' + adminErrorMessage(error));
   }
   async function setAnonymousQuestionHidden(question: AnonymousQuestionReview, hidden: boolean) {
@@ -139,7 +146,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
       p_hidden: hidden,
     });
     if (error) { setMsg('操作失败：' + adminErrorMessage(error)); return; }
-    await alog(hidden ? 'anonymous_question_hide' : 'anonymous_question_restore', { id: question.id });
+    await logAudit(hidden ? 'anonymous_question_hide' : 'anonymous_question_restore', { id: question.id });
     await load();
     setMsg(hidden ? '匿名提问已隐藏。' : '匿名提问已恢复。');
   }
@@ -147,22 +154,24 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
   async function restoreBoard(b: BoardRow) {
     if (!(await confirmDialog('恢复这条公告？恢复后立即公开显示。', { confirmText: '确认恢复' }))) return;
     const { error } = await supabase.from('board_messages').update({ deleted_at: null }).eq('id', b.id);
-    if (!error) { await alog('notice_restore', { id: b.id }); load(); }
+    if (!error) { await logAudit('notice_restore', { id: b.id }); load(); }
     else setMsg('失败：' + adminErrorMessage(error));
   }
   async function purgeBoard(b: BoardRow) {
     if (!(await confirmDialog('彻底删除这条公告？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
-    const { error } = await supabase.from('board_messages').delete().eq('id', b.id);
-    if (!error) { await alog('notice_purge', { id: b.id }); load(); }
-    else setMsg('失败：' + adminErrorMessage(error));
+    // 审计第 7 批（C-13）：彻底删除走 admin_purge_board_message，删除与审计同一事务。
+    const { data, error } = await supabase.rpc('admin_purge_board_message', { p_id: b.id });
+    if (!error && data) { load(); }
+    else setMsg('失败：' + (error ? adminErrorMessage(error) : '公告不存在或已被删除'));
   }
   async function purgeCmt(c: Cmt) {
     if (!(await confirmDialog('彻底删除这条评论？不可恢复！', { danger: true, confirmText: '确认彻底删除' }))) return;
     if (!(await confirmDialog('再次确认：真的彻底删除吗？', { danger: true, confirmText: '确认彻底删除' }))) return;
-    const { error } = await supabase.from('comments').delete().eq('id', c.id);
-    if (!error) { await alog('comment_purge', { id: c.id }); load(); }
-    else setMsg('失败：' + adminErrorMessage(error));
+    // 审计第 7 批（C-13）：彻底删除走 admin_purge_comment，删除与审计同一事务。
+    const { data, error } = await supabase.rpc('admin_purge_comment', { p_id: c.id });
+    if (!error && data) { load(); }
+    else setMsg('失败：' + (error ? adminErrorMessage(error) : '评论不存在或已被删除'));
   }
 
   async function handleReport(r: Report, ok: boolean) {
@@ -172,7 +181,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
     const { error } = await supabase.from('reports').update({
       status: ok ? 'done' : 'rejected', handle_note: note || null, handled_at: new Date().toISOString(),
     }).eq('id', r.id);
-    if (!error) { await alog('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note }); load(); setMsg('已处理'); }
+    if (!error) { await logAudit('report_handle', { id: r.id, result: ok ? 'done' : 'rejected', note }); load(); setMsg('已处理'); }
     else setMsg('失败：' + adminErrorMessage(error));
   }
 
@@ -204,7 +213,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
         continue;
       }
       success++;
-      await alog(hide ? 'post_hide' : 'post_restore', { id: post.id, batch: true });
+      await logAudit(hide ? 'post_hide' : 'post_restore', { id: post.id, batch: true });
     }
     setBatchBusy(false);
     await load();
@@ -233,7 +242,7 @@ export default function Moderate({ setMsg, setUndoableMsg }: {
         continue;
       }
       success++;
-      await alog(hide ? 'comment_hide' : 'comment_restore', { id: comment.id, batch: true });
+      await logAudit(hide ? 'comment_hide' : 'comment_restore', { id: comment.id, batch: true });
     }
     setBatchBusy(false);
     await load();

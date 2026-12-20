@@ -160,13 +160,11 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
   const load = useCallback(async () => {
     setLoading(true);
     setMsg('');
-    const { data, error } = await supabase
-      .from('notifications')
-      .select('id,profile_id,type,title,body,link,is_read,created_at')
-      .order('created_at', { ascending: false })
-      .limit(200);
+    // 审计第 7 批（C-07）：nt_sel 只限本人，直查 notifications 只能看到自己的通知；
+    // 后台“全站通知中心”改走管理员聚合 RPC admin_list_notifications。
+    const { data, error } = await supabase.rpc('admin_list_notifications', { p_limit: 200 });
     if (error) {
-      setMsg('通知中心读取失败：当前管理员可能没有 notifications 表的读取权限。为保护用户隐私，本页不会尝试绕过数据库权限。');
+      setMsg('通知中心读取失败：' + adminErrorMessage(error));
       setLoading(false);
       setLoaded(true);
       return;
@@ -652,13 +650,8 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     setMsg('已归档当前筛选结果里的 ' + readIds.length + ' 条已读通知（仅本次查看隐藏，不删数据、不改已读状态）。');
   }
 
-  // wo55-131 一键全部标记已读：复用成员端 Friends.tsx markNotificationRead 的
-  // 单条写法（notifications 表直 update is_read=true），对当前筛选结果里的
-  // 未读通知逐条调用；逐条带 .select('id') 回读计成功，完成后刷新列表并报
-  // 成功/失败数。注意权限口径：仓库迁移里的 nt_upd 策略只允许改
-  // profile_id = 本人的行（drift baseline），所以他人名下的通知行会返回
-  // 0 行、计入失败并如实提示；要管理员能改全站通知需另立 RPC/迁移线，本项
-  // 不新增后端、不改 RLS。
+  // wo55-131 一键全部标记已读：审计第 7 批（C-07）新增 admin_set_notification_read
+  // RPC（nt_upd 只允许改本人行，他人名下的通知直 update 会返回 0 行），逐条调用计成功/失败。
   async function markAllRead() {
     const targets = shown.filter(n => !n.is_read);
     if (!targets.length) return setMsg('当前筛选结果里没有未读通知。');
@@ -666,18 +659,15 @@ export default function AdminNotificationCenter({ setMsg }: { setMsg: (s: string
     let ok = 0;
     let failed = 0;
     for (const n of targets) {
-      const { data, error } = await supabase.from('notifications')
-        .update({ is_read: true })
-        .eq('id', Number(n.id))
-        .select('id');
-      if (error || !data || data.length === 0) failed += 1;
+      const { data, error } = await supabase.rpc('admin_set_notification_read', { p_id: Number(n.id) });
+      if (error || !data) failed += 1;
       else ok += 1;
     }
     setMarkAllReadBusy(false);
     await load();
     setMsg(failed === 0
       ? `已全部标记已读：${ok} 条。`
-      : `标记已读完成：成功 ${ok} 条，失败 ${failed} 条（失败的可能是他人名下的通知，当前权限只允许改自己的行）。`);
+      : `标记已读完成：成功 ${ok} 条，失败 ${failed} 条。`);
   }
 
   // wo55-019 展开全部正文 / 收起全部：批量改写当前页有正文条目的展开状态。

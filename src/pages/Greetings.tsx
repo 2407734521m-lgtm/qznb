@@ -113,6 +113,8 @@ export default function Greetings() {
           <h2 style={{ fontSize: 20 }}><FallingText text="留言祝福墙" /></h2>
         </div>
       </div>
+      {/* 审计第 7 批（C-09）：定向问候按公开墙处理，greetings 全员可读留现状，页面写明所有人可见。 */}
+      <p style={{ fontSize: 12, color: 'var(--mut, #606673)', margin: '8px 2px 0' }}>公开墙：这里的祝福所有人可见，包括指名发送给某位同学的内容。</p>
       {/* fx3 批次3：153 AnimatedTestimonials 页面上部大卡轮播（离屏暂停） */}
       {!loading && showcaseCards.length > 0 && <AnimatedTestimonials items={showcaseCards} />}
       <div className="card">

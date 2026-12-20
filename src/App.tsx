@@ -2013,39 +2013,39 @@ function Shell() {
       {gpsOffer && !isAdminPage && session && (
         <div role="dialog" aria-modal="true" aria-labelledby="gps-consent-title" onClick={closeGpsOffer} style={{
           position: 'fixed', inset: 0, zIndex: 700,
-          background: 'radial-gradient(ellipse at 16% 12%, rgba(52,166,162,.18), transparent 44%), rgba(239,247,248,.56)',
+          background: 'radial-gradient(ellipse at 16% 12%, rgba(82,107,140,.10), transparent 44%), rgba(246,247,249,.56)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18,
           backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         }}>
           <section onClick={e => e.stopPropagation()} style={{
             width: '100%', maxWidth: 520, maxHeight: '86vh', overflowY: 'auto',
-            padding: 'clamp(20px,4vw,26px)', borderRadius: 26, color: '#203b4b',
+            padding: 'clamp(20px,4vw,26px)', borderRadius: 26, color: '#202733',
             background: 'rgba(255,255,255,.96)',
-            border: '1px solid rgba(204,224,227,.92)',
-            boxShadow: '0 24px 76px rgba(20,65,76,.20)',
+            border: '1px solid #e7eaee',
+            boxShadow: '0 24px 76px rgba(23,43,66,.14)',
             backdropFilter: 'blur(22px)', WebkitBackdropFilter: 'blur(22px)',
           }}>
             <div style={{
               display: 'inline-flex', alignItems: 'center', gap: 7,
               marginBottom: 10, padding: '5px 10px', borderRadius: 999,
-              background: '#eaf5f5', color: '#176477',
+              background: '#eef2f7', color: '#526b8c',
               fontSize: 10, fontWeight: 800, letterSpacing: 1.2,
             }}>
               <span aria-hidden>⌖</span> OPTIONAL LOCATION SHARING
             </div>
-            <h2 id="gps-consent-title" style={{ margin: '0 0 10px', fontSize: 22, letterSpacing: '-.3px', color: '#203b4b' }}>
+            <h2 id="gps-consent-title" style={{ margin: '0 0 10px', fontSize: 22, letterSpacing: '-.3px', color: '#202733' }}>
               分享你所在的城市 / 地区
             </h2>
-            <p style={{ margin: '0 0 14px', lineHeight: 1.75, color: '#607985', fontSize: 14 }}>
+            <p style={{ margin: '0 0 14px', lineHeight: 1.75, color: '#737d8b', fontSize: 14 }}>
               这是自愿功能。分享后，你所在的镇级地区会显示在管理员后台的成员管理中，帮助管理员识别成员的大致所在地。
             </p>
             <div style={{
               padding: '14px 15px', borderRadius: 17,
-              background: 'linear-gradient(145deg,#f5fafb,#edf6f6)',
-              border: '1px solid #e0eeee',
+              background: 'linear-gradient(145deg,#fbfcfd,#f6f7f9)',
+              border: '1px solid #e7eaee',
             }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: '#285b68', marginBottom: 8 }}>分享前请了解</div>
-              <ul style={{ margin: 0, paddingLeft: 19, lineHeight: 1.75, color: '#607985', fontSize: 13 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#202733', marginBottom: 8 }}>分享前请了解</div>
+              <ul style={{ margin: 0, paddingLeft: 19, lineHeight: 1.75, color: '#737d8b', fontSize: 13 }}>
                 <li>只有点击“用设备定位获取并分享”后，浏览器才会请求一次设备定位；你可以在系统权限提示中拒绝。</li>
                 <li>发送给地区识别服务前，定位点会先粗化到约 1 公里级别，并只在估算误差不超过 1000 米时才采用；识别服务（本站服务端、BigDataCloud 或 OpenStreetMap）只会收到这个粗化后的点。</li>
                 <li>定位用不了时可以改用网络位置识别：按上网地址估算所在城市，误差可能超过 1000 米，不需要定位授权，识别结果会先让你确认，确认后才保存。</li>
@@ -2075,28 +2075,28 @@ function Shell() {
               <>
                 <button className="pri" disabled={gpsBusy} onClick={() => void shareDeviceRegion()} style={{
                   width: '100%', marginTop: 14, padding: 13, borderRadius: 14,
-                  background: 'linear-gradient(135deg,#176477,#2c9999)', color: '#fff',
-                  boxShadow: '0 8px 22px rgba(22,100,117,.18)',
+                  background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff',
+                  boxShadow: '0 8px 22px rgba(191,103,31,.28)',
                 }}>
                   {gpsBusy ? gpsLocateLabel || '正在处理…' : '用设备定位获取并分享'}
                 </button>
                 {gpsNetworkCandidate ? (
                   <div style={{
                     marginTop: 10, padding: '12px 13px', borderRadius: 14,
-                    background: '#f5fafb', border: '1px solid #dcebee', color: '#315b68',
+                    background: '#f6f7f9', border: '1px solid #e7eaee', color: '#202733',
                   }}>
                     <div style={{ fontSize: 13, lineHeight: 1.6 }}>网络位置识别到：<b>{gpsNetworkCandidate}</b></div>
-                    <div style={{ marginTop: 3, fontSize: 12, color: '#7b97a1' }}>这是按上网地址估算的，可能不准。是你所在的地区吗？</div>
+                    <div style={{ marginTop: 3, fontSize: 12, color: '#737d8b' }}>这是按上网地址估算的，可能不准。是你所在的地区吗？</div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
                       <button className="pri" disabled={gpsBusy} onClick={() => void confirmNetworkRegion()} style={{
                         flex: 1, padding: 11, borderRadius: 12,
-                        background: 'linear-gradient(135deg,#176477,#2c9999)', color: '#fff',
+                        background: 'linear-gradient(135deg,#de8f3e,#bf671f)', color: '#fff',
                       }}>
                         是，确认分享
                       </button>
                       <button className="ghost" disabled={gpsBusy} onClick={() => setGpsNetworkCandidate(null)} style={{
                         padding: '11px 16px', borderRadius: 12,
-                        border: '1px solid #dce8eb', background: '#fff', color: '#456773',
+                        border: '1px solid #d9dee5', background: '#fff', color: '#4d5969',
                       }}>
                         不是
                       </button>
@@ -2105,34 +2105,34 @@ function Shell() {
                 ) : (
                   <button className="ghost" disabled={gpsBusy} onClick={() => void detectNetworkRegion()} style={{
                     width: '100%', marginTop: 8, padding: 12, borderRadius: 14,
-                    border: '1px solid #dce8eb', background: '#f5f9fa', color: '#456773',
+                    border: '1px solid #d9dee5', background: '#f6f7f9', color: '#4d5969',
                   }}>
                     定位用不了？改用网络位置识别
                   </button>
                 )}
-                <div style={{ marginTop: 13, paddingTop: 13, borderTop: '1px solid #e7eff0' }}>
-                  <label htmlFor="gps-manual-region" style={{ display: 'block', color: '#456773', fontSize: 12, fontWeight: 700, marginBottom: 7 }}>
+                <div style={{ marginTop: 13, paddingTop: 13, borderTop: '1px solid #e7eaee' }}>
+                  <label htmlFor="gps-manual-region" style={{ display: 'block', color: '#4d5969', fontSize: 12, fontWeight: 700, marginBottom: 7 }}>
                     也可以手动填写城市 / 地区
                   </label>
                   <input id="gps-manual-region" value={gpsManualLocation} onChange={event => setGpsManualLocation(event.target.value)}
                     maxLength={80} placeholder="例如：四川省巴中市" autoComplete="off"
-                    style={{ width: '100%', boxSizing: 'border-box', padding: '11px 12px', borderRadius: 12, border: '1px solid #dce8eb', background: '#fff', color: '#203b4b' }} />
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '11px 12px', borderRadius: 12, border: '1px solid #d9dee5', background: '#fff', color: '#202733' }} />
                   <button className="ghost" disabled={gpsBusy || gpsManualLocation.trim().length < 2}
                     onClick={() => void shareManualRegion()} style={{
                       width: '100%', marginTop: 8, padding: 11, borderRadius: 12,
-                      border: '1px solid #dce8eb', background: '#f5f9fa', color: '#456773',
+                      border: '1px solid #d9dee5', background: '#f6f7f9', color: '#4d5969',
                     }}>
                     {gpsBusy ? '正在保存…' : '保存填写的地区'}
                   </button>
                 </div>
               </>
             )}
-            <p style={{ margin: '10px 0 0', textAlign: 'center', color: '#8a9ba2', fontSize: 11, lineHeight: 1.5 }}>
-              地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: '#557d89' }}>© OpenStreetMap contributors</a>
+            <p style={{ margin: '10px 0 0', textAlign: 'center', color: '#737d8b', fontSize: 11, lineHeight: 1.5 }}>
+              地区识别：BigDataCloud、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: '#526b8c' }}>© OpenStreetMap contributors</a>
             </p>
             <button className="ghost" disabled={gpsBusy} onClick={closeGpsOffer} style={{
               width: '100%', marginTop: 8, padding: 12, borderRadius: 14,
-              border: '1px solid #dce8eb', background: '#f5f9fa', color: '#56717d',
+              border: '1px solid #d9dee5', background: '#f6f7f9', color: '#4d5969',
             }}>
               {gpsResult ? '完成' : '暂不分享，直接进入网站'}
             </button>

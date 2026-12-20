@@ -1,0 +1,1161 @@
+/* Chat.polish split (2026-12-20 审计第 8 批)：原 src/pages/Chat.polish.css 第 6373–7529 行。
+   细节修正段三：渐隐、空会话、输入行融合及后续小修。
+   八个分块按 Chat.tsx 里的 import 顺序串联，顺序即层叠语义，勿调换；
+   构建产物与拆分前逐字节一致（见 audit-batch8-record.md）。 */
+/* --- 14. 上下渐隐减朦胧（2026-12-06 用户反馈「朦胧感太重」）--------
+   #940 为保副标题对比把顶栏染色提到 .55/.52、mask 全强区 58%，
+   加上 blur(10px)，上下两条带雾感偏重。文字对比现已由改色
+   （深调白字/浅调 #43536b）兜底，染色可回落：顶栏浅 .40、深 .34，
+   mask 全强区 58%→45%，下延 56→44px；上下模糊 10→6px、饱和
+   1.3→1.15；底部染色 .38→.22、高 36→32px。气泡滚过顶栏仍
+   柔化但保留轮廓，不再整片发雾。 */
+
+
+.im-page.im-page .im-composer::before {
+  height: 32px !important;
+  background: linear-gradient(to top, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(1.15) !important;
+  backdrop-filter: blur(6px) saturate(1.15) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-composer::before {
+  background: linear-gradient(to top, rgba(20, 26, 34, .22), rgba(20, 26, 34, 0)) !important;
+}
+
+/* --- 15. 审计批次一：性能与减动效（2026-12-06）----------------------
+   日期药丸已是 .82/.72 实底，blur(16px) 基本被底色盖住、纯属滚动
+   重绘开销，去掉（O2）。收缩态顶栏渐隐带缩到 +24px、模糊 4px，
+   每滚动帧重绘面积更小（O3）。减动效下顶栏高度/头像过渡一并关掉
+   （Y9，此前只关了 keyframe）。 */
+.im-page.im-page .im-day {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* --- 16. 顶栏双层交叉淡化 + 悬浮日期牌（2026-12-06 真机反馈）------
+   真机录屏：收缩胶囊头像探出胶囊、展开/收缩切换时新旧两套内容
+   重影、日期药丸被胶囊切一半。根因是展开/收缩靠节点重挂载切换，
+   入场动画与旧层卸载同帧发生。改双层结构：展开层常驻、胶囊层
+   挂载后交叉淡化（展开时淡出 240ms 再卸载），头像在两层间以
+   缩放衔接；日期改悬浮牌跟随顶部消息日期，行内药丸由渐隐层
+   溶解，不再与胶囊硬碰。 */
+.im-page.im-page .im-contact-stack {
+  top: 0 !important;
+  height: 100% !important;
+  width: min(480px, calc(100% - 112px)) !important;
+  display: block !important;
+}
+.im-page.im-page .im-stack-layer {
+  position: absolute !important;
+  left: 50% !important;
+  max-width: 100% !important;
+}
+.im-page.im-page .im-stack-expanded {
+  top: calc(var(--im-safe-top) + 12px) !important;
+  transform: translateX(-50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  width: max-content !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 0s !important;
+}
+.im-page.im-page .im-head.im-head--compact .im-stack-expanded {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transform: translateX(-50%) translateY(-8px) scale(.97) !important;
+  pointer-events: none !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms !important;
+}
+@keyframes im-capsule-layer-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(5px) scale(.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.im-page.im-page .im-stack-capsule {
+  top: calc(var(--im-safe-top) + 8px) !important;
+  transform: translateX(-50%) !important;
+  width: max-content !important;
+  animation: im-capsule-layer-in 240ms cubic-bezier(.22, 1, .36, 1) !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  opacity: 0 !important;
+  transform: translateX(-50%) translateY(-4px) scale(.96) !important;
+  pointer-events: none !important;
+}
+
+.im-page.im-page .im-stack-capsule .im-avatar,
+.im-page.im-page .im-stack-capsule .im-avatar:has(img) {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  margin: 0 !important;
+  border: 1.5px solid rgba(255, 255, 255, .6) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18) !important;
+}
+
+
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call {
+  transition: top 240ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-stack-capsule {
+  width: min(250px, 64vw) !important;
+}
+
+.im-page.im-page .im-stack-capsule {
+  height: 44px !important;
+}
+
+/* 双层结构下 stack 只做定位容器：旧收缩规则的 max-content 宽在
+   子层绝对定位时会塌成 0，连带胶囊层 max-width 归零，必须压掉；
+   胶囊玻璃改由胶囊层自己承载，stack 本体保持全透明。 */
+.im-page.im-page .im-head.im-head--compact .im-contact-stack,
+.im-page.im-page .im-head:not(.im-head--compact) .im-contact-stack {
+  width: min(480px, calc(100% - 112px)) !important;
+  max-width: calc(100% - 112px) !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  top: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* --- 17. 审计批次二恢复（#953 双层顶栏合并后补回被覆盖的修复）------
+   格式菜单末项裁切（3-C）；附件菜单深色标签（3-D）；Aa 间距（3-E）；
+   资料页头像防拉长（5）；回底钮避让输入区（2）；收缩态渐隐带收窄
+   （§15 的 compact 档，展开态保留 #953 的 +64）；胶囊常驻隐藏态
+   补 visibility（Y4）。 */
+.im-page.im-page .im-format-menu-item {
+  flex: none !important;
+}
+.im-page.im-page .im-format-menu {
+  padding-bottom: 8px !important;
+  scroll-padding-bottom: 8px !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
+  color: #eef3fa !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
+  color: #eef3fa !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+.im-page.im-page .im-format-btn {
+  margin-right: 4px !important;
+  flex: none !important;
+}
+.im-page.im-page textarea.im-input {
+  padding-left: 2px !important;
+}
+.im-page.im-page .im-profile-avatar {
+  aspect-ratio: 1 !important;
+  flex: none !important;
+}
+.im-page.im-page .im-profile-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+}
+
+/* --- 17. 顶栏去背景（2026-12-06 用户令，#955 重放）-------------------
+   用户：只要返回键、头像、通话键，其他不要那种背景。收缩态取消
+   玻璃药丸底，头像+名字裸贴壁纸（文字靠投影保可读）；顶部渐隐
+   带整条撤掉；悬浮日期牌已撤（行内日期药丸保留）。返回/通话
+   圆钮与输入框保持原样，壁纸保留。胶囊层常驻挂载（#954），
+   展开时靠 --leaving 淡出+隐藏。 */
+
+.im-page.im-page .im-stack-capsule {
+  width: max-content !important;
+  max-width: calc(100% - 112px) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+  transition: opacity 220ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms !important;
+}
+.im-page.im-page .im-capsule-bare {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 44px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-capsule-bare .im-contact-name-pill,
+.im-page.im-page .im-stack-expanded .im-contact-name-pill {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.im-page.im-page .im-capsule-bare .im-title {
+  font-size: 15px !important;
+  font-weight: 650 !important;
+  color: #1c2733 !important;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, .65), 0 0 2px rgba(255, 255, 255, .5) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-bare .im-title {
+  color: #ffffff !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .5), 0 0 2px rgba(0, 0, 0, .4) !important;
+}
+.im-page.im-page .im-capsule-bare .im-contact-chevron,
+.im-page.im-page .im-capsule-bare .im-contact-muted-icon {
+  color: #1c2733 !important;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, .65) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-bare .im-contact-chevron,
+.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-bare .im-contact-muted-icon {
+  color: #ffffff !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .5) !important;
+}
+.im-page.im-page .im-capsule-bare .im-sub {
+  color: #1c2733 !important;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, .65), 0 0 2px rgba(255, 255, 255, .5) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-capsule-bare .im-sub {
+  color: #ffffff !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .5), 0 0 2px rgba(0, 0, 0, .4) !important;
+}
+
+
+/* --- 18. 审计批次二恢复（#955 去背景合并后补回被覆盖的修复）------
+   格式菜单末项裁切（3-C）；附件菜单深色标签（3-D）；Aa 间距（3-E）；
+   资料页头像防拉长（5）；回底钮避让输入区（2）。顶栏去背景与
+   悬浮日期牌撤销按 §17（用户令），不在此恢复。 */
+.im-page.im-page .im-format-menu-item {
+  flex: none !important;
+}
+.im-page.im-page .im-format-menu {
+  padding-bottom: 8px !important;
+  scroll-padding-bottom: 8px !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-choice {
+  color: #eef3fa !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .im-attach-icon {
+  color: #eef3fa !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+.im-page.im-page .im-format-btn {
+  margin-right: 4px !important;
+  flex: none !important;
+}
+.im-page.im-page textarea.im-input {
+  padding-left: 2px !important;
+}
+.im-page.im-page .im-profile-avatar {
+  aspect-ratio: 1 !important;
+  flex: none !important;
+}
+.im-page.im-page .im-profile-avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+.im-page.im-page .im-new-msg-btn {
+  bottom: calc(var(--im-composer-h, 84px) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+.im-page.im-page .im-stack-capsule--leaving {
+  visibility: hidden !important;
+}
+
+/* --- 18. 长按菜单末项被卡片底边切掉（2026-12-06 真机补验）---------
+   操作卡 max-height 写死 224px，但 6 项菜单实际高约 252px、JS
+   估高也是 actionCount*44+16=280，卡片被迫内部滚动、末项「取消」
+   只露一截。把上限抬到 320px 让内容一次显示全，视口钳制仍由
+   实测 rect 负责，矮屏仍可滚动兜底。 */
+
+
+/* --- 19. chatscope 渲染骨架皮肤（2026-12-06 重做）-------------------
+   消息流改 chatscope MessageList/MessageGroup/Message 正常流排版
+   （虚拟列表估高重叠的根因就此消失）。本节把 cs 默认皮肤压回本站
+   冷调口径：透明底承接壁纸、气泡本体仍是本站 .im-bubble、日期
+   药丸粘性吸附、顶栏回流内不再悬浮压消息、长按菜单与格式菜单
+   整卡按内容自适应高度（末项首屏完整可见）。 */
+.im-page.im-page .im-list-wrap {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  position: relative !important;
+  display: flex !important;
+}
+.im-page.im-page .im-feed-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  background: transparent !important;
+}
+.im-page.im-page .cs-message-list__scroll-wrapper {
+  padding: 10px 12px 30px !important;
+}
+.im-page.im-page .ps__rail-x,
+.im-page.im-page .ps__rail-y {
+  display: none !important;
+}
+.im-page.im-page .cs-message-list__loading-more {
+  background: transparent !important;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .cs-message-group {
+  margin: 12px 0 0 !important;
+  /* cs 默认组宽上限 85%，会与气泡 wrapper 的 78% 叠乘成 66%；
+     本站气泡上限只由 wrapper 一层决定，组宽放回整行。 */
+  max-width: 100% !important;
+}
+.im-page.im-page .cs-message-group .cs-message + .cs-message {
+  margin-top: 3px !important;
+}
+.im-page.im-page .cs-message {
+  overflow: visible !important;
+  margin: 0 !important;
+}
+.im-page.im-page .cs-message__content-wrapper {
+  max-width: min(78%, 480px) !important;
+}
+.im-page.im-page .cs-message__content {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  color: inherit !important;
+  font-size: 15px !important;
+  line-height: 1.48 !important;
+}
+.im-page.im-page .cs-message .im-bubble {
+  max-width: 100% !important;
+}
+/* 日期药丸粘性吸附：滚动时当前日期牌停在列表顶，下一块日期牌
+   顶上来替换；顶栏在流内，药丸永不被头像遮（FAIL 4 结构修法）。 */
+.im-page.im-page .cs-message-separator.im-day {
+  position: sticky !important;
+  top: 8px !important;
+  z-index: 4 !important;
+  width: max-content !important;
+  max-width: calc(100% - 24px) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+.im-page.im-page .cs-message-separator::before,
+.im-page.im-page .cs-message-separator::after {
+  display: none !important;
+}
+/* 正在输入：cs TypingIndicator 流内渲染，皮肤对齐旧打字气泡。 */
+.im-page.im-page .cs-typing-indicator.im-typing-indicator {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  width: max-content !important;
+  max-width: calc(100% - 24px) !important;
+  height: auto !important;
+  margin: 12px 0 5px !important;
+  padding: 9px 13px !important;
+  border-radius: 17px 17px 17px 6px !important;
+  color: #75839a !important;
+  background: #eef0f3 !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .cs-typing-indicator.im-typing-indicator {
+  background: rgba(16, 24, 36, .72) !important;
+  color: #c7d3e2 !important;
+}
+.im-page.im-page .cs-typing-indicator__dot {
+  background: #8c9cb5 !important;
+}
+.im-page.im-page .cs-typing-indicator__text {
+  font-size: 11px !important;
+}
+/* 消失动画过渡（旧 .im-row 的 .26s 过渡随行节点迁移到 Message 节点）。 */
+.im-page.im-page .im-msg-vanishing {
+  transition: opacity .26s ease, transform .26s ease !important;
+}
+/* 秒发气泡入场（旧 framer-motion 150ms 入场改 CSS，节点结构须保持
+   MessageList 直系子元素以保贴底判定）。 */
+@keyframes im-outbox-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.im-page.im-page .im-outbox-msg {
+  animation: im-outbox-in 150ms ease-out both !important;
+  transform-origin: 100% 100% !important;
+}
+/* 顶栏回流内：展开/收缩只动自身高度，消息流从顶栏下方开始，
+   展开头像永不被视口顶边裁、日期牌与「私信信息」永不叠蓝块
+   （FAIL 3 结构修法）；高度变化由 MessageList 的 resize 补偿
+   保住距底距离，不再翻转。 */
+.im-page.im-page .im-head {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  z-index: 6 !important;
+  flex: none !important;
+  height: var(--im-head-h) !important;
+  min-height: 0 !important;
+  transition: height 240ms cubic-bezier(.22, 1, .36, 1) !important;
+}
+.im-page.im-page .im-head.im-head--compact {
+  height: calc(60px + var(--im-safe-top)) !important;
+}
+/* 长按菜单整卡自适应高度：动作区 5 列网格两行内排完，卡片不再
+   内部滚动，末项「取消」首屏完整可见（FAIL 1 结构修法）；矮屏
+   仍由实测钳制把整卡挪回视口内。 */
+.im-page.im-page .im-context-sheet {
+  max-height: calc(100dvh - 24px) !important;
+  overflow: visible !important;
+}
+/* 格式「更多」菜单两列网格：8 项四行排完、整卡露出，末项
+   「纯文本」完整可见（FAIL 2 结构修法）。 */
+.im-page.im-page .im-format-menu {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+  width: min(280px, calc(100vw - 36px)) !important;
+  max-height: none !important;
+  overflow: visible !important;
+  /* 格式栏是 max-content 窄条，右对齐 280px 菜单会溢出左视口；
+     改左对齐格式栏左缘（栏左缘距视口 16px），整卡不出屏。 */
+  left: 0 !important;
+  right: auto !important;
+}
+.im-page.im-page .im-format-menu-item {
+  min-height: 40px !important;
+}
+.im-page.im-page .im-format-menu > div > button {
+  width: 100% !important;
+  height: 100% !important;
+}
+/* 空会话与骨架（旧类名在虚拟列表时代无样式，流内排版后给居中
+   占位，避免新会话首屏空白一片）。 */
+.im-page.im-page .im-feed-empty {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 48px 24px !important;
+  text-align: center !important;
+}
+.im-page.im-page .im-feed-empty-title {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 650 !important;
+  color: var(--chat-text) !important;
+}
+.im-page.im-page .im-feed-empty-hint {
+  margin: 0 !important;
+  font-size: 13px !important;
+  color: var(--chat-muted) !important;
+}
+.im-page.im-page .im-feed-skeleton-line {
+  width: min(62%, 280px) !important;
+  height: 34px !important;
+  border-radius: 17px !important;
+  background: rgba(140, 156, 181, .22) !important;
+  align-self: flex-start !important;
+}
+.im-page.im-page .im-feed-skeleton-line.short {
+  width: min(40%, 180px) !important;
+  align-self: flex-end !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-head {
+    transition: none !important;
+  }
+  .im-page.im-page .im-outbox-msg {
+    animation: none !important;
+  }
+  .im-page.im-page .im-msg-vanishing {
+    transition: none !important;
+  }
+}
+
+/* --- 19b. 皮肤修正（实测后）--------------------------------------
+   cs 组内容是 flex 行内的收缩项，长气泡会被组宽二次压窄；组头像
+   占位（42px）本站不用（群头像在列内渲染）；消息列的 78% 上限
+   与外层 wrapper 的 78% 叠乘成 61%，列宽放回 100%。粘性日期
+   药丸多块叠吸附时靠实底+等宽+同色光晕遮住下层药丸边缘。 */
+.im-page.im-page .cs-message-group__content {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.im-page.im-page .cs-message__avatar,
+.im-page.im-page .cs-message-group__avatar {
+  display: none !important;
+}
+.im-page.im-page .cs-message .im-message-column {
+  max-width: 100% !important;
+}
+/* 日期药丸改紧凑小牌（修复轮）：旧 176px 最小宽 + 白底 + 8px 光晕
+   在 390px 上是一条约 192px 的横条，粘性时大面积盖住气泡文字。
+   改回 #945 实底小牌口径：深色实底 #101824 + 浅色边 + 近白字
+   （对比约 16:1，任意照片壁纸局部都读得清），宽度随文字自适应；
+   6px 同色光晕只用来盖住粘性叠吸附时下层药丸的边缘。深浅两种
+   壁纸色调共用同一深牌，不再按 tone 分色。 */
+.im-page.im-page .cs-message-separator.im-day {
+  min-width: 92px !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  border: .5px solid rgba(255, 255, 255, .35) !important;
+  background: #101824 !important;
+  color: #f4f8fc !important;
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+  box-shadow: 0 0 0 6px #101824, 0 2px 10px rgba(0, 0, 0, .18) !important;
+}
+
+/* 日期牌改透明玻璃（2026-12-06 用户真机截图圈出黑色实底牌令改
+   「改成好看一点，可以改成那种透明的」）：实底 #101824 撤掉，改
+   透光磨砂玻璃——壁纸透过牌子看得见，模糊+饱和让字在任意照片
+   局部都读得出。深色调壁纸用烟熏透玻璃（深 tint .36 + 白字 +
+   柔光晕，浅区靠 tint 压暗、深区靠亮边分界）；浅色调壁纸用白
+   透玻璃 + 深字。粘性吸附时不再用实色光晕遮下层牌，玻璃叠玻璃
+   本身就是玻璃感。牌面只有约 92×26px，滚动重绘面积小；减少
+   透明度偏好时 tint 加深保可读。 */
+.im-page.im-page .cs-message-separator.im-day {
+  -webkit-backdrop-filter: blur(16px) saturate(1.6) !important;
+  backdrop-filter: blur(16px) saturate(1.6) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 14px rgba(10, 18, 30, .14) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"] .cs-message-separator.im-day {
+  background: rgba(18, 26, 38, .36) !important;
+  border: .5px solid rgba(255, 255, 255, .42) !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .45), 0 0 2px rgba(0, 0, 0, .3) !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-message-separator.im-day {
+  background: rgba(255, 255, 255, .42) !important;
+  border: .5px solid rgba(255, 255, 255, .7) !important;
+  color: #2a3a52 !important;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, .45) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page[data-wallpaper-tone="dark"] .cs-message-separator.im-day {
+    background: rgba(18, 26, 38, .62) !important;
+  }
+  .im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-message-separator.im-day {
+    background: rgba(255, 255, 255, .72) !important;
+  }
+}
+
+/* ============================================================
+   --- 20. Appllama 液态玻璃视觉层（2026-12-12，用户点选）---
+   设计出处：GitHub 项目 Appllama/liquid-glass-chat-ui（MIT），
+   Fable cookbook 的 theme/motion/glass/bubble/composer/
+   thread-header/chat-row 数值。借的是设计语言与数值，
+   代码为本站 CSS 重写。适配说明：
+   · 原项目 outgoing 是墨黑 #141416，本站按冷调规矩保留蓝气泡
+     蓝发送键（#0A84FF 与原项目 Accent 同色）；
+   · 顶栏去背景是用户令（§17），不恢复收缩胶囊底，只借圆玻璃
+     按钮 + 头像 orb 光环；
+   · 气泡不挂 backdrop-filter（DESIGN §4.3 + 性能红线），
+     玻璃只在悬浮控件（圆钮/输入卡/菜单/日期牌）；
+   · 真折射（simple-liquid-glass）顶栏胶囊与输入框保留，
+     本层只给它定轮廓与阴影，不叠第二套 WebGL。
+   ============================================================ */
+.im-page.im-page {
+  --lg-accent: #0A84FF;
+  --lg-label: #101012;
+  --lg-secondary: #78787E;
+  --lg-hairline: rgba(16, 16, 18, .08);
+  --lg-chip: rgba(16, 16, 18, .06);
+  --lg-glass: rgba(255, 255, 255, .55);
+  --lg-lift: 0 10px 32px rgba(16, 16, 18, .10);
+  --lg-ease: cubic-bezier(.23, 1, .32, 1);
+  --lg-press: 120ms;
+  --lg-enter: 260ms;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) {
+  --chat-bubble-in: #FFFFFF;
+  --chat-bubble-in-line: rgba(16, 16, 18, .08);
+  --chat-muted: #78787E;
+  --chat-text: #101012;
+}
+
+/* --- 20.1 消息流间距：行内距 16（原项目 row paddingHorizontal 16），
+   组间 16 / 组内 4（原项目 20/8，本站带页脚时间取收紧版） --- */
+.im-page.im-page .cs-message-list__scroll-wrapper {
+  padding: 12px 16px 30px !important;
+}
+.im-page.im-page .cs-message-group {
+  margin: 16px 0 0 !important;
+}
+.im-page.im-page .cs-message-group .cs-message + .cs-message {
+  margin-top: 4px !important;
+}
+
+/* --- 20.2 气泡：圆角 22（原项目 26，本站带内嵌时间取 22）、
+   内距 10/16、字 15/1.5（原项目 body 17/23 的收紧版）；
+   对方白面 + 0 4px 18px rgba(16,16,18,.05)（原项目 theirs）；
+   自己蓝面 + 内高光。连组相邻角 8。 --- */
+.im-page.im-page .im-message-column .im-bubble {
+  padding: 10px 16px !important;
+  border-radius: 22px !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  letter-spacing: -.01em;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-bubble.theirs {
+  background: #FFFFFF !important;
+  color: #101012 !important;
+  border: .5px solid var(--lg-hairline) !important;
+  box-shadow: 0 4px 18px rgba(16, 16, 18, .05) !important;
+}
+.im-page.im-page .im-bubble.mine {
+  background: var(--lg-accent) !important;
+  box-shadow: 0 6px 20px rgba(10, 132, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .28) !important;
+}
+.im-page.im-page .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 8px !important; }
+.im-page.im-page .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 8px !important; }
+.im-page.im-page .im-bubble.theirs.im-bubble-grouped-next { border-bottom-left-radius: 8px !important; }
+.im-page.im-page .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 8px !important; }
+.im-page.im-page .im-bubble.mine:not(.im-bubble-grouped-next) { border-bottom-right-radius: 22px !important; }
+.im-page.im-page .im-bubble.theirs:not(.im-bubble-grouped-next) { border-bottom-left-radius: 22px !important; }
+
+/* 新消息入场：原项目 outgoing 自下 22px + scale 1.02 落位、
+   incoming FadeInDown 260ms；本站秒发与新到消息同曲线。 */
+@keyframes im-lg-arrive {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(1.015); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.im-page.im-page .im-msg-fresh {
+  animation: im-lg-arrive var(--lg-enter) var(--lg-ease) both !important;
+}
+.im-page.im-page .im-outbox-msg {
+  animation: im-lg-arrive var(--lg-enter) var(--lg-ease) both !important;
+}
+
+/* --- 20.3 引用块：chip 底 + 无左粗边，圆角 14（原项目 chip 语汇） --- */
+.im-page.im-page .im-reply-quote {
+  padding: 8px 12px !important;
+  border-left: 0 !important;
+  border-radius: 14px !important;
+  font-size: 12px !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-bubble.theirs .im-reply-quote {
+  background: var(--lg-chip) !important;
+  color: #4c4c52 !important;
+}
+.im-page.im-page .im-bubble.mine .im-reply-quote {
+  background: rgba(255, 255, 255, .22) !important;
+  color: rgba(255, 255, 255, .92) !important;
+}
+
+/* --- 20.4 圆玻璃按钮：44 圆、玻璃白 .55 + blur（原项目 Glass
+   fallback：BlurView 40 + rgba(255,255,255,.55)）、深色图标；
+   按压 scale .92 / 120ms（原项目 GlassButton）。深色壁纸保留
+   烟熏玻璃 + 白图标。顶栏去背景用户令不变（无胶囊底）。 --- */
+.im-page.im-page .im-back,
+.im-page.im-page .im-video-call,
+.im-page.im-page .im-plus {
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  border-radius: 50% !important;
+  transition: transform var(--lg-press) var(--lg-ease), background .18s ease !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-back,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-video-call,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-plus {
+  background: var(--lg-glass) !important;
+  border: .5px solid rgba(255, 255, 255, .7) !important;
+  color: #101012 !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5) !important;
+  backdrop-filter: blur(18px) saturate(1.5) !important;
+  box-shadow: var(--lg-lift), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+}
+.im-page.im-page .im-back:active,
+.im-page.im-page .im-video-call:active,
+.im-page.im-page .im-plus:active {
+  transform: scale(.92) !important;
+}
+
+/* --- 20.5 头像 orb 光环：发丝 rim 光 + 柔和 halo（原项目 Orb
+   玻璃球 rim light/halo 的 CSS 近似，不上 shader） --- */
+.im-page.im-page .im-head .im-contact-stack .im-avatar {
+  border-radius: 50% !important;
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .65), 0 8px 24px rgba(16, 16, 18, .16), inset 0 1px 0 rgba(255, 255, 255, .5) !important;
+}
+.im-page.im-page .im-group-avatar {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .65), 0 4px 12px rgba(16, 16, 18, .14) !important;
+}
+
+/* --- 20.6 悬浮输入卡：圆角 28（原项目 Radius.card）、横距 16、
+   lift 阴影；真折射开启时画布充当卡面，本层只定轮廓阴影。 --- */
+.im-page.im-page .im-composer {
+  margin: 0 16px calc(10px + env(safe-area-inset-bottom)) !important;
+  padding: 8px !important;
+  border-radius: 28px !important;
+}
+.im-page.im-page:not(.im-glass-on) .im-composer {
+  background: var(--lg-glass) !important;
+  border: .5px solid rgba(255, 255, 255, .7) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
+  backdrop-filter: blur(24px) saturate(1.5) !important;
+  box-shadow: var(--lg-lift), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
+}
+.im-page.im-page[data-wallpaper-tone="dark"]:not(.im-glass-on) .im-composer {
+  background: rgba(40, 40, 44, .55) !important;
+  border-color: rgba(255, 255, 255, .18) !important;
+}
+.im-page.im-page .im-input-wrap {
+  border-radius: 22px !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]):not(.im-glass-on) .im-input-wrap {
+  background: rgba(255, 255, 255, .72) !important;
+  border: .5px solid var(--lg-hairline) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* --- 20.7 发送键 orb：44 蓝圆 + 白箭头；出现时 scale .7→1
+   180ms（原项目 mic/send 互换）；mic/格式键 chip 圆。 --- */
+@keyframes im-lg-send-in {
+  from { opacity: 0; transform: scale(.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+.im-page.im-page .im-send {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  border-radius: 50% !important;
+  background: var(--lg-accent) !important;
+  box-shadow: 0 6px 18px rgba(10, 132, 255, .30), inset 0 1px 0 rgba(255, 255, 255, .35) !important;
+  animation: im-lg-send-in 180ms var(--lg-ease) both;
+  transition: transform var(--lg-press) var(--lg-ease) !important;
+}
+.im-page.im-page .im-send:active { transform: scale(.92) !important; }
+.im-page.im-page .im-mic:not(.recording) {
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  border-radius: 50% !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-mic:not(.recording) {
+  background: var(--lg-chip) !important;
+  border: 0 !important;
+  color: #101012 !important;
+  box-shadow: none !important;
+}
+.im-page.im-page .im-mic:active { transform: scale(.92) !important; }
+
+/* --- 20.8 长按菜单：面板圆角 28（原项目 Radius.card）、玻璃白
+   .72 + blur、lift 阴影；动作行按压 chip 底。 --- */
+.im-page.im-page .im-context-sheet {
+  padding: 8px !important;
+  border-radius: 28px !important;
+  background: rgba(255, 255, 255, .72) !important;
+  border: .5px solid rgba(255, 255, 255, .8) !important;
+  box-shadow: var(--lg-lift), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.6) !important;
+  backdrop-filter: blur(28px) saturate(1.6) !important;
+}
+.im-page.im-page .im-context-actions button {
+  border-radius: 18px !important;
+  font-size: 14px !important;
+}
+.im-page.im-page .im-context-actions button:active {
+  background: var(--lg-chip) !important;
+}
+
+/* --- 20.9 日期牌/空状态/打字指示：玻璃白 .55 语汇统一 --- */
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-message-separator.im-day {
+  background: var(--lg-glass) !important;
+  color: #4c4c52 !important;
+}
+.im-page.im-page .im-feed-empty-title {
+  font-size: 17px !important;
+  font-weight: 600 !important;
+  letter-spacing: -.02em;
+}
+.im-page.im-page .im-feed-empty-hint {
+  color: var(--lg-secondary) !important;
+  font-size: 15px !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-typing-indicator.im-typing-indicator {
+  background: #FFFFFF !important;
+  border: .5px solid var(--lg-hairline) !important;
+  border-radius: 22px 22px 22px 8px !important;
+  box-shadow: 0 4px 18px rgba(16, 16, 18, .05) !important;
+  color: var(--lg-secondary) !important;
+}
+
+/* --- 20.10 降级：减少透明度时玻璃改实底；减少动态时只减弱
+   幅度（入场保留淡入、去位移缩放；按压保留颜色反馈）。 --- */
+@media (prefers-reduced-transparency: reduce) {
+  .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-back,
+  .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-video-call,
+  .im-page.im-page:not([data-wallpaper-tone="dark"]) .im-plus,
+  .im-page.im-page:not(.im-glass-on) .im-composer,
+  .im-page.im-page .im-context-sheet {
+    background: rgba(255, 255, 255, .94) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes im-lg-arrive {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes im-lg-send-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .im-page.im-page .im-back:active,
+  .im-page.im-page .im-video-call:active,
+  .im-page.im-page .im-plus:active,
+  .im-page.im-page .im-send:active,
+  .im-page.im-page .im-mic:active {
+    transform: none !important;
+  }
+}
+
+/* 20.6b 输入行融合修正：真折射开启时输入胶囊本身就是玻璃卡，
+   composer 外壳退为透明定位行（不与折射画布叠第二层模糊）；
+   行内 +/钟表键改 chip 实底圆（原项目 composer actions 的 chip
+   圆钮），避免按钮 blur 叠卡面 blur 的嵌套 backdrop。 */
+.im-page.im-page.im-glass-on .im-composer {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page.im-page .im-composer .im-plus,
+.im-page.im-page .im-composer .im-timer {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: transform var(--lg-press) var(--lg-ease), background .18s ease !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-composer .im-plus,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-composer .im-timer:not(.im-timer--on) {
+  background: rgba(255, 255, 255, .72) !important;
+  border: .5px solid var(--lg-hairline) !important;
+  color: #101012 !important;
+  box-shadow: 0 4px 14px rgba(16, 16, 18, .08) !important;
+}
+.im-page.im-page .im-composer .im-plus:active,
+.im-page.im-page .im-composer .im-timer:active {
+  transform: scale(.92) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-composer .im-plus:active,
+  .im-page.im-page .im-composer .im-timer:active {
+    transform: none !important;
+  }
+}
+
+/* ============================================================
+   §21 会话页细节精修（2026-12-12 继续优化）
+   日期牌/引用/长按菜单/输入聚焦/已读回执统一冷调玻璃，
+   不动 §20 气泡与输入卡主体。
+   ============================================================ */
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-day,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .cs-message-separator.im-day {
+  background: rgba(255,255,255,.66) !important;
+  border: .5px solid rgba(16,16,18,.06) !important;
+  color: #78787E !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 5px 12px !important;
+  box-shadow: 0 4px 14px rgba(16,16,18,.06), inset 0 1px 0 rgba(255,255,255,.9) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.im-page.im-page .im-context-sheet {
+  border-radius: 28px !important;
+  box-shadow: 0 18px 48px rgba(16,16,18,.18), inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+.im-page.im-page .im-context-actions button,
+.im-page.im-page .im-context-action {
+  border-radius: 16px !important;
+  transition: transform 120ms cubic-bezier(.23,1,.32,1), background .18s ease !important;
+}
+.im-page.im-page .im-context-actions button:active,
+.im-page.im-page .im-context-action:active { transform: scale(.96) !important; }
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner {
+  background: rgba(255,255,255,.78) !important;
+  border-top: .5px solid rgba(16,16,18,.06) !important;
+  color: #101012 !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner-main { color: #55555C !important; }
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-reply-banner button {
+  background: rgba(16,16,18,.06) !important;
+  color: #101012 !important;
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  font-weight: 600 !important;
+}
+.im-page.im-page .im-send {
+  box-shadow: 0 8px 20px rgba(10,132,255,.38), inset 0 1px 0 rgba(255,255,255,.45) !important;
+}
+.im-page.im-page .im-input-wrap:focus-within,
+.im-page.im-page .im-composer:focus-within .im-input-wrap {
+  border-color: rgba(10,132,255,.45) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.14) !important;
+}
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-message-footer,
+.im-page.im-page:not([data-wallpaper-tone="dark"]) .im-outbox-status {
+  color: #9A9AA2 !important;
+  font-size: 11px !important;
+}
+.im-page.im-page .im-reaction-chip {
+  border-radius: 999px !important;
+  box-shadow: 0 3px 10px rgba(16,16,18,.08) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page.im-page .im-context-actions button,
+  .im-page.im-page .im-context-action { transition: none !important; }
+}
+
+/* F4：受限提示横幅，配色与「我的」受限横幅（MeHub.polish.css
+   .me-hub-status-alert.is-restricted）同款琥珀色。 */
+.im-page .im-chat-restriction {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 12px 8px;
+  padding: 11px 12px;
+  border: 1px solid #e4c278;
+  border-radius: 10px;
+  background: #fff7e2;
+  color: #76500c;
+}
+.im-page .im-chat-restriction-icon {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+  place-items: center;
+  border-radius: 50%;
+  background: #98650b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1;
+}
+.im-page .im-chat-restriction > div { min-width: 0; flex: 1; }
+.im-page .im-chat-restriction strong {
+  display: block;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.im-page .im-chat-restriction p {
+  margin: 3px 0 0;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  opacity: .94;
+  overflow-wrap: anywhere;
+}
+.im-page .im-chat-restriction small {
+  display: block;
+  margin-top: 5px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  opacity: .9;
+}
+/* F4：受限时输入区置灰（+ 号 / 格式 / 麦克风本就由 disabled 控，另补透明度）。 */
+.im-page .im-plus:disabled,
+.im-page .im-mic:disabled,
+.im-page .im-format-btn:disabled { opacity: .45; cursor: default; }
+.im-page .im-input-wrap--blocked { background: rgba(238,242,247,.85) !important; }
+.im-page .im-input-wrap--blocked .im-input:disabled { color: #9aa5b5 !important; }
+
+/* ============================================================
+   输入框药丸改版（2026-12-13）：＋ ｜ Aa ｜ 输入框 ｜ 计时器 ｜ 麦克风/发送
+   合并进同一条满圆角药丸。只改布局与形状：颜色、字号（＋ 字号随钮缩小除外）、
+   动效、玻璃参数一律不动；各按钮的 handler 与状态一字未动（见 Chat.tsx 的
+   composerInner，玻璃分支与无玻璃回退分支共用同一份）。
+   ============================================================ */
+
+/* 药丸本体：满圆角。回退分支的白底与玻璃分支的壳走同一半径。 */
+.im-page .im-input-wrap {
+  border-radius: 999px !important;
+}
+.im-page.im-glass-on .im-input-wrap {
+  border-radius: 999px !important;
+}
+
+/* 玻璃分支：胶囊内左右留白收窄，控件之间留 2px 间距。 */
+.im-page.im-glass-on .im-input-inner {
+  padding: 0 6px !important;
+  gap: 2px;
+}
+
+/* 回退分支：胶囊内左右对称留白，控件之间留 2px 间距。 */
+.im-page .im-input-wrap {
+  padding: 0 7px !important;
+  gap: 2px;
+}
+
+/* 药丸内的小圆钮：统一 38px 圆形，与胶囊高度（约 50px）留边；＋ 字号随钮收小。 */
+.im-page.im-page .im-input-wrap .im-plus,
+.im-page.im-page .im-input-wrap .im-timer {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+}
+.im-page.im-page .im-input-wrap .im-plus {
+  font-size: 22px !important;
+}
+.im-page.im-page .im-input-wrap .im-mic {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+}
+
+/* VoiceGlow 左缘改贴药丸左缘：＋ 钮已收进药丸，不再空出 60px。 */
+.im-page.im-page .im-composer > .fx-voice-glow {
+  left: 0 !important;
+}
+
+/* --- 23. 药丸里的消失计时器（2026-12-13）：计时器已随药丸改版收进胶囊，
+   但 3642 行的 display:none 还在生效，1v1 会话里仍看不到它。这里在药丸
+   内恢复可见（消失的私信的快捷入口；资料页里的设置入口不动）。 --- */
+.im-page.im-page .im-input-wrap .im-timer {
+  display: grid !important;
+  place-items: center !important;
+}
+/* 药丸内小圆钮统一 38px（并行合入的药丸自定的标准）：玻璃分支的麦克风被
+   存量 min-height:42px 顶成 42px、发送键被 44px 规则盖成 44px，这里收回 38px。 */
+.im-page.im-page .im-input-wrap .im-mic,
+.im-page.im-page .im-input-wrap .im-send {
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  /* 存量规则写了 flex:0 0 42px，flex-basis 会压过 width，必须一起收回。 */
+  flex: 0 0 38px !important;
+}
+
+/* --- 24. 去掉气泡小尾巴（2026-12-13，用户点选）：气泡四个角已是 22px 大圆角，
+   尾巴（::after 底角往外伸的尖三角）接不上、像单独贴的小鳍。注意存量里有
+   一处 display:block !important（约 2286 行）会把尾巴重新显示出来，所以
+   这里用更高特异性（.im-page.im-page = 4 个类）+ !important、放在文件最末，
+   单条、连组、浅色/深色壁纸下都彻底隐藏。::before（左滑等）不动，气泡圆角、
+   颜色、连组圆角与分组逻辑一字不动。 --- */
+.im-page.im-page .im-bubble.mine::after,
+.im-page.im-page .im-bubble.theirs::after {
+  display: none !important;
+}
+
+/* --- 25. 顶栏展开/收起不再双名字（2026-12-19 录屏）---
+   根因：Chat.tsx 顶栏里同时挂着两个 .im-stack-layer（展开态大头像 +
+   名字药丸 + 私信信息，和收起态小胶囊），但全站没有任何一条 CSS 管
+   这两个图层怎么显隐/叠放——它们一直在文档流里上下排列，各自都渲染
+   了一遍头像首字母和名字，大“1”下面又一个小“1”。
+   修法（只动呈现，不动 Chat.tsx 的展开/收起逻辑与计时器）：
+   两层叠在同一位置交叉淡入淡出，同一时刻只有一层可见（另一层
+   visibility:hidden + pointer-events:none，读屏也不会读到两遍）。
+   展开态显示 expanded、收起态（.im-head--compact）显示 capsule（横排）。
+   Roshan 的组件清单里没有顶栏，这段是本站自己的修法、不是抄 Roshan。 --- */
+.im-page .im-contact-stack .im-stack-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  transition: opacity 200ms ease, visibility 200ms ease;
+}
+.im-page .im-contact-stack .im-stack-capsule,
+.im-page .im-contact-stack .im-stack-capsule--leaving {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.im-page .im-head--compact .im-contact-stack .im-stack-expanded {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.im-page .im-head--compact .im-contact-stack .im-stack-capsule {
+  position: static;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-contact-stack .im-stack-layer {
+    transition: none !important;
+  }
+}
+
+/* --- 26. 输入框长粘贴不再顶成高大空框（2026-12-19 录屏）---
+   根因有三：① 自适应高度上限 156px，一次长粘贴直接顶满；② 输入框
+   与发送键的容器是 align-items:center，框一长高，＋/Aa/计时器挤在
+   框顶、发送键飘在框外中间；③ 深色壁纸分支曾把输入文字写成白色，
+   而 Telegram 白底输入框是强制白底，白字白底下粘贴的文字看不见、
+   只剩一个空框（Chat.tsx 已把上限收到 112px，这里只动对齐与字色）。
+   修法：输入区与框内控件一律贴底对齐（Telegram 做法），发送键/麦克
+   风也贴底；输入文字颜色在 tg-dm 下用最高特异性钉死深色。
+   Roshan 的组件清单里没有输入条，这段是本站自己的修法、不是抄 Roshan。 --- */
+.im-page .im-composer {
+  align-items: flex-end !important;
+}
+.im-page .im-input-wrap {
+  align-items: flex-end !important;
+}
+.im-page .im-input-wrap > .im-plus,
+.im-page .im-input-wrap > .im-format-btn,
+.im-page .im-input-wrap > .im-timer {
+  align-self: flex-end !important;
+  margin-bottom: 8px !important;
+}
+.im-page .im-composer > .im-send,
+.im-page .im-composer > .im-mic {
+  align-self: flex-end !important;
+}
+
+/* --- 27. 日期小牌不再被超高气泡盖住（2026-12-19 录屏 B4）---
+   主因是 B4 的裸链接整段原文进气泡（已在 richText 里缩短显示）；
+   这里再给小牌一道保障：实底 + 相对定位提层级，万一再有超长内容
+   滚过，小牌也始终画在气泡文字上面、可读。 --- */
+.im-page .im-day {
+  position: relative;
+  z-index: 1;
+}

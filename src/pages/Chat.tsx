@@ -52,7 +52,14 @@ import { parseChatDateOnlyLabel } from '../lib/chatDateSeparator';
 import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentation';
 import { disintegrateElement } from '../lib/disintegrate';
 import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
-import './Chat.polish.css';
+import './Chat.polish.core.css';
+import './Chat.polish.bubbles.css';
+import './Chat.polish.composer.css';
+import './Chat.polish.media.css';
+import './Chat.polish.wallpaper.css';
+import './Chat.polish.sync.css';
+import './Chat.polish.refine.css';
+import './Chat.polish.tail.css';
 import '../styles-chat-telegram.css';
 import Friends from './Friends';
 
@@ -687,7 +694,7 @@ function ChatInner() {
   const [modeSaving, setModeSaving] = useState(false);
   // 消失动画（Telegram 式）：消息到期先淡出缩小，再把整行高度收到 0，
   // 下面的消息随正常流回流滑上来；减动效时直接移除。
-  // 两个时长要和 Chat.polish.css 里的 .im-msg-vanishing 过渡（.26s）保持一致。
+  // 两个时长要和 Chat.polish.core.css 里的 .im-msg-vanishing 过渡（.26s）保持一致。
   const VANISH_FADE_MS = 260;
   const VANISH_COLLAPSE_MS = 220;
   const [vanishingIds, setVanishingIds] = useState<ReadonlySet<number>>(new Set());
@@ -4060,7 +4067,7 @@ function ChatInner() {
                 <span className="im-profile-setting-meta">
                   {/* 液态玻璃第二批：消失时长下拉换成上游 GlassSelect（写字台那处
                       图标按钮与格式栏里的 @ 提及下拉不动）。label 传空串、行里
-                      已有“消失的私信”标题，空 label 用 Chat.polish.css 藏掉；
+                      已有“消失的私信”标题，空 label 用 Chat.polish.composer.css 藏掉；
                       选项与保存逻辑（saveDisappearingOption，含自定义时间）不动。 */}
                   <GlassSelect
                     className="im-disappearing-select"

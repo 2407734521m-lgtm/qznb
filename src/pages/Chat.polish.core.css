@@ -1,0 +1,520 @@
+/* Chat.polish split (2026-12-20 审计第 8 批)：原 src/pages/Chat.polish.css 第 1–518 行。
+   聊天视觉基座：容器、消失的私信、会话内 iMessage 细节前半段。
+   八个分块按 Chat.tsx 里的 import 顺序串联，顺序即层叠语义，勿调换；
+   构建产物与拆分前逐字节一致（见 audit-batch8-record.md）。 */
+/* ============================================================
+   B1 CSS 收敛第一步（2026-12-06）：以下整块原为 Chat.tsx 内联 <style>
+   （深色底稿层），现迁出到本文件头部并标注来源。后续 polish 层以
+   .im-page 前缀与更高特异性覆盖它，行为与迁出前一致。
+   新样式一律走文件末尾的 token 层，不再往末尾堆无标注覆盖。
+   ============================================================ */
+        .im-page{height:100vh;height:var(--im-viewport-height,100dvh);min-height:0;width:100%;max-width:none;margin:0;box-sizing:border-box;display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:0;background:#102a36;color:#f6fbff;border:0;box-shadow:none;isolation:isolate}.im-page:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% -8%,rgba(76,158,255,.72),transparent 43%),radial-gradient(ellipse at 8% 18%,rgba(29,190,226,.16),transparent 38%),radial-gradient(ellipse at 95% 44%,rgba(31,91,222,.18),transparent 38%),linear-gradient(180deg,#09254d 0%,#06152f 42%,#030a19 100%)}.im-page:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 15% 8%,rgba(114,196,213,.18),transparent 45%),linear-gradient(180deg,rgba(7,25,34,.1),rgba(7,25,34,.18))}
+        .im-head{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;flex:none;background:rgba(25,70,133,.32);-webkit-backdrop-filter:blur(14px) saturate(145%);backdrop-filter:blur(14px) saturate(145%);border-bottom:1px solid rgba(203,229,255,.18);position:sticky;top:0;z-index:2}
+        .im-back,.im-icon{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.12);color:#f4fbff;border-radius:14px;min-width:42px;height:42px;font-size:22px;display:grid;place-items:center;cursor:pointer}
+        .im-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#8eb7ff,#c6a5ff);color:#fff;font-size:19px;font-weight:800;box-shadow:0 5px 16px #9ab8f044}
+        .im-title{font-weight:750;font-size:16px;letter-spacing:.1px;color:#fff;text-shadow:0 1px 12px #0005}.im-sub{font-size:11px;color:rgba(240,250,255,.72);margin-top:3px}
+        
+        .im-day{text-align:center;margin:10px auto 18px;font-size:11px;color:rgba(255,255,255,.9);background:rgba(7,24,34,.34);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(14px);padding:6px 12px;border-radius:999px;width:max-content;max-width:90%}
+        .im-bubble{position:relative;max-width:min(78%,480px);padding:11px 14px 7px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;line-height:1.48;touch-action:pan-y;transition:transform .18s cubic-bezier(.2,.8,.2,1)}.im-bubble.im-swipe-active{transition:none}.im-bubble.im-swipe-active:before{content:'↩';position:absolute;top:50%;left:8px;transform:translateY(-50%) scale(calc(.72 + var(--im-swipe-progress,0)*.28));opacity:var(--im-swipe-progress,0);font-size:19px;line-height:1;color:rgba(255,255,255,.88);pointer-events:none}.im-bubble.theirs.im-swipe-active:before{left:auto;right:8px}
+        .im-bubble.mine{color:white;background:linear-gradient(135deg,rgba(48,151,255,.98),rgba(15,91,231,.96));border:1px solid rgba(197,229,255,.24);border-bottom-right-radius:7px}.im-bubble.theirs{color:#f4fbff;background:rgba(28,54,91,.62);border:1px solid rgba(203,229,255,.18);border-bottom-left-radius:7px}
+        .im-composer{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:9px;background:rgba(8,25,54,.62);-webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);border-top:1px solid rgba(203,229,255,.18);position:sticky;bottom:0}
+        .im-plus{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:24px;cursor:pointer}
+        .im-input-wrap{display:flex;align-items:center;flex:1;min-width:0;background:rgba(6,24,34,.42);border:1px solid rgba(255,255,255,.22);border-radius:23px;padding:0 6px 0 15px;transition:border-color .2s,box-shadow .2s}
+        .im-input-wrap:focus-within{border-color:#9ed7ff;box-shadow:0 0 0 3px #a8e0ff26}.im-input{width:100%;min-width:0;border:0!important;outline:0!important;background:transparent!important;padding:12px 0!important;color:#fff!important;box-shadow:none!important;font-size:15px}.im-input::placeholder{color:rgba(237,248,255,.64)}
+        .im-send{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:linear-gradient(135deg,#5d9bff,#387bf5);color:white;font-size:19px;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 10px #4788f533}.im-send:disabled{opacity:.35;box-shadow:none}
+        .im-error{padding:8px 14px;color:#b64c5b;background:#fff0f1;font-size:12px}.im-photo{display:block;width:100%;max-height:360px;object-fit:cover;border-radius:14px}.im-audio-card{display:flex;align-items:center;gap:10px;min-width:min(60vw,280px);max-width:100%}.im-audio-symbol{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.22);font-size:13px}.im-audio-main{flex:1;min-width:0}.im-waveform{height:25px;display:flex;align-items:center;gap:3px;margin-bottom:4px}.im-waveform i{width:3px;flex:none;display:block;border-radius:4px;background:currentColor;opacity:.75}.im-audio-main audio{width:100%;height:28px;max-width:260px;filter:invert(.92) hue-rotate(175deg);opacity:.92}.im-sticker-tray{display:flex;gap:10px;overflow-x:auto;padding:12px 14px;background:rgba(8,29,39,.78);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.14)}.im-sticker-choice{border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);border-radius:18px;min-width:52px;height:52px;font-size:29px;cursor:pointer;transition:transform .16s,background .16s}.im-sticker-choice:active{transform:scale(.9);background:rgba(255,255,255,.22)}.im-mic{width:42px;height:42px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:18px;display:grid;place-items:center;cursor:pointer}.im-mic.recording{background:#f04455;border-color:#ffb1b9;animation:im-pulse 1.2s ease-in-out infinite}.im-mic:disabled{opacity:.45;cursor:wait}@keyframes im-pulse{50%{box-shadow:0 0 0 6px rgba(240,68,85,.2)}}
+        .im-reply-banner{display:flex;align-items:center;gap:10px;padding:9px 14px;background:rgba(13,39,69,.82);border-top:1px solid rgba(203,229,255,.12);color:#e8f4ff;font-size:12px}
+        .im-reply-banner-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(232,244,255,.78)}
+        .im-reply-banner button{border:0;background:rgba(255,255,255,.12);color:white;border-radius:10px;padding:5px 9px}
+        .im-reply-quote{padding:7px 9px;margin:-2px 0 8px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:11px;line-height:1.4;color:rgba(246,251,255,.82);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .im-action-btn{border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 7px;background:rgba(255,255,255,.10);color:inherit;font-size:10px;cursor:pointer}
+        .im-reaction-groups{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+        .im-reaction-chip{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:3px 7px;font-size:11px}
+        .im-reaction-chip.mine{background:rgba(112,194,255,.28);border-color:rgba(170,221,255,.62)}
+        .im-edit-box{width:100%;min-width:180px;min-height:68px;resize:vertical;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(0,18,40,.26);color:inherit;padding:8px;font:inherit}
+        .im-edit-actions{display:flex;gap:6px;margin-top:6px}
+        @keyframes im-arrive{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+        .im-outbox-msg{animation:im-send-in .26s cubic-bezier(.34,1.45,.64,1) both}
+        @keyframes im-send-in{0%{opacity:0;transform:translateY(20px) scale(.94)}70%{opacity:1;transform:translateY(-2px) scale(1.005)}100%{opacity:1;transform:translateY(0) scale(1)}}
+        .im-msg-static{animation:none}
+        
+        .im-msg-vanishing{opacity:0;transform:scale(.92) translateY(2px);pointer-events:none}.im-ink{position:relative;display:inline-block;max-width:100%;vertical-align:top;touch-action:pan-y;cursor:pointer;outline:none}.im-ink:focus-visible{outline:2px solid rgba(255,255,255,.65);outline-offset:2px;border-radius:6px}.im-ink-char{opacity:0;transition:opacity .18s ease-out}.im-ink-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block}
+        .im-format-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 4px;animation:im-arrive .2s ease-out both}.im-format-chip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(6,24,34,.42);color:#eaf6ff;font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap}.im-format-chip:active{background:rgba(158,215,255,.28)}.im-format-chip:disabled{opacity:.45;cursor:default}.im-format-chip--bold{font-weight:700}.im-format-chip--italic{font-style:italic}.im-format-btn{flex:none;width:32px;height:32px;margin-right:2px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#eaf6ff;font-size:16px;font-weight:800;line-height:1;display:grid;place-items:center;cursor:pointer}.im-format-btn--on{background:rgba(158,215,255,.28);color:#bfe6ff}.im-format-btn:disabled{opacity:.45;cursor:default}
+        .im-quote{display:block;margin:2px 0;padding:7px 9px;border-left:3px solid rgba(216,238,255,.65);background:rgba(0,15,35,.16);border-radius:7px;font-size:13px;line-height:1.5}.im-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:rgba(0,15,35,.28);border-radius:6px;padding:1px 5px}.im-mention{display:inline-block;padding:1px 7px;border-radius:999px;border:0;background:rgba(158,215,255,.2);color:#bfe6ff;font-size:14px;cursor:pointer}.im-link{color:#bfe6ff;text-decoration:underline;overflow-wrap:anywhere}
+        
+        
+        .im-msg-fresh{animation:im-vrow-fade .25s ease-out both}
+        @keyframes im-vrow-fade{from{opacity:0}to{opacity:1}}
+        .im-bubble-failed{background:linear-gradient(135deg,#fde8e9,#fbd9dc)!important;color:#7c2d38!important;border-color:rgba(214,90,105,.45)!important}
+        @media(min-width:700px){.im-page{height:var(--im-viewport-height,100dvh);min-height:0}.im-composer{padding:14px 20px}}
+        @media(max-width:600px){.im-head{gap:10px}.im-avatar{width:40px;height:40px}.im-back,.im-icon{min-width:40px;height:40px}.im-bubble{max-width:84%;font-size:15px}.im-composer{gap:8px}.im-plus{width:40px;height:40px}}
+        @media(prefers-reduced-motion:reduce){.im-outbox-msg{animation:none}.im-msg-fresh{animation:none}.im-msg-vanishing{transition:none}}
+      
+
+/* ============================================================
+   点1 token 区（2026-12-06，A1 冷调统一）：私信冷调清透 token。
+   己方气泡蓝 #0A84FF（与隐形墨水画布同色，勿改隐形墨水逻辑），
+   按下 #0876E5，浅底 #EAF4FF；底 #F7FAFF、对方气泡 #EDF2F8、
+   描边 #E1E9F2、muted #8A94A6、文字 #282B30。
+   深色壁纸（data-wallpaper-tone="dark"，A6 亮度阈值 0.65）整套切换；
+   「强制浅色气泡」开启时 TSX 侧恒传 light。
+   本区只定义变量；气泡/页脚去模糊的就地改动在文件后部对应规则里。
+   ============================================================ */
+.im-page {
+  --chat-bg: #F7FAFF;
+  --chat-bubble-out: #0A84FF;
+  --chat-bubble-out-pressed: #0876E5;
+  --chat-accent-soft: #EAF4FF;
+  --chat-bubble-in: #EDF2F8;
+  --chat-bubble-in-line: #E1E9F2;
+  --chat-muted: #8A94A6;
+  --chat-text: #282B30;
+  --chat-day-bg: #EAF0F7;
+}
+.im-page[data-wallpaper-tone="dark"] {
+  --chat-bubble-in: #2A3542;
+  --chat-bubble-in-line: rgba(255,255,255,.14);
+  --chat-muted: #A7B3C4;
+  --chat-text: #F2F6FB;
+  --chat-day-bg: #232E3B;
+}
+
+/* Chat-only white Liquid Glass treatment.
+   Optical reference: https://github.com/dpawlikowski/liquid-glass (MIT).
+   This page-scoped layer keeps chat behavior and all other routes unchanged. */
+
+.im-page.im-page {
+  --im-polish-ease: cubic-bezier(.22, 1, .36, 1);
+  --im-ink: #1d293b;
+  --im-muted: #7d899b;
+  --im-line: rgba(103, 126, 160, .16);
+  background: var(--im-wallpaper, #ffffff) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  color: var(--im-ink) !important;
+  box-shadow: none !important;
+}
+
+.im-page.im-page::before {
+  background:
+    radial-gradient(ellipse at 14% 0%, rgba(187, 211, 250, .22), transparent 34%),
+    radial-gradient(ellipse at 92% 74%, rgba(220, 210, 250, .14), transparent 38%),
+    linear-gradient(180deg, #ffffff 0%, #ffffff 100%) !important;
+}
+
+.im-page.im-page::after {
+  content: none !important;
+  display: none !important;
+}
+
+.im-page .im-head {
+  gap: 11px;
+  padding-left: max(15px, env(safe-area-inset-left));
+  padding-right: max(15px, env(safe-area-inset-right));
+  color: var(--im-ink) !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid rgba(113, 135, 170, .13) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.im-page .im-back,
+.im-page .im-icon {
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
+  border: 1px solid rgba(34,49,74,.12) !important;
+  border-radius: 16px !important;
+  color: #52627b !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  transition: transform .22s var(--im-polish-ease), background .2s ease, box-shadow .2s ease;
+}
+
+.im-page .im-avatar {
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(255,255,255,.96);
+  border-radius: 17px;
+  color: #54687f;
+  background: #eef2f8;
+  box-shadow: none;
+}
+
+.im-page .im-title {
+  color: #1d293b !important;
+  font-size: 16px;
+  font-weight: 760;
+  letter-spacing: -.02em;
+  text-shadow: none !important;
+}
+
+.im-page .im-sub {
+  color: #8792a4 !important;
+  letter-spacing: .015em;
+}
+
+
+
+.im-page .im-day {
+  padding: 6px 13px;
+  color: #738096 !important;
+  border: 1px solid rgba(255,255,255,.96) !important;
+  background: rgba(246,249,253,.82) !important;
+  box-shadow: 0 5px 16px rgba(48, 67, 100, .045), inset 0 1px 0 #ffffff;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+
+
+.im-page .im-bubble {
+  position: relative;
+  max-width: min(76%, 560px);
+  padding: 12px 15px 8px;
+  border-radius: 21px;
+  font-size: 15px;
+  line-height: 1.52;
+  letter-spacing: .002em;
+  box-shadow: 0 7px 19px rgba(44, 61, 91, .055);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.im-page .im-bubble.mine {
+  color: #ffffff !important;
+  border: 1px solid rgba(255,255,255,.35) !important;
+  border-bottom-right-radius: 8px;
+  background: var(--chat-bubble-out) !important;
+  box-shadow: 0 8px 21px rgba(45, 124, 220, .18), inset 0 1px 0 rgba(255,255,255,.28);
+}
+
+.im-page .im-bubble.theirs {
+  color: #26344a !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  border-bottom-left-radius: 8px;
+  background: #f2f5f8 !important;
+  box-shadow: 0 7px 20px rgba(44, 61, 91, .06), inset 0 1px 0 #ffffff;
+}
+
+.im-page .im-composer {
+  flex: none;
+  gap: 8px;
+  margin: 0 10px calc(7px + env(safe-area-inset-bottom));
+  padding: 10px max(11px, env(safe-area-inset-left)) 10px max(11px, env(safe-area-inset-right));
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 28px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.86), rgba(244,248,254,.72)) !important;
+  box-shadow: 0 10px 28px rgba(45, 65, 100, .09), inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(120,145,180,.06);
+  -webkit-backdrop-filter: blur(24px) saturate(1.48);
+  backdrop-filter: blur(24px) saturate(1.48);
+}
+
+.im-page .im-plus,
+.im-page .im-icon,
+.im-page .im-mic,
+.im-page .im-timer {
+  width: 43px !important;
+  min-width: 43px !important;
+  height: 43px !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  color: #586981 !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(234,240,249,.78)) !important;
+  box-shadow: 0 5px 14px rgba(54, 73, 106, .07), inset 0 1px 0 #ffffff !important;
+  transition: transform .2s var(--im-polish-ease), background .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.im-page .im-plus,
+.im-page .im-icon,
+.im-page .im-timer {
+  border-radius: 15px !important;
+}
+
+/* 消失的私信已开启：钟表按钮变青色，一眼能看出这个会话在倒计时。 */
+.im-page .im-timer--on {
+  color: #2a9d9f !important;
+  border-color: rgba(42,157,159,.45) !important;
+  background: linear-gradient(145deg, rgba(233,245,245,.98), rgba(214,238,238,.78)) !important;
+}
+
+.im-page .im-mic {
+  border-radius: 50% !important;
+}
+
+.im-page .im-mic.recording {
+  color: #ffffff !important;
+  border-color: rgba(255,255,255,.64) !important;
+  background: #d95f6e !important;
+  box-shadow: 0 0 0 4px rgba(230, 86, 111, .10), 0 7px 18px rgba(190, 58, 80, .17) !important;
+}
+
+/* 格式栏 B 按钮（在输入框里面）：基础样式是深色主题的浅字，在白底输入框里
+   几乎看不见，这里按浅色主题改成深 slate 字 + 浅底；点开时变蓝，和钟表按钮
+   点开变青色一个意思。按钮留在 32px（在输入框里，不跟外面 43px 的大按钮走）。 */
+.im-page .im-format-btn {
+  color: #586981 !important;
+  background: rgba(255,255,255,.65) !important;
+  border: 1px solid rgba(255,255,255,.9) !important;
+}
+
+.im-page .im-format-btn--on {
+  color: #2f6fb2 !important;
+  border-color: rgba(47,111,178,.45) !important;
+  background: linear-gradient(145deg, rgba(233,242,252,.98), rgba(214,230,250,.78)) !important;
+}
+
+.im-page .im-input-wrap {
+  min-height: 46px;
+  padding-left: 15px;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  border-radius: 24px !important;
+  background: rgba(255,255,255,.78) !important;
+  box-shadow: inset 0 1px 2px rgba(61, 80, 113, .045), 0 3px 12px rgba(48, 68, 105, .04);
+  transition: border-color .22s ease, box-shadow .22s ease, background .22s ease;
+}
+
+.im-page .im-input-wrap:focus-within {
+  border-color: rgba(116, 157, 218, .66) !important;
+  background: rgba(255,255,255,.96) !important;
+  box-shadow: 0 0 0 3px rgba(112, 155, 218, .12), inset 0 1px 2px rgba(50,68,101,.035);
+}
+
+.im-page .im-input {
+  min-height: 44px;
+  padding-top: 11px !important;
+  padding-bottom: 11px !important;
+  color: #28364c !important;
+  font-size: 16px;
+}
+
+.im-page .im-input::placeholder {
+  color: #9aa5b5 !important;
+}
+
+.im-page .im-send {
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255,255,255,.24) !important;
+  border-radius: 50%;
+  color: #ffffff !important;
+  background: var(--chat-bubble-out) !important;
+  box-shadow: none;
+  transition: transform .2s var(--im-polish-ease), filter .2s ease, box-shadow .2s ease;
+}
+
+.im-page .im-send:disabled {
+  filter: saturate(.62);
+  opacity: .58;
+}
+
+.im-page .im-sticker-tray {
+  gap: 9px;
+  margin: 0 10px 8px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 24px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(244,248,254,.76)) !important;
+  box-shadow: 0 9px 24px rgba(45,65,100,.075), inset 0 1px 0 #ffffff;
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+
+.im-page .im-sticker-choice {
+  min-width: 52px;
+  height: 52px;
+  color: #3f4e65;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(235,241,250,.80)) !important;
+  box-shadow: 0 4px 12px rgba(54,73,106,.06), inset 0 1px 0 #ffffff;
+  transition: transform .18s var(--im-polish-ease), background .18s ease;
+}
+
+.im-page .im-reply-banner {
+  gap: 10px;
+  margin: 0 12px 7px;
+  padding: 10px 13px;
+  color: #4e5f78 !important;
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 19px;
+  background: rgba(248,251,255,.86) !important;
+  box-shadow: 0 6px 18px rgba(45,65,100,.06);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.im-page .im-reply-banner-main {
+  color: #718096 !important;
+}
+
+.im-page .im-reply-banner button,
+.im-page .im-action-btn {
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 10px;
+  color: #566781 !important;
+  background: rgba(238,243,250,.86) !important;
+  box-shadow: inset 0 1px 0 #ffffff;
+  transition: transform .2s var(--im-polish-ease), background .2s ease;
+}
+
+.im-page .im-reply-quote {
+  color: #687890 !important;
+  border-left-color: #9db8df !important;
+  background: rgba(226,235,248,.64) !important;
+}
+
+.im-page .im-reaction-groups {
+  gap: 5px;
+}
+
+.im-page .im-reaction-chip {
+  border: 1px solid rgba(255,255,255,.96) !important;
+  background: rgba(235,241,250,.88) !important;
+  color: #52637b !important;
+}
+
+.im-page .im-reaction-chip.mine {
+  border-color: rgba(116,157,218,.42) !important;
+  background: rgba(190,215,250,.48) !important;
+  color: #365d96 !important;
+}
+
+.im-page .im-edit-box {
+  color: #26344a !important;
+  border: 1px solid rgba(120,145,180,.22) !important;
+  background: rgba(255,255,255,.94) !important;
+}
+
+.im-page .im-audio-symbol {
+  color: #ffffff;
+  background: #7da7e3;
+}
+
+.im-page .im-audio-main audio {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+.im-page .im-error {
+  color: #a43b4c !important;
+  background: rgba(255,241,243,.96) !important;
+}
+
+/* 输入框的焦点框不要画在 input 自己身上：外层 .im-input-wrap 的 :focus-within
+   已经给了蓝边 + 光晕，input 再画一圈 outline 会在白底输入框里多出一个蓝框
+   （B 按钮把 input 收窄后尤其明显）。按钮和编辑框的焦点框保留。 */
+.im-page :where(button):focus-visible,
+.im-page .im-edit-box:focus-visible {
+  outline: 2px solid rgba(105,148,213,.88) !important;
+  outline-offset: 3px;
+}
+
+.im-page .im-input:focus-visible {
+  outline: none !important;
+}
+
+@supports (backdrop-filter: url("#qz-chat-liquid-glass-filter")) or (-webkit-backdrop-filter: url("#qz-chat-liquid-glass-filter")) {
+  .im-page .im-head,
+  .im-page .im-composer,
+  .im-page .im-sticker-tray {
+    -webkit-backdrop-filter: url("#qz-chat-liquid-glass-filter") blur(18px) saturate(1.48);
+    backdrop-filter: url("#qz-chat-liquid-glass-filter") blur(18px) saturate(1.48);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .im-page .im-back:hover,
+  .im-page .im-icon:hover,
+  .im-page .im-plus:hover,
+  .im-page .im-timer:hover,
+  .im-page .im-mic:not(:disabled):hover {
+    border-color: rgba(255,255,255,1) !important;
+    background: linear-gradient(145deg, #ffffff, #e8eff9) !important;
+    box-shadow: 0 8px 19px rgba(49,70,108,.11), inset 0 1px 0 #ffffff !important;
+  }
+
+  .im-page .im-send:not(:disabled):hover {
+    transform: translateY(-1px) scale(1.04);
+    box-shadow: 0 8px 20px rgba(66,126,211,.25), inset 0 1px 0 rgba(255,255,255,.34);
+  }
+}
+
+.im-page :where(button):active:not(:disabled),
+.im-page .im-sticker-choice:active {
+  transform: scale(.96);
+}
+
+@media (max-width: 600px) {
+  .im-page .im-bubble {
+    max-width: 84%;
+    padding: 11px 14px 8px;
+  }
+
+  .im-page .im-head {
+    gap: 9px;
+  }
+
+  .im-page .im-composer {
+    gap: 7px;
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+
+  .im-page .im-plus,
+  .im-page .im-icon,
+  .im-page .im-mic {
+    width: 41px !important;
+    min-width: 41px !important;
+    height: 41px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .im-page .im-composer {
+    gap: 6px;
+    margin-left: 6px;
+    margin-right: 6px;
+  }
+
+  .im-page .im-plus,
+  .im-page .im-icon,
+  .im-page .im-mic {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .im-page .im-head,
+.im-page .im-composer,
+.im-page .im-sticker-tray,
+.im-page .im-reply-banner,
+.im-page .im-input-wrap {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(248,251,255,.98) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  
+
+  .im-page :where(button):active:not(:disabled),
+  .im-page .im-sticker-choice:active {
+    transform: none !important;
+  }
+
+  .im-page .im-back,
+  .im-page .im-icon,
+  .im-page .im-plus,
+  .im-page .im-mic,
+  .im-page .im-input-wrap,
+  .im-page .im-send,
+  .im-page .im-sticker-choice,
+  .im-page .im-action-btn,
+  .im-page .im-reply-banner button {
+    transition: none !important;
+  }
+}

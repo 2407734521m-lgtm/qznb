@@ -1,6 +1,18 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+function countImportantInDir(dir) {
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) total += countImportantInDir(full);
+    else if (entry.name.endsWith('.css')) total += readFileSync(full, 'utf8').split('!important').length - 1;
+  }
+  return total;
+}
 const styles = read('../src/styles-ios26-liquid-glass.css');
 const login = read('../src/pages/Login.tsx');
 const loginStyles = read('../src/pages/Login.polish.css');
@@ -20,7 +32,17 @@ const compatibilityStyles = read('../src/styles-archive.css');
 const dockStyles = read('../src/styles-dock-rdev.css');
 const memberProfile = read('../src/pages/Member.tsx');
 const quietPremiumStyles = read('../src/styles-quiet-premium.css');
-const chatPolishStyles = read('../src/pages/Chat.polish.css');
+const chatPolishParts = [
+  'Chat.polish.core.css',
+  'Chat.polish.bubbles.css',
+  'Chat.polish.composer.css',
+  'Chat.polish.media.css',
+  'Chat.polish.wallpaper.css',
+  'Chat.polish.sync.css',
+  'Chat.polish.refine.css',
+  'Chat.polish.tail.css',
+];
+const chatPolishStyles = chatPolishParts.map((f) => read(`../src/pages/${f}`)).join('\n');
 
 function assert(condition, message) {
   if (!condition) {
@@ -95,6 +117,20 @@ assert(memberProfile.includes('>NO. {String(locState.no)') && !memberProfile.inc
 assert(!/\.im-page(?:\.im-page)?\s*\{[^}]*background\s*:\s*#fff(?:fff)?\s*!important/s.test(quietPremiumStyles), 'global CSS must not repaint the chat wallpaper surface white (DESIGN 4.3: wallpaper selection must visibly apply)');
 assert(/\.chat-shell\s+\.im-page\.im-page\s*\{[^}]*background:\s*var\(--im-wallpaper/s.test(chatPolishStyles), 'the chat wallpaper rule must outrank global layers by specificity, not stylesheet order');
 assert(/\.im-profile-sheet\s*\{[^}]*--chat-day-bg:\s*#EAF0F7/s.test(chatPolishStyles), 'the white profile sheet must keep light control tokens on dark wallpapers');
+
+/* 样式冻结（2026-12-20 审计第 8 批）：src 下全部 CSS 的 !important 总数
+   不得超过本批收尾时的 6982 处；新增 !important 须先删掉等量旧项，
+   并同步更新此处上限与原因。上限按合入后实测：基底 f61c228 为 6991，
+   本批减 21（删 cleanup），但 live main 在此期间另有合入加 12
+   （liquid-glass-utils.css），合入后实测为 6982。另：深海块与 cleanup
+   覆盖层已删，不得回潮。 */
+const importantTotal = countImportantInDir(srcDir);
+assert(importantTotal <= 6982, `!important total must not grow past the batch-8 freeze (6982), got ${importantTotal}`);
+assert(!/rgba\(20,\s*31,\s*57|rgba\(23,\s*32,\s*55|rgba\(13,\s*21,\s*40/.test(baseStyles), 'the retired deep-sea gradients must stay removed from the base stylesheet');
+assert(!mainEntry.includes('styles-light-cleanup'), 'the deleted light-cleanup override layer must not be re-imported');
+const chatEntry = read('../src/pages/Chat.tsx');
+assert(!chatEntry.includes("import './Chat.polish.css'"), 'the deleted single chat polish file must not be imported');
+assert(chatPolishParts.every((f) => chatEntry.includes(`import './${f}';`)), 'all eight split chat polish parts must be imported in order');
 
 
 

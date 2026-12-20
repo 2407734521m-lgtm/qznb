@@ -1,0 +1,1250 @@
+/* Chat.polish split (2026-12-20 审计第 8 批)：原 src/pages/Chat.polish.css 第 1175–2422 行。
+   顶栏、预览、文件卡片、会话布局、Telegram 风格输入框、玻璃选择器与语音波形。
+   八个分块按 Chat.tsx 里的 import 顺序串联，顺序即层叠语义，勿调换；
+   构建产物与拆分前逐字节一致（见 audit-batch8-record.md）。 */
+/* Centered compact chat header matching the provided contact-strip reference. */
+.im-page .im-head {
+  display: grid;
+  grid-template-columns: 46px minmax(0,1fr) 46px;
+  align-items: start;
+  gap: 8px;
+  min-height: 96px;
+  padding: calc(8px + env(safe-area-inset-top)) 18px 8px;
+  border: 0 !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page .im-head .im-back {
+  grid-column: 1;
+  grid-row: 1;
+  width: 46px;
+  min-width: 46px !important;
+  height: 46px;
+  border: 0 !important;
+  border-radius: 50% !important;
+  color: #171d24 !important;
+  background: #f0f1f3 !important;
+  box-shadow: none !important;
+  font-size: 30px;
+}
+.im-page .im-contact-stack {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.im-page .im-contact-stack:active { background: transparent; }
+.im-page .im-contact-stack .im-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: #eef0f2;
+  box-shadow: 0 4px 14px rgba(34,48,66,.08);
+  overflow: hidden;
+}
+.im-page .im-contact-stack .im-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.im-page .im-contact-name-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  max-width: min(52vw,220px);
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: #f0f1f3;
+}
+.im-page .im-title {
+  max-width: 100%;
+  overflow: hidden;
+  color: #212830 !important;
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.im-page .im-contact-chevron { display: none; }
+.im-page .im-contact-stack .im-sub {
+  max-width: 44vw;
+  margin-top: 1px;
+  overflow: hidden;
+  color: #7d8791 !important;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* Tactile full-screen chat image preview; motion is transform/opacity only. */
+.im-page .im-photo-trigger {
+  display: block;
+  width: max-content;
+  max-width: min(68vw, 320px);
+  margin: 1px 0 4px;
+  padding: 0 !important;
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 14px;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.im-page .im-photo-trigger .im-photo {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: inherit;
+  transition: transform 260ms cubic-bezier(.22, 1, .36, 1), filter 260ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .im-page .im-photo-trigger:hover .im-photo { transform: scale(1.025); }
+}
+.im-image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  background: rgba(20, 28, 42, .78);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+  backdrop-filter: blur(18px) saturate(1.08);
+  cursor: zoom-out;
+  overscroll-behavior: contain;
+}
+.im-image-viewer > img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 26px 80px rgba(0, 0, 0, .32), 0 1px 0 rgba(255,255,255,.16);
+  cursor: default;
+}
+.im-image-viewer-close {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255,255,255,.16);
+  font: 300 27px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-image-viewer { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(20,28,42,.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-photo-trigger .im-photo { transition: none; }
+}
+
+/* 文件消息卡片：纸面 */
+.im-file-card{display:flex;align-items:center;gap:11px;min-width:210px;max-width:280px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.92);border:1px solid rgba(120,145,180,.22);color:#22314a;text-decoration:none;box-shadow:0 2px 8px rgba(42,65,101,.08)}
+.im-file-card:active{background:#eef5ff}
+.im-file-icon{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:#22314a;color:#fdf9ef;font-size:11px;font-weight:700;letter-spacing:.04em}
+.im-file-main{flex:1;min-width:0;display:grid;gap:2px}
+.im-file-name{font-size:13.5px;font-weight:600;color:#22314a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.im-file-meta{font-size:11.5px;color:#8a7c66}
+.im-file-open{flex:none;color:#a2937f;font-size:19px;line-height:1}
+
+/* Small-surface transitions: transform-only keeps the chat scroller stable. */
+.im-page .im-sticker-tray {
+  transform-origin: 50% 100%;
+}
+
+
+/* Keep metadata outside ultra-short bubbles: a single digit plus a timestamp
+   cannot fit comfortably on one line on narrow Android screens. */
+.im-page .im-inline-meta {
+  margin-left: 8px;
+  flex: none;
+}
+.im-page .im-message-footer {
+  gap: 8px;
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.im-page .im-bubble {
+  min-width: 0;
+}
+
+
+/* Refined compact message rhythm for small-screen Android */
+.im-page .im-message-column {
+  max-width: min(80%, 560px);
+  gap: 0;
+}
+.im-page .im-message-column .im-bubble {
+  padding: 9px 13px;
+  border-radius: 19px !important;
+  line-height: 1.48;
+  box-shadow: 0 1px 2px rgba(24, 39, 61, .07) !important;
+}
+.im-page .im-bubble.mine {
+  background: var(--chat-bubble-out) !important;
+  border-bottom-right-radius: 7px !important;
+}
+.im-page .im-bubble.theirs {
+  background: var(--chat-bubble-in) !important;
+  border-bottom-left-radius: 7px !important;
+  color: var(--chat-text) !important;
+}
+.im-page .im-bubble.mine::after,
+.im-page .im-bubble.theirs::after {
+  display: none !important;
+}
+.im-page .im-message-footer {
+  min-height: 14px;
+  margin-top: 5px;
+  padding: 0 4px;
+  gap: 6px;
+  color: #a0a6b0;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+.im-page .im-message-footer.mine {
+  color: #929ba9;
+}
+.im-page .im-message-footer > span + span {
+  position: relative;
+}
+.im-page .im-message-footer > span + span::before {
+  content: "·";
+  margin-right: 6px;
+  color: #c1c6ce;
+}
+.im-page .im-inline-meta {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 10px;
+  font-weight: 500;
+  opacity: .78;
+}
+@media(max-width:600px) {
+  .im-page .im-message-column { max-width: min(82%, 420px); }
+  .im-page .im-message-column .im-bubble { padding: 8px 12px; }
+  .im-page .im-message-footer { margin-top: 4px; }
+}
+
+
+/* Explicit in-site download action; the original file link still opens the file. */
+.im-file-download-row {
+  display: flex;
+  width: min(100%, 340px);
+  min-width: 0;
+  align-items: stretch;
+  gap: 6px;
+}
+.im-file-download-row .im-file-card {
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 auto;
+}
+.im-file-download-action {
+  display: grid;
+  min-width: 48px;
+  min-height: 58px;
+  flex: 0 0 48px;
+  place-items: center;
+  padding: 0 7px;
+  border: 1px solid rgba(122,100,66,.25);
+  border-radius: 13px;
+  color: #43536b;
+  background: rgba(255,253,249,.96);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.im-file-download-action:active { background: #eef5ff; }
+.im-file-download-action:disabled { opacity: .55; cursor: default; }
+@media (max-width: 350px) {
+  .im-file-download-row { gap: 4px; }
+  .im-file-download-action { min-width: 42px; flex-basis: 42px; }
+}
+/* iMessage + restrained Liquid Glass refinements.
+   ChatScope's MIT component patterns informed the message surface structure;
+   existing Supabase message actions and virtualized rows remain the source of truth. */
+.im-page .im-head {
+  position: relative;
+  z-index: 5;
+  /* Let the active chat wallpaper continue behind the contact strip. */
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255,255,255,.18) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page .im-contact-name-pill { background: transparent; }
+.im-page .im-title { color: #1d293b !important; }
+.im-page .im-day {
+  color: #718096 !important;
+  border-color: rgba(255,255,255,.98) !important;
+  background: rgba(255,255,255,.88) !important;
+  box-shadow: 0 5px 16px rgba(48,67,100,.055), inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+}
+.im-page .im-bubble {
+  box-shadow: 0 5px 16px rgba(42,61,94,.065), inset 0 1px 0 rgba(255,255,255,.16) !important;
+}
+.im-page .im-bubble.mine {
+  background: var(--chat-bubble-out) !important;
+  border-color: rgba(255,255,255,.42) !important;
+  box-shadow: 0 7px 19px rgba(52,120,212,.17), inset 0 1px 0 rgba(255,255,255,.24);
+}
+.im-page .im-bubble.theirs {
+  background: #f2f5f8 !important;
+  border-color: rgba(255,255,255,.98) !important;
+}
+.im-page .im-composer {
+  border-color: rgba(255,255,255,.98) !important;
+  box-shadow: 0 12px 30px rgba(45,65,100,.085), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120,145,180,.06);
+}
+.im-page .im-action-btn {
+  border-radius: 11px;
+  background: rgba(255,255,255,.92) !important;
+  border-color: rgba(119,143,176,.14) !important;
+}
+.im-page .im-reply-banner {
+  background: rgba(248,250,253,.88) !important;
+  border-color: rgba(255,255,255,.98) !important;
+}
+
+@media(prefers-reduced-transparency:reduce) {
+  .im-page .im-head,
+.im-page .im-composer {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #fff !important;
+  }
+}
+
+
+.chatcn-chat-group-members { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+.chatcn-chat-group-member { display:flex; align-items:center; gap:10px; min-height:54px; padding:6px 2px; border-bottom:1px solid rgba(35,45,55,.07); }
+.chatcn-chat-group-member-avatar { width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:50%;background:#edf0f2;color:#48525c;font-size:13px;font-weight:650; }
+.chatcn-chat-group-member > span:nth-child(2) { display:flex;flex:1;min-width:0;flex-direction:column;gap:3px; }
+.chatcn-chat-group-member strong { color:#252c33;font-size:13px;font-weight:600; }
+.chatcn-chat-group-member small { color:#929aa2;font-size:11px; }
+.chatcn-chat-group-member em { color:#838c95;font-size:11px;font-style:normal; }
+.chatcn-chat-group-rename { display:flex;gap:8px;margin-top:14px; }
+.chatcn-chat-group-rename input { min-width:0;flex:1;height:40px;padding:0 10px;border:1px solid #e3e6e9;border-radius:11px;background:#fff;color:#252c33; }
+.chatcn-chat-group-rename button,.chatcn-chat-group-leave { min-height:40px;padding:0 12px;border:1px solid #e3e6e9;border-radius:11px;background:#fff;color:#39434d;font-size:12px; }
+.chatcn-chat-group-rename button:disabled,.chatcn-chat-group-leave:disabled { opacity:.5; }
+.chatcn-chat-group-leave { width:100%;margin-top:10px;color:#a34b50;border-color:rgba(163,75,80,.2); }
+
+.chatcn-group-sender-name { display:block; margin:0 0 4px 10px; color:#77818b; font-size:11px; line-height:1.3; font-weight:600; }
+
+.chatcn-group-member-action { flex:none;padding:4px 7px;border:1px solid #e4e7ea;border-radius:8px;background:#fff;color:#68727c;font-size:10px; }
+.chatcn-group-member-action.danger { color:#a34b50;border-color:rgba(163,75,80,.2); }
+
+.chatcn-group-add-trigger { float:right;padding:4px 9px;border:1px solid #e3e6e9;border-radius:9px;background:#fff;color:#4c5660;font-size:11px; }
+.chatcn-group-invite { margin:10px 0;padding:10px;border:1px solid #e7eaed;border-radius:13px;background:#fafbfc; }
+.chatcn-group-invite > p { color:#858e97;font-size:12px;text-align:center; }
+.chatcn-group-invite > label { display:flex;align-items:center;gap:9px;min-height:44px;border-bottom:1px solid #edf0f2;font-size:12px; }
+.chatcn-group-invite-avatar { width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#e9edf0;color:#4b5660;font-weight:650; }
+.chatcn-group-invite > label > span:nth-child(2) { flex:1;display:flex;flex-direction:column;gap:2px; }
+.chatcn-group-invite small { color:#939ba3;font-size:10px; }
+.chatcn-group-invite input { width:17px;height:17px;accent-color:#38424c; }
+.chatcn-group-invite-actions { display:flex;justify-content:flex-end;gap:8px;padding-top:10px; }
+.chatcn-group-invite-actions button { min-height:34px;padding:0 10px;border:1px solid #e1e5e8;border-radius:9px;background:#fff;color:#4a545e;font-size:11px; }
+.chatcn-group-invite-actions button:last-child { background:#2d3741;color:#fff;border-color:#2d3741; }
+.chatcn-group-invite-actions button:disabled { opacity:.45; }
+
+
+/* Contact profile page — visual reference provided 2026-11-16 */
+.im-page .im-profile-overlay {
+  inset: 0;
+  z-index: 120;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  background: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.im-page .im-profile-sheet {
+  width: 100%;
+  height: var(--im-viewport-height, 100dvh);
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  color: #171d24;
+  background: #fff;
+  box-shadow: none;
+  animation: im-profile-rise .24s cubic-bezier(.22,1,.36,1) both;
+}
+.im-page .im-profile-header {
+  grid-template-columns: 42px minmax(0,1fr) 42px;
+  min-height: 64px;
+  padding: calc(7px + env(safe-area-inset-top)) 18px 7px;
+  border: 0;
+  background: #fff;
+  color: #151b21;
+}
+.im-page .im-profile-header-spacer { min-width: 0; }
+.im-page .im-profile-close,
+.im-page .im-profile-done {
+  display: grid;
+  width: 42px;
+  min-height: 42px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #171d24;
+  background: transparent;
+  box-shadow: none;
+  font-size: 26px;
+  line-height: 1;
+}
+.im-page .im-profile-done { color: #171d24; }
+.im-page .im-profile-scroll {
+  width: min(100%, 680px);
+  margin: 0 auto;
+  padding: 36px 16px calc(26px + env(safe-area-inset-bottom));
+  scrollbar-width: thin;
+  scrollbar-color: rgba(110,125,145,.22) transparent;
+}
+.im-page .im-profile-hero {
+  align-items: center;
+  padding: 4px 8px 23px;
+  text-align: center;
+}
+.im-page .im-profile-avatar {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 13px;
+  border: 0;
+  border-radius: 50%;
+  color: #27313b;
+  background: #eceef0;
+  box-shadow: none;
+  font-size: 30px;
+}
+.im-page .im-profile-name {
+  color: #171d24;
+  font-size: 18px;
+  font-weight: 720;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+}
+.im-page .im-profile-username {
+  margin-top: 2px;
+  color: #77818b;
+  font-size: 13px;
+}
+.im-page .im-profile-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 8px;
+  margin-top: 34px;
+}
+.im-page .im-profile-action {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: #5f6871;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.im-page .im-profile-action-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: 50%;
+  color: #171d24;
+  background: #eef0f2;
+  transition: transform .2s cubic-bezier(.22,1,.36,1), background .2s ease;
+}
+.im-page .im-profile-action-icon svg { width: 25px; height: 25px; }
+.im-page .im-profile-action:active .im-profile-action-icon { transform: scale(.94); }
+.im-page .im-profile-action:disabled { opacity: .48; cursor: default; }
+.im-page .im-profile-more-menu {
+  display: flex;
+  width: min(100%, 360px);
+  flex-direction: column;
+  gap: 2px;
+  margin: 16px auto 0;
+  padding: 7px;
+  border: 1px solid rgba(30,42,56,.07);
+  border-radius: 16px;
+  background: #f4f5f6;
+}
+.im-page .im-profile-more-menu button {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  color: #232a31;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+}
+.im-page .im-profile-more-menu button:active { background: rgba(0,0,0,.05); }
+.im-page .im-profile-settings-card {
+  margin: 0 0 14px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 19px;
+  background: #eef0f2;
+}
+.im-page .im-profile-setting-row {
+  display: grid;
+  width: 100%;
+  min-height: 66px;
+  grid-template-columns: 30px minmax(0,1fr) auto 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1px solid rgba(40,52,64,.12);
+  color: #252c33;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.im-page .im-profile-setting-row:last-child { border-bottom: 0; }
+/* 液态玻璃第二批：消失时长下拉换 GlassSelect。外层固定 w-64 太宽会把行
+   标题挤没，cap 到 200px；label 传空串，行里已有“消失的私信”标题，
+   空 label 藏掉不重复占行高。 */
+.im-page .im-disappearing-select { max-width: 200px; }
+.im-page .im-disappearing-select > :first-child:empty { display: none; }
+.im-page .im-profile-setting-row-static { cursor: default; }
+.im-page .im-profile-settings-note { margin: 0 2px 14px; color: #83909c; font-size: 11px; line-height: 1.6; }
+.im-page .im-disappearing-banner { padding: 8px 16px; background: rgba(42,157,159,.09); color: #247a7c; font-size: 12px; line-height: 1.5; text-align: center; }
+.im-page .im-profile-setting-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: #151b21;
+}
+.im-page .im-profile-setting-icon svg { width: 25px; height: 25px; }
+.im-page .im-profile-setting-label { min-width: 0; font-size: 13px; font-weight: 520; }
+.im-page .im-profile-setting-meta { color: #83909c; font-size: 11px; white-space: nowrap; }
+.im-page .im-profile-setting-chevron {
+  color: #5d6975;
+  font-size: 28px;
+  line-height: 1;
+  text-align: right;
+}
+.im-page .im-profile-section {
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid rgba(45,58,72,.06);
+  border-radius: 18px;
+  background: #f4f5f6;
+  box-shadow: none;
+}
+.im-page .im-profile-section-heading { color: #252c33; }
+.im-page .im-profile-shared-files,
+.im-page .im-profile-shared-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.im-page .im-profile-shared-file { min-width: 0; }
+.im-page .im-profile-shared-links a {
+  display: block;
+  overflow: hidden;
+  color: #356da9;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .im-page .im-profile-scroll { padding: 34px 16px calc(22px + env(safe-area-inset-bottom)); }
+  .im-page .im-profile-avatar { width: 88px; height: 88px; }
+  .im-page .im-profile-actions { gap: 4px; margin-top: 30px; }
+  .im-page .im-profile-action-icon { width: 62px; height: 62px; }
+  .im-page .im-profile-setting-row { min-height: 66px; gap: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-profile-action-icon,
+  .im-page .im-profile-action { transition: none !important; }
+}
+
+
+/* Final chat header surface: retain the clean white palette while allowing
+   wallpapers to show through the contact strip as frosted glass. */
+.im-page .im-head {
+  background: rgba(255,255,255,.62) !important;
+  border-bottom: 1px solid rgba(135,154,181,.18) !important;
+  box-shadow: 0 8px 24px rgba(42,61,94,.055), inset 0 1px 0 rgba(255,255,255,.78) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.45) !important;
+  backdrop-filter: blur(24px) saturate(1.45) !important;
+}
+
+/* Conversation layout: floating vertical attachment panel and lightweight composer. */
+.im-page .im-composer {
+  position: relative;
+  z-index: 3;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px calc(12px + env(safe-area-inset-bottom)) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.im-page .im-plus {
+  position: relative;
+  width: 50px !important;
+  min-width: 50px !important;
+  height: 50px !important;
+  border: 1px solid rgba(255,255,255,.82) !important;
+  border-radius: 50% !important;
+  color: #35465d !important;
+  background: rgba(255,255,255,.58) !important;
+  box-shadow: 0 6px 17px rgba(42,61,94,.07), inset 0 1px 0 rgba(255,255,255,.88) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.35) !important;
+  backdrop-filter: blur(18px) saturate(1.35) !important;
+  font-size: 30px;
+  line-height: 1;
+}
+.im-page .im-input-wrap {
+  min-height: 50px;
+  padding: 0 7px 0 16px;
+  border: 0 !important;
+  border-radius: 28px !important;
+  background: #eef0f2 !important;
+  box-shadow: none !important;
+}
+.im-page .im-input-wrap:focus-within {
+  border: 0 !important;
+  background: #eef0f2 !important;
+  box-shadow: inset 0 0 0 1px rgba(103,120,139,.16) !important;
+}
+.im-page .im-input {
+  min-height: 48px;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  color: #202830 !important;
+  font-size: 14px !important;
+}
+.im-page .im-input::placeholder { color: #7f8993 !important; }
+.im-page .im-mic {
+  width: 42px !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  color: #151b21 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.im-page .im-mic.recording {
+  color: #fff !important;
+  background: #d95f6e !important;
+}
+.im-page .im-send {
+  width: 36px;
+  height: 36px;
+  background: #171d24 !important;
+  box-shadow: none !important;
+}
+.im-page .im-sticker-tray {
+  position: absolute;
+  left: 16px;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  z-index: 12;
+  display: flex;
+  width: 190px;
+  max-width: calc(100vw - 32px);
+  max-height: min(68dvh, 520px);
+  flex-direction: column;
+  gap: 0;
+  margin: 0 !important;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border: 1px solid rgba(255,255,255,.96) !important;
+  border-radius: 28px !important;
+  background: rgba(238,239,241,.96) !important;
+  box-shadow: 0 12px 32px rgba(25,35,48,.16), inset 0 1px 0 rgba(255,255,255,.9);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  backdrop-filter: blur(24px) saturate(1.25);
+  transform-origin: bottom left;
+}
+.im-page .im-tray-tabs {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+  margin-bottom: 5px;
+  padding: 3px;
+  border-radius: 13px;
+  background: rgba(255,255,255,.6);
+}
+.im-page .im-tray-tabs button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 10px;
+  color: #727b85;
+  background: transparent;
+  font-size: 11px;
+}
+.im-page .im-tray-tabs button.on {
+  color: #222a32;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(30,40,52,.08);
+}
+.im-page .im-attach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.im-page .im-attach-choice {
+  display: flex;
+  width: 100%;
+  min-height: 61px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 13px;
+  color: #171d24;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.im-page .im-attach-choice:active { background: rgba(0,0,0,.055); }
+.im-page .im-attach-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 50%;
+  color: #171d24;
+  background: rgba(218,220,223,.85);
+}
+.im-page .im-attach-icon svg { width: 23px; height: 23px; }
+.im-page .im-gif-icon {
+  font-size: 12px;
+  font-weight: 780;
+  letter-spacing: -.04em;
+}
+.im-page .im-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 5px;
+  padding: 4px 1px 2px;
+}
+.im-page .im-sticker-choice {
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  border: 0 !important;
+  border-radius: 12px !important;
+  color: #242b32;
+  background: rgba(255,255,255,.62) !important;
+  box-shadow: none !important;
+  font-size: 22px;
+}
+@media (max-width: 420px) {
+  .im-page .im-head {
+    grid-template-columns: 44px minmax(0,1fr) 44px;
+    min-height: 94px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .im-page .im-head .im-back {
+    width: 44px;
+    min-width: 44px !important;
+    height: 44px;
+  }
+  .im-page .im-contact-stack .im-avatar { width: 42px; height: 42px; }
+  .im-page .im-composer { margin-left: 16px !important; margin-right: 16px !important; gap: 9px; }
+  .im-page .im-plus { width: 48px !important; min-width: 48px !important; height: 48px !important; }
+  .im-page .im-input-wrap { min-height: 48px; }
+  .im-page .im-input { min-height: 46px; }
+  .im-page .im-sticker-tray { left: 16px; width: 188px; }
+}
+@media (max-width: 360px) {
+  .im-page .im-composer { margin-left: 12px !important; margin-right: 12px !important; gap: 8px; }
+  .im-page .im-plus { width: 44px !important; min-width: 44px !important; height: 44px !important; }
+  .im-page .im-sticker-tray { left: 12px; width: 180px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .im-page .im-sticker-tray { background: #eef0f2 !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+
+.im-page .im-profile-shared-audio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.im-page .im-profile-shared-audio-item {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(45,58,72,.05);
+  border-radius: 14px;
+  background: #eef0f2;
+}
+.im-page .im-profile-shared-audio-item .im-audio-card {
+  min-width: 0;
+}
+.im-page .im-profile-shared-audio-item audio {
+  max-width: 100%;
+}
+
+
+/* Telegram-style composer: multi-line selection and a compact formatting overflow menu. */
+.im-page .im-format-bar {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0 16px 8px;
+  padding: 6px;
+  overflow: visible;
+  border: 1px solid rgba(222, 229, 239, .92);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 7px 22px rgba(36, 54, 82, .10), inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.im-page .im-format-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid rgba(116, 135, 163, .13);
+  border-radius: 11px;
+  color: #354256;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.im-page .im-format-chip:active { transform: scale(.97); }
+.im-page .im-format-chip--spoiler {
+  color: #245e9e;
+  border-color: rgba(47, 111, 178, .2);
+  background: #eef5fd;
+}
+.im-page .im-format-chip--more { margin-left: auto; }
+.im-page .im-format-menu {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(220px, calc(100vw - 36px));
+  
+  
+  padding: 6px;
+  border: 1px solid rgba(222, 229, 239, .96);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .98);
+  box-shadow: 0 12px 30px rgba(28, 44, 68, .16), inset 0 1px 0 #fff;
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+  overscroll-behavior: contain;
+}
+.im-page .im-format-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  color: #273344;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+}
+.im-page .im-format-menu-item:hover,
+.im-page .im-format-menu-item:focus-visible { background: #f0f5fb; outline: none; }
+.im-page .im-format-menu-item:disabled { opacity: .55; }
+/* 液态玻璃第三批：格式栏「更多」浮层换成 GlassPopover 后，里面的菜单项
+   是玻璃药丸按钮（默认居中）；这条规则把它们拉回旧菜单的行样式
+   （整行宽、左对齐），双写类名压过工具类的 justify-center。 */
+.im-format-pop-item.im-format-pop-item { width: 100%; justify-content: flex-start; }
+.im-page textarea.im-input {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 156px;
+  height: 48px;
+  margin: 0;
+  padding: 13px 0 11px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  color: inherit;
+  background: transparent !important;
+  font: inherit;
+  font-size: 14px !important;
+  line-height: 1.45;
+  resize: none;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.im-page textarea.im-input:focus-visible { outline: none !important; }
+.im-page .im-input-wrap { align-items: flex-end; }
+@media (prefers-reduced-transparency: reduce) {
+  .im-page .im-format-bar,
+  .im-page .im-format-menu {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #fff !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-format-chip { transition: none !important; }
+}
+
+
+/* iMessage-inspired message effects. The persisted marker is data-only; effects animate
+   only on fresh arrivals and optimistic sends, never when old history is scrolled into view. */
+.im-page .im-msg-fresh .im-bubble[data-im-effect="slam"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="slam"] {
+  transform-origin: 92% 100%;
+  animation: im-send-effect-slam 640ms cubic-bezier(.2,.88,.22,1) both;
+}
+.im-page .im-msg-fresh .im-bubble[data-im-effect="loud"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="loud"] {
+  transform-origin: 90% 90%;
+  animation: im-send-effect-loud 1230ms cubic-bezier(.2,.8,.25,1) both;
+}
+.im-page .im-msg-fresh .im-bubble[data-im-effect="gentle"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="gentle"] {
+  transform-origin: 92% 100%;
+  animation: im-send-effect-gentle 520ms cubic-bezier(.2,.85,.25,1) both;
+}
+.im-page .im-msg-fresh .im-bubble[data-im-effect="invisible-ink"],
+.im-page .im-outbox-msg .im-bubble[data-im-effect="invisible-ink"] {
+  animation: im-send-effect-ink 360ms ease-out both;
+}
+@keyframes im-send-effect-slam {
+  0% { opacity: .1; transform: translate3d(0,-26px,0) scale(1.26); filter: blur(1px); }
+  52% { opacity: 1; transform: translate3d(0,2px,0) scale(.94); filter: blur(0); }
+  72% { transform: translate3d(0,-2px,0) scale(1.025); }
+  100% { transform: translate3d(0,0,0) scale(1); }
+}
+@keyframes im-send-effect-loud {
+  0% { transform: scale(1); }
+  24% { transform: scale(1.17); }
+  46% { transform: scale(1.12); }
+  68% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+@keyframes im-send-effect-gentle {
+  0% { opacity: .4; transform: scale(.78); filter: blur(2px); }
+  72% { opacity: 1; transform: scale(1.035); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes im-send-effect-ink {
+  0% { opacity: .25; transform: scale(.94); filter: blur(2px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* Fine-grain invisible ink: keep particles crisp instead of blooming into blurry clusters. */
+.im-page .im-ink { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.im-page .im-ink-canvas { filter: none !important; image-rendering: auto; }
+.im-page .im-bubble.theirs .im-ink-canvas { filter: none !important; }
+
+/* Compact glass effect picker, opened by long-pressing the send arrow. */
+.im-effects-backdrop {
+  position: fixed; inset: 0; z-index: 180; display: grid; place-items: center; padding: 18px;
+  background: rgba(22,28,38,.28); -webkit-backdrop-filter: blur(13px) saturate(1.12);
+  backdrop-filter: blur(13px) saturate(1.12); animation: im-effects-backdrop-in .18s ease-out both;
+}
+.im-effects-panel {
+  width: min(100%, 430px); max-height: min(84dvh, 690px); overflow: auto; padding: 22px;
+  border: 1px solid rgba(255,255,255,.9); border-radius: 28px; color: #18202b;
+  background: rgba(250,251,253,.96); box-shadow: 0 24px 72px rgba(18,31,48,.22), inset 0 1px 0 #fff;
+  animation: im-effects-panel-in .24s cubic-bezier(.2,.85,.25,1) both;
+}
+.im-effects-header { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:14px; }
+.im-effects-eyebrow { color:#9aa3af; font-size:9px; font-weight:750; letter-spacing:.16em; }
+.im-effects-header h2 { margin:4px 0 0; color:#18202b; font-size:21px; font-weight:720; letter-spacing:-.035em; }
+.im-effects-close { width:34px; height:34px; border:0; border-radius:50%; color:#66717e; background:#edf0f3; font-size:23px; line-height:1; }
+.im-effects-preview-area { min-height:128px; display:flex; flex-direction:column; align-items:flex-end; justify-content:flex-end; gap:9px; padding:14px; border:1px solid #edf0f3; border-radius:20px; background:linear-gradient(145deg,#f7f9fb,#edf1f5); }
+.im-effects-preview-label { align-self:flex-start; color:#99a2ad; font-size:10px; }
+.im-effects-preview-bubble { max-width:86%; min-width:80px; padding:11px 15px; border-radius:19px 19px 5px 19px; color:#fff; background:#0a84ff; font-size:14px; line-height:1.45; overflow-wrap:anywhere; box-shadow:0 4px 12px rgba(10,132,255,.15); }
+.im-effects-preview-bubble.effect-slam { animation:im-send-effect-slam 640ms both; }
+.im-effects-preview-bubble.effect-loud { animation:im-send-effect-loud 1230ms both; }
+.im-effects-preview-bubble.effect-gentle { animation:im-send-effect-gentle 520ms both; }
+.im-effects-preview-bubble.is-ink { background:#167cf1; }
+.im-effects-ink-sample { letter-spacing:2px; color:rgba(255,255,255,.92); text-shadow:0 0 5px rgba(255,255,255,.6); }
+.im-effects-preview-hint { color:#8792a0; font-size:10px; }
+.im-effects-options { display:flex; flex-direction:column; gap:7px; margin-top:14px; }
+.im-effects-option { display:flex; min-height:62px; align-items:center; gap:12px; padding:9px 12px; border:1px solid #e8ecf1; border-radius:17px; color:#293342; background:rgba(255,255,255,.86); text-align:left; transition:background .18s ease,border-color .18s ease,transform .18s ease; }
+.im-effects-option:active { transform:scale(.985); }
+.im-effects-option.selected { border-color:rgba(10,132,255,.44); background:#f0f7ff; box-shadow:inset 0 0 0 1px rgba(10,132,255,.08); }
+.im-effects-symbol { display:grid; width:38px; height:38px; flex:none; place-items:center; border-radius:13px; color:#0a84ff; background:#edf5ff; font-size:22px; font-weight:750; }
+.im-effects-symbol.effect-slam { animation:im-send-effect-slam 640ms infinite; }
+.im-effects-symbol.effect-loud { animation:im-send-effect-loud 1230ms infinite; }
+.im-effects-symbol.effect-gentle { animation:im-send-effect-gentle 1300ms infinite; }
+.im-effects-symbol.effect-invisible-ink { background:#dceaff; }
+.im-effects-option-copy { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
+.im-effects-option-copy strong { color:#1d2733; font-size:13px; font-weight:680; }
+.im-effects-option-copy small { color:#8792a0; font-size:10px; line-height:1.35; }
+.im-effects-check { width:20px; color:#0a84ff; font-size:17px; font-weight:700; text-align:center; }
+.im-effects-footer { display:flex; gap:9px; margin-top:15px; }
+.im-effects-footer button { min-height:44px; flex:1; border:0; border-radius:14px; font-size:13px; font-weight:650; }
+.im-effects-cancel { color:#576272; background:#eef1f4; }
+.im-effects-send { color:#fff; background:#0a84ff; box-shadow:0 5px 14px rgba(10,132,255,.2); }
+.im-effects-send:disabled { opacity:.38; box-shadow:none; }
+@keyframes im-effects-backdrop-in { from { opacity:0; } to { opacity:1; } }
+@keyframes im-effects-panel-in { from { opacity:0; transform:translateY(14px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+@media(max-width:600px) {
+  .im-effects-backdrop { align-items:end; padding:0; }
+  .im-effects-panel { width:100%; max-height:86dvh; padding:20px 18px calc(18px + env(safe-area-inset-bottom)); border-radius:28px 28px 0 0; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .im-effects-backdrop,.im-effects-panel,.im-effects-symbol,.im-effects-preview-bubble,
+  .im-page .im-msg-fresh .im-bubble[data-im-effect],
+  .im-page .im-outbox-msg .im-bubble[data-im-effect] { animation:none !important; }
+  .im-effects-option { transition:none !important; }
+}
+
+
+/* iMessage-style Screen Effects. The canvas is fixed to the visible device frame and never
+   intercepts taps, scrolling, or message gestures. */
+.im-screen-effect-layer { position:absolute; inset:0; z-index:165; overflow:hidden; pointer-events:none; }
+.im-screen-effect-canvas { position:absolute; inset:0; display:block; pointer-events:none; }
+.im-effects-tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin:0 0 12px; border:1px solid #e7ebf0; border-radius:13px; background:#edf0f4; }
+.im-effects-tabs button { min-height:34px; border:0; border-radius:10px; color:#7d8794; background:transparent; font-size:12px; font-weight:650; transition:color .18s ease,background .18s ease,box-shadow .18s ease; }
+.im-effects-tabs button.active { color:#1d2733; background:#fff; box-shadow:0 1px 4px rgba(24,38,55,.1); }
+.im-effects-screen-preview { position:relative; display:flex; min-height:150px; flex-direction:column; align-items:center; justify-content:center; gap:5px; overflow:hidden; padding:15px 12px; border:1px solid rgba(100,128,170,.18); border-radius:20px; color:#fff; background:radial-gradient(circle at 22% 28%,rgba(64,134,255,.35),transparent 32%),radial-gradient(circle at 80% 70%,rgba(168,105,255,.26),transparent 35%),linear-gradient(145deg,#0c1a32,#16294a 58%,#0b1426); }
+.im-effects-screen-preview.selected { border-color:rgba(80,145,255,.34); box-shadow:inset 0 0 36px rgba(45,112,220,.1); }
+.im-effects-screen-stars { position:absolute; inset:13px 0 auto; color:rgba(255,255,255,.42); font-size:13px; letter-spacing:8px; text-align:center; pointer-events:none; }
+.im-effects-screen-preview .im-effects-preview-label { color:rgba(255,255,255,.55); }
+.im-effects-screen-symbol { display:grid; width:42px; height:42px; place-items:center; margin-top:3px; border:1px solid rgba(255,255,255,.2); border-radius:15px; color:#fff; background:rgba(255,255,255,.12); box-shadow:0 0 25px rgba(89,151,255,.2); font-size:25px; }
+.im-effects-screen-preview strong { font-size:13px; font-weight:700; }
+.im-effects-screen-preview small { color:rgba(255,255,255,.62); font-size:10px; text-align:center; }
+.im-effects-screen-message { max-width:84%; margin-top:5px; padding:6px 11px; overflow:hidden; border-radius:15px 15px 4px 15px; color:#fff; background:#0a84ff; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.im-effects-symbol[class*="screen-"] { color:#5b83bd; background:#edf3fb; }
+.im-effects-symbol.effect-screen-love { color:#e24a73; background:#fff0f4; }
+.im-effects-symbol.effect-screen-fireworks,.im-effects-symbol.effect-screen-celebration { color:#aa78d9; background:#f6efff; }
+@media(prefers-reduced-motion:reduce) { .im-effects-tabs button { transition:none !important; } }
+
+
+/* Final iMessage presentation pass: connected groups and tails are preserved,
+   while bubble surfaces use translucent, backdrop-filtered glass. */
+.im-page .im-message-column .im-bubble {
+  position: relative;
+  -webkit-backdrop-filter: blur(18px) saturate(1.42) !important;
+  backdrop-filter: blur(18px) saturate(1.42) !important;
+  border: 1px solid rgba(255,255,255,.34) !important;
+  background-clip: padding-box;
+  box-shadow: 0 7px 20px rgba(27,48,78,.075), inset 0 1px 0 rgba(255,255,255,.28) !important;
+  isolation: isolate;
+  touch-action: pan-y;
+}
+.im-page .im-bubble.mine {
+  color: #fff !important;
+  background: rgba(10,132,255,.72) !important;
+  border-color: rgba(255,255,255,.42) !important;
+  border-radius: 20px 20px 5px 20px !important;
+}
+.im-page .im-bubble.theirs {
+  color: #17181b !important;
+  background: rgba(237,241,247,.72) !important;
+  border-color: rgba(255,255,255,.78) !important;
+  border-radius: 20px 20px 20px 5px !important;
+}
+.im-page .im-bubble.mine::after,
+.im-page .im-bubble.theirs::after {
+  display: block !important;
+}
+.im-page .im-bubble.mine::after { background: rgba(10,132,255,.72) !important; }
+.im-page .im-bubble.theirs::after { background: rgba(237,241,247,.72) !important; }
+.im-page .im-bubble.im-bubble-grouped-next::after { display: none !important; }
+.im-page .im-bubble.mine.im-bubble-grouped-prev { border-top-right-radius: 6px !important; }
+.im-page .im-bubble.theirs.im-bubble-grouped-prev { border-top-left-radius: 6px !important; }
+.im-page .im-bubble.mine.im-bubble-grouped-next { border-bottom-right-radius: 6px !important; }
+.im-page .im-bubble.theirs.im-bubble-grouped-next { border-bottom-left-radius: 6px !important; }
+
+
+@media (max-width: 600px) {
+  .im-page .im-message-column .im-bubble {
+    padding: 9px 13px;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+}
+.im-page .im-video {
+  display: block;
+  width: 100%;
+  max-height: min(48vh, 420px);
+  object-fit: contain;
+  background: #101317;
+}
+.im-page .im-profile-shared-videos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.im-page .im-profile-shared-video-item {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid rgba(45,58,72,.06);
+  border-radius: 15px;
+  background: #eef0f2;
+}
+.im-page .im-attachment-effect-indicator {
+  position: absolute;
+  top: -2px;
+  right: -1px;
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.95);
+  border-radius: 50%;
+  color: #fff;
+  background: #0a84ff;
+  box-shadow: 0 1px 4px rgba(20,55,96,.22);
+  font-size: 10px;
+  line-height: 1;
+}
+.im-page .im-attachment-effect-banner {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(10,132,255,.14);
+  border-radius: 11px;
+  color: #37638f;
+  background: #f1f7ff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.im-page .im-attachment-effect-banner button {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  color: #5d6d7f;
+  background: rgba(255,255,255,.82);
+  font-size: 10px;
+}
+@media (max-width: 600px) {
+  .im-page .im-video { max-height: 38vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-page .im-attachment-effect-banner button { transition: none !important; }
+}
+
+/* Interactive voice waveform */
+.im-page .im-audio-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(100%, 310px);
+  min-width: 220px;
+  padding: 9px 11px;
+  border-radius: 15px;
+  background: rgba(255,255,255,.72);
+}
+.im-page .im-audio-symbol {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 14px;
+}
+.im-page .im-audio-symbol:disabled { opacity: .65; cursor: default; }
+.im-page .im-audio-main { flex: 1; min-width: 0; }
+.im-page .im-waveform { width: 100%; min-height: 34px; cursor: pointer; }
+.im-page .im-waveform wave { overflow: hidden !important; }
+.im-page .im-audio-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  color: #718096;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .im-page .im-audio-card { min-width: min(220px, 68vw); padding: 8px 9px; gap: 9px; }
+  .im-page .im-audio-symbol { flex-basis: 32px; width: 32px; height: 32px; }
+}

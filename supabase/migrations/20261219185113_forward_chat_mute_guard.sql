@@ -1,3 +1,6 @@
+-- 补档改名（审计第 9 批，2026-12-20）：原文件 20261220030000_forward_chat_message_mute_guard.sql，
+-- 改名对齐生产登记名 20261220_forward_chat_mute_guard（version 20261219185113，
+-- 应用时间 2026-12-19 18:51 UTC）。内容一字未改。
 -- 审计第 3 批 C-04：forward_chat_message 加禁言门控。
 --
 -- 直发消息有 md_messages_insert_guard（member_moderation_allows('chat')），

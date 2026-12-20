@@ -36,7 +36,7 @@ const RPC_RETURNS = {
 
 const RPC_ARGS = {
   admin_update_profile:
-    "{ target: string; p_display_name: string | null; p_real_name?: string | null; p_signature: string | null; p_bio: string | null; p_personality: string | null; p_hobbies: string | null; p_age: number | null; p_video_status?: string | null }",
+    "{ target: string; p_display_name?: string | null; p_real_name?: string | null; p_signature?: string | null; p_bio?: string | null; p_personality?: string | null; p_hobbies?: string | null; p_age?: number | null; p_video_status?: string | null }",
   create_invite_code: "{ new_code: string; nick: string | null }",
   submit_game_profile: "{ gname: string; guid: string | null; rnk: string | null }",
 };
@@ -53,9 +53,38 @@ function sectionBounds(sectionName, nextSectionName) {
 }
 
 function directChildBounds(section, name) {
-  const start = lines.findIndex((line, index) => index > section.start && index < section.end && line.trim() === name + ": {");
+  // Re-resolve the section on every call: expanding a single-line entry
+  // below inserts lines, which would stale a cached end index.
+  // The section is identified by its header line ("Tables: {" or
+  // "Functions: {"); the identity loop passes Tables, the RPC loops pass
+  // Functions.
+  const header = lines[section.start].trim();
+  const sectionName = header.replace(/: \{$/, "");
+  const nextName = sectionName === "Tables" ? "Views" : "Enums";
+  section = sectionBounds(sectionName, nextName);
+  let start = lines.findIndex((line, index) => index > section.start && index < section.end && line.trim() === name + ": {");
   if (start < 0 || start >= section.end) {
-    throw new Error("Missing generated entry: " + name);
+    // Single-line entry (`name: { Args: ...; Returns: ... }`, emitted by
+    // CLI v2 when it fits in 80 columns): expand it to multi-line form so
+    // the Args/Returns patching below can work on it. (Tables entries are
+    // never single-line, so this branch only triggers for Functions.)
+    const single = lines.findIndex((line, index) => index > section.start && index < section.end && line.trim().startsWith(name + ": { Args:"));
+    if (single < 0 || single >= section.end) {
+      throw new Error("Missing generated entry: " + name);
+    }
+    const m = lines[single].trim().match(/^(.*): \{ Args: (.*); Returns: (.*) \}$/);
+    if (!m) {
+      throw new Error("Unparsable single-line entry: " + name);
+    }
+    lines.splice(
+      single, 1,
+      "      " + m[1] + ": {",
+      "        Args: " + m[2],
+      "        Returns: " + m[3],
+      "      }",
+    );
+    start = single;
+    section = sectionBounds(sectionName, nextName);
   }
   let end = section.end;
   for (let i = start + 1; i < section.end; i += 1) {
@@ -78,7 +107,9 @@ for (const tableName of IDENTITY_TABLES) {
 
   const idIndexes = [];
   for (let i = insertStart + 1; i < updateStart; i += 1) {
-    if (/^          id\??: number$/.test(lines[i])) idIndexes.push(i);
+    // CLI v2 emits `id?: never` for GENERATED ALWAYS identity columns;
+    // older CLI output had a numeric id here. Accept either shape.
+    if (/^          id\??: (?:number|never)$/.test(lines[i])) idIndexes.push(i);
   }
   if (idIndexes.length !== 1) {
     throw new Error("Expected exactly one numeric Insert.id in " + tableName);
@@ -86,29 +117,51 @@ for (const tableName of IDENTITY_TABLES) {
   lines[idIndexes[0]] = "          id?: number";
 }
 
+function replaceFieldValue(fn, key, newValue) {
+  // Replace the whole span of a field's old value, not just its first line:
+  // a multi-line object value (Args/Returns spanning several lines) would
+  // otherwise leave its trailing lines behind and corrupt the file.
+  const keyIndexes = [];
+  for (let i = fn.start + 1; i < fn.end; i += 1) {
+    if (new RegExp("^        " + key + ": ").test(lines[i])) keyIndexes.push(i);
+  }
+  if (keyIndexes.length !== 1) {
+    throw new Error("Expected exactly one " + key + " field in " + fn.name);
+  }
+  const first = keyIndexes[0];
+  let last = first;
+  const trimmed = lines[first].trim();
+  if (/\{$/.test(trimmed)) {
+    // Value opens a `{` that does not close on this line: scan to the
+    // closing line at the field's own indent (`}` or `}[]`). Any other
+    // shape (scalar, or a `{...}` / `{...}[]` closed on the same line)
+    // is a single line.
+    let closed = false;
+    for (let i = first + 1; i < fn.end; i += 1) {
+      if (/^        \}(\[\])?$/.test(lines[i])) {
+        last = i;
+        closed = true;
+        break;
+      }
+    }
+    if (!closed) {
+      throw new Error("Unclosed multi-line " + key + " value in " + fn.name);
+    }
+  }
+  lines.splice(first, last - first + 1, "        " + key + ": " + newValue);
+}
+
 const functionsSection = sectionBounds("Functions", "Enums");
 for (const [functionName, argsType] of Object.entries(RPC_ARGS)) {
   const fn = directChildBounds(functionsSection, functionName);
-  const argsIndexes = [];
-  for (let i = fn.start + 1; i < fn.end; i += 1) {
-    if (/^        Args: /.test(lines[i])) argsIndexes.push(i);
-  }
-  if (argsIndexes.length !== 1) {
-    throw new Error("Expected exactly one Args field in " + functionName);
-  }
-  lines[argsIndexes[0]] = "        Args: " + argsType;
+  fn.name = functionName;
+  replaceFieldValue(fn, "Args", argsType);
 }
 
 for (const [functionName, returnType] of Object.entries(RPC_RETURNS)) {
   const fn = directChildBounds(functionsSection, functionName);
-  const returnsIndexes = [];
-  for (let i = fn.start + 1; i < fn.end; i += 1) {
-    if (/^        Returns: /.test(lines[i])) returnsIndexes.push(i);
-  }
-  if (returnsIndexes.length !== 1) {
-    throw new Error("Expected exactly one Returns field in " + functionName);
-  }
-  lines[returnsIndexes[0]] = "        Returns: " + returnType;
+  fn.name = functionName;
+  replaceFieldValue(fn, "Returns", returnType);
 }
 
 fs.writeFileSync(file, lines.join("\n"), "utf8");

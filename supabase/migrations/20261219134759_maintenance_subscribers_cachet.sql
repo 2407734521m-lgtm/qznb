@@ -1,0 +1,13 @@
+-- 补档记录（审计第 9 批，2026-12-20）：生产已应用迁移 20261219214500_maintenance_subscribers_cachet
+-- （version 20261219134759，应用时间 2026-12-19 13:47 UTC）。
+--
+-- 本文件仅为迁移名对齐而建，不含可执行 SQL，原因如下（2026-12-20 生产库只读核实）：
+--   1. 生产库无 maintenance_subscribers 表——维护订阅表实际是 public.maintenance_notify_emails
+--      （列 id / email / created_at / token / confirmed_at / unsubscribed_at），无 cachet 列；
+--   2. 全库无名为 cachet 的列；maintenance_notification_logs 与
+--      maintenance_private.notify_subscription_attempts 均无 cachet 列；
+--   3. 仓库、goals 底稿与 MEMORY 中均无此次迁移的任何记录。
+-- 原始 SQL 未提交、生产 schema 也无对应对象可供重建；编造一条 SQL 只会误导后人，
+-- 故只留此记录文件。若将来找回原始 SQL，再把本文件替换为真实内容。
+-- 本文件只补仓库记录，绝不在生产库上重跑。
+select 1;

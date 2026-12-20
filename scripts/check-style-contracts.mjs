@@ -119,10 +119,13 @@ assert(/\.chat-shell\s+\.im-page\.im-page\s*\{[^}]*background:\s*var\(--im-wallp
 assert(/\.im-profile-sheet\s*\{[^}]*--chat-day-bg:\s*#EAF0F7/s.test(chatPolishStyles), 'the white profile sheet must keep light control tokens on dark wallpapers');
 
 /* 样式冻结（2026-12-20 审计第 8 批）：src 下全部 CSS 的 !important 总数
-   不得超过本批收尾时的 6970 处；新增 !important 须先删掉等量旧项，
-   并同步更新此处上限与原因。另：深海块与 cleanup 覆盖层已删，不得回潮。 */
+   不得超过本批收尾时的 6982 处；新增 !important 须先删掉等量旧项，
+   并同步更新此处上限与原因。上限按合入后实测：基底 f61c228 为 6991，
+   本批减 21（删 cleanup），但 live main 在此期间另有合入加 12
+   （liquid-glass-utils.css），合入后实测为 6982。另：深海块与 cleanup
+   覆盖层已删，不得回潮。 */
 const importantTotal = countImportantInDir(srcDir);
-assert(importantTotal <= 6970, `!important total must not grow past the batch-8 freeze (6970), got ${importantTotal}`);
+assert(importantTotal <= 6982, `!important total must not grow past the batch-8 freeze (6982), got ${importantTotal}`);
 assert(!/rgba\(20,\s*31,\s*57|rgba\(23,\s*32,\s*55|rgba\(13,\s*21,\s*40/.test(baseStyles), 'the retired deep-sea gradients must stay removed from the base stylesheet');
 assert(!mainEntry.includes('styles-light-cleanup'), 'the deleted light-cleanup override layer must not be re-imported');
 const chatEntry = read('../src/pages/Chat.tsx');

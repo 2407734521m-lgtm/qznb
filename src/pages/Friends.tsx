@@ -1279,7 +1279,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
         emptyState(notificationFilter === 'unread' ? '没有未读消息' : '暂时没有消息', '账号提醒、管理员消息和其他系统通知会显示在这里。')
       )}
       {!notificationsLoading && !notificationsError && visibleNotifications.length > 0 && (
-        <AnimatedList className="flex flex-col gap-2" aria-live="polite">
+        <AnimatedList className="flex flex-col gap-2" aria-live="polite" reveal="onMount">
           {visibleNotifications.map((item, itemIndex) => (
             <AnimatedListItem as="article" key={item.id} index={itemIndex}
               className={'flex w-full items-start gap-3 rounded-2xl border p-3 text-left ' + (!item.is_read ? 'border-[#bcd8f5] bg-[#eef5ff]' : 'border-gray-200 bg-white')}

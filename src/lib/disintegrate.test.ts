@@ -7,13 +7,16 @@ import {
   disintegrateElement,
   isWebGL2Available,
   prefersReducedMotion,
+  prepareDisintegrateFor,
 } from './disintegrate';
 
 /** 粒子库桩的状态：默认 remove() 成功（调 detach、返回已完成的 finished），
- * 快照失败那条测试把 throwOnRemove 打开。 */
+ * 快照失败那条测试把 throwOnRemove 打开；预抓失败那条把 throwOnPrepare 打开。 */
 const mockState = vi.hoisted(() => ({
   throwOnRemove: false,
+  throwOnPrepare: false,
   removeCalls: [] as Array<{ target: unknown; options: { effect?: unknown; detach?: (el: unknown) => void } }>,
+  prepareCalls: [] as Array<unknown>,
 }));
 
 vi.mock('vanilla-disintegrate/snapdom', () => ({
@@ -26,6 +29,11 @@ vi.mock('vanilla-disintegrate/snapdom', () => ({
       options.detach?.(target);
       return { finished: Promise.resolve() };
     }
+    prepare(targets: unknown) {
+      mockState.prepareCalls.push(targets);
+      if (mockState.throwOnPrepare) return Promise.reject(new Error('prepare failed (mock)'));
+      return Promise.resolve();
+    }
   },
   configureParticleContexts: vi.fn(),
   createParticleEffect: vi.fn(() => ({})),
@@ -35,9 +43,17 @@ vi.mock('vanilla-disintegrate/snapdom', () => ({
 afterEach(() => {
   vi.restoreAllMocks();
   mockState.throwOnRemove = false;
+  mockState.throwOnPrepare = false;
   mockState.removeCalls = [];
+  mockState.prepareCalls = [];
   document.body.innerHTML = '';
 });
+
+/** 冲掉微任务队列：prepareDisintegrateFor 是 fire-and-forget，断言前等它跑完。 */
+async function flushMicrotasks() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 /** jsdom 的 matchMedia 桩：默认不减弱动效、不粗指针。 */
 function stubMatchMedia(reducedMotion: boolean, coarse = false) {
@@ -217,6 +233,73 @@ describe('disintegrateElement 提交时序（点删即真删）', () => {
     order.push('resolved');
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['commit', 'resolved']);
+  });
+});
+
+/** 菜单打开时预抓快照（2026-12-20 复查根因）：点确认时 take() 命中
+ * 缓存才不用现抓。同一元素同一尺寸只抓一次，尺寸变了才重抓；
+ * 预抓失败不抛错（点删时现抓兜底）。 */
+describe('prepareDisintegrateFor 菜单打开时预抓快照', () => {
+  it('调库的 prepare()，传该气泡元素', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(1);
+    expect(mockState.prepareCalls[0]).toEqual([el]);
+  });
+
+  it('同一元素同一尺寸只抓一次，尺寸变了才重抓', async () => {
+    stubMatchMedia(false);
+    let size = { width: 200, height: 80 };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          left: 0, right: size.width, top: 0, bottom: size.height,
+          width: size.width, height: size.height, x: 0, y: 0, toJSON: () => ({}),
+        }) as DOMRect,
+    );
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    prepareDisintegrateFor(el);
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(1);
+    size = { width: 220, height: 80 };
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(2);
+  });
+
+  it('空元素/不在文档里/零尺寸不抓，不抛错', async () => {
+    stubMatchMedia(false);
+    stubRect(0, 0);
+    prepareDisintegrateFor(null);
+    prepareDisintegrateFor(undefined);
+    const detached = document.createElement('div');
+    prepareDisintegrateFor(detached);
+    const zero = document.createElement('div');
+    document.body.appendChild(zero);
+    prepareDisintegrateFor(zero);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(0);
+  });
+
+  it('预抓失败不抛错，失败后可重试', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    mockState.throwOnPrepare = true;
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    expect(() => prepareDisintegrateFor(el)).not.toThrow();
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(1);
+    mockState.throwOnPrepare = false;
+    prepareDisintegrateFor(el);
+    await flushMicrotasks();
+    expect(mockState.prepareCalls).toHaveLength(2);
   });
 });
 

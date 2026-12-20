@@ -91,7 +91,7 @@ run_case() {
     grep -Fq 'Returns: { path: string; status: string }[]' "$dir/src/lib/database.types.ts" || ok=0
     grep -Fq 'Args: { new_code: string; nick: string | null }' "$dir/src/lib/database.types.ts" || ok=0
     grep -Fq 'Args: { gname: string; guid: string | null; rnk: string | null }' "$dir/src/lib/database.types.ts" || ok=0
-    grep -Fq 'p_display_name: string | null' "$dir/src/lib/database.types.ts" || ok=0
+    grep -Fq 'p_display_name?: string | null' "$dir/src/lib/database.types.ts" || ok=0
     # Normalization must be idempotent after successful generation only.
     if [ "$code" -eq 0 ]; then
       (cd "$dir" && node scripts/normalize-database-types.mjs src/lib/database.types.ts >/dev/null) || ok=0

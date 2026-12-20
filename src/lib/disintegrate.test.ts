@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DUST_REMOVE,
+  SCATTER_REMOVE,
   disintegrateElement,
   isWebGL2Available,
   prefersReducedMotion,
@@ -22,14 +22,14 @@ vi.mock('vanilla-disintegrate/snapdom', () => ({
     remove(target: unknown, options: { effect?: unknown; detach?: (el: unknown) => void }) {
       mockState.removeCalls.push({ target, options });
       if (mockState.throwOnRemove) throw new Error('snapshot failed (mock)');
-      // 真库在布局释放时调 detach 提交；桩里同步调，等价可观测。
+      // 真库在动画开始（快照抓完、commit/detach）时调提交；桩里同步调，等价可观测。
       options.detach?.(target);
       return { finished: Promise.resolve() };
     }
   },
   configureParticleContexts: vi.fn(),
   createParticleEffect: vi.fn(() => ({})),
-  particlePresets: { dust: {} },
+  particlePresets: { scatter: {} },
 }));
 
 afterEach(() => {
@@ -161,37 +161,69 @@ describe('disintegrateElement 快照失败', () => {
   });
 });
 
-/** 上游 dust 原文：DUST_REMOVE 与 vanilla-disintegrate@1.6.1 的
- * src/presets.ts dust 条目逐字一致（17 个字段）；改了任何一个值，
+/** 上游 scatter 原文：SCATTER_REMOVE 与 vanilla-disintegrate@1.6.1 的
+ * src/presets.ts scatter 条目逐字一致（17 个字段）；改了任何一个值，
  * 这条就失败，逼着抄原文、不许自创数值。 */
-describe('DUST_REMOVE 与上游 dust 预设一致', () => {
+describe('SCATTER_REMOVE 与上游 scatter 预设一致', () => {
   it('17 个字段逐字等于上游原文', () => {
-    expect(DUST_REMOVE).toEqual({
+    expect(SCATTER_REMOVE).toEqual({
       particleSize: 'auto',
       alphaThreshold: 0,
-      curve: 'settle',
-      duration: 850,
-      stagger: 130,
-      horizontalDrift: 70,
-      horizontalTravel: [40, 190],
-      verticalTravel: [-210, -30],
+      curve: 'burst',
+      duration: 1100,
+      stagger: 70,
+      horizontalDrift: 42,
+      horizontalTravel: [-125, 125],
+      verticalTravel: [-105, 36],
       convergence: 0,
-      swirl: 34,
-      endScale: 0.55,
+      swirl: 8,
+      endScale: 0.4,
       rotation: [0, 0],
       release: 'left',
       releaseRandomness: 0.22,
-      fadeStart: 0.3,
+      fadeStart: 0.12,
       waveTurns: 1,
       layoutRelease: 0.6,
     });
   });
 });
 
+/** 点删即真删的时序：onCommit 必须在动画开始（detach）时调，
+ * 早于 disintegrateElement resolve——调用方在回调里立刻删消息，
+ * 绝不能等动画播完才删。 */
+describe('disintegrateElement 提交时序（点删即真删）', () => {
+  function stubWebGL2Available() {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          getExtension: () => ({ loseContext: () => {} }),
+        }) as any,
+    );
+    expect(isWebGL2Available()).toBe(true);
+  }
+
+  it('onCommit 在动画开始时调，早于 disintegrateElement resolve', async () => {
+    stubMatchMedia(false);
+    stubRect(200, 80);
+    stubWebGL2Available();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const order: string[] = [];
+    const onCommit = vi.fn(() => {
+      order.push('commit');
+    });
+    const done = disintegrateElement(el, { onCommit });
+    await done;
+    order.push('resolved');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['commit', 'resolved']);
+  });
+});
+
 /** 手机粗指针不再走 particleSize 6 的大粒子分支：粗指针也调同一个
- * 上游 dust effect（桩里 createParticleEffect 返回的那个对象），
+ * 上游 scatter effect（桩里 createParticleEffect 返回的那个对象），
  * 提交恰好一次。 */
-describe('disintegrateElement 粗指针也走上游细尘', () => {
+describe('disintegrateElement 粗指针也走上游飞散', () => {
   function stubWebGL2Available() {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
       () =>
@@ -212,7 +244,7 @@ describe('disintegrateElement 粗指针也走上游细尘', () => {
     await expect(disintegrateElement(el, { onCommit })).resolves.toBeUndefined();
     expect(mockState.removeCalls).toHaveLength(1);
     // 传了 effect（之前细指针分支根本不传 effect，粗指针分支传的是
-    // particleSize 6 的现拼 effect）；现在两边都是同一个上游 dust effect。
+    // particleSize 6 的现拼 effect）；现在两边都是同一个上游 scatter effect。
     expect(mockState.removeCalls[0].options.effect).toEqual({});
     expect(onCommit).toHaveBeenCalledTimes(1);
   });

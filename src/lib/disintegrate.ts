@@ -1,9 +1,16 @@
 /**
- * Telegram 式删除粒子：Vanilla Disintegrate（dust 预设）+ SnapDOM。
+ * Telegram 式删除粒子：Vanilla Disintegrate（scatter 预设）+ SnapDOM。
  *
  * 三处落点共用同一入口：私信撤回（Chat.tsx）、我的动态删帖（MePosts.tsx）、
- * 我的收藏取消收藏（MeFavorites.tsx）。只换呈现，不改删除逻辑：
- * 动画播完前不真删数据，5 秒撤销窗口与确认流程原样保留。
+ * 我的收藏取消收藏（MeFavorites.tsx）。只换呈现；5 秒撤销窗口与确认流程
+ * 原样保留。
+ *
+ * 时序（Telegram 做法，点删除消息立刻就没了，粒子只是遗影慢慢飞散）：
+ * 点确认的瞬间就真删——onCommit 在动画开始时（库抓完快照、detach 那一刻）
+ * 调用，调用方在回调里立刻把消息从列表拿掉并发出 RPC；粒子用删除前抓的
+ * 快照在原位飞散 1100ms。绝不先播动画、播完才删。
+ * 删帖/取消收藏本来就是 detach 时提交；私信撤回以前是播完再调 RPC，
+ * 现在同样在 onCommit 里真删。
  *
  * 安全网（按优先级）：
  * 1. 元素不存在/不可见/已不在文档里 → 直接提交，不播动画。
@@ -14,7 +21,7 @@
  * 5. 动画收尾超时（2.5s）→ 不再等它，先放行后续流程。
  *
  * 批量：同时跑的动画按 40ms 错开起播（9 条一起删也不一次全爆），
- * WebGL2 上下文池上限 2 个。手机与桌面走同一份上游 dust 细尘，
+ * WebGL2 上下文池上限 2 个。手机与桌面走同一份上游 scatter 飞散，
  * 不再按指针粗细改粒子大小。无声音、无 Tailwind、无新增动画引擎。
  *
  * 体积：粒子库（vanilla-disintegrate + SnapDOM，约 428KB / gzip 146KB）
@@ -28,38 +35,41 @@ import type {
 } from 'vanilla-disintegrate/snapdom';
 
 /**
- * 上游 dust 预设原文照抄（vanilla-disintegrate@1.6.1，MIT）：
- * node_modules/vanilla-disintegrate/dist/particles.js 的 particlePresets.dust，
- * 上游仓库：https://github.com/uvarov-frontend/vanilla-disintegrate
- * （src/presets.ts，dust 条目，17 个字段逐字一致）。
+ * 上游 scatter 预设原文照抄（vanilla-disintegrate@1.6.1，MIT）：
+ * node_modules/vanilla-disintegrate/dist/chunks/presets-*.js 的
+ * particlePresets.scatter，上游仓库：
+ * https://github.com/uvarov-frontend/vanilla-disintegrate
+ * （src/presets.ts，scatter 条目，17 个字段逐字一致）。
+ * scatter：细碎片从左到右依次脱落、往上飘淡出，1100ms，最接近
+ * Telegram 视频里那个删除效果；之前用的 dust 是上升尘。
  *
  * 手机也不再覆盖：particleSize 按上游默认 'auto'（库内自适应取样），
  * renderQuality 不写、走库默认的资源受限 auto 档。之前手机分支把
  * particleSize 强行改成 6 + 收紧渲染预算，粒子变大变稀，蓝色气泡
  * 碎成大块蓝方块往上飘，就是录屏里那个效果。
  */
-export const DUST_REMOVE: ParticleOptions = {
+export const SCATTER_REMOVE: ParticleOptions = {
   particleSize: 'auto',
   alphaThreshold: 0,
-  curve: 'settle',
-  duration: 850,
-  stagger: 130,
-  horizontalDrift: 70,
-  horizontalTravel: [40, 190],
-  verticalTravel: [-210, -30],
+  curve: 'burst',
+  duration: 1100,
+  stagger: 70,
+  horizontalDrift: 42,
+  horizontalTravel: [-125, 125],
+  verticalTravel: [-105, 36],
   convergence: 0,
-  swirl: 34,
-  endScale: 0.55,
+  swirl: 8,
+  endScale: 0.4,
   rotation: [0, 0],
   release: 'left',
   releaseRandomness: 0.22,
-  fadeStart: 0.3,
+  fadeStart: 0.12,
   waveTurns: 1,
   layoutRelease: 0.6,
 };
 
-/** dust 预设标称时长 850ms；任务要求 700–900ms，直接用预设值。 */
-export const DISINTEGRATE_DURATION_MS = 850;
+/** scatter 预设标称时长 1100ms，直接用预设值。 */
+export const DISINTEGRATE_DURATION_MS = 1100;
 /** 动画收尾的安全上限：超过它不再等粒子，直接放行。 */
 const FINISH_TIMEOUT_MS = 2500;
 /** 批量删除的起播错峰（ms / 条），9 条一起删最后一条晚 320ms。 */
@@ -96,7 +106,7 @@ type DisintegratorModule = typeof import('vanilla-disintegrate/snapdom');
 
 let sharedDisintegrator: Disintegrator | null = null;
 let sharedModule: DisintegratorModule | null = null;
-/** 上游 dust 原文建成的一次性 effect：所有指针共用，建一次、复用到底。 */
+/** 上游 scatter 原文建成的一次性 effect：所有指针共用，建一次、复用到底。 */
 let sharedEffect: EffectDefinition | null = null;
 let loadPromise: Promise<Disintegrator | null> | null = null;
 
@@ -108,9 +118,9 @@ async function loadDisintegrator(): Promise<Disintegrator | null> {
       .then((mod) => {
         mod.configureParticleContexts({ maxContexts: 2, maxIdleContexts: 1 });
         sharedModule = mod;
-        sharedEffect = mod.createParticleEffect({ remove: DUST_REMOVE });
+        sharedEffect = mod.createParticleEffect({ remove: SCATTER_REMOVE });
         sharedDisintegrator = new mod.default({
-          preset: 'dust',
+          preset: 'scatter',
           // 无声：不拉音频、不做音频预备。
           sound: false,
           // 列表合拢走调用方现有的 framer-motion layout 动画，库不再做 reflow。
@@ -127,6 +137,13 @@ async function loadDisintegrator(): Promise<Disintegrator | null> {
       });
   }
   return loadPromise;
+}
+
+/** 预热粒子分块：只下载，不播动画。长按打开消息菜单时调一次，
+ * 这样点确认撤回时分块已在手里，detach（真删点）不用等下载，
+ * 消息才能在点确认那一刻就消失。失败不抛错，下次点删再试。 */
+export function prepareDisintegrate(): void {
+  void loadDisintegrator().catch(() => undefined);
 }
 
 /** 是否要求减弱动效：是则跳过粒子，直接提交。 */
@@ -185,17 +202,19 @@ async function fadeOut(element: HTMLElement): Promise<void> {
 
 export interface DisintegrateOptions {
   /**
-   * 库在动画开始时调用的提交回调（例如把条目从 React 列表里拿掉、
-   * 弹出 5 秒撤销 toast）。调用方自己管数据：回调里只动界面，
-   * 真删库仍走原有的撤销窗口到期提交。不传则元素原地不动，
-   * 动画播完由调用方继续（私信撤回走这条：播完再调 RPC）。
+   * 库在动画开始时调用的提交回调：快照已抓完、元素正要从文档里
+   * 拿掉的那一刻。调用方必须在这里立刻真删——把条目从 React 列表里
+   * 拿掉并发出删除请求（私信撤回：调 delete_chat_message RPC）；
+   * 随后播的粒子只是删除前快照的遗影。不传则元素原地不动，
+   * 动画播完调用方要自己处理（旧的撤回流程就是这条，已废弃）。
    */
   onCommit?: () => void;
 }
 
 /**
- * 对 `element` 播一遍 dust 粒子，播完（或降级/失败/超时）后 resolve。
- * 任何情况下都不抛错、不卡住调用方；onCommit 至多调一次。
+ * 对 `element` 播一遍 scatter 粒子，播完（或降级/失败/超时）后 resolve。
+ * onCommit 在动画开始（detach）时调，早于 resolve；任何情况下都不抛错、
+ * 不卡住调用方；onCommit 至多调一次。
  */
 export async function disintegrateElement(
   element: HTMLElement | null | undefined,
@@ -243,7 +262,7 @@ export async function disintegrateElement(
         commitOnce();
         return;
       }
-      // 手机与桌面同一份上游 dust 细尘，不再按指针粗细改参数。
+      // 手机与桌面同一份上游 scatter 飞散，不再按指针粗细改参数。
       const operation = disintegrator.remove(element, {
         effect: sharedEffect,
         detach: commitOnce,

@@ -14,6 +14,7 @@ import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
 import { readCachedUserPreferences } from '../lib/userPreferences';
 import { stripRichText } from '../lib/richText';
+import { type PublicRoom } from '../lib/groupChat';
 import NazmulThemeProvider from '../components/nazmul/NazmulThemeProvider';
 import NazmulSidebar from '../components/nazmul/NazmulSidebar';
 import NazmulTelegram from '../components/nazmul/NazmulTelegram';
@@ -269,6 +270,12 @@ export default function Friends({ embedded = false, activeConversationId = null 
   const [groupName, setGroupName] = useState('');
   const [groupSelectedIds, setGroupSelectedIds] = useState<string[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
+  // 工单 #55 第 10 批 497：发现公开群（list_public_rooms / join_public_room）。
+  const [showPublicRooms, setShowPublicRooms] = useState(false);
+  const [publicRooms, setPublicRooms] = useState<PublicRoom[]>([]);
+  const [publicRoomsLoading, setPublicRoomsLoading] = useState(false);
+  const [publicRoomsError, setPublicRoomsError] = useState('');
+  const [joiningRoomId, setJoiningRoomId] = useState<number | null>(null);
   const [section, setSection] = useState<'private' | 'notifications'>(() =>
     searchParams.get('tab') === 'notifications' ? 'notifications' : 'private',
   );
@@ -747,6 +754,38 @@ export default function Friends({ embedded = false, activeConversationId = null 
     nav('/chat/' + conversationId, { state: { name: cleanName, isGroup: true } });
   }
 
+  // 工单 #55 第 10 批 497：发现公开群。list_public_rooms 只列未解散的
+  // 公开群；加入走 join_public_room（已是成员报 22023，直接进群）。
+  async function openPublicRooms() {
+    setShowPublicRooms(true);
+    setPublicRoomsLoading(true);
+    setPublicRoomsError('');
+    const { data, error } = await supabase.rpc('list_public_rooms');
+    if (error) {
+      setPublicRoomsError('公开群列表暂时无法加载，请稍后重试。');
+      setPublicRooms([]);
+    } else {
+      setPublicRooms((data ?? []) as PublicRoom[]);
+    }
+    setPublicRoomsLoading(false);
+  }
+
+  async function joinPublicRoom(room: PublicRoom) {
+    if (joiningRoomId !== null) return;
+    setJoiningRoomId(room.room_id);
+    setMsg('');
+    const { error } = await supabase.rpc('join_public_room', { p_room_id: room.room_id });
+    if (error && !(error.code === '22023' && /already a member/i.test(error.message ?? ''))) {
+      setMsg('加入群聊失败：' + (error.message ?? '暂时无法加入'));
+      setJoiningRoomId(null);
+      return;
+    }
+    setShowPublicRooms(false);
+    setJoiningRoomId(null);
+    await load();
+    nav('/chat/' + room.room_id, { state: { name: room.group_name, isGroup: true } });
+  }
+
   async function markAllConversationsRead() {
     if (markingAllRead) return;
     const unread = conversations.filter(conversation => Number(conversation.unread_count) > 0);
@@ -1031,6 +1070,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
     { key: 'filter-groups', icon: <ChatInboxIcon name="groups" />, label: '群组', checked: conversationFilter === 'groups', onClick: () => { setSection('private'); setTab('messages'); switchFilter('groups'); } },
     { key: 'discover', icon: <BsPerson />, label: '找人', onClick: () => setTab('discover') },
     { key: 'create-group', icon: <MdGroupAdd />, label: '新建群聊', onClick: () => setShowCreateGroup(true) },
+    { key: 'discover-groups', icon: <MdGroupAdd />, label: '发现公开群', onClick: () => { setSection('private'); setTab('messages'); switchFilter('groups'); void openPublicRooms(); } },
     {
       key: 'unread-only', icon: <MdOutlineMarkEmailUnread />, label: '仅看未读',
       toggle: (
@@ -1055,7 +1095,10 @@ export default function Friends({ embedded = false, activeConversationId = null 
       <strong className="block text-[15px] text-gray-800">{conversationFilter === 'groups' ? '还没有群聊' : conversationFilter === 'unread' ? '没有未读消息' : '还没有聊天记录'}</strong>
       <span className="mt-2 block text-xs leading-relaxed text-gray-500">{conversationFilter === 'groups' ? '创建群聊并邀请好友，就可以在这里开始多人交流。' : conversationFilter === 'unread' ? '新的未读消息会自动出现在这里。' : '和好友开启一次对话，最近消息会自动显示在这里。'}</span>
       {conversationFilter === 'groups'
-        ? <button type="button" className="mt-4 rounded-xl bg-telegramChange px-4 py-2 font-semibold text-white" onClick={() => setShowCreateGroup(true)}>创建群聊</button>
+        ? <div className="mt-4 flex justify-center gap-2">
+            <button type="button" className="rounded-xl bg-telegramChange px-4 py-2 font-semibold text-white" onClick={() => setShowCreateGroup(true)}>创建群聊</button>
+            <button type="button" className="rounded-xl border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-700" onClick={() => void openPublicRooms()}>发现公开群</button>
+          </div>
         : <button type="button" className="mt-4 rounded-xl bg-telegramChange px-4 py-2 font-semibold text-white" onClick={() => { setTab('friends'); switchFilter('all'); }}>选择好友开始聊天</button>}
     </div>
   );
@@ -1072,11 +1115,18 @@ export default function Friends({ embedded = false, activeConversationId = null 
       onOpen: () => nav('/me'),
     },
   };
+  // 工单 #55 第 10 批 497：群聊分组头——“群聊”分区标题 + 新建群聊 + 发现公开群。
   const listHeader = !loading && visibleConversations.length > 0 && conversationFilter === 'groups' ? (
     <div className="px-1 pb-1">
-      <button type="button" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-telegramChange" onClick={() => setShowCreateGroup(true)}>
-        <span aria-hidden="true">＋</span> 新建群聊
-      </button>
+      <div className="px-2 pb-1 text-xs font-semibold text-gray-500">群聊 · {visibleConversations.length} 个</div>
+      <div className="flex gap-2">
+        <button type="button" className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-telegramChange" onClick={() => setShowCreateGroup(true)}>
+          <span aria-hidden="true">＋</span> 新建群聊
+        </button>
+        <button type="button" className="flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-telegramChange" onClick={() => void openPublicRooms()}>
+          发现公开群
+        </button>
+      </div>
     </div>
   ) : undefined;
   const listFooter = (
@@ -1518,6 +1568,39 @@ export default function Friends({ embedded = false, activeConversationId = null 
               <button type="button" className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50" disabled={creatingGroup} onClick={() => setShowCreateGroup(false)}>取消</button>
               <button type="button" className="rounded-full bg-telegramChange px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={creatingGroup || !groupName.trim() || groupSelectedIds.length < 1} onClick={() => void createGroupConversation()}>{creatingGroup ? '正在创建…' : '创建群聊'}</button>
             </footer>
+          </section>
+        </div>
+      )}
+      {showPublicRooms && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => joiningRoomId === null && setShowPublicRooms(false)}>
+          <section className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4" role="dialog" aria-modal="true" aria-labelledby="public-rooms-title" onClick={event => event.stopPropagation()}>
+            <header className="flex items-start justify-between">
+              <div><strong id="public-rooms-title" className="block text-base text-gray-800">发现公开群</strong><span className="mt-0.5 block text-xs text-gray-500">公开群任何已入班成员都可以加入</span></div>
+              <button type="button" className="rounded-full px-2 text-xl text-gray-500" aria-label="关闭" disabled={joiningRoomId !== null} onClick={() => setShowPublicRooms(false)}>×</button>
+            </header>
+            {publicRoomsLoading ? (
+              <p className="py-8 text-center text-sm text-gray-500">正在加载公开群…</p>
+            ) : publicRoomsError ? (
+              <div className="py-8 text-center">
+                <p className="text-sm text-gray-500">{publicRoomsError}</p>
+                <button type="button" className="mt-4 rounded-xl bg-telegramChange px-4 py-2 font-semibold text-white" onClick={() => void openPublicRooms()}>重试</button>
+              </div>
+            ) : publicRooms.length === 0 ? (
+              <p className="py-8 text-center text-sm text-gray-500">暂时没有公开群，可以自己新建一个群聊。</p>
+            ) : (
+              <div className="mt-2 flex flex-col gap-1">
+                {publicRooms.map(room => (
+                  <div key={room.room_id} className="flex items-center gap-3 rounded-xl p-2 hover:bg-gray-100">
+                    <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-[#e3efff] text-base font-bold text-[#245fa6]" aria-hidden="true">群</span>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate text-sm text-gray-800">{room.group_name}</strong>
+                      <small className="block truncate text-xs text-gray-500">{room.member_count} 位成员{room.last_message_at ? ' · ' + formatInboxTime(room.last_message_at, room.created_at) : ''}</small>
+                    </span>
+                    <button type="button" className="flex-none rounded-full bg-telegramChange px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={joiningRoomId !== null} onClick={() => void joinPublicRoom(room)}>{joiningRoomId === room.room_id ? '加入中…' : '加入'}</button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       )}

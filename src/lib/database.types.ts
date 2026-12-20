@@ -3763,6 +3763,19 @@ export type Database = {
           title: string
         }[]
       }
+      admin_list_notifications: {
+        Args: { p_limit?: number; p_offset?: number }
+        Returns: {
+          body: string
+          created_at: string
+          id: number
+          is_read: boolean
+          link: string
+          profile_id: string
+          title: string
+          type: string
+        }[]
+      }
       admin_login_is_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -3858,6 +3871,18 @@ export type Database = {
           p_version_name: string
         }
         Returns: number
+      }
+      admin_purge_board_message: {
+        Args: { p_id: number }
+        Returns: boolean
+      }
+      admin_purge_comment: {
+        Args: { p_id: number }
+        Returns: boolean
+      }
+      admin_purge_post: {
+        Args: { p_id: number }
+        Returns: boolean
       }
       admin_recent_moderation_ops: { Args: { p_limit?: number }; Returns: Json }
       admin_record_manual_backup: {
@@ -3970,6 +3995,10 @@ export type Database = {
       admin_set_comment_hidden: {
         Args: { p_hidden: boolean; p_id: number }
         Returns: undefined
+      }
+      admin_set_notification_read: {
+        Args: { p_id: number }
+        Returns: boolean
       }
       admin_set_post_hidden: {
         Args: { p_hidden: boolean; p_id: number }

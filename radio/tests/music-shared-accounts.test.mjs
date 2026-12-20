@@ -112,6 +112,9 @@ function installMock() {
         Image: 'http://img.example/{size}/a.jpg',
       }] } });
     }
+    if (pn === '/api/kugou/song/url') {
+      return jsonRes({ status: 1, data: { url: 'https://audio.example/kg-full.mp3', bitrate: 320 } });
+    }
     if (pn === '/api/qq/login/qr/key') {
       return jsonRes({ code: 200, data: { unikey: 'qq-key-1' } });
     }
@@ -415,4 +418,195 @@ test('preview uses shared bodian/qq accounts, marks trial, counts usage', async 
     method: 'POST', token: 'user-token', body: { provider: 'spotify', id: 'x' },
   });
   assert.equal(badProvider.status, 400);
+});
+
+test('shared status returns permission fields with defaults; permissions endpoint validates and patches', async () => {
+  installMock();
+  // 未绑定：默认值 allowPreview true / allowDownload false / usageDownload 0
+  let status = await (await req('/api/shared/status', { token: 'admin-token' })).json();
+  assert.ok(status.providers.every(p => p.allowPreview === true && p.allowDownload === false && p.usageDownload === 0));
+
+  // 非管理员 / 未登录被拒
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', token: 'user-token', body: { provider: 'kugou', allowDownload: true },
+  })).status, 403);
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', body: { provider: 'kugou', allowDownload: true },
+  })).status, 401);
+
+  // 绑共享酷狗
+  const { key } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', key },
+  });
+
+  // 非法 provider / 非 boolean / 一项都没给被拒
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'spotify', allowDownload: true },
+  })).status, 400);
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowDownload: 'yes' },
+  })).status, 400);
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou' },
+  })).status, 400);
+
+  // 未绑定平台 404
+  assert.equal((await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'qq', allowDownload: true },
+  })).status, 404);
+
+  // 只改一项，另一项保持；回值与 status 一致
+  const patched = await (await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowDownload: true },
+  })).json();
+  assert.deepEqual(patched, { ok: true, provider: 'kugou', allowPreview: true, allowDownload: true });
+  status = await (await req('/api/shared/status', { token: 'admin-token' })).json();
+  const kugou = status.providers.find(p => p.provider === 'kugou');
+  assert.equal(kugou.allowPreview, true);
+  assert.equal(kugou.allowDownload, true);
+  assert.equal(kugou.usageDownload, 0);
+});
+
+test('providers status exposes sharedAllowPreview/sharedAllowDownload and hides shared when preview off', async () => {
+  installMock();
+  const { key } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', key },
+  });
+
+  let st = await (await req('/api/dl/providers/status', { token: 'user-token' })).json();
+  let kg = st.providers.find(p => p.provider === 'kugou');
+  assert.deepEqual(
+    { sharedAvailable: kg.sharedAvailable, sharedAllowPreview: kg.sharedAllowPreview, sharedAllowDownload: kg.sharedAllowDownload },
+    { sharedAvailable: true, sharedAllowPreview: true, sharedAllowDownload: false },
+  );
+
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowPreview: false, allowDownload: true },
+  });
+  st = await (await req('/api/dl/providers/status', { token: 'user-token' })).json();
+  kg = st.providers.find(p => p.provider === 'kugou');
+  assert.deepEqual(
+    { sharedAvailable: kg.sharedAvailable, sharedAllowPreview: kg.sharedAllowPreview, sharedAllowDownload: kg.sharedAllowDownload },
+    { sharedAvailable: false, sharedAllowPreview: false, sharedAllowDownload: true },
+  );
+});
+
+test('allow_preview=false keeps shared credentials out of search and preview', async () => {
+  const store = installMock();
+  const { key: kgKey } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', key: kgKey },
+  });
+  const { key: bdKey } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian', key: bdKey },
+  });
+
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowPreview: false },
+  });
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian', allowPreview: false },
+  });
+
+  const res = await req('/api/dl/aggregate-search?keywords=' + encodeURIComponent('晴天'), { token: 'user-token' });
+  const data = await res.json();
+  const bySource = Object.fromEntries(data.songs.map(s => [s.source, s]));
+  assert.equal(bySource.kugou.via, 'anon');
+  assert.equal(store.shared.get('kugou').usage_search, 0);
+
+  const preview = await (await req('/api/dl/preview', {
+    method: 'POST', token: 'user-token', body: { provider: 'bodian', id: 'bodian:228908' },
+  })).json();
+  assert.equal(preview.via, 'anon');
+  assert.equal(store.shared.get('bodian').usage_preview, 0);
+});
+
+test('shared download: disabled by default, allowed when switched on, trial refused', async () => {
+  const store = installMock();
+  assert.equal((await req('/api/dl/download', {
+    method: 'POST', body: { provider: 'kugou', id: 'kugou:ABC123' },
+  })).status, 401);
+  assert.equal((await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'spotify', id: 'x' },
+  })).status, 400);
+
+  const { key } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', key },
+  });
+
+  // 默认 allow_download=false：拒
+  const denied = await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'kugou', id: 'kugou:ABC123', hash: 'ABC123' },
+  });
+  assert.equal(denied.status, 403);
+  const deniedBody = await denied.json();
+  assert.equal(deniedBody.ok, false);
+  assert.equal(deniedBody.error, 'SHARED_DOWNLOAD_DISABLED');
+  assert.match(deniedBody.message, /共享下载/);
+
+  // 打开开关：放行（酷狗 mock 回完整版地址、trial=false），记 usage_download
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowDownload: true },
+  });
+  const ok = await (await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'kugou', id: 'kugou:ABC123', hash: 'ABC123' },
+  })).json();
+  assert.equal(ok.ok, true);
+  assert.equal(ok.url, 'https://audio.example/kg-full.mp3');
+  assert.equal(ok.trial, false);
+  assert.equal(ok.via, 'shared');
+  assert.equal(ok.source, 'kugou');
+  assert.equal(store.shared.get('kugou').usage_download, 1);
+
+  // 再关掉：又拒
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'kugou', allowDownload: false },
+  });
+  assert.equal((await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'kugou', id: 'kugou:ABC123', hash: 'ABC123' },
+  })).status, 403);
+
+  // trial=true 拒绝：绑共享波点并打开下载，audio 只给试听片段
+  const { key: bdKey } = await (await req('/api/shared/qr/key', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian' },
+  })).json();
+  await req('/api/shared/qr/check', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian', key: bdKey },
+  });
+  await req('/api/shared/permissions', {
+    method: 'POST', token: 'admin-token', body: { provider: 'bodian', allowDownload: true },
+  });
+  const trial = await (await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'bodian', id: 'bodian:228908' },
+  })).json();
+  assert.equal(trial.ok, false);
+  assert.match(trial.message, /试听/);
+  assert.equal(store.shared.get('bodian').usage_download, undefined);
+});
+
+test('shared download: anonymous cannot download even when upstream would serve a free song', async () => {
+  installMock();
+  // 未绑任何共享账号、也未绑自己账号：上游 mock 会回完整版地址，
+  // 但下载必须有账号凭证，匿名直接 403，不走到取地址那步。
+  const res = await req('/api/dl/download', {
+    method: 'POST', token: 'user-token', body: { provider: 'kugou', id: 'kugou:ABC123', hash: 'ABC123' },
+  });
+  assert.equal(res.status, 403);
+  const body = await res.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.error, 'DOWNLOAD_LOGIN_REQUIRED');
 });

@@ -910,3 +910,45 @@ proprietary programs.  If your program is a subroutine library, you may
 consider it more useful to permit linking proprietary applications with the
 library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
+
+## novuhq/novu — 多渠道通知路由（工单 #55 第 13 批，2026-12-20）
+
+- Repository: https://github.com/novuhq/novu（2026-12-20 实查）
+- License: **MIT（核心）**。仓库根 `LICENSE-MIT` 原文（Copyright (c) 2019 Noti-fire Apps Ltd.）即 MIT 全文，见本节末尾；GitHub API 的 license 字段为 NOASSERTION（仓里另有 `LICENSE-ENTERPRISE` 与 `EE-PACKAGES-LICENSE`，企业包另有许可证，**本批不碰 enterprise 包**）；**清单里记的 MIT（核心）与实查一致**。
+- 直接抄（按用户 2026-12-19 “直接照搬”口径与 2026-12-20 13:21 纠正“不要自己写代码、去抄”）：Novu 是 TypeScript 栈（stateless lib + cloud API），没法原样跑在本站 Supabase 架构上，按原样逐行移植成 SQL + Edge Function，只改必须适配本站的地方（表名、列名、RPC 名、uuid 主键、渠道集合）。
+- Ported verbatim from upstream (main 分支，2026-12-20 实查）：
+  - `packages/stateless/src/lib/template/template.interface.ts` — `ITemplate {id, themeId?, messages: IMessage[]}` → `notification_routes`：一行 = 一个模板里的一个步骤（channel + priority）；`IMessage {subject?, providerId?, channel: ChannelTypeEnum, template, textTemplate?, active?: boolean | fn, validator?}` → 步骤参与分发的条件 = 渠道已启用且成员未关掉该渠道（active 未定义即参与）；`ChannelTypeEnum` EMAIL / SMS / CHAT / PUSH → 本站 in_app / email / wechat / qq（SMS、PUSH 不做，无通道）。
+  - `packages/stateless/src/lib/template/template.store.ts` — `getActiveMessages`：active 为 boolean 时按值取，undefined 时入选，function 时按调用结果取 → 路由解析时先按 priority 取行，再按渠道启用与成员偏好过滤。
+  - `packages/stateless/src/lib/trigger/trigger.engine.ts` — `TriggerEngine.trigger(eventId, data)`：取模板 → 取 active 步骤 → 按序处理每条步骤（providerId 指定 Provider，否则按渠道取 Provider；缺变量保护 → 校验 → pre:send → 按 channelType 分发到 EmailHandler / SmsHandler / ChatHandler → post:send）→ Edge Function `dispatch_notification` 的 dispatch 动作：按路由顺序逐渠道尝试，先成功即停（任务书定的 fallback 语义）；每步尝试都写 `notification_deliveries` 行（对应 pre:send / post:send 的事件记录）。
+  - `packages/stateless/src/lib/provider/provider.store.ts` — `ProviderStore`：addProvider / getProviderById / getProviderByChannel / getProviders → `notification_channels`：一行 = 一个已注册 Provider（channel + config）；未注册（无行或 enabled=false）时上游抛错，本站改为跳过并记 skipped（微信/QQ 依赖外部机器人在线，离线应降级而不是让整次分发失败）。
+  - `packages/stateless/src/lib/provider/provider.interface.ts` — `IProvider {id, channelType}`、`IEmailProvider.sendMessage(IEmailOptions)` → `ISendMessageSuccessResponse {id?, ids?, date?}`、`IChatProvider.sendMessage(IChatOptions)`（`IChatOptions` 含 webhookUrl / content / blocks）、`IEventBody {status, date, externalId?, attempts?, response?}` → Edge Function 里的三个 Provider 与 `notification_deliveries` 的 status / attempt_count / error_code / provider_message_id。
+- Local adaptations（只改必须适配处）：
+  - 渠道集合：wechat / qq 是 CHAT 渠道的两个 Provider（LangBot 路线 / 官方机器人 webhook），in_app 是 Novu 云端 in-app 步骤的本站适配（stateless 库里没有 in-app 枚举）。
+  - 微信/QQ 在仓库与生产库里没有任何现成调用路径：两 Provider 按 `notification_channels.config` 里的 webhook_url 通用 POST，不在代码里写死任何外部地址；未配 webhook 时该渠道跳过（skipped / not_configured），不记失败。
+  - 邮件 Provider 调现有 email-dispatch（Resend，复用其 event_key 幂等与 claim 机制；本批只在白名单里加类别 `multi_channel` 与来源 `dispatch-notification`，其余一字未动）。
+  - 站内信 Provider 直插 notifications 表（与 `admin_send_notification_campaign` 同款插行口径）；路由必须含 in_app（保底渠道，防通知落空）；成员偏好只开关 email / wechat / qq，in_app 不可关。
+  - 默认路由（种子行）：wechat(1) → qq(2) → email(3) → in_app(4)；成员默认偏好 channels {email:false, wechat:false, qq:false}（外部渠道须成员自己打开）；见后端契约 `docs/wo55-big13-notify-contract.md` §5。
+  - 未移植：digest（聚合步骤）、delay（延迟步骤）、模板变量引擎（Handlebars 渲染）、订阅者管理（SubscriberStore）、主题（ThemeStore）、多租户环境、SMS 与 PUSH 渠道；见后端契约 §7。
+- Local implementation: `supabase/migrations/20261220180000_wo55_big13_notify.sql`（表、种子、RPC）、`scripts/test-notify-sql.mjs`（PGlite 回归，7 组全过）、`docs/wo55-big13-notify-contract.md`（后端契约）、`supabase/functions/dispatch-notification/index.ts`（分发 Edge Function）、`supabase/functions/email-dispatch/index.ts`（白名单 +2 项并重部署 v17）。
+
+MIT License
+
+Copyright (c) 2019 Noti-fire Apps Ltd.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

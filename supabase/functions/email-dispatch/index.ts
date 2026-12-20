@@ -13,6 +13,8 @@ const ALLOWED_CATEGORIES = new Set([
   'recruit_notice',
   // wo55-447：定时 / 周期报表邮件。
   'report_digest',
+  // wo55-523：多渠道通知路由（dispatch_notification 的邮件 Provider）。
+  'multi_channel',
 ]);
 const ALLOWED_SOURCES = new Set([
   'admin-bulk-email',
@@ -26,6 +28,8 @@ const ALLOWED_SOURCES = new Set([
   'login-alert',
   // wo55-447：定时 / 周期报表邮件。
   'report-scheduler',
+  // wo55-523：多渠道通知路由（dispatch_notification 的邮件 Provider）。
+  'dispatch-notification',
 ]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

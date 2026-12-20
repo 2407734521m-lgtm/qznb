@@ -23,7 +23,8 @@
     "test:survey-sql": "node scripts/test-survey-sql.mjs",
     "test:group-chat-sql": "node scripts/test-group-chat-sql.mjs",
     "test:points-sql": "node scripts/test-points-sql.mjs",
-    "test:credit-sql": "node scripts/test-credit-sql.mjs"
+    "test:credit-sql": "node scripts/test-credit-sql.mjs",
+    "test:notify-sql": "node scripts/test-notify-sql.mjs"
   },
   "dependencies": {
     "@chatscope/chat-ui-kit-react": "^2.1.1",

@@ -125,6 +125,9 @@ await db.exec(`
 const migration = 'supabase/migrations/20261220130000_wo55_big9_surveys.sql';
 await db.exec(readFileSync(new URL(migration, root), 'utf8'));
 console.log(`PASS ${migration}`);
+const adminListMigration = 'supabase/migrations/20261220140000_wo55_big9_admin_list_surveys.sql';
+await db.exec(readFileSync(new URL(adminListMigration, root), 'utf8'));
+console.log(`PASS ${adminListMigration}`);
 
 async function claimsFor(sub, sessionId) {
   const claims = sub
@@ -285,6 +288,26 @@ assert.equal(row.doc.response_count, 0, 'no responses yet');
 await claimsFor(undefined, undefined);
 await expectCode('select public.list_surveys()', [], '42501', 'anonymous list');
 console.log('PASS list/get hide drafts and require login');
+
+// ---- 管理员列表 admin_list_surveys：含草稿、仅管理员、绝无提交人身份 ----
+await claimsFor(undefined, undefined);
+await expectCode('select public.admin_list_surveys()', [], '42501', 'anonymous admin list');
+await claimsFor(memberId, memberSession);
+await expectCode('select public.admin_list_surveys()', [], '42501', 'member admin list');
+await claimsFor(superAdminId, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+await expectCode('select public.admin_list_surveys()', [], '42501', 'super_admin without PIN verification');
+await claimsFor(adminId, adminSession);
+row = await call('select public.admin_list_surveys() as doc');
+const adminListed = row.doc.surveys;
+assert.ok(adminListed.some((x) => x.id === draftId), 'draft survey visible to admin');
+assert.ok(adminListed.some((x) => x.id === surveyId), 'open survey visible to admin');
+assert.equal(adminListed[0].status, 'draft', 'drafts sort first for admins');
+const draftRow = adminListed.find((x) => x.id === draftId);
+assert.equal(draftRow.created_by, adminId, 'created_by returned for draft');
+assert.equal(draftRow.response_count, 0, 'draft has no responses yet');
+assert.ok(!JSON.stringify(row.doc).includes('member_id'), 'admin list never exposes member_id');
+assert.ok(!JSON.stringify(row.doc).includes('dedup_key'), 'admin list never exposes dedup_key');
+console.log('PASS admin_list_surveys: drafts included, admin-only, no submitter identity');
 
 // ---- 提交：成功、重复拒绝、答案校验 --------------------------------------------
 await claimsFor(memberId, memberSession);

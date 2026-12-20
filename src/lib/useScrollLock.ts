@@ -6,7 +6,7 @@ import { useEffect } from 'react';
  * 根因（2026-12-12 用户真机反馈：后台菜单栏、位置征集弹窗等打开后，
  * 后面页面还跟着滑）：
  * - 大多数弹窗根本没锁滚动；
- * - 少数锁了的（AdminWorkspace、OptionSheet、Chat 图片预览）只写
+ * - 少数锁了的（OptionSheet、Chat 图片预览）只写
  *   `document.body.style.overflow = 'hidden'`，但 styles.css:4 规定了
  *   `html,body{overflow-x:hidden}`：html 的 overflow 非 visible 时，
  *   视口滚动改由 html 接管，body 的 overflow 再也锁不住纵向滚动

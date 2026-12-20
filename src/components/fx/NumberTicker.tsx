@@ -8,7 +8,6 @@ import './fx.css';
  * Copyright (c) Magic UI. 许可全文见 THIRD_PARTY_NOTICES.md。
  *
  * 减弱动效：prefers-reduced-motion 时不滚动，直接显示终值。
- * 管理后台的 AdminNumberTicker 只是这层薄壳（见 ../admin/AdminNumberTicker.tsx），
  * 不要再另写一份滚动逻辑。
  */
 interface NumberTickerProps extends ComponentPropsWithoutRef<'span'> {

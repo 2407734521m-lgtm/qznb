@@ -88,7 +88,6 @@ const MeGeneral = lazyWithRetry(() => import('./pages/MeGeneral'));
 const MeNotifySettings = lazyWithRetry(() => import('./pages/MeNotifySettings'));
 const MeGrowth = lazyWithRetry(() => import('./pages/MeGrowth'));
 import ErrorBoundary from './components/ErrorBoundary';
-const AdminLogin = lazyWithRetry(() => import('./pages/AdminLogin'));
 const Board = lazyWithRetry(() => import('./pages/Board'));
 const Jobs = lazyWithRetry(() => import('./pages/Jobs'));
 const JobDetail = lazyWithRetry(() => import('./pages/JobDetail'));
@@ -217,13 +216,6 @@ function ScrollToTopOnPush({ pathname }: { pathname: string }) {
   return null;
 }
 
-// /admin 路由守卫：已是管理员直接进后台，否则显示独立的管理员登录页
-function AdminRoute() {
-  // 后台只在 admin.qianzhi.pw 上打开；主站的 /admin 直接回首页（用户 2026-11-07 定）。
-  return <Navigate to="/" replace />;
-}
-
-
 // 密码重置：从重置邮件点链接回来（URL 带 code），在这里设置新密码
 function ResetPassword({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
@@ -320,7 +312,7 @@ function MaintenanceLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
       const token = searchParams.get('token') || '';
       if (!token) { if (!cancelled) setStatus('invalid'); return; }
       const rpcName = mode === 'confirm' ? 'public_confirm_maintenance_subscription' : 'public_unsubscribe_maintenance';
-      // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any（见 AdminGuestAccess）。
+      // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any。
       const { data, error } = await supabase.rpc(rpcName as any, { p_token: token });
       if (cancelled) return;
       if (error) { setStatus('invalid'); return; }
@@ -367,7 +359,7 @@ function RevokeSessionsPage() {
   async function revoke() {
     if (!token || status === 'busy') return;
     setStatus('busy'); setServerMsg('');
-    // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any（见 AdminGuestAccess）。
+    // 新 RPC 尚未进生成的 database.types.ts，仓内同类调用一律用 as any。
     const { data, error } = await supabase.rpc('public_revoke_sessions_with_token' as any, { p_token: token });
     if (error) { setStatus('invalid'); return; }
     const payload = data && typeof data === 'object' && !Array.isArray(data)
@@ -711,7 +703,6 @@ function Shell() {
     return () => window.removeEventListener('qznb-settings-changed', syncMotion);
   }, []);
   const isAdmin = role === 'admin' || role === 'super_admin';
-  const isAdminPage = loc.pathname === '/admin';
   // 招聘页对外公开：未登录游客也能打开 /jobs 看职位、应聘、查进度。
   const isJobsPage = loc.pathname === '/jobs' || loc.pathname.startsWith('/jobs/');
   const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
@@ -1272,7 +1263,7 @@ function Shell() {
   // 登录弹窗公告：按后台设置的次数弹出（1/2/3次或每次）
   const [loginPop, setLoginPop] = useState<any>(null);
   useEffect(() => {
-    if (!session || loc.pathname === '/admin') { setLoginPop(null); return; }
+    if (!session) { setLoginPop(null); return; }
     let alive = true;
     (async () => {
       try {
@@ -1730,7 +1721,6 @@ function Shell() {
   if (isMaintenanceLinkPage) return <MaintenanceLinkPage mode={loc.pathname === '/maintenance/unsubscribe' ? 'unsubscribe' : 'confirm'} />;
   // wo55-418/420：一键下线落地页，放在所有登录分支与维护 early return 之前。
   if (isRevokeSessionsPage) return <RevokeSessionsPage />;
-  if (!session && isAdminPage) return (<><div className="glow" /><div style={{ position: 'fixed', inset: 0, background: '#fff' }} /><div style={{ position: 'relative' }}><AdminLogin /></div></>);
   // 招聘公开页：未登录（包括游客模式）直接渲染招聘路由，不经过登录页。
   // 维护模式下仍显示维护页，与登录分支口径一致。
   if (!session && isJobsPage) {
@@ -1805,8 +1795,8 @@ function Shell() {
     if (siteConfig?.close_login_entry === 'true') return <><LoginClosedScreen onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
     return <><div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
   }
-  // 维护模式：后台开关开着时，主站所有人只显示维护页（管理后台页本身不受影响）。
-  if (siteConfig?.maintenance === 'true' && !isAdminPage && !maintenanceAccess) {
+  // 维护模式：后台开关开着时，主站所有人只显示维护页。
+  if (siteConfig?.maintenance === 'true' && !maintenanceAccess) {
     return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={!!session} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
   }
 
@@ -1881,19 +1871,11 @@ function Shell() {
           <AppAnnouncementDialog announcement={appAnnouncements[0]} onDismiss={id => void dismissAppAnnouncement(id)} />
         </Suspense>
       )}
-      {session && !isAdminPage && (
+      {session && (
         <Suspense fallback={null}>
           <BroadcastPopup uid={session.user.id} />
         </Suspense>
       )}
-      {isAdminPage ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', position: 'sticky', top: 0, zIndex: 40, background: 'rgba(255,255,255,.92)', backdropFilter: 'blur(12px)', borderBottom: '1px solid #e8eaf0' }}>
-          <b style={{ fontSize: 15 }}>管理后台</b>
-          <span style={{ flex: 1 }} />
-          <NavLink to="/home" style={{ fontSize: 13, color: '#303642', textDecoration: 'none' }}>← 回站点</NavLink>
-          <button className="mini ghost" onClick={logout}>退出</button>
-        </div>
-      ) : null}
       {/* 审计第 4 批：桌面顶栏玻璃已整体撤掉——.qz-ios26-topnav-glass 在桌面与手机
           两个媒体查询里都是 display:none，里面的 LiquidGlass WebGL 实例却一直在
           首屏初始化。链接与 Dock 完全重复，搜索入口已移到首页搜索条
@@ -1970,7 +1952,6 @@ function Shell() {
               <Route path="/wishes" element={<Wishes />} />
               <Route path="/events" element={<Events />} />
               <Route path="/hot" element={<HotSnippets />} />
-              <Route path="/admin" element={<ErrorBoundary><AdminRoute /></ErrorBoundary>} />
               <Route path="*" element={<Navigate to="/home" replace />} />
             </Routes>
             </Suspense>
@@ -1978,7 +1959,7 @@ function Shell() {
         </AnimatePresence>
       </div>
 
-      {!isAdminPage && !isChatPage && !isImmersivePage && !keyboardOpen && (
+      {!isChatPage && !isImmersivePage && !keyboardOpen && (
         <div
           className={`qz-ios26-dock-host dock-side-${dockSide}`}
           onPointerDown={preloadDockTabFromEvent}
@@ -2010,7 +1991,7 @@ function Shell() {
           <GlobalSearch open={searchOpen} initialQuery={searchInitialQuery} onClose={() => setSearchOpen(false)} />
         </Suspense>
       )}
-      {gpsOffer && !isAdminPage && session && (
+      {gpsOffer && session && (
         <div role="dialog" aria-modal="true" aria-labelledby="gps-consent-title" onClick={closeGpsOffer} style={{
           position: 'fixed', inset: 0, zIndex: 700,
           background: 'radial-gradient(ellipse at 16% 12%, rgba(82,107,140,.10), transparent 44%), rgba(246,247,249,.56)',

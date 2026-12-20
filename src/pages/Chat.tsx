@@ -52,7 +52,7 @@ import { findNextChatMediaMessageId } from '../lib/chatPlayback';
 import { formatVoiceDuration, getVoiceCancelProgress, MAX_VOICE_RECORDING_SECONDS, resolveVoiceRecordingFormat } from '../lib/chatVoiceRecording';
 import { parseChatDateOnlyLabel } from '../lib/chatDateSeparator';
 import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentation';
-import { disintegrateElement, prepareDisintegrate } from '../lib/disintegrate';
+import { disintegrateElement, prepareDisintegrate, prepareDisintegrateFor } from '../lib/disintegrate';
 import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
 import './Chat.polish.core.css';
 import './Chat.polish.bubbles.css';
@@ -1946,9 +1946,12 @@ function ChatInner() {
   }
 
   function openMessageActions(messageId: number, element?: HTMLElement) {
-    // 菜单打开就预热粒子分块：用户随后点撤回确认时分块已在手里，
-    // 真删点（detach）不用等下载，消息才能在点确认那一刻就消失。
+    // 菜单打开就预热粒子分块 + 预抓该气泡的快照：用户随后点撤回确认时
+    // 分块和快照都已在手里，detach（真删点）不用等下载和现抓（现抓实测
+    // 约 1 秒，是上轮“点确认后气泡 1 秒不动”的根因），消息才能在点
+    // 确认那一刻就消失。尺寸变了（旋转/键盘）会重算坐标并重抓。
     prepareDisintegrate();
+    prepareDisintegrateFor(element);
     const rect = element?.getBoundingClientRect();
     if (rect) {
       const viewportWidth = window.innerWidth;
@@ -3102,27 +3105,36 @@ function ChatInner() {
     const inGroup = isGroupRef.current;
     const ok = await confirmDialog(inGroup ? '确定撤回这条群消息吗？撤回后群成员都无法再查看原内容。' : '确定撤回这条消息吗？撤回后对话双方都无法再查看原内容。', { confirmText: '确认撤回', danger: true });
     if (!ok) return;
-    // 点确认即真删：onCommit 在动画开始（库抓完快照、detach）那一刻调，
-    // 消息立刻从列表拿掉、RPC 同一刻发出；粒子只是删除前快照的遗影，
-    // 在原位慢慢飞散 1100ms。绝不等动画播完才删。
+    // 点确认即真删（2026-12-20 云浏览器实测复查：上轮只靠 onCommit 不够——
+    // 库的 detach 在动画开始时调没错，但“动画开始”在现抓快照之后，现抓
+    // 实测约 1 秒，点确认后气泡像素 1 秒纹丝不动。所以这里分三步走，
+    // 一步都不等快照和动画：
+    // 1) 点确认瞬间行先隐身（视觉上消息立刻没了），RPC 同一刻发出；
+    // 2) detach 时把消息从列表拿掉，粒子用删除前抓的快照在原位飞散 1100ms；
+    // 3) 动画播完再结算 RPC：失败把原消息插回原位并报错，成功拉回占位。
+    // 占位必须等动画播完才拉回：早拉的话实时 UPDATE 会先把占位并进
+    // 隐身的行里，detach 再把它拿掉，占位就再也回不来了。
     // RPC 失败时把原消息插回原位，只报失败，不丢消息。
     const original = msgsRef.current.find(item => item.id === messageId);
-    const bubble = document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
-    const commitWithdraw = () => {
-      removeMessageById(messageId);
-      const recall = inGroup
-        ? supabase.rpc('recall_room_message', { p_message_id: messageId })
-        : supabase.rpc('delete_chat_message', { p_message_id: messageId });
-      void recall.then(({ error: deleteError }) => {
-        if (deleteError) {
-          if (original) mergeMessages([original]);
-          setError('撤回失败：' + deleteError.message);
-          return;
-        }
-        void refreshMessageById(messageId);
-      });
-    };
-    await disintegrateElement(bubble, { onCommit: commitWithdraw });
+    const bubble = findBubbleEl(messageId)
+      ?? document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
+    const rowEl = findMessageEl(messageId);
+    if (rowEl) rowEl.style.opacity = '0';
+    const recall = inGroup
+      ? supabase.rpc('recall_room_message', { p_message_id: messageId })
+      : supabase.rpc('delete_chat_message', { p_message_id: messageId });
+    const recallError = recall.then(
+      ({ error }) => error ?? null,
+      (caught: unknown) => (caught instanceof Error ? caught : new Error(String(caught))),
+    );
+    await disintegrateElement(bubble, { onCommit: () => removeMessageById(messageId) });
+    const deleteError = await recallError;
+    if (deleteError) {
+      if (original) mergeMessages([original]);
+      setError('撤回失败：' + deleteError.message);
+      return;
+    }
+    await refreshMessageById(messageId);
   }
 
   async function copyMessage(message: ChatMessage) {

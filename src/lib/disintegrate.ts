@@ -6,11 +6,19 @@
  * 原样保留。
  *
  * 时序（Telegram 做法，点删除消息立刻就没了，粒子只是遗影慢慢飞散）：
- * 点确认的瞬间就真删——onCommit 在动画开始时（库抓完快照、detach 那一刻）
- * 调用，调用方在回调里立刻把消息从列表拿掉并发出 RPC；粒子用删除前抓的
- * 快照在原位飞散 1100ms。绝不先播动画、播完才删。
+ * 点确认的瞬间就真删——调用方在点确认时立刻把行隐身、发出 RPC，
+ * onCommit（detach）时把消息从列表拿掉；粒子用删除前抓的快照在原位
+ * 飞散 1100ms。绝不先播动画、播完才删。
  * 删帖/取消收藏本来就是 detach 时提交；私信撤回以前是播完再调 RPC，
  * 现在同样在 onCommit 里真删。
+ *
+ * 注意（2026-12-20 云浏览器实测复查出的根因）：库的 detach 确实在
+ * 动画开始时调，但“动画开始”本身在现抓快照之后——remove() 内部先
+ * await preparation.take()（SnapDOM 现抓，实测约 1 秒）才到 commit/
+ * detach。所以只靠 onCommit 不够：快照必须在菜单打开时预抓
+ * （prepareDisintegrateFor），点确认时行还要先隐身兜底；否则点确认
+ * 后约 1 秒内气泡像素纹丝不动，消息根本没“立刻消失”。
+ * prepareDisintegrate() 只预下载 JS 分块，不抓快照，别再把它当预抓。
  *
  * 安全网（按优先级）：
  * 1. 元素不存在/不可见/已不在文档里 → 直接提交，不播动画。
@@ -144,6 +152,49 @@ async function loadDisintegrator(): Promise<Disintegrator | null> {
  * 消息才能在点确认那一刻就消失。失败不抛错，下次点删再试。 */
 export function prepareDisintegrate(): void {
   void loadDisintegrator().catch(() => undefined);
+}
+
+/** 已预抓完快照的元素（按最后一次抓取时的尺寸记）：再点删时库的
+ * take() 直接用缓存快照，不用现抓。 */
+const preparedSnapshots = new WeakMap<HTMLElement, { width: number; height: number }>();
+/** 正在预抓的元素：同一尺寸抓一次，抓完才记进 preparedSnapshots。 */
+const preparingSnapshots = new WeakMap<HTMLElement, { width: number; height: number }>();
+
+function snapshotSizeMatches(
+  entry: { width: number; height: number } | undefined,
+  rect: { width: number; height: number },
+): boolean {
+  return (
+    entry !== undefined &&
+    Math.abs(entry.width - rect.width) < 0.5 &&
+    Math.abs(entry.height - rect.height) < 0.5
+  );
+}
+
+/** 菜单打开时预抓该气泡的快照：调库的 prepare()，后台抓、不阻塞。
+ * 点确认时 take() 命中缓存快照，detach 几毫秒内到，消息立刻消失。
+ * 同一元素同一尺寸只抓一次；尺寸变了（旋转/键盘）才重抓。
+ * 预抓失败不抛错：点删时现抓兜底，行隐身仍保证立刻消失。 */
+export function prepareDisintegrateFor(element: HTMLElement | null | undefined): void {
+  if (!element || !element.isConnected) return;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const size = { width: rect.width, height: rect.height };
+  if (snapshotSizeMatches(preparedSnapshots.get(element), rect)) return;
+  if (snapshotSizeMatches(preparingSnapshots.get(element), rect)) return;
+  preparingSnapshots.set(element, size);
+  void loadDisintegrator()
+    .then((disintegrator) => {
+      if (!disintegrator) return undefined;
+      return disintegrator.prepare([element]);
+    })
+    .then(() => {
+      preparingSnapshots.delete(element);
+      preparedSnapshots.set(element, size);
+    })
+    .catch(() => {
+      preparingSnapshots.delete(element);
+    });
 }
 
 /** 是否要求减弱动效：是则跳过粒子，直接提交。 */

@@ -1014,7 +1014,7 @@
     <p class="sub">登录本站即可搜歌试听，歌曲后标来源；扫码登录网易云后，还能读自己的歌单、下载完整版 MP3。</p>
     <details class="guide">
       <summary>使用说明与下载规则 <span aria-hidden="true">⌄</span></summary>
-      <div class="guide-copy">本页面仅供本站注册成员使用。登录本站账号即可搜歌、试听，不用先扫码；歌曲名后会标来源（网易云 / 酷狗 / QQ音乐 / 汽水 / 波点），没绑自己的账号时用共享账号或匿名搜歌试听。在「我的音乐账号」里可逐个绑定五平台账号；自己的网易云歌单要扫码登录网易云后才能读。下载只下网易云完整版的免费地址：付费、VIP 或只有试听片段的歌下不了，会显示“下不了”；其他来源暂时只能试听，下载请选网易云完整版。</div>
+      <div class="guide-copy">本页面仅供本站注册成员使用。登录本站账号即可搜歌、试听，不用先扫码；歌曲名后会标来源（网易云 / 酷狗 / QQ音乐 / 汽水 / 波点），没绑自己的账号时用共享账号或匿名搜歌试听。在「我的音乐账号」里可逐个绑定五平台账号；自己的网易云歌单要扫码登录网易云后才能读。下载只下完整版的免费地址：付费、VIP 或只有试听片段的歌下不了，会显示“下不了”。没绑自己账号时，管理员开了该平台的“允许他人下载”才能用共享账号下载，否则只能试听；批量下载仍只下网易云完整版。</div>
     </details>
   </header>
   <div class="songguo-mosaic" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -1833,9 +1833,10 @@
       : tracks.find(function (item) { return String(item.id) === String(trackOrId); });
     if (!t) return;
     var id = String(t.id);
-    if (isNonNeteaseTrack(t)) { setTrackStatus(id, '这个来源暂时只能试听，下载请选网易云完整版。'); return; }
     if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
-    if (!loggedIn) { setTrackStatus(id, '下载网易云完整版要先扫码登录网易云（上方登录卡）。'); return; }
+    // 非自有网易云路径不走“MP3 + 歌词”弹窗（歌词只限网易云自有登录），
+    // 直接进 downloadTrack，由它调共享下载接口。
+    if (isNonNeteaseTrack(t) || !loggedIn) { addDownloadTask(t); downloadTrack(t, btn, false); return; }
     pendingDownload = { track:t, button:btn };
     $('downloadOptionsName').textContent = t.name || '未知歌曲';
     $('downloadOptionsMeta').textContent = [t.artist, t.album].filter(Boolean).join(' · ') || '未知歌手';
@@ -2583,14 +2584,67 @@
       .catch(function () { if (siteAuthLost) return; $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
   }
 
+  // ---- 共享下载：走服务端 /api/dl/download ----
+  // 自己绑定的账号不受共享开关影响（服务端解析时自己绑定优先）；共享下载
+  // 由管理员在后台的 allow_download 开关控制，关着时服务端回 403。
+  // 歌词仍只限网易云自有登录路径，这里不请求歌词、不走 fetchLyrics。
+  function downloadViaShared(t, btn) {
+    var id = String(t.id);
+    btn.disabled = true;
+    setTrackStatus(id, '正在确认这首能不能下…');
+    postJson('/download', {
+      provider: t.source || '', id: t.id,
+      hash: t.hash || '', songmid: t.songmid || '',
+      mediaId: t.mediaId || '', freeSign: t.freeSign || '',
+    })
+      .then(function (res) {
+        var d = res.d || {};
+        if (!res.ok || !d.ok || !d.url || d.trial === true) {
+          var reason = d.message || (res.status === 403 ? '管理员已关闭该平台的共享下载' : '没有返回这首歌的完整版地址');
+          setTrackStatus(id, '下不了：' + reason);
+          logDownload(t, 'unavailable', null, reason);
+          btn.disabled = false;
+          return;
+        }
+        var fname = fileName(t);
+        if (inApp) {
+          setTrackStatus(id, '请选择保存位置…');
+          try {
+            window.MusicDL.download(d.url, fname, String(t.id), t.name || '', t.artist || '');
+          } catch (e) {
+            setTrackStatus(id, '下载失败：' + (e && e.message || '未知错误'));
+            logDownload(t, 'failed', null, String(e && e.message || e));
+          }
+          btn.disabled = false;
+          return;
+        }
+        setTrackStatus(id, '正在下载到浏览器默认文件夹…');
+        var a = document.createElement('a');
+        a.href = d.url;
+        a.download = fname;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        logDownload(t, 'success', null, '');
+        setTrackStatus(id, '已开始下载 ✓（浏览器默认文件夹）');
+        btn.disabled = false;
+      })
+      .catch(function (e) {
+        setTrackStatus(id, '确认失败：' + (e && e.message || '网络错误'));
+        logDownload(t, 'failed', null, String(e && e.message || e));
+        btn.disabled = false;
+      });
+  }
+
   function downloadTrack(trackOrId, btn, includeLyrics) {
     var t = (trackOrId && typeof trackOrId === 'object') ? trackOrId
       : tracks.find(function (x) { return String(x.id) === String(trackOrId); });
     if (!t) return;
     var id = String(t.id);
-    if (isNonNeteaseTrack(t)) { setTrackStatus(id, '这个来源暂时只能试听，下载请选网易云完整版。'); return; }
     if (!siteSession) { setTrackStatus(id, '请先登录本站账号。'); return; }
-    if (!loggedIn) { setTrackStatus(id, '下载网易云完整版要先扫码登录网易云（上方登录卡）。'); return; }
+    // 自有登录路径（网易云 + 已扫码登录）一字不动；其余一律走共享下载接口。
+    if (isNonNeteaseTrack(t) || !loggedIn) { downloadViaShared(t, btn); return; }
     var row = btn && btn.closest ? btn.closest('.track') : null;
     var lyricsBtn = row ? row.querySelector('[data-lyrics-save]') : null;
     if (lyricsBtn) {

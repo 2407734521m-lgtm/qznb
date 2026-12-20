@@ -1176,7 +1176,7 @@ async function dbWrite(env, method, pathAndQuery, body, prefer) {
   if (!res.ok) throw new Error('db write failed');
 }
 
-const SHARED_SELECT = 'provider,nickname,avatar_url,account_id,credential_ciphertext,credential_iv,key_version,enabled,usage_search,usage_preview,bound_by,bound_at,last_used_at,updated_at';
+const SHARED_SELECT = 'provider,nickname,avatar_url,account_id,credential_ciphertext,credential_iv,key_version,enabled,allow_preview,allow_download,usage_search,usage_preview,usage_download,bound_by,bound_at,last_used_at,updated_at';
 const OWN_SELECT = 'site_user_id,provider,nickname,avatar_url,account_id,credential_ciphertext,credential_iv,key_version,bound_at,updated_at';
 
 async function fetchSharedRows(env) {
@@ -1518,15 +1518,19 @@ async function handleShared(request, url, env) {
             return {
               provider, label: SOURCE_LABELS[provider], bound: false,
               nickname: null, avatar: null, accountId: null, enabled: false,
-              usageSearch: 0, usagePreview: 0, boundAt: null, lastUsedAt: null,
+              allowPreview: true, allowDownload: false,
+              usageSearch: 0, usagePreview: 0, usageDownload: 0, boundAt: null, lastUsedAt: null,
             };
           }
           return {
             provider, label: SOURCE_LABELS[provider], bound: true,
             nickname: row.nickname || '', avatar: row.avatar_url || '',
             accountId: row.account_id || '', enabled: row.enabled !== false,
+            allowPreview: row.allow_preview !== false,
+            allowDownload: row.allow_download === true,
             usageSearch: Number(row.usage_search) || 0,
             usagePreview: Number(row.usage_preview) || 0,
+            usageDownload: Number(row.usage_download) || 0,
             boundAt: row.bound_at || null, lastUsedAt: row.last_used_at || null,
           };
         }),
@@ -1534,7 +1538,7 @@ async function handleShared(request, url, env) {
     }
 
     if (pn === '/api/shared/qr/key' || pn === '/api/shared/qr/create' || pn === '/api/shared/qr/check'
-      || pn === '/api/shared/toggle' || pn === '/api/shared/unlink') {
+      || pn === '/api/shared/toggle' || pn === '/api/shared/permissions' || pn === '/api/shared/unlink') {
       if (request.method !== 'POST') return respond(providerError('请求方式不对。', 405));
       const body = await readRequestBody(request);
       const provider = String(body.provider || '');
@@ -1574,6 +1578,25 @@ async function handleShared(request, url, env) {
           { enabled: body.enabled });
         return respond(json({ ok: true, provider, enabled: body.enabled }));
       }
+      if (pn === '/api/shared/permissions') {
+        const hasPreview = typeof body.allowPreview === 'boolean';
+        const hasDownload = typeof body.allowDownload === 'boolean';
+        if (!hasPreview && !hasDownload) {
+          return respond(providerError('allowPreview 或 allowDownload 必须是 true 或 false。', 400));
+        }
+        const rows = await fetchSharedRows(env);
+        if (!rows || !rows[provider]) return respond(providerError('这个平台还没绑定共享账号。', 404));
+        const row = rows[provider];
+        const patch = {};
+        if (hasPreview) patch.allow_preview = body.allowPreview;
+        if (hasDownload) patch.allow_download = body.allowDownload;
+        await dbWrite(env, 'PATCH', 'music_shared_accounts?provider=eq.' + encodeURIComponent(provider), patch);
+        return respond(json({
+          ok: true, provider,
+          allowPreview: hasPreview ? body.allowPreview : row.allow_preview !== false,
+          allowDownload: hasDownload ? body.allowDownload : row.allow_download === true,
+        }));
+      }
       // unlink
       const rows = await fetchSharedRows(env);
       const row = rows && rows[provider];
@@ -1609,19 +1632,22 @@ async function handleOwnProviders(site, request, env, pn) {
       return respond(json({
         providers: MUSIC_PROVIDERS.map(provider => {
           const sharedRow = shared[provider];
-          const sharedAvailable = !!(sharedRow && sharedRow.enabled !== false);
+          const sharedAvailable = !!(sharedRow && sharedRow.enabled !== false
+            && sharedRow.allow_preview !== false);
+          const sharedAllowPreview = !!(sharedRow && sharedRow.allow_preview !== false);
+          const sharedAllowDownload = !!(sharedRow && sharedRow.allow_download === true);
           if (provider === 'netease') {
             return {
               provider, label: SOURCE_LABELS[provider],
               bound: !!neteaseRow, nickname: neteaseRow ? (neteaseRow.nickname || '') : '',
-              sharedAvailable,
+              sharedAvailable, sharedAllowPreview, sharedAllowDownload,
             };
           }
           const row = own[provider];
           return {
             provider, label: SOURCE_LABELS[provider],
             bound: !!row, nickname: row ? (row.nickname || '') : '',
-            sharedAvailable,
+            sharedAvailable, sharedAllowPreview, sharedAllowDownload,
           };
         }),
       }));
@@ -1684,9 +1710,12 @@ async function handleOwnProviders(site, request, env, pn) {
   return respond(providerError('接口不存在。', 404, 'NOT_FOUND'));
 }
 
-// ---- 凭证解析：自己绑定优先，其次共享（enabled），最后匿名 ----
+// ---- 凭证解析：自己绑定优先，其次共享（enabled + 试听/下载开关），最后匿名 ----
+// purpose='preview'：共享兜底要求 allow_preview!==false（搜歌/试听共用）；
+// purpose='download'：共享兜底要求 allow_download!==false。自己绑定的凭证
+// 永远不受这两个开关影响。
 
-async function resolveProviderCredentials(site, request, env) {
+async function resolveProviderCredentials(site, request, env, purpose = 'preview') {
   let own = {};
   let shared = {};
   try { own = (await fetchOwnRows(env, site.id)) || {}; } catch (_) {}
@@ -1714,7 +1743,10 @@ async function resolveProviderCredentials(site, request, env) {
         site.id + ':' + provider, env);
       if (credential) resolved = { credential, via: 'own' };
     }
-    if (!resolved && shared[provider] && shared[provider].enabled !== false) {
+    if (!resolved && shared[provider] && shared[provider].enabled !== false
+      && (purpose === 'download'
+        ? shared[provider].allow_download !== false
+        : shared[provider].allow_preview !== false)) {
       const credential = await decryptWithAad(
         shared[provider].credential_ciphertext, shared[provider].credential_iv,
         'shared:' + provider, env);
@@ -1853,7 +1885,7 @@ async function searchProvider(provider, keywords, credential) {
 
 // 五平台聚合搜歌：每平台自己绑定优先、其次共享账号、都没有匿名尝试。
 async function handleAggregateSearch(keywords, site, request, env) {
-  const credentials = await resolveProviderCredentials(site, request, env);
+  const credentials = await resolveProviderCredentials(site, request, env, 'preview');
   const perProvider = await Promise.all(MUSIC_PROVIDERS.map(async provider => {
     const { credential, via, sharedRow } = credentials[provider];
     try {
@@ -1970,7 +2002,7 @@ async function handlePreview(site, request, env) {
   if (!id || id.length > 200) {
     return respond(json({ ok: false, message: '缺少歌曲编号。' }, 400));
   }
-  const credentials = await resolveProviderCredentials(site, request, env);
+  const credentials = await resolveProviderCredentials(site, request, env, 'preview');
   const { credential, via, sharedRow } = credentials[provider];
   let preview = null;
   try {
@@ -1989,6 +2021,74 @@ async function handlePreview(site, request, env) {
   }
   return respond(json({
     ok: true, url: preview.url, trial: !!preview.trial,
+    quality: preview.quality || '', source: provider, via,
+  }));
+}
+
+// ---- 下载（/api/dl/download）：完整版地址，共享下载受 allow_download 开关管 ----
+// 自己绑定的凭证永远不受开关影响；共享下载默认关闭，管理员打开后才放行。
+// trial 片段不给下载（只试听）。成功且 via==='shared' 时记 usage_download。
+
+async function handleDownload(site, request, env) {
+  const respond = response => withCors(response, request);
+  const body = await readRequestBody(request);
+  const provider = String(body.provider || '');
+  if (!isMusicProvider(provider)) {
+    return respond(json({ ok: false, message: '不支持的音乐平台。' }, 400));
+  }
+  const id = String(body.id || '');
+  if (!id || id.length > 200) {
+    return respond(json({ ok: false, message: '缺少歌曲编号。' }, 400));
+  }
+  const credentials = await resolveProviderCredentials(site, request, env, 'download');
+  const { credential, via, sharedRow } = credentials[provider];
+  // 共享下载开关显式拦截：共享行存在且未明确放行下载时，拒绝借用共享账号
+  // 下载。resolve 在 allow_download===false 时已不解析共享凭证；这里再按
+  // 行显式拦截，避免匿名兜底把本该由开关管住的下载放过去。
+  if (via !== 'own') {
+    let shared = null;
+    try {
+      const rows = await fetchSharedRows(env);
+      shared = rows && rows[provider];
+    } catch (_) {}
+    if (shared && shared.enabled !== false && shared.allow_download !== true) {
+      return respond(json({
+        ok: false, error: 'SHARED_DOWNLOAD_DISABLED',
+        message: '管理员已关闭该平台的共享下载',
+      }, 403));
+    }
+  }
+  // 下载必须有账号凭证（自己绑定，或管理员放行下载的共享账号）：
+  // 匿名兜底只供搜歌/试听，不能用来下载，否则开关关了也拦不住免费歌。
+  if (via === 'anon') {
+    return respond(json({
+      ok: false, error: 'DOWNLOAD_LOGIN_REQUIRED',
+      message: '下载需要先绑定自己的平台账号，或等管理员开启该平台的共享下载。',
+    }, 403));
+  }
+  let preview = null;
+  try {
+    preview = await fetchPreviewUrl(provider, body, credential);
+  } catch (_) {
+    preview = null;
+  }
+  if (!preview || !preview.url) {
+    return respond(json({
+      ok: false, source: provider, via,
+      message: via === 'anon'
+        ? '匿名拿不到这首歌的完整版地址，绑定账号后再试。'
+        : '这首歌暂时拿不到完整版地址，换一首或稍后再试。',
+    }));
+  }
+  if (preview.trial) {
+    return respond(json({
+      ok: false, source: provider, via,
+      message: '这首歌只有试听片段，不能下载完整版。',
+    }));
+  }
+  if (via === 'shared') await bumpSharedUsage(env, sharedRow, 'usage_download');
+  return respond(json({
+    ok: true, url: preview.url, trial: false,
     quality: preview.quality || '', source: provider, via,
   }));
 }
@@ -2684,7 +2784,7 @@ async function handleApi(request, url, env) {
   // 网易云 Cookie 逻辑不变：本站通过后仍需第二步网易云扫码登录。
   if (pn === '/api/dl' || pn.startsWith('/api/dl/')) {
     if (request.method === 'OPTIONS'
-      && (pn.startsWith('/api/dl/providers/') || pn === '/api/dl/preview')) {
+      && (pn.startsWith('/api/dl/providers/') || pn === '/api/dl/preview' || pn === '/api/dl/download')) {
       return withCors(new Response(null, { status: 204 }), request);
     }
     const site = await requireSiteAuth(request);
@@ -2730,6 +2830,10 @@ async function handleApi(request, url, env) {
     if (pn === '/api/dl/preview') {
       if (request.method !== 'POST') return json({ ok: false, message: '请求方式不对。' }, 405);
       return await handlePreview(site, request, env);
+    }
+    if (pn === '/api/dl/download') {
+      if (request.method !== 'POST') return json({ ok: false, message: '请求方式不对。' }, 405);
+      return await handleDownload(site, request, env);
     }
     if (pn === '/api/dl/my-playlists') {
       if (request.method !== 'GET') return json({ ok: false, message: '请求方式不对。' }, 405);

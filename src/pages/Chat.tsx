@@ -51,7 +51,7 @@ import { findNextChatMediaMessageId } from '../lib/chatPlayback';
 import { formatVoiceDuration, getVoiceCancelProgress, MAX_VOICE_RECORDING_SECONDS, resolveVoiceRecordingFormat } from '../lib/chatVoiceRecording';
 import { parseChatDateOnlyLabel } from '../lib/chatDateSeparator';
 import { normalizeStandaloneNumericUnderline } from '../lib/chatMessagePresentation';
-import { disintegrateElement } from '../lib/disintegrate';
+import { disintegrateElement, prepareDisintegrate } from '../lib/disintegrate';
 import '@chatscope/chat-ui-kit-styles/dist/default/styles.min.css';
 import './Chat.polish.core.css';
 import './Chat.polish.bubbles.css';
@@ -1843,6 +1843,9 @@ function ChatInner() {
   }
 
   function openMessageActions(messageId: number, element?: HTMLElement) {
+    // 菜单打开就预热粒子分块：用户随后点撤回确认时分块已在手里，
+    // 真删点（detach）不用等下载，消息才能在点确认那一刻就消失。
+    prepareDisintegrate();
     const rect = element?.getBoundingClientRect();
     if (rect) {
       const viewportWidth = window.innerWidth;
@@ -2962,15 +2965,26 @@ function ChatInner() {
   async function withdrawMessage(messageId: number) {
     const ok = await confirmDialog('确定撤回这条消息吗？撤回后对话双方都无法再查看原内容。', { confirmText: '确认撤回', danger: true });
     if (!ok) return;
-    // 先播粒子再调撤回 RPC：气泡原地不动，动画播完（或降级/失败）才真撤回；
-    // RPC 失败时气泡还在原位，只报失败，不丢消息。
+    // 点确认即真删：onCommit 在动画开始（库抓完快照、detach）那一刻调，
+    // 消息立刻从列表拿掉、RPC 同一刻发出；粒子只是删除前快照的遗影，
+    // 在原位慢慢飞散 1100ms。绝不等动画播完才删。
+    // RPC 失败时把原消息插回原位，只报失败，不丢消息。
+    const original = msgsRef.current.find(item => item.id === messageId);
     const bubble = document.querySelector<HTMLElement>(`.im-bubble[data-message-id="${messageId}"]`);
-    await disintegrateElement(bubble);
-    const { error: deleteError } = await supabase.rpc('delete_chat_message', {
-      p_message_id: messageId,
-    });
-    if (deleteError) { setError('撤回失败：' + deleteError.message); return; }
-    await refreshMessageById(messageId);
+    const commitWithdraw = () => {
+      removeMessageById(messageId);
+      void supabase.rpc('delete_chat_message', {
+        p_message_id: messageId,
+      }).then(({ error: deleteError }) => {
+        if (deleteError) {
+          if (original) mergeMessages([original]);
+          setError('撤回失败：' + deleteError.message);
+          return;
+        }
+        void refreshMessageById(messageId);
+      });
+    };
+    await disintegrateElement(bubble, { onCommit: commitWithdraw });
   }
 
   async function copyMessage(message: ChatMessage) {

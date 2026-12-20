@@ -1045,6 +1045,37 @@ export type Database = {
         }
         Relationships: []
       }
+      badges: {
+        Row: {
+          created_at: string
+          description: string
+          icon: string
+          id: string
+          level: number
+          name: string
+          rule: Json
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          icon?: string
+          id?: string
+          level?: number
+          name: string
+          rule: Json
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          icon?: string
+          id?: string
+          level?: number
+          name?: string
+          rule?: Json
+        }
+        Relationships: []
+      }
       board_messages: {
         Row: {
           audience: string
@@ -2532,6 +2563,40 @@ export type Database = {
         }
         Relationships: []
       }
+      member_badges: {
+        Row: {
+          badge_id: string
+          profile_id: string
+          unlocked_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          badge_id: string
+          profile_id: string
+          unlocked_at?: string
+        }
+        Update: {
+          badge_id?: string
+          profile_id?: string
+          unlocked_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_badges_badge_id_fkey"
+            columns: ["badge_id"]
+            isOneToOne: false
+            referencedRelation: "badges"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_badges_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       member_presence: {
         Row: {
           app_version_code: number | null
@@ -3157,6 +3222,55 @@ export type Database = {
           summary?: string
         }
         Relationships: []
+      }
+      point_ledger: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          id: number
+          points: number
+          profile_id: string
+          reason: string
+          ref_id: number | null
+          ref_type: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          id?: never
+          points: number
+          profile_id: string
+          reason: string
+          ref_id?: number | null
+          ref_type?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          id?: never
+          points?: number
+          profile_id?: string
+          reason?: string
+          ref_id?: number | null
+          ref_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "point_ledger_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "point_ledger_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       post_impression_options: {
         Row: {
@@ -5262,6 +5376,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      award_points: {
+        Args: {
+          p_points: number
+          p_profile_id: string
+          p_ref_id?: number
+          p_ref_type?: string
+        }
+        Returns: Json
+      }
       begin_trusted_username_login_attempt: {
         Args: { p_token_hash: string; p_username: string }
         Returns: Json
@@ -5421,6 +5544,7 @@ export type Database = {
           visibility: string
         }[]
       }
+      get_member_badges: { Args: { p_profile_id: string }; Returns: Json }
       get_my_growth_summary: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5437,6 +5561,10 @@ export type Database = {
           tenth_comment_at: string
         }[]
       }
+      get_my_ledger: {
+        Args: { p_limit?: number; p_offset?: number }
+        Returns: Json
+      }
       get_my_shared_region: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5447,6 +5575,7 @@ export type Database = {
       }
       get_or_create_conversation: { Args: { other: string }; Returns: number }
       get_page_views: { Args: { p_key: string }; Returns: number }
+      get_points_leaderboard: { Args: { p_limit?: number }; Returns: Json }
       get_post_impression_poll_results: {
         Args: { p_post_ids: number[] }
         Returns: {
@@ -5563,6 +5692,7 @@ export type Database = {
         Args: { p_path: string; p_post_id: string }
         Returns: undefined
       }
+      list_badges: { Args: Record<PropertyKey, never>; Returns: Json }
       list_events_with_signups: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -6001,6 +6131,7 @@ export type Database = {
         Args: { p_message_id: number; p_reason?: string }
         Returns: undefined
       }
+      recheck_my_badges: { Args: Record<PropertyKey, never>; Returns: Json }
       record_auth_login_failure: {
         Args: { p_failure_class: string; p_method: string }
         Returns: undefined

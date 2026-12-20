@@ -22,7 +22,8 @@
     "test:excel-import-sql": "node scripts/test-excel-import-sql.mjs",
     "test:survey-sql": "node scripts/test-survey-sql.mjs",
     "test:group-chat-sql": "node scripts/test-group-chat-sql.mjs",
-    "test:points-sql": "node scripts/test-points-sql.mjs"
+    "test:points-sql": "node scripts/test-points-sql.mjs",
+    "test:credit-sql": "node scripts/test-credit-sql.mjs"
   },
   "dependencies": {
     "@chatscope/chat-ui-kit-react": "^2.1.1",

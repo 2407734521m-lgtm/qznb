@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useScrollLock } from './useScrollLock';
-import GlassSlideToConfirm from '../components/liquid-glass/glass-slide-to-confirm';
-import {
-  GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter,
-} from '../components/liquid-glass/glass-dialog';
+// 审计第 4 批：弹窗壳（GlassDialog / GlassSlideToConfirm，连同液态玻璃 engine）
+// 只在第一次打开弹窗时才下载。DialogHost 常驻根部，但首屏没有任何弹窗请求，
+// 之前静态 import 让 glass-dialog + engine 进了首屏 preload。懒加载后首屏不再
+// 预加载它们；第一次打开时 Suspense 补取一次分块（本地文件，瞬时完成），
+// 之后常驻缓存，队列、文案、回调、Esc/点蒙层关闭行为一字不动。
+const GlassDialog = lazy(() => import('../components/liquid-glass/glass-dialog').then(m => ({ default: m.GlassDialog })));
+const GlassDialogClose = lazy(() => import('../components/liquid-glass/glass-dialog').then(m => ({ default: m.GlassDialogClose })));
+const GlassDialogContent = lazy(() => import('../components/liquid-glass/glass-dialog').then(m => ({ default: m.GlassDialogContent })));
+const GlassDialogFooter = lazy(() => import('../components/liquid-glass/glass-dialog').then(m => ({ default: m.GlassDialogFooter })));
+const GlassSlideToConfirm = lazy(() => import('../components/liquid-glass/glass-slide-to-confirm'));
 import '../components/fx3/fx3-dialog.css';
 import '../components/fx3/fx3-dialog2.css';
 
@@ -179,6 +185,8 @@ export function DialogHost() {
   // 动画播完（onOpenChangeComplete）再清空；下一条入队时直接换内容。
   const [shown, setShown] = useState<Req | null>(req);
   if (req && shown !== req) setShown(req);
+  // shown 为 null 时整个弹窗不挂载——配合上方的懒加载，首屏不下载弹窗分块。
+  if (!shown) return null;
 
   const isAdminHost = window.location.hostname.toLowerCase() === 'admin.qianzhi.pw';
 
@@ -194,6 +202,7 @@ export function DialogHost() {
   }
 
   return (
+    <Suspense fallback={null}>
     <GlassDialog
       open={req !== null}
       onOpenChange={(open, details) => {
@@ -255,5 +264,6 @@ export function DialogHost() {
         ) : null}
       </GlassDialogContent>
     </GlassDialog>
+    </Suspense>
   );
 }

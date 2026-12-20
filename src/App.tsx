@@ -3,10 +3,8 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { LiquidGlass } from 'simple-liquid-glass';
 import FloatingDock from './components/FloatingDock';
 import CodeInput from './components/CodeInput';
-import { LiquidGlassScene } from 'simple-liquid-glass/backdrop';
 import { EASE } from './lib/motion';
 import {
   pageStackCoverAnimate,
@@ -755,17 +753,6 @@ function Shell() {
       preloadRoute(tab.to);
       preloadRouteData(tab.to);
     }
-  };
-  // 顶栏导航预热：手指按下（或桌面悬停）时就开始取目标页的分块和首屏数据，
-  // 切页时直接命中缓存。只认站内 hash 链接，管理后台外链不碰。
-  const preloadTopNavFromEvent = (event: ReactPointerEvent<HTMLElement> | ReactMouseEvent<HTMLElement>) => {
-    const anchor = (event.target as HTMLElement | null)?.closest?.('a[href^="#/"]');
-    const href = anchor?.getAttribute('href');
-    if (!href) return;
-    const path = href.slice(1);
-    if (!path.startsWith('/')) return;
-    preloadRoute(path);
-    preloadRouteData(path);
   };
   // 搜索入口已从 dock 移到首页：首页搜索条发这个事件打开全站搜索。
   useEffect(() => {
@@ -1856,7 +1843,7 @@ function Shell() {
   };
 
   return (
-    <LiquidGlassScene className="qz-ios26-scene">
+    <div className="qz-ios26-scene">
       <ScrollToTopOnPush pathname={displayLoc.pathname} />
       <>
       <div className="glow" />
@@ -1898,41 +1885,11 @@ function Shell() {
           <NavLink to="/home" style={{ fontSize: 13, color: '#303642', textDecoration: 'none' }}>← 回站点</NavLink>
           <button className="mini ghost" onClick={logout}>退出</button>
         </div>
-      ) : !isChatPage && !isImmersivePage ? (
-      <LiquidGlass
-        className="qz-ios26-topnav-glass"
-        renderer="webgl"
-        autodetectquality
-        maxScale={1.35}
-        reveal="immediate"
-        radius={28}
-        blur={9}
-        dispersion={30}
-        aberrationIntensity={0.16}
-        saturation={158}
-        glassColor="rgba(255,255,255,0.34)"
-        style={{
-          position: 'sticky',
-          top: 'calc(env(safe-area-inset-top) + 10px)',
-          zIndex: 50,
-          width: 'min(1280px, calc(100% - 32px))',
-          margin: 'calc(env(safe-area-inset-top) + 10px) auto 18px',
-          display: 'block',
-        }}
-      >
-      <nav className="topnav" onPointerDown={preloadTopNavFromEvent} onMouseOver={preloadTopNavFromEvent}>
-        <span className="links">
-          {TABS.map(t => (
-            <NavLink key={t.to} to={t.to} className={isTabActive(t.to, loc.pathname) ? 'on' : ''}>{t.label}</NavLink>
-          ))}
-          {isAdmin && <a href="https://admin.qianzhi.pw/">管理后台</a>}
-        </span>
-        <span className="sp" />
-        {isAdmin && <a href="https://admin.qianzhi.pw/" title="管理后台" className="mob-admin" style={{ textDecoration: 'none', marginRight: 4, fontSize: 13 }}>管理</a>}
-        <button type="button" onClick={() => setSearchOpen(true)} title="搜索全站内容">⌕ 搜索</button>
-        <button onClick={logout} title="退出登录">退出</button>
-      </nav></LiquidGlass>
       ) : null}
+      {/* 审计第 4 批：桌面顶栏玻璃已整体撤掉——.qz-ios26-topnav-glass 在桌面与手机
+          两个媒体查询里都是 display:none，里面的 LiquidGlass WebGL 实例却一直在
+          首屏初始化。链接与 Dock 完全重复，搜索入口已移到首页搜索条
+          （qznb:open-search 事件），退出在「我的」页，整块不再挂载。 */}
 
       <div className={isChatPage ? "wrap chat-shell" : loc.pathname === '/friends' ? "wrap inbox-shell" : "wrap"}>
         {routePending && <div className="qz-route-progress" role="status" aria-label="正在打开…" />}
@@ -2224,7 +2181,7 @@ function Shell() {
         </div>
       )}
       </>
-    </LiquidGlassScene>
+    </div>
   );
 }
 

@@ -398,7 +398,12 @@ function MusicIsland() {
   }, [isMusicPage]);
 
   useEffect(() => {
-    if (!shouldMountFrame || !frameLoaded) return;
+    // 审计第 4 批：不听歌时不握手。HELLO/看门狗只在音乐页、或当前有曲目
+    // （播放/暂停中、可从灵动岛续播）时维持；离开音乐页且无曲目时停掉
+    // 定时器，iframe 里的站点不再收到握手。曲目只会在队尾宽限到期或暂停
+    // 隐藏到期后才变 null（那时已无可续播的会话），而任何新播放都必须先
+    // 回到音乐页（isMusicPage 变 true 即重新握手），所以不会丢续播。
+    if (!shouldMountFrame || !frameLoaded || (!isMusicPage && track === null)) return;
     const sendHello = () => {
       frameRef.current?.contentWindow?.postMessage({
         source: 'qznb-main',
@@ -418,7 +423,7 @@ function MusicIsland() {
       window.clearInterval(helloTimer);
       window.clearInterval(watchdogTimer);
     };
-  }, [shouldMountFrame, frameLoaded]);
+  }, [shouldMountFrame, frameLoaded, isMusicPage, track === null]);
 
   // Keep <html> carrying the equalizer state only while the fullscreen player needs it.
   useEffect(() => {

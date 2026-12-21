@@ -52,7 +52,7 @@
     "sonner": "^2.0.8",
     "vanilla-disintegrate": "^1.6.1",
     "vaul": "^1.1.2",
-    "wavesurfer.js": "^7.12.12"
+    "wavesurfer.js": "^8.1.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16",

@@ -47,7 +47,7 @@
     "react-dom": "^19.3.1",
     "react-easy-crop": "^6.2.5",
     "react-icons": "^5.7.0",
-    "react-router-dom": "^7.18.5",
+    "react-router-dom": "^7.18.7",
     "simple-liquid-glass": "^5.7.3",
     "sonner": "^2.0.8",
     "vanilla-disintegrate": "^1.6.1",

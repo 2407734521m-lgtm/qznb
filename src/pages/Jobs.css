@@ -1149,16 +1149,19 @@
 .rj-jobs-page .rj-request-btn { position: relative; overflow: hidden; }
 .rj-jobs-page .rj-cta::after,
 .rj-jobs-page .rj-request-btn::after {
-  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 130px;
+  /* 亮带宽 = 按钮宽：从 -120% 扫到 120%，整个 1 秒里亮带始终压在按钮面上；
+     之前 130px 宽、-140%→520% 的写法行程 858px，亮带只在按钮上停留约 140ms，
+     云浏览器逐帧采样全部错过——不是没扫，是扫得太快看不见。 */
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 100%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .5), transparent);
-  transform: translateX(-140%) skewX(-18deg);
+  transform: translateX(-120%) skewX(-18deg);
   transition: transform 1s ease;
   pointer-events: none;
 }
 .rj-jobs-page .rj-cta:hover::after,
 .rj-jobs-page .rj-cta:focus-visible::after,
 .rj-jobs-page .rj-request-btn:hover::after,
-.rj-jobs-page .rj-request-btn:focus-visible::after { transform: translateX(520%) skewX(-18deg); }
+.rj-jobs-page .rj-request-btn:focus-visible::after { transform: translateX(120%) skewX(-18deg); }
 
 /* 4. 应聘流程条：复用详情页三步文案，列表页横幅内前置展示；中性配色，不抢主视觉。 */
 .rj-jobs-hero .rj-jobs-steps {

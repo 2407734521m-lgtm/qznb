@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useReducedMotion } from 'framer-motion';
 import OptionSheet from '../components/OptionSheet';
+import ScrollReveal from '../components/fx/ScrollReveal';
+import SplitText from '../components/fx/SplitText';
+import { SpotlightLayer, useSpotlight } from '../components/fx/Spotlight';
 import { toast } from 'sonner'; // 提示收口到全站 Sonner（第 3 批）
 import {
   RECRUIT_COMPANY,
@@ -99,6 +103,26 @@ function DotMatrixNumber({ value }: { value: number }) {
       </svg>
     </span>
   );
+}
+
+/** 概览数字入场滚动：从 0 滚动到真实值（工单 #58），只改显示动画、不改数值来源。 */
+function AnimatedDotStat({ value }: { value: number }) {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (reduce) { setShown(value); return undefined; }
+    let raf = 0;
+    const start = performance.now();
+    const duration = 750;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      setShown(Math.round(value * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, reduce]);
+  return <DotMatrixNumber value={shown} />;
 }
 
 /** 申请新增岗位的站内弹窗表单：游客不用登录就能提交，后台审核通过后建岗。 */
@@ -216,6 +240,9 @@ export default function Jobs() {
     setFavOnly(false);
   }
   const [reqOpen, setReqOpen] = useState(false);
+  // 职位卡光晕跟随（工单 #58，React Bits SpotlightCard 思路，站内 fx 已有组件）：
+  // 一个绑定复用到全部卡片，rAF 节流直写 CSS 变量，不触发 React 重渲染。
+  const spotlight = useSpotlight();
 
   useEffect(() => {
     let alive = true;
@@ -308,14 +335,14 @@ export default function Jobs() {
       <header className="rj-hero rj-jobs-hero">
         <div className="rj-jobs-hero-main">
           <p className="rj-hero-kicker">{RECRUIT_COMPANY} · 招聘中心</p>
-          <h1>指尖相触，心意相通——瑞氏集团，职等你来</h1>
+          <h1><SplitText text="指尖相触，心意相通——瑞氏集团，职等你来" /></h1>
           <p className="rj-hero-sub">选一个适合你的职位，填好资料就能应聘。审核通过后，我们会发邮件到你的 QQ 邮箱通知你。</p>
         </div>
         {loading ? null : (
           <div className="rj-jobs-stats" aria-label="招聘概况">
-            <div><strong><DotMatrixNumber value={openCount} /></strong><span>正在招聘</span></div>
-            <div><strong><DotMatrixNumber value={departments.length} /></strong><span>招聘部门</span></div>
-            <div><strong><DotMatrixNumber value={positions.length} /></strong><span>可查看岗位</span></div>
+            <div><strong><AnimatedDotStat value={openCount} /></strong><span>正在招聘</span></div>
+            <div><strong><AnimatedDotStat value={departments.length} /></strong><span>招聘部门</span></div>
+            <div><strong><AnimatedDotStat value={positions.length} /></strong><span>可查看岗位</span></div>
           </div>
         )}
         <nav className="rj-nav" aria-label="招聘导航">
@@ -328,6 +355,12 @@ export default function Jobs() {
             <span className="rj-request-hint">没有你想应聘的职位？申请加一个，审核通过后就会出现在列表里。</span>
           </div>
         )}
+        {/* 应聘流程条（工单 #58）：文案与详情页三步一致，只做列表页的视觉前置，不新增功能。 */}
+        <ol className="rj-steps rj-jobs-steps" aria-label="应聘流程">
+          <li><span>1</span>填写资料</li>
+          <li><span>2</span>提交申请</li>
+          <li><span>3</span>等待审核</li>
+        </ol>
       </header>
 
       {err ? <div className="rj-error" role="alert">职位列表读取失败，请刷新重试。</div> : null}
@@ -420,12 +453,18 @@ export default function Jobs() {
                   className={`rj-card rj-card--enter rj-card--clickable${full || closed ? ' rj-card--full' : ''}`}
                   style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
                   aria-label={`${p.title}，${closed ? '招聘已结束' : taken && full ? `已入职：${holders.join('、')}` : full ? '已招满' : `招${p.quota}人，已招${occupied}人`}`}
+                  onPointerMove={spotlight.onPointerMove}
+                  onPointerDown={spotlight.onPointerDown}
+                  onPointerUp={spotlight.onPointerUp}
+                  onPointerCancel={spotlight.onPointerCancel}
+                  onPointerLeave={spotlight.onPointerLeave}
                   onClick={(e) => {
                     // 点卡片空白处直接进详情；收藏/分享/标题/按钮本身已有自己的行为，不重复触发。
                     if ((e.target as HTMLElement).closest('button, a')) return;
                     navigate(`/jobs/${p.id}`);
                   }}
                 >
+                  <SpotlightLayer tone="berry" />
                   <div className="rj-card-top">
                     <h2><Link to={`/jobs/${p.id}`}>{p.title}</Link></h2>
                     <span className="rj-salary">{salaryText(p)}</span>
@@ -483,14 +522,16 @@ export default function Jobs() {
         <h2>现任团队</h2>
         <p className="rj-team-sub">瑞氏集团的现任团队成员。</p>
         <div className="rj-team-grid">
-          {TEAM_ROSTER.map((m) => (
-            <div key={`${m.role}-${m.name}`} className="rj-team-card">
-              <span className="rj-team-avatar" aria-hidden="true">{m.name.slice(0, 1)}</span>
-              <span className="rj-team-info">
-                <span className="rj-team-role">{m.role}</span>
-                <span className="rj-team-name">{m.name}</span>
-              </span>
-            </div>
+          {TEAM_ROSTER.map((m, i) => (
+            <ScrollReveal key={`${m.role}-${m.name}`} delay={(i % 3) * 0.06} className="rj-team-reveal">
+              <div className="rj-team-card">
+                <span className="rj-team-avatar" aria-hidden="true">{m.name.slice(0, 1)}</span>
+                <span className="rj-team-info">
+                  <span className="rj-team-role">{m.role}</span>
+                  <span className="rj-team-name">{m.name}</span>
+                </span>
+              </div>
+            </ScrollReveal>
           ))}
         </div>
       </section>

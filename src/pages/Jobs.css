@@ -1121,3 +1121,69 @@
   .rj-jobs-page .rj-jobs-hero, .rj-jobs-page .rj-jobs-toolbar, .rj-filter-chip { animation: none; }
   .rj-jobs-page .rj-card--clickable:active { transform: none; }
 }
+
+/* 工单 #58：招聘列表页高级化动效。效果代码复用站内已落地的 React Bits / Magic UI
+   思路组件（SplitText、Spotlight、ScrollReveal；许可见 THIRD_PARTY_NOTICES.md），
+   页面结构参考 GitHub 上 MiniDev careers-page 与 uipkge Careers Job Board
+   的招聘页版式（动效标题、数据带、流程条）；未引新依赖、未动功能与文案。
+   动画只动 transform/opacity；中成本效果一屏一处（首屏横幅微光），卡片光晕为指针驱动。 */
+
+/* 1. 光晕跟随宿主：卡片需相对定位，SpotlightLayer 才能贴合圆角。 */
+.rj-jobs-page .rj-card { position: relative; }
+
+/* 2. 首屏微光扫过：对角柔光带缓慢扫过横幅，只动 transform，低透明度。 */
+@keyframes rj-hero-sheen {
+  0% { transform: translateX(-160%) skewX(-18deg); }
+  55%, 100% { transform: translateX(260%) skewX(-18deg); }
+}
+.rj-jobs-hero::before {
+  content: ''; position: absolute; top: -25%; bottom: -25%; left: 0; width: 32%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  transform: translateX(-160%) skewX(-18deg);
+  animation: rj-hero-sheen 9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 3. 主按钮微光扫过：悬停/键盘聚焦时一道柔光扫过按钮面，只动 transform。 */
+.rj-jobs-page .rj-cta,
+.rj-jobs-page .rj-request-btn { position: relative; overflow: hidden; }
+.rj-jobs-page .rj-cta::after,
+.rj-jobs-page .rj-request-btn::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 90px;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .35), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  transition: transform .6s ease;
+  pointer-events: none;
+}
+.rj-jobs-page .rj-cta:hover::after,
+.rj-jobs-page .rj-cta:focus-visible::after,
+.rj-jobs-page .rj-request-btn:hover::after,
+.rj-jobs-page .rj-request-btn:focus-visible::after { transform: translateX(520%) skewX(-18deg); }
+
+/* 4. 应聘流程条：复用详情页三步文案，列表页横幅内前置展示；中性配色，不抢主视觉。 */
+.rj-jobs-hero .rj-jobs-steps {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 1;
+  margin: 2px 0 0;
+}
+.rj-jobs-hero .rj-jobs-steps li { padding-top: 24px; font-size: 12px; color: #68717d; }
+.rj-jobs-hero .rj-jobs-steps li span {
+  width: 20px; height: 20px; font-size: 11px; line-height: 20px;
+  background: rgba(255, 255, 255, .85); color: #466d41;
+  box-shadow: 0 0 0 1px rgba(93, 168, 83, .35);
+}
+.rj-jobs-hero .rj-jobs-steps li::before {
+  top: 10px; left: calc(-50% + 12px); right: calc(50% + 12px);
+  background: rgba(93, 168, 83, .3);
+}
+
+/* 5. 团队卡片滚动渐显的网格包裹：ScrollReveal 外层 div 需撑满格子。 */
+.rj-jobs-page .rj-team-grid > .rj-team-reveal { display: flex; min-width: 0; }
+.rj-jobs-page .rj-team-grid > .rj-team-reveal > .rj-team-card { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rj-jobs-hero::before { animation: none; }
+  .rj-jobs-page .rj-cta::after,
+  .rj-jobs-page .rj-request-btn::after { display: none; }
+}

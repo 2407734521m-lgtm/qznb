@@ -81,13 +81,21 @@ export default function MePrivacy() {
 
   useEffect(() => {
     let active = true;
-    supabase.from('profile_privacy').select('*').eq('profile_id', uid).single().then(({ data, error }) => {
+    // 收尾 stage 1 第 5 项：无行账号用 maybeSingle + 默认值初始化，
+    // 首次拨开关即由 toggle 的 upsert 建行；以前 .single() 在无行时
+    // 直接进“加载失败”分支，开关永远不可用。
+    supabase.from('profile_privacy').select('*').eq('profile_id', uid).maybeSingle().then(({ data, error }) => {
       if (!active) return;
-      if (error || !data) { setStatus('隐私设置加载失败，请刷新重试'); return; }
+      if (error) { setStatus('隐私设置加载失败，请刷新重试'); return; }
       const next: Record<string, boolean> = {};
-      for (const f of ALL_FLAGS) next[f] = !!(data as Record<string, unknown>)[f];
-      // 与编辑资料页一致：表白墙隐藏姓名缺省视为开启
-      next.hide_love_wall_name = (data as Record<string, unknown>).hide_love_wall_name !== false;
+      if (data) {
+        for (const f of ALL_FLAGS) next[f] = !!(data as Record<string, unknown>)[f];
+        // 与编辑资料页一致：表白墙隐藏姓名缺省视为开启
+        next.hide_love_wall_name = (data as Record<string, unknown>).hide_love_wall_name !== false;
+      } else {
+        for (const f of ALL_FLAGS) next[f] = false;
+        next.hide_love_wall_name = true;
+      }
       privRef.current = next; setPriv(next); setLoaded(true);
     });
     return () => { active = false; };
@@ -127,7 +135,9 @@ export default function MePrivacy() {
       show_game_id: !!next.show_game_profile && !!next.show_game_id,
       hide_love_wall_name: !!next.hide_love_wall_name,
     };
-    const { error } = await withRetry(() => supabase.from('profile_privacy').update(payload).eq('profile_id', uid));
+    // 收尾 stage 1 第 5 项：upsert（G-5 已补 pv_ins INSERT 策略），无行
+    // 账号首次拨开关即建行；以前纯 update 在无行时影响 0 行却显示“已保存”。
+    const { error } = await withRetry(() => supabase.from('profile_privacy').upsert({ profile_id: uid, ...payload }, { onConflict: 'profile_id' }));
     if (error) {
       // F5：保存失败回滚到翻转前的值，开关不停在未落库的状态。
       privRef.current = prev; setPriv(prev);

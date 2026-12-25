@@ -154,26 +154,30 @@ export default function MyProfile() {
   useEffect(() => { (async () => {
     const [p, pr, c, g] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).single(),
-      supabase.from('profile_privacy').select('*').eq('profile_id', uid).single(),
+      supabase.from('profile_privacy').select('*').eq('profile_id', uid).maybeSingle(),
       supabase.from('profile_contacts').select('*').eq('profile_id', uid).maybeSingle(),
       supabase.from('game_profiles').select('game_name, game_uid, rank, status').eq('profile_id', uid).maybeSingle()]);
     if (p.error || pr.error || c.error) { setLoading(false); return setMsg('资料加载失败，请刷新重试'); }
     const all: Record<string, any> = { ...p.data, ...(c.data ?? {}) };
     setV(Object.fromEntries(ALL_FIELDS.map(([k]) => [k, all[k] == null ? '' : String(all[k])])));
+    // 收尾 stage 1 第 5 项：无 profile_privacy 行时 maybeSingle 回 null，
+    // 用默认值初始化开关（表白墙隐藏姓名缺省 true，与隐私设置页一致），
+    // 自动保存的 upsert 会在首次保存时建行。
+    const prData: Record<string, any> = (pr.data as Record<string, any> | null) ?? {};
     setPriv({
-      show_name: pr.data.show_name,
-      show_age: pr.data.show_age,
-      show_personality: pr.data.show_personality,
-      show_signature: pr.data.show_signature,
-      show_bio: pr.data.show_bio,
-      show_hobbies: pr.data.show_hobbies,
-      show_avatar: pr.data.show_avatar,
-      show_contact: pr.data.show_contact,
-      show_social: pr.data.show_social,
-      show_title: pr.data.show_title,
-      show_game_profile: pr.data.show_game_profile,
-      show_game_id: pr.data.show_game_id,
-      hide_love_wall_name: pr.data.hide_love_wall_name,
+      show_name: !!prData.show_name,
+      show_age: !!prData.show_age,
+      show_personality: !!prData.show_personality,
+      show_signature: !!prData.show_signature,
+      show_bio: !!prData.show_bio,
+      show_hobbies: !!prData.show_hobbies,
+      show_avatar: !!prData.show_avatar,
+      show_contact: !!prData.show_contact,
+      show_social: !!prData.show_social,
+      show_title: !!prData.show_title,
+      show_game_profile: !!prData.show_game_profile,
+      show_game_id: !!prData.show_game_id,
+      hide_love_wall_name: prData.hide_love_wall_name !== false,
     });
     setAvatar(p.data.avatar_path); setUname(p.data.username ?? '');
     setPhone(p.data.phone ?? '');
@@ -228,7 +232,10 @@ export default function MyProfile() {
         personality: n(snapshot.v.personality), signature: n(snapshot.v.signature), bio: n(snapshot.v.bio), hobbies: n(snapshot.v.hobbies),
         phone: phoneRaw === '' ? null : phoneRaw,
         theme: { theme: snapshot.theme, layout: snapshot.layout } }).eq('id', uid)),
-      withRetry(() => supabase.from('profile_privacy').update({
+      // 收尾 stage 1 第 5 项：upsert（G-5 已补 pv_ins INSERT 策略），无行
+      // 账号首次自动保存即建行；以前纯 update 在无行时影响 0 行却显示已保存。
+      withRetry(() => supabase.from('profile_privacy').upsert({
+        profile_id: uid,
         show_name: !!snapshot.priv.show_name,
         show_age: !!snapshot.priv.show_age,
         show_personality: !!snapshot.priv.show_personality,
@@ -242,7 +249,7 @@ export default function MyProfile() {
         show_game_profile: !!snapshot.priv.show_game_profile,
         show_game_id: !!snapshot.priv.show_game_profile && !!snapshot.priv.show_game_id,
         hide_love_wall_name: !!snapshot.priv.hide_love_wall_name,
-      }).eq('profile_id', uid)),
+      }, { onConflict: 'profile_id' })),
       withRetry(() => supabase.from('profile_contacts').upsert({ profile_id: uid, contact: n(snapshot.v.contact), social: n(snapshot.v.social) }, { onConflict: 'profile_id' }))]);
     savingRef.current = false;
     const err = r.find(x => x.error);

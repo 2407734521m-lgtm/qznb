@@ -1149,13 +1149,15 @@
 .rj-jobs-page .rj-request-btn { position: relative; overflow: hidden; }
 .rj-jobs-page .rj-cta::after,
 .rj-jobs-page .rj-request-btn::after {
-  /* 亮带宽 = 按钮宽：从 -120% 扫到 120%，整个 1 秒里亮带始终压在按钮面上；
+  /* 亮带宽 = 按钮宽：从 -120% 扫到 120%，整个过渡里亮带始终压在按钮面上；
      之前 130px 宽、-140%→520% 的写法行程 858px，亮带只在按钮上停留约 140ms，
-     云浏览器逐帧采样全部错过——不是没扫，是扫得太快看不见。 */
+     云浏览器逐帧采样全部错过——不是没扫，是扫得太快看不见。
+     第二次返修后复核只在约 0.38 秒抓到右侧变亮：ease 让亮带前半程加速、
+     0.5 秒后已扫出按钮——改 linear 让亮带匀速通过，0.3/0.5/0.7 秒分别在左/中/右。 */
   content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 100%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .5), transparent);
   transform: translateX(-120%) skewX(-18deg);
-  transition: transform 1s ease;
+  transition: transform 1.2s linear;
   pointer-events: none;
 }
 .rj-jobs-page .rj-cta:hover::after,

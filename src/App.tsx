@@ -1588,10 +1588,22 @@ function Shell() {
     const timer = window.setInterval(() => { void refreshSiteConfig(false); }, 60_000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [loc.pathname]);
+  // P2-8：配置未知（首屏拉取失败、siteConfig 为空）时加快重试到 15 秒一次，
+  // 拿到配置即停；与上面 60 秒定时刷新并行，refreshSiteConfig 内有 inFlight
+  // 守卫不会并发。登录页顶部的“正在加载公开配置，稍后再试”靠它自动消失，
+  // 不用用户一直手动点“重新加载”。
+  useEffect(() => {
+    if (siteConfig != null || siteConfigLoading) return;
+    const timer = window.setInterval(() => { refreshSiteConfigRef.current?.(); }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [siteConfig, siteConfigLoading]);
   useEffect(() => { setShowLogin(false); }, [session]);
 
   // Public-first entry: once the public site settings are available, create a tab-scoped
   // guest browsing identity automatically. No nickname form or login gate on first visit.
+  // P2-9 口径（2026-12-26 定）：guest_entry_visible=false 含“不自动入场”——
+  // 只控制手动入口按钮是不够的，管理员关掉入口可见性时期望游客不再被自动拉进来。
+  // 后台文案如仍写“仅控制登录页上的游客入口按钮”须同步改（后台在 qznb-admin 仓，不在本仓改）。
   useEffect(() => {
     if (guest) {
       guestAutoEntryStarted.current = true;
@@ -1599,7 +1611,7 @@ function Shell() {
     }
     if (session || loading || siteConfigLoading || !siteConfig) return;
     if (maintenanceActive) return;
-    if (guestBrowseAvailable !== true || guestAutoEntryStarted.current) return;
+    if (guestBrowseAvailable !== true || guestEntryVisible !== true || guestAutoEntryStarted.current) return;
 
     guestAutoEntryStarted.current = true;
     enterGuest(
@@ -1609,7 +1621,7 @@ function Shell() {
     );
   }, [
     guest, session?.user.id, loading, siteConfigLoading,
-    maintenanceActive, guestBrowseAvailable,
+    maintenanceActive, guestBrowseAvailable, guestEntryVisible,
     guestSessionMinutes, guestSessionEpoch,
     enterGuest,
   ]);
@@ -1863,14 +1875,21 @@ function Shell() {
   if (!session) {
     if (siteConfigLoading) return <DelayedPageSkeleton />;
     if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
-    if (guestBrowseAvailable === true && !guestAutoEntryStarted.current) {
+    // P2-9：自动入场要求 entry_visible=true（见上），骨架等待条件须与之对齐——
+    // 否则 entry_visible=false 时这里会一直等一个永远不会发生的自动入场，白屏卡死。
+    if (guestBrowseAvailable === true && guestEntryVisible === true && !guestAutoEntryStarted.current) {
       return <DelayedPageSkeleton />;
     }
-    // 配置拉不到（siteConfig 为空）时也显示游客入口：游客浏览默认开启，
-    // 不能因为一次配置请求失败就让登录页看起来没有游客功能（App v3.0 教训）。
-    // 只有配置明确说不可用/隐藏时才不显示。
-    const showGuestEntry = !siteConfig
-      || (guestBrowseAvailable === true && guestEntryVisible === true);
+    // P2-8：配置拉不到（siteConfig 为空）时不再默认显示游客入口——与服务端
+    // fail-closed 缺省对齐（键缺失即 false，见 20261122153000_sync_permissions.sql）。
+    // 旧逻辑 `!siteConfig` 默认开启是 fail-open 表象：入口明明开了，点进去却是
+    // 空动态 +“暂未开放”提示（P1-5 叠加）。配置未知时入口隐藏，登录页顶部显示
+    // “正在加载公开配置，稍后再试”并自动重试（见下 loginTopNotice 与配置未知重试 effect）；
+    // 明确关闭（配置已拿到、browse/entry 为 false）时同样不显示。P1-5 的“配置未知”
+    // 区分（siteConfigError）与本处衔接，不做两套冲突逻辑：未知态只影响入口显隐
+    // 与提示文案，不改 GuestBrowse 里的 GuestConfigLoading/GuestUnavailable 分流。
+    const showGuestEntry = siteConfig != null
+      && guestBrowseAvailable === true && guestEntryVisible === true;
     const openGuestEntry = () => setGuestEntryOpen(true);
     const finishGuestEntry = async (nickname: string) => {
       if (!siteConfig) {
@@ -1914,17 +1933,42 @@ function Shell() {
       : guestEndedReason === 'revoked'
         ? '游客浏览已结束，管理员关闭了游客浏览或更新了会话，可以重新进入游客浏览，或登录账号。'
         : null;
-    const loginTopNotice = (guestEndedText || guestEntryError) ? (
+    // P2-8：配置未知时在登录页顶部显示加载提示（不是“管理员关闭”），带手动重试；
+    // 自动重试见上面的 15 秒 effect，配置一到本条自动消失。
+    const configUnknownText = !siteConfig && siteConfigError ? '正在加载公开配置，稍后再试。' : null;
+    const loginTopNotice = (guestEndedText || guestEntryError || configUnknownText) ? (
       <div role="status" style={{ position: 'relative', zIndex: 950, margin: '12px 14px 0', padding: '12px 14px', background: '#fff', border: '1px solid #e5e8eb', borderRadius: 14, color: '#303846', fontSize: 13, lineHeight: 1.7, boxShadow: '0 8px 24px rgba(20,35,55,.08)' }}>
         {guestEndedText && <p style={{ margin: 0 }}>{guestEndedText}</p>}
         {guestEntryError && <p style={{ margin: guestEndedText ? '6px 0 0' : 0 }}>{guestEntryError}</p>}
+        {configUnknownText && <p style={{ margin: (guestEndedText || guestEntryError) ? '6px 0 0' : 0 }}>{configUnknownText}</p>}
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           {guestEndedText && <button type="button" onClick={openGuestEntry} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新进入游客浏览</button>}
-          <button type="button" onClick={dismissLoginTopNotice} style={{ minHeight: 36, padding: '0 14px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>不再提示</button>
+          {configUnknownText && <button type="button" onClick={() => refreshSiteConfigRef.current?.()} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新加载</button>}
+          {(guestEndedText || guestEntryError) && <button type="button" onClick={dismissLoginTopNotice} style={{ minHeight: 36, padding: '0 14px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>不再提示</button>}
         </div>
       </div>
     ) : null;
-    if (showLogin && siteConfig?.close_login_entry !== 'true') return <>{loginTopNotice}<div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><button className="mini ghost" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 }} onClick={() => setShowLogin(false)}>返回公开首页</button><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
+    // P2-10：“返回公开首页”只在 skip_login_screen 模式下才是真返回（回到 PublicLanding）；
+    // 默认配置下点它只会 setShowLogin(false) 又渲染同一个 <Login>，按钮消失、页面一字不变。
+    // 默认配置改为“返回游客浏览”：setShowLogin(false) + 配置允许时直接进游客态（昵称“游客”，
+    // 与自动入场同款；guestAutoEntryStarted 置 true，过期后不静默重进，与 P1-4 口径一致）。
+    // 配置不允许进游客时不渲染任何返回按钮。
+    const canReturnToGuest = guestBrowseAvailable === true && guestEntryVisible === true;
+    const returnToGuest = () => {
+      guestAutoEntryStarted.current = true;
+      enterGuest('游客', Number(guestSessionMinutes || 60), String(guestSessionEpoch || '1'));
+      clearGuestEndedReason();
+      setGuestEndedReason(null);
+      setGuestEntryError(null);
+      setShowLogin(false);
+    };
+    const backButtonStyle = { position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 } as const;
+    const loginBackButton = siteConfig?.skip_login_screen === 'true'
+      ? <button className="mini ghost" style={backButtonStyle} onClick={() => setShowLogin(false)}>返回公开首页</button>
+      : canReturnToGuest
+        ? <button className="mini ghost" style={backButtonStyle} onClick={returnToGuest}>返回游客浏览</button>
+        : null;
+    if (showLogin && siteConfig?.close_login_entry !== 'true') return <>{loginTopNotice}<div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} />{loginBackButton}<GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
     if (siteConfig?.skip_login_screen === 'true') return <>{loginTopNotice}<PublicLanding data={siteConfig} onLogin={() => setShowLogin(true)} onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
     if (siteConfig?.close_login_entry === 'true') return <>{loginTopNotice}<LoginClosedScreen onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
     return <>{loginTopNotice}<div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;

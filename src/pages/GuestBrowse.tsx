@@ -7,6 +7,7 @@ import BrandMark from '../components/BrandMark';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './Login';
 import GuestLoveWall from './GuestLoveWall';
+import DmAppOnlyNotice from '../components/DmAppOnlyNotice';
 import VisitCounter from '../components/VisitCounter';
 import DitherVeil from '../components/fx4/DitherVeil';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -284,7 +285,14 @@ export default function GuestBrowse({
         <Route path="/me" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/me/*" element={<GuestLoginPrompt title="我的" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/liquid-glass" element={<Suspense fallback={<div style={{ padding: '36px 18px', textAlign: 'center', color: '#697386' }}>正在打开液态玻璃…</div>}><LiquidGlassPage /></Suspense>} />
-        <Route path="*" element={<GuestLoginPrompt title="这一页" message="这一页需要登录后查看，或页面不存在。先回首页看看公开内容吧。" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
+        {/* P2-6：私信类深链不落 * 兜底，直接告诉游客私信只在 App 内提供。 */}
+        <Route path="/chat" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="/chat/*" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="/friends" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="/friends/*" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="/messages" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="/messages/*" element={<DmAppOnlyNotice variant="guest" />} />
+        <Route path="*" element={<GuestLoginPrompt title="没找到这一页" message="可能是地址不对，或这部分内容需要登录后查看。先回首页看看公开内容吧。" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
       </Routes>
 
       <div className="guest-bottom-note">

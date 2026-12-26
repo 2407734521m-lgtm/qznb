@@ -169,7 +169,9 @@
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  padding: calc(26px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom)) !important;
+  /* P2-12：底边距 26px → 42px：fixed 计数器顶沿距视口底约 30px（14px + 字高约 16px），
+   * 注册长表单滚到底时最后一行曾被盖住约 4px；42px 留出 12px 空隙。 */
+  padding: calc(26px + env(safe-area-inset-top)) 20px calc(42px + env(safe-area-inset-bottom)) !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: center !important;

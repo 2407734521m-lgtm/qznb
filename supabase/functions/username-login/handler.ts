@@ -53,7 +53,7 @@ export async function handleRequest(req: Request, fetcher: typeof fetch = fetch)
   const username = typeof payload.username === 'string' ? payload.username.trim() : '';
   const password = typeof payload.password === 'string' ? payload.password : '';
   const action = payload.action || 'login';
-  if (!['login', 'email_recovery', 'revoke_device', 'revoke_all_devices'].includes(String(action))) return response({ ok: false, code: 'invalid_request' }, 400);
+  if (!['login', 'email_recovery', 'trust_device', 'revoke_device', 'revoke_all_devices'].includes(String(action))) return response({ ok: false, code: 'invalid_request' }, 400);
   if (action === 'login' && (!username || username.length > 30 || !password || password.length > 256)) {
     return response({ ok: false, code: 'invalid_request' }, 400);
   }
@@ -91,6 +91,19 @@ export async function handleRequest(req: Request, fetcher: typeof fetch = fetch)
       }
     } catch { /* Deliberately identical: no email, quota or provider error oracle. */ }
     return recoveryReply();
+  }
+  // 邮箱登录（直调 Supabase Auth）没有发设备信任的口子：登录成功后前端
+  // best-effort 补调本分支。只认已登录的 bearer 身份，不认 body 里的
+  // user_id；不走用户名限流（登录本身已在 Auth 侧完成），不碰 login /
+  // email_recovery / revoke 逻辑。
+  if (action === 'trust_device') {
+    if (!cookieOriginAllowed(req)) return response({ ok: false, code: 'invalid_request' }, 400);
+    const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || '';
+    const { data, error } = await admin.auth.getUser(bearer);
+    if (error || !data.user) return response({ ok: false, code: 'invalid_credentials' });
+    const token = await issueDevice(data.user.id);
+    if (!token) return response({ ok: false, code: 'unavailable' }, 503);
+    return response({ ok: true, device_trusted: true, device_expires_in: DEVICE_TTL }, 200, { 'Set-Cookie': deviceCookie(token) });
   }
   let trusted = false;
   if (action === 'login' && deviceHash) {

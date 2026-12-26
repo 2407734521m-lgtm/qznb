@@ -14,12 +14,20 @@
 .guest-post-author-copy span { color: #9aa1a9; font-size: 10px; }
 .guest-post-visibility { margin-left: auto; padding: 4px 8px; border-radius: 999px; background: #f5f6f7; color: #858e98; font-size: 10px; }
 .guest-post-content { margin: 15px 0 0; color: #323a43; font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* P2-7：正文 6 行折叠（展开态去掉该 class 即全文）。 */
+.guest-post-content--clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.guest-post-expand { margin-top: 8px; padding: 0; border: 0; background: none; color: #5a7ba6; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.guest-post-expand:hover { color: #33506e; }
+/* P2-4：?post= 定位高亮，2 秒淡出。 */
+.guest-post-highlight { border-color: #b0404f; animation: guest-post-highlight-fade 2.6s ease forwards; }
+@keyframes guest-post-highlight-fade { 0% { box-shadow: 0 0 0 3px rgba(176, 64, 79, .35); } 100% { box-shadow: 0 0 0 0 rgba(176, 64, 79, 0); } }
 .guest-post-image { display: block; width: 100%; max-height: 440px; margin-top: 13px; border-radius: 12px; background: #f1f2f3; object-fit: cover; }
 .guest-post-image-loading { display: grid; width: 100%; height: 150px; margin-top: 13px; place-items: center; border-radius: 12px; background: #f5f6f7; color: #9aa1a9; font-size: 11px; }
 .guest-post-actions { display: flex; align-items: center; gap: 17px; margin-top: 15px; padding-top: 12px; border-top: 1px solid #f0f1f2; }
-.guest-post-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: #68727e; font: inherit; font-size: 11px; cursor: pointer; }
+/* P2-13：行内小按钮统一触控高度——视觉字号不动，只加高度与横向内边距。 */
+.guest-post-actions button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px; border: 0; background: none; color: #68727e; font: inherit; font-size: 11px; cursor: pointer; }
 .guest-post-actions button:hover { color: #20242b; }
-.guest-post-login-cta { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 9px !important; border: 1px solid #e5e8eb !important; border-radius: 999px !important; background: #fbfcfc !important; color: #46515d !important; font-size: 11px !important; transition: background-color .16s ease, border-color .16s ease, transform .16s ease; }
+.guest-post-login-cta { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 9px !important; border: 1px solid #e5e8eb !important; border-radius: 999px !important; background: #fbfcfc !important; color: #46515d !important; font-size: 11px !important; transition: background-color .16s ease, border-color .16s ease, transform .16s ease; }
 .guest-post-login-cta__heart { color: #b0404f; font-size: 15px; line-height: 1; }
 .guest-post-login-cta__label { padding-left: 5px; border-left: 1px solid #e5e8eb; color: #6d7883; font-size: 10px; }
 .guest-post-login-cta:hover { border-color: #cbd3da !important; background: #fff !important; }
@@ -33,7 +41,7 @@
 .guest-post-empty__copy { min-width: 0; }
 .guest-post-empty__copy h3 { margin: 0; color: #28323c; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
 .guest-post-empty__copy p { margin: 7px 0 13px; color: #7a8793; font-size: 11.5px; line-height: 1.7; }
-.guest-post-empty__button { display: inline-flex; align-items: center; gap: 12px; min-height: 34px; padding: 0 13px; border: 1px solid #e5e8eb; border-radius: 999px; background: #fff; color: #34404b; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; transition: border-color .16s ease, background-color .16s ease, transform .16s ease; }
+.guest-post-empty__button { display: inline-flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 13px; border: 1px solid #e5e8eb; border-radius: 999px; background: #fff; color: #34404b; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; transition: border-color .16s ease, background-color .16s ease, transform .16s ease; }
 .guest-post-empty__button:hover { border-color: #c7d0d8; background: #fbfcfc; }
 .guest-post-empty__button:active { transform: scale(.98); }
 .guest-post-empty__button > span { color: #b0404f; font-size: 15px; }

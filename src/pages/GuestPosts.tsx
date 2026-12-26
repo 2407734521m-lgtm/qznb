@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useThumbSignedUrlsWithStatus } from '../lib/media';
 import { timeAgo } from '../lib/time';
+import { dedupeById, needsExpand, parsePostParam } from '../lib/guestPaging';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import PostMedia from '../components/PostMedia';
 import './GuestPosts.css';
@@ -26,8 +28,11 @@ type Props = {
 
 const PAGE_SIZE = 20;
 
+// P2-4：?post= 定位不到时的小提示。
+const POST_NOT_FOUND_HINT = '这条内容不在当前已加载的列表里，可点加载更多继续找';
 
-function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRetryImageSign, onLoginRequired, index }: {
+
+function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRetryImageSign, onLoginRequired, index, highlighted, autoExpand }: {
   post: GuestPost;
   imageUrl?: string;
   imageFallbackUrl?: string;
@@ -35,12 +40,22 @@ function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRe
   onRetryImageSign: () => void;
   onLoginRequired: () => void;
   index: number;
+  highlighted: boolean;
+  autoExpand: boolean;
 }) {
   const reduce = useReducedMotion();
   const name = post.author_name || '用户';
+  // P2-7：正文 6 行折叠。?post= 定位到的卡片自动展开（P2-4 联动）。
+  const [expanded, setExpanded] = useState(autoExpand);
+  useEffect(() => {
+    if (autoExpand) setExpanded(true);
+  }, [autoExpand]);
+  const collapsible = needsExpand(post.content);
+  const clamped = collapsible && !expanded;
   return (
     <motion.article
-      className="guest-post-card"
+      id={`guest-post-${post.id}`}
+      className={`guest-post-card${highlighted ? ' guest-post-highlight' : ''}`}
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.32, delay: Math.min(index % 8 * 0.025, 0.16) }}
@@ -54,7 +69,17 @@ function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRe
         <span className="guest-post-visibility">公开</span>
       </div>
 
-      <p className="guest-post-content">{post.content}</p>
+      <p className={`guest-post-content${clamped ? ' guest-post-content--clamped' : ''}`}>{post.content}</p>
+      {collapsible && (
+        <button
+          type="button"
+          className="guest-post-expand"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(value => !value)}
+        >
+          {expanded ? '收起' : '展开全文'}
+        </button>
+      )}
 
       {post.image_url && (
         imageUrl
@@ -86,6 +111,12 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const { urls: imageUrls, error: imageSignError, retry: retryImageSign } = useThumbSignedUrlsWithStatus('media', posts.map(post => post.image_url), '480');
+  // P2-4：?post= 定位高亮。
+  const [searchParams] = useSearchParams();
+  const targetPostId = parsePostParam(searchParams.toString());
+  const [highlightedId, setHighlightedId] = useState<number | null>(null);
+  const [postNotFound, setPostNotFound] = useState(false);
+  const focusDoneRef = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -93,6 +124,9 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
     setError('');
     setPosts([]);
     setHasMore(false);
+    setHighlightedId(null);
+    setPostNotFound(false);
+    focusDoneRef.current = null;
     void (async () => {
       try {
         const { data, error: rpcError } = await supabase.rpc('guest_public_posts' as any, {
@@ -118,7 +152,7 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
     return () => { alive = false; };
   }, [section, reloadKey]);
 
-  async function loadMore() {
+  const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     const { data, error: rpcError } = await supabase.rpc('guest_public_posts' as any, {
@@ -132,9 +166,48 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
       return;
     }
     const rows = (Array.isArray(data) ? data : []) as GuestPost[];
-    setPosts(current => [...current, ...rows]);
+    // P2-1：按 id 去重，翻页期间有新帖插入也不重复展示。
+    setPosts(current => dedupeById(current, rows));
     setHasMore(rows.length === PAGE_SIZE);
-  }
+  }, [loadingMore, hasMore, posts.length, section]);
+
+  // P2-1：哨兵无限滚动（仿 Home.tsx:414-430）：进入视口前 240px 即触发，
+  // 触发后立即 disconnect，只加一页；无 IntersectionObserver 时保留手动按钮。
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const ioSupported = typeof window !== 'undefined' && 'IntersectionObserver' in window;
+  useEffect(() => {
+    if (!hasMore || loading || loadingMore || !ioSupported) return;
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        void loadMore();
+      }
+    }, { rootMargin: '0px 0px 240px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, loadMore, ioSupported, posts.length]);
+
+  // P2-4：?post= 定位。找到对应卡片时滚动定位 + 高亮 2 秒淡出（CSS 动画），
+  // 并自动展开折叠正文；找不到时显示小提示，不报错、不跳登录。
+  useEffect(() => {
+    if (!targetPostId || loading) return;
+    const targetId = Number(targetPostId);
+    if (!Number.isFinite(targetId) || focusDoneRef.current === targetPostId) return;
+    if (!posts.some(post => post.id === targetId)) {
+      setPostNotFound(true);
+      return;
+    }
+    focusDoneRef.current = targetPostId;
+    setPostNotFound(false);
+    setHighlightedId(targetId);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`guest-post-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    const clear = window.setTimeout(() => setHighlightedId(null), 2600);
+    return () => { window.clearTimeout(timer); window.clearTimeout(clear); };
+  }, [targetPostId, loading, posts]);
 
   const title = section === 'daily' ? '日常' : section === 'feed' ? '动态' : '最新动态';
   return (
@@ -157,6 +230,9 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
       )}
 
       {showSkeleton && <FeedSkeleton count={2} />}
+      {!loading && !error && postNotFound && (
+        <div role="status" className="guest-post-state">{POST_NOT_FOUND_HINT}</div>
+      )}
       {!loading && error && (
         <div role="alert" className="guest-post-state guest-post-error">
           <p style={{ margin: '0 0 12px' }}>{error}</p>
@@ -200,12 +276,22 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
             onRetryImageSign={retryImageSign}
             onLoginRequired={onLoginRequired}
             index={index}
+            highlighted={highlightedId === post.id}
+            autoExpand={highlightedId === post.id}
           />
         ))}
       </div>
 
       {!loading && !error && hasMore && (
-        <button type="button" className="guest-load-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '正在加载…' : '加载更多动态'}</button>
+        <>
+          <div ref={sentinelRef} aria-hidden="true" />
+          {!ioSupported && (
+            <button type="button" className="guest-load-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? '正在加载…' : '加载更多动态'}</button>
+          )}
+          {ioSupported && loadingMore && (
+            <div role="status" className="guest-post-state">正在加载更多…</div>
+          )}
+        </>
       )}
     </section>
   );

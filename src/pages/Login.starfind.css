@@ -93,7 +93,11 @@
 .login-wrap.starfind .starfind-forgot {
   margin-left: auto;
   border: 0;
-  padding: 4px 0;
+  /* P2-13：忘记密码触控高度提到 36px（字号 13px 不动），横向留出内边距。 */
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
   background: none;
   color: #2f5fd0;
   font: inherit;

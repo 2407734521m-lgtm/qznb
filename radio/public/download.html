@@ -914,15 +914,7 @@
 </style>
 </head>
 <body>
-<div class="gate-modal" id="siteGateModal" role="dialog" aria-modal="true" aria-labelledby="siteGateTitle">
-  <div class="gate-card">
-    <h2 id="siteGateTitle">先注册，才能使用</h2>
-    <p>这个软件只给本站注册成员用。请先去网站注册一个账号，注册完回来登录，就能用了。</p>
-    <button class="btn seal" id="gateRegisterBtn" type="button">去网站注册</button>
-    <button class="btn" id="gateLoginBtn" type="button">我有账号，去登录</button>
-    <button class="btn ghost" id="gateCloseBtn" type="button">稍后再说</button>
-  </div>
-</div>
+<!-- 首屏 GATE 弹窗已按用户决定移除（2026-12-26）：搜歌不用登录；下载仍需登录本站账号。 -->
 <!-- “我的”页本站登录弹窗：登录表单只在这里（参考项目登录是独立页，
      不在我的页里直接摆）；我的页只留头像头图，点头像才打开这张弹窗。 -->
 <div class="gate-modal" id="siteLoginModal" role="dialog" aria-modal="true" aria-labelledby="siteLoginTitle">
@@ -1011,10 +1003,10 @@
   <header class="page-head">
     <div class="eyebrow">QIANZHI MUSIC · MP3</div>
     <h1>音乐下载</h1>
-    <p class="sub">登录本站即可搜歌试听，歌曲后标来源；扫码登录网易云后，还能读自己的歌单、下载完整版 MP3。</p>
+    <p class="sub">不用登录也能搜歌；登录本站后可试听并按平台来源搜歌，扫码登录网易云后，还能读自己的歌单、下载完整版 MP3。</p>
     <details class="guide">
       <summary>使用说明与下载规则 <span aria-hidden="true">⌄</span></summary>
-      <div class="guide-copy">本页面仅供本站注册成员使用。登录本站账号即可搜歌、试听，不用先扫码；歌曲名后会标来源（网易云 / 酷狗 / QQ音乐 / 汽水 / 波点），没绑自己的账号时用共享账号或匿名搜歌试听。在「我的音乐账号」里可逐个绑定五平台账号；自己的网易云歌单要扫码登录网易云后才能读。下载只下完整版的免费地址：付费、VIP 或只有试听片段的歌下不了，会显示“下不了”。没绑自己账号时，管理员开了该平台的“允许他人下载”才能用共享账号下载，否则只能试听；批量下载仍只下网易云完整版。</div>
+      <div class="guide-copy">搜歌不用登录本站账号；下载与自己的歌单要先登录本站账号。登录本站账号即可搜歌、试听，不用先扫码；歌曲名后会标来源（网易云 / 酷狗 / QQ音乐 / 汽水 / 波点），没绑自己的账号时用共享账号或匿名搜歌试听。在「我的音乐账号」里可逐个绑定五平台账号；自己的网易云歌单要扫码登录网易云后才能读。下载只下完整版的免费地址：付费、VIP 或只有试听片段的歌下不了，会显示“下不了”。没绑自己账号时，管理员开了该平台的“允许他人下载”才能用共享账号下载，否则只能试听；批量下载仍只下网易云完整版。</div>
     </details>
   </header>
   <div class="songguo-mosaic" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -1044,7 +1036,7 @@
 
   <div class="card" id="loginCard">
     <h2>网易云登录</h2>
-    <div id="loginBox"><p class="mut">请先登录本站账号。</p></div>
+    <div id="loginBox"><p class="mut">不用登录也能搜歌；下载与自己的歌单要先登录本站账号。</p></div>
   </div>
 
   <div class="card" id="providersCard" hidden>
@@ -1084,7 +1076,7 @@
     </div>
     <div class="history-panel" id="searchHistory" hidden></div>
     </div>
-    <p class="mut" id="listMeta" style="margin:10px 0 4px;">请先登录本站账号。</p>
+    <p class="mut" id="listMeta" style="margin:10px 0 4px;">不用登录也能搜歌；下载要先登录本站账号。</p>
     <div class="batch-bar" id="batchBar" hidden>
       <span class="mut" id="batchStatus">批量下载仅下网易云完整版（不含歌词），其他来源只能试听。</span>
       <button class="btn ghost" id="batchSelectBtn" type="button">全选网易云</button>
@@ -1201,9 +1193,6 @@
     if (!siteTokenExpiredSoon()) return Promise.resolve(true);
     return refreshSiteSession();
   }
-  // 注册提醒弹窗（站内弹窗，不用浏览器原生弹窗）：未登本站就弹，告诉对方必须先注册。
-  function showSiteGatePopup() { $('siteGateModal').classList.add('open'); }
-  function hideSiteGatePopup() { $('siteGateModal').classList.remove('open'); }
   // 本站登录弹窗（“我的”页只留头像头图，登录表单在弹窗里）：
   // 打开弹窗并聚焦 QQ 邮箱输入框；关闭只关弹窗，不清表单。
   function openSiteLoginModal() {
@@ -1474,10 +1463,8 @@
     neteaseNickname = '';
     setLocked(true); clearMusic();
     renderSiteLoggedOut('本站登录已失效，请重新登录。');
-    $('loginBox').innerHTML = '<p class="mut">请先登录本站账号。</p>';
+    $('loginBox').innerHTML = '<p class="mut">不用登录也能搜歌；下载与自己的歌单要先登录本站账号。</p>';
     renderSyncStatus();
-    // 网页版不弹“先注册”拦截框（登录卡已在当前页，直接用它重登）；App 内保持原样。
-    if (inApp) showSiteGatePopup();
   }
   // 所有下载相关接口一律走 /api/dl/* 并带本站凭证；Worker 先验本站账号再转 /api/*。
   function apiFetch(path, init) {
@@ -2362,7 +2349,7 @@
   }
   function batchDownloadSelected() {
     if (batchRunning) return;
-    if (!siteSession) { setOneClickStatus('请先登录本站账号，再批量下载。'); showSiteGatePopup(); return; }
+    if (!siteSession) { setOneClickStatus('请先登录本站账号，再批量下载。'); openSiteLoginModal(); return; }
     if (!loggedIn) { setOneClickStatus('批量下载网易云完整版要先扫码登录网易云，点一键登录重新绑定。'); oneClickLogin({}); return; }
     var queue = batchNeteaseTracks().filter(function (t) { return batchSelected[String(t.id)]; });
     if (!queue.length) return;
@@ -2467,12 +2454,12 @@
 
   // locked = 网易云未登录。搜歌/试听只需本站登录（共享账号/匿名取源），
   // 只有「我的歌单 / 我的收藏」随网易云登录锁；本站没登录时全锁。
+  // 搜歌不用登录：搜索框与搜索按钮始终可用；歌单/收藏按钮仍需网易云登录。
   function setLocked(locked) {
-    var searchLocked = !siteSession;
-    $('kw').disabled = searchLocked;
-    $('searchBtn').disabled = searchLocked;
-    $('favBtn').disabled = locked || searchLocked;
-    $('savedBtn').disabled = locked || searchLocked;
+    $('kw').disabled = false;
+    $('searchBtn').disabled = false;
+    $('favBtn').disabled = locked;
+    $('savedBtn').disabled = locked;
     if (locked) { $('moreBtn').style.display = 'none'; }
   }
 
@@ -2484,7 +2471,7 @@
     $('tracks').innerHTML = '';
     $('playlists').innerHTML = '';
     $('plTitle').textContent = '我的歌单';
-    $('listMeta').textContent = siteSession ? '登录本站即可搜歌试听（歌曲后标来源）；想看自己的歌单，再扫码登录网易云。' : '请先登录本站账号。';
+    $('listMeta').textContent = siteSession ? '登录本站即可搜歌试听（歌曲后标来源）；想看自己的歌单，再扫码登录网易云。' : '不用登录也能搜歌；下载要先登录本站账号。';
     renderSearchHistory();
   }
 
@@ -2559,8 +2546,17 @@
       .catch(function () { $('listMeta').textContent = '歌单读取失败，检查网络后重试。'; });
   }
 
+  // 搜歌不用登录：已登录本站走多平台聚合搜索（/api/dl/aggregate-search，
+  // 保持原样）；没登录走不验本站账号的网易云公开搜索（/api/search），只返回
+  // 网易云结果。下载、试听仍需登录，不在这里放开。
+  function renderSearchResults(d, kw) {
+    tracks = d.songs || [];
+    $('plTitle').textContent = '搜索：' + kw;
+    $('listMeta').textContent = '找到 ' + tracks.length + ' 首' + ((d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') ? '（' + (d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') + '）' : '');
+    renderTracks(tracks, false);
+    $('moreBtn').style.display = 'none';
+  }
   function doSearch() {
-    if (!siteSession) { $('listMeta').textContent = '请先登录本站账号。'; return; }
     var kw = $('kw').value.trim();
     if (!kw) {
       if (loggedIn) { renderPlaylists(); }
@@ -2572,16 +2568,17 @@
     saveSearchHistory(kw);
     $('playlists').innerHTML = '';
     $('listMeta').textContent = '正在搜索「' + kw + '」…';
-    apiFetch('/aggregate-search?keywords=' + encodeURIComponent(kw), { credentials: 'same-origin' })
+    if (siteSession) {
+      apiFetch('/aggregate-search?keywords=' + encodeURIComponent(kw), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { renderSearchResults(d, kw); })
+        .catch(function () { if (siteAuthLost) return; $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
+      return;
+    }
+    fetch(API + '/api/search?keywords=' + encodeURIComponent(kw) + '&limit=30', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
-      .then(function (d) {
-        tracks = d.songs || [];
-        $('plTitle').textContent = '搜索：' + kw;
-        $('listMeta').textContent = '找到 ' + tracks.length + ' 首' + ((d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') ? '（' + (d.providers || []).map(function (p) { return p.label + (p.ok ? ' ' + p.count : ' 待接入'); }).join(' · ') + '）' : '');
-        renderTracks(tracks, false);
-        $('moreBtn').style.display = 'none';
-      })
-      .catch(function () { if (siteAuthLost) return; $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
+      .then(function (d) { renderSearchResults(d, kw); })
+      .catch(function () { $('listMeta').textContent = '搜索失败，检查网络后重试。'; });
   }
 
   // ---- 共享下载：走服务端 /api/dl/download ----
@@ -2914,9 +2911,8 @@
         neteaseNickname = '';
         setLocked(true); clearMusic();
         renderSiteLoggedOut('');
-        $('loginBox').innerHTML = '<p class="mut">请先登录本站账号。</p>';
+        $('loginBox').innerHTML = '<p class="mut">不用登录也能搜歌；下载与自己的歌单要先登录本站账号。</p>';
         renderSyncStatus();
-        hideSiteGatePopup();
       }
       // 先调 logout-local（失败静默），再清本站会话与同步标记，避免下一个本站账号继承上一个的网易云登录。
       apiFetch('/netease/logout-local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}), credentials: 'same-origin' })
@@ -3671,9 +3667,6 @@
   $('previewClose').addEventListener('click', function () { stopPreview(true); });
   $('moreBtn').addEventListener('click', function () { if (mode === 'playlist' && currentPlaylistId) loadPlaylistTracks(currentPlaylistId, '', false); });
 
-  $('gateRegisterBtn').addEventListener('click', function () { window.location.href = 'https://qianzhi.pw/'; });
-  $('gateLoginBtn').addEventListener('click', function () { hideSiteGatePopup(); openSiteLoginModal(); });
-  $('gateCloseBtn').addEventListener('click', hideSiteGatePopup);
   $('siteLoginClose').addEventListener('click', closeSiteLoginModal);
   $('siteLoginModal').addEventListener('click', function (event) {
     if (event.target === $('siteLoginModal')) closeSiteLoginModal();
@@ -3842,9 +3835,7 @@
       setLocked(true);
       clearMusic();
       renderSiteLoggedOut('');
-      $('loginBox').innerHTML = '<p class="mut">请先登录本站账号。</p>';
-      // 网页版不自动弹“先注册”拦截框；App 内保持原样。
-      if (inApp) showSiteGatePopup();
+      $('loginBox').innerHTML = '<p class="mut">不用登录也能搜歌；下载与自己的歌单要先登录本站账号。</p>';
       renderOneClick();
       return;
     }

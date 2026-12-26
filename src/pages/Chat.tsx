@@ -20,6 +20,8 @@ import { insertAtMention, parseAtQuery, roomSendErrorText, type RoomReadEntry } 
 import { useScrollLock } from '../lib/useScrollLock';
 import { useGroupCall } from '../lib/groupCall';
 import { goBackOr } from '../components/BackButton';
+import DmAppOnlyNotice from '../components/DmAppOnlyNotice';
+import { isInApp } from '../lib/installedApp';
 import { confirmDialog } from '../lib/dialog';
 import { toast } from 'sonner';
 import LinkDialog from '../components/LinkDialog';
@@ -407,6 +409,8 @@ function isExpiredMessage(message: ChatMessage): boolean {
 
 export default function Chat() {
   const { cid } = useParams();
+  // 2026-12-26：私信仅 App 提供——网站版不挂载会话页，直接显示 App 下载提示。
+  if (!isInApp()) return <DmAppOnlyNotice />;
   // cid 变化时整页重挂载：防止草稿/消息/outbox/引用串到另一个会话（审计 R1）。
   return <ChatInner key={cid ?? ''} />;
 }

@@ -13,6 +13,8 @@ import { GlassBadge } from '../components/liquid-glass';
 import { GlassCard } from '../components/liquid-glass/glass-card';
 import { gameBadgeText } from '../data/games';
 import { alertDialog, confirmDialog, promptDialog } from '../lib/dialog';
+import { DM_APP_ONLY_MESSAGE } from '../components/DmAppOnlyNotice';
+import { isInApp } from '../lib/installedApp';
 import { hasPendingReport } from '../lib/moderation';
 import { DelayedPageSkeleton } from '../components/fx/Skeleton';
 import MorphingDialog from '../components/fx3/MorphingDialog';
@@ -225,6 +227,8 @@ export default function Member() {
     loadFriend();
   }
   async function goChat() {
+    // 2026-12-26：私信仅 App 提供——网站版不建会话、不跳聊天页。
+    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     if (fbusy) return; setFbusy(true);
     const { data, error } = await supabase.rpc('get_or_create_conversation', { other: id });
     setFbusy(false);
@@ -502,7 +506,7 @@ export default function Member() {
                 <span className="mp-act-label">撤回申请</span>
               </button>
             ) : fstat.friend_status === 'pending' ? (
-              <button type="button" className="mp-act primary" onClick={() => nav('/friends')}>
+              <button type="button" className="mp-act primary" onClick={() => nav('/friends?tab=reqs')}>
                 <span className="mp-act-circle">{actIcon(<><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>)}</span>
                 <span className="mp-act-label">去处理</span>
               </button>

@@ -175,20 +175,6 @@
   justify-content: center !important;
 }
 .login-wrap .login-card .login-head { text-align: center; margin-bottom: 4px; }
-.login-wrap .login-card .login-mark {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 14px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #3a4d6d, #22304a);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: .04em;
-  box-shadow: 0 8px 20px rgba(34, 48, 74, .28), inset 0 1px 0 rgba(255, 255, 255, .25);
-}
 .login-wrap .login-card .login-head h1 { text-align: center; }
 .login-wrap .login-card .login-head .sub {
   text-align: center;

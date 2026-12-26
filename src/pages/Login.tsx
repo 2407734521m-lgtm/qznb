@@ -1,5 +1,5 @@
 import { errorMessage } from '../lib/errorMessage';
-import { BRAND_MARK, resolveBrandTitle } from '../lib/brand';
+import { resolveBrandTitle } from '../lib/brand';
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -465,7 +465,6 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           <section className="starfind-card starfind-card-login" aria-label="账号密码登录">
           <div className="qz-login-card-content">
           <div className="login-head">
-            <div className="login-mark" aria-hidden="true">{BRAND_MARK}</div>
             <h1>{brandTitle}</h1>
             <p className="sub">{verifyEmail ? '欢迎回来' : mode === 'reg' ? '创建你的账号' : mode === 'forgot' ? '找回你的密码' : '输入账号和密码登录'}</p>
           </div>
@@ -514,17 +513,25 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
                   onKeyDown={e => e.key === 'Enter' && doLogin()} className="w-full"
                   end={<button type="button" className="password-reveal" onClick={() => setShowPw(v => !v)}
                     aria-label={showPw ? '隐藏密码' : '显示密码'} aria-pressed={showPw} disabled={codeSent}>
-                    {showPw ? '隐藏' : '显示'}</button>} />
+                    {showPw ? (
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}</button>} />
               </InputGlow>
             </FloatField>
             {err && <p className="err">{err}</p>}
             <div className="starfind-login-row">
-              {trustedLoginAvailable && !ident.includes('@') && (
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-                  <CheckboxBounce checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} ariaLabel="信任此私人设备 30 天" />
-                  信任此私人设备 30 天（仍需密码；公用设备请勿选择）
-                </label>
-              )}
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <CheckboxBounce checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} ariaLabel="信任此私人设备 30 天" />
+                记住我
+              </label>
               <button type="button" className="starfind-forgot" onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>忘记密码？</button>
             </div>
             {trustedLoginAvailable && !ident.includes('@') && (
@@ -715,7 +722,6 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <section className="starfind-card starfind-card-guest" aria-label="游客登录">
               <div className="starfind-guest">
                 <div>
-                  <div className="login-mark" aria-hidden="true">{BRAND_MARK}</div>
                   <h2>游客登录</h2>
                 </div>
                 <div>

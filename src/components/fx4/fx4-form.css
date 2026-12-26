@@ -33,9 +33,9 @@
 .fx4-slot-ring {
   position: absolute;
   inset: -3px;
-  border-radius: 15px;
-  border: 1.5px solid var(--fx4-cool);
-  box-shadow: 0 0 14px var(--fx4-cool-soft);
+  border-radius: 17px;
+  border: 1.5px solid #4776b8;
+  box-shadow: 0 0 14px rgba(71, 118, 184, .18);
   opacity: 0;
   transform: scale(.97);
   pointer-events: none;
@@ -93,10 +93,10 @@
   opacity: .55;
   transform: scale(1);
 }
-/* 登录卡内聚焦：冷光边框（压过旧暖色聚焦），错误态红边优先 */
+/* 登录卡内聚焦：焦点蓝边框（设计系统 --qz-focus #4776B8，压过旧暖色与旧冷色聚焦），错误态红边优先 */
 .login-card .code-input.fx4-slots .fx4-slot > input.fx4-slot-input:not([type="checkbox"]):not([type="range"]):not([type="file"]):focus {
-  border-color: var(--fx4-cool) !important;
-  box-shadow: 0 0 0 3px var(--fx4-cool-soft), 0 0 16px rgba(111, 140, 174, .16) !important;
+  border-color: #4776b8 !important;
+  box-shadow: 0 0 0 3px rgba(71, 118, 184, .18), 0 0 16px rgba(71, 118, 184, .16) !important;
   transition: box-shadow .24s ease, border-color .24s ease;
 }
 .login-card .code-input.fx4-slots.is-error .fx4-slot > input.fx4-slot-input:not([type="checkbox"]):not([type="range"]):not([type="file"]) {

@@ -425,6 +425,34 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
     } finally { setBusy(false); }
   }
 
+  // Telegram 码屏：输满 6 位自动验证（底部按钮保留作后备）。
+  // ref 记上一次自动验过的码：输错后不循环重验，改一位数字后才重新触发。
+  const autoCodeRef = useRef('');
+  const autoForgotRef = useRef('');
+  useEffect(() => {
+    const c = code.trim();
+    if (!/^\d{6}$/.test(c)) { autoCodeRef.current = ''; return; }
+    if (busy) return;
+    if (verifyEmail) {
+      if (autoCodeRef.current !== `v:${c}`) { autoCodeRef.current = `v:${c}`; void doVerify(); }
+    } else if (mode === 'reg' && codeSent) {
+      if (autoCodeRef.current !== `r:${c}`) { autoCodeRef.current = `r:${c}`; void doVerifyReg(); }
+    }
+  }, [code, verifyEmail, mode, codeSent, busy]);
+  useEffect(() => {
+    if (!forgotSent || busy) return;
+    if (!forgotTotpNeeded) {
+      const c = forgotCode.trim();
+      if (!/^\d{6}$/.test(c)) { autoForgotRef.current = ''; return; }
+      if (forgotNewPw.length < 8 || forgotNewPw !== forgotNewPw2) return;
+      if (autoForgotRef.current !== `e:${c}`) { autoForgotRef.current = `e:${c}`; void doForgotVerify(); }
+    } else {
+      const t = forgotTotpCode.trim();
+      if (!/^\d{6}$/.test(t)) { autoForgotRef.current = ''; return; }
+      if (autoForgotRef.current !== `t:${t}`) { autoForgotRef.current = `t:${t}`; void doForgotVerify(); }
+    }
+  }, [forgotCode, forgotTotpCode, forgotSent, forgotTotpNeeded, forgotNewPw, forgotNewPw2, busy]);
+
   return (
     <>
       {bg && <div className="login-bg" ref={bgPreviewRef} style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
@@ -450,19 +478,18 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           </div>
 
           {verifyEmail ? (<>
-            <h1 style={{ fontSize: 22 }}>验证邮箱</h1>
-            <p className="sub">注 册 验 证</p>
-            <p className="priv-note" style={{ margin: '0 0 4px' }}>验证码已发送到 <b style={{ color: '#2456c8' }}>{verifyEmail}</b><br />
+            <h1 className="tg-code-title">输入验证码</h1>
+            <p className="tg-code-sent">验证码已发送到 <b>{verifyEmail}</b></p>
+            <p className="priv-note" style={{ margin: '0 0 4px' }}>
               打开 QQ 邮箱，查找最新收到的注册验证码邮件，把里面的 <b style={{ color: '#2456c8' }}>6 位数字验证码</b> 填到下面<br />
               没看到就翻一下垃圾箱；也可以点邮件里的「确认邮箱」链接直接完成验证</p>
             <p className="priv-note" style={{ margin: '0 0 6px' }}>已等待 {waitSec} 秒 · 邮件通常 1 分钟内到达
               <motion.span animate={reduce ? {} : { opacity: [0.2, 1, 0.2] }} transition={{ repeat: Infinity, duration: 1.2 }}>…</motion.span>
             </p>
-            <label>验证码</label>
             <CodeSlots value={code} onChange={setCode} onEnter={doVerify} autoFocus error={isCodeErrorMessage(err)} />
             {err && <p className="err">{err}</p>}
             <button className="pri" disabled={busy} onClick={doVerify}>{busy ? <><Spin />验证中…</> : '验证并进入'}</button>
-            <button className="ghost" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={doResend}>
+            <button className="tg-code-resend" disabled={busy || resendIn > 0} onClick={doResend}>
               {resendIn > 0 ? `重新发送确认邮件（${resendIn}s）` : '重新发送确认邮件'}</button>
             {resendIn > 0 && (
               <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,.15)', marginTop: 8, overflow: 'hidden' }}>
@@ -538,9 +565,10 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
             <button className="ghost" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={doForgot}>
               {busy ? '发送中…' : resendIn > 0 ? `重新发送验证码（${resendIn}s）` : forgotSent ? '重新发送验证码' : '发送验证码'}
             </button>
-            {forgotSent && <p className="priv-note" style={{ margin: '4px 0 0' }}>验证码已发到上面这个 QQ 邮箱，请查找最新收到的密码重置验证码邮件；如果这个邮箱没注册过，是不会收到码的</p>}
             {forgotSent && (<>
-              <label>邮箱验证码</label>
+              <h1 className="tg-code-title">输入验证码</h1>
+              <p className="tg-code-sent">验证码已发送到 <b>{email.trim()}</b></p>
+              <p className="priv-note" style={{ margin: '0 0 4px' }}>请查找最新收到的密码重置验证码邮件；如果这个邮箱没注册过，是不会收到码的</p>
               <CodeSlots value={forgotCode} onChange={setForgotCode} onEnter={doForgotVerify} error={isCodeErrorMessage(err)} />
               <FloatField label="新密码" value={forgotNewPw} hint="至少 8 位" error={terr('fPw', fPwErr)}>
                 <InputGlow error={!!terr('fPw', fPwErr)}>
@@ -624,11 +652,11 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               </div>
             )}
             {!codeSent && <p className="priv-note" style={{ margin: '4px 0 0' }}>请继续填写下方密码、确认密码并勾选协议，再点击页面底部的「发送验证码并注册」。</p>}
-            {codeSent && <p className="priv-note" style={{ margin: '4px 0 0' }}>验证码已通过邮件发送到上面这个 QQ 邮箱，请查找最新收到的注册验证码邮件</p>}
             {codeSent && (<>
-              <label>邮箱验证码</label>
+              <h1 className="tg-code-title">输入验证码</h1>
+              <p className="tg-code-sent">验证码已发送到 <b>{email.trim()}</b><br />请查找最新收到的注册验证码邮件</p>
               <CodeSlots value={code} onChange={setCode} onEnter={doVerifyReg} error={isCodeErrorMessage(err)} />
-              <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }} disabled={busy || resendIn > 0} onClick={sendCode}>
+              <button className="tg-code-resend" type="button" disabled={busy || resendIn > 0} onClick={sendCode}>
                 {busy ? '发送中…' : resendIn > 0 ? `重新发送验证码（${resendIn}s）` : '重新发送验证码'}
               </button>
             </>)}

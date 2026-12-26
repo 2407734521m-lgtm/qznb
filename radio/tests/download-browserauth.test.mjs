@@ -12,14 +12,16 @@ test('browser auth: one-click login in App opens system-browser auth instead of 
   assert.match(html, /window\.__qzAuthPending = true/);
   assert.match(html, /已打开浏览器授权，完成后自动回到 App；如果没回来，再点一次一键登录。/);
   assert.match(html, /window\.MusicDL\.openAuth\(\)/);
-  // 授权分支 return 在网页版落点之前；网页版（无 openAuth）不再弹 #siteGateModal，
+  // 授权分支 return 在网页版落点之前；网页版（无 openAuth）不弹任何拦截框，
   // 改为切到“我的”页、打开本站登录弹窗并聚焦（见 focusSiteLogin）；
-  // App 内其余路径仍保留弹框（inApp 守卫）。
+  // 首屏 GATE 弹窗已按用户决定整个移除（2026-12-26）：App 内也不再弹框，
+  // 页面任何地方都不应再出现 showSiteGatePopup / siteGateModal。
   const pendingAt = html.indexOf('window.__qzAuthPending = true');
   const focusAt = html.indexOf('focusSiteLogin()', pendingAt);
   assert.ok(pendingAt > 0 && focusAt > pendingAt, 'openAuth branch must return before the web focusSiteLogin fallback');
   assert.match(html, /function focusSiteLogin\(\)/);
-  assert.match(html, /if \(inApp\) showSiteGatePopup\(\)/);
+  assert.doesNotMatch(html, /showSiteGatePopup/);
+  assert.doesNotMatch(html, /siteGateModal/);
 });
 
 test('me profile: login form lives in a modal, me view shows an avatar header', () => {
@@ -36,9 +38,9 @@ test('me profile: login form lives in a modal, me view shows an avatar header', 
   assert.match(html, /function renderSiteLoggedOut\([\s\S]*?siteLoginBox[\s\S]*?siteIdent/);
   // focusSiteLogin：切到“我的”页 + 打开弹窗
   assert.match(html, /function focusSiteLogin\(\) \{[\s\S]*?openSiteLoginModal\(\)/);
-  // 登录成功关弹窗；“我有账号，去登录”开弹窗
+  // 登录成功关弹窗；“我的”页头像入口（#meLoginEntry）开弹窗
   assert.match(html, /function renderSiteLoggedIn\(\) \{[\s\S]*?closeSiteLoginModal\(\)/);
-  assert.match(html, /\$\('gateLoginBtn'\)\.addEventListener\('click', function \(\) \{ hideSiteGatePopup\(\); openSiteLoginModal\(\); \}\)/);
+  assert.match(html, /\$\('meLoginEntry'\)\.addEventListener\('click', openSiteLoginModal\)/);
 });
 
 function loadLoginModalHandlers() {
@@ -101,7 +103,12 @@ test('browser auth: the page never builds the authorize URL and never touches to
 });
 
 test('browser auth: register entry still goes to the main site', () => {
-  assert.match(html, /\$\('gateRegisterBtn'\)\.addEventListener\('click', function \(\) \{ window\.location\.href = 'https:\/\/qianzhi\.pw\/'; \}\)/);
+  // 注册入口现在在登录弹窗的未登录表单里（#siteLoginBox），仍指回主站首页
+  assert.match(html, /还没有本站账号？<a href="https:\/\/qianzhi\.pw\/"[^>]*>去网站注册<\/a>/);
+});
+
+test('batch download without a site session opens the login modal (no gate popup)', () => {
+  assert.match(html, /setOneClickStatus\('请先登录本站账号，再批量下载。'\); openSiteLoginModal\(\); return;/);
 });
 
 // ---- 行为测试：只取两个回调的源码，在 vm 里跑 ----

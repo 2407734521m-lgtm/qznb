@@ -17,6 +17,9 @@ import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
 import { initColorScheme } from './lib/colorScheme';
 import { applyFontSize, readFontSize } from './lib/fontSize';
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
+/* mobile-polish was previously linked from index.html ahead of the bundle CSS;
+   it is now the first import so it stays ahead in the single inlined bundle. */
+import './mobile-polish.css';
 import './styles.css';
 import './styles-editorial.css';
 import './styles-desktop.css';

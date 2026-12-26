@@ -20,17 +20,22 @@
  *   没传时右卡整张不渲染，只剩左卡居中。
  */
 
-/* 背景光斑层：铺在 .login-flow 渐变之上、卡片之下；静态，无动画。 */
+/* 背景光斑层：铺在 .login-flow 渐变之上、卡片之下；静态，无动画。
+ * 2026-12-26 二次加深：云浏览器核对说上一轮（蓝系 .7–.8）正常视距下仍
+ * 接近纯白。这次整体铺一层浅冷底色 + 四团饱和光斑加 45% 实色芯，肉眼
+ * 明显可见；仍是浅色冷调，不加深色、不加动画。 */
 .starfind-bg {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(640px 460px at 88% 10%, rgba(148, 184, 235, .8), rgba(148, 184, 235, 0) 70%),
-    radial-gradient(720px 520px at 86% 90%, rgba(168, 198, 244, .75), rgba(168, 198, 244, 0) 70%),
-    radial-gradient(520px 420px at 6% 86%, rgba(190, 206, 246, .7), rgba(190, 206, 246, 0) 70%),
-    radial-gradient(560px 380px at 12% 8%, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 70%);
+    linear-gradient(180deg, rgba(203, 220, 248, .5), rgba(219, 231, 250, .45)),
+    radial-gradient(720px 520px at 88% 8%, rgba(110, 158, 238, .95), rgba(110, 158, 238, .45) 45%, rgba(110, 158, 238, 0) 75%),
+    radial-gradient(780px 560px at 88% 92%, rgba(133, 172, 246, .9), rgba(133, 172, 246, .45) 45%, rgba(133, 172, 246, 0) 75%),
+    radial-gradient(560px 460px at 4% 88%, rgba(158, 182, 250, .9), rgba(158, 182, 250, .45) 45%, rgba(158, 182, 250, 0) 75%),
+    radial-gradient(600px 420px at 10% 6%, rgba(176, 196, 252, .85), rgba(176, 196, 252, .4) 45%, rgba(176, 196, 252, 0) 75%),
+    radial-gradient(640px 500px at 50% 55%, rgba(147, 178, 246, .5), rgba(147, 178, 246, 0) 70%);
 }
 
 /* 双卡网格：桌面并排，窄屏上下叠放、左卡在上。 */

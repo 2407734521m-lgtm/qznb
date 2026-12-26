@@ -147,8 +147,8 @@
  * Class Memory + 中性副标题保留；不加学校、班级号等 13 班元素；主按钮仍走本站暖橙。
  * 背景是静态浅色渐变，无动画、无动态背景（Vortex/Beams 已删，不加回来）；
  * 用户自己上传的背景图仍可正常用。
- * 这里的规则要压过 styles.css:604（白底 !important）与 styles-ios26-liquid-glass.css
- * 的磨砂卡片材质，所以用 .login-wrap .login-card + !important，本文件随 Login
+ * 这里的规则要压过 styles.css:604（白底 ! important）与 styles-ios26-liquid-glass.css
+ * 的磨砂卡片材质，所以用 .login-wrap .login-card + ! important，本文件随 Login
  * 懒加载、后于全局样式注入，同权重下后加载者胜。
  * 静态渐变底由 styles-liquid-backdrop.css 与 styles-ios26-liquid-glass.css
  * 的 .login-flow 提供，本文件不再重复定义。

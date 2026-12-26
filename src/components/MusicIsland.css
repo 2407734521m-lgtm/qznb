@@ -330,7 +330,7 @@ html[data-qz-island-hidden="true"] .qz-island-art.is-playing {
   .qz-island-wave.is-playing i {
     animation: none !important;
   }
-  /* !important for the same reason as the bars above: the glow rule is declared later. */
+  /* ! important for the same reason as the bars above: the glow rule is declared later. */
   .qz-island-wave.is-playing i::after {
     animation: none !important;
     opacity: .55 !important;

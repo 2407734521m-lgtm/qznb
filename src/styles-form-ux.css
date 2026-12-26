@@ -188,7 +188,7 @@
    由 FloatField 的 is-shaking 轮换触发，每次校验失败都重新播一次。
    抖整格而不是只抖 input：浮动标签与密码“显示”按钮跟着框一起动，不脱节。
    红框层叠已核对：同文件 :focus 规则与本段 has-error 规则同为 (0,6,1) 且都
-   !important，has-error 在文件里更靠后，聚焦时红框仍赢；styles.css 的通用
+   ! important，has-error 在文件里更靠后，聚焦时红框仍赢；styles.css 的通用
    input / input:focus 规则只有 (0,0,1)/(0,1,1)，争不过。 */
 @keyframes float-field-shake {
   0%, 100% { transform: translateX(0); }

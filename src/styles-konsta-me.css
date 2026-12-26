@@ -500,7 +500,7 @@ body .me-hub .me-hub-avatar { border-radius: 50% !important; }
  * stats/shortcuts/group 白底深字，却漏了 .me-hub-quick 与大标题；
  * 深色外观/深壁纸时 Konsta token 变深卡浅字，于是快捷入口纯黑、
  * 标题浅字压白底、body 深色露大黑边，三套打架。
- * 修法：本段以 body 前缀提高特异性（压过懒加载分块同级 !important，
+ * 修法：本段以 body 前缀提高特异性（压过懒加载分块同级 ! important，
  * 不依赖加载顺序），全页统一读 --k-* 一套 token：浅色浅底白卡深字、
  * 深色黑底深灰卡浅字、壁纸读 --wp-*，不许一块黑一块白。
  * polish 的布局规则保留，只收口颜色/底色。 */

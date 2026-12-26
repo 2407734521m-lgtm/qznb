@@ -484,7 +484,7 @@
    分层约定：倾斜只作用 .mp-hero-inner（内层容器）；轨道层 .mp-orbit-layer
    是其兄弟节点（绝对定位、pointer-events:none），批次 3 的 72
    ContainerScroll 将来作用外层滚动容器，三者互不写同一 transform。
-   轨道几何：现行 hero 是横排版式（quiet 覆盖层 !important：内距 20px、
+   轨道几何：现行 hero 是横排版式（quiet 覆盖层 ! important：内距 20px、
    头像 86px 左置），轨道圆心锚在头像中心（20+43=63px）；轨道层置于
    内层容器之下（z-index 0 < 1），轨道头像从名字/按钮文字下层绕过，
    不压字、不挡点按。 */

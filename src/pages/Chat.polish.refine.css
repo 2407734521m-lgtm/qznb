@@ -145,7 +145,7 @@
   box-sizing: border-box;
 }
 
-/* Bug 修复第二批残留 + 第三批（2026-12-06 验收后）：宽屏 padding 压存量 !important、群聊文字头像可见、资料卡片真等宽、搜索高亮。 */
+/* Bug 修复第二批残留 + 第三批（2026-12-06 验收后）：宽屏 padding 压存量 ! important、群聊文字头像可见、资料卡片真等宽、搜索高亮。 */
 @media (min-width: 900px) {
   
   .im-page.im-page .im-composer .im-input-wrap {
@@ -629,8 +629,8 @@
 
 /* ==========================================================
    壁纸级联修复（2026-12-06）：自定义照片传成功却不显示的根因是
-   全局 styles-quiet-premium.css 的 .im-page{background:#fff!important}
-   与本文件 background:var(--im-wallpaper)!important 同特异性 (0,2,0)，
+   全局 styles-quiet-premium.css 的 .im-page{background:#fff! important}
+   与本文件 background:var(--im-wallpaper)! important 同特异性 (0,2,0)，
    线上顺序下白底获胜，照片被盖住、tone 却按深色算（黑条/深气泡/
    灰玻璃与白背景打架）。全局白底声明已删除；这里再用 .chat-shell
    祖先把特异性抬到 (0,3,0)，壁纸规则不依赖样式表顺序稳稳生效

@@ -1,0 +1,221 @@
+/* STARFIND 双卡登录（2026-12-26，用户选定）：照片感背景上并排两张白卡，
+ * 左卡账号密码登录、右卡游客登录。
+ *
+ * 实现方式（只换版式，登录逻辑一行不动）：
+ * - .login-card 仍是 Login.polish.css 里那个全屏透明容器（2026-12-13 的
+ *   全屏表单规则与 check:styles 门禁原样保留），两张白卡是它里面的孩子，
+ *   所以本文件一个 !important 都不用，全部靠特异性取胜。
+ * - 背景：.login-flow 静态浅色渐变照旧（门禁要求），上面再铺一层
+ *   .starfind-bg 柔和冷调光斑；仓库里没有合适的班级/校园/风景照片
+ *   （src/assets/bg.jpg 是竖版动漫壁纸、暖暮色调，不适合当登录底），
+ *   按任务要求走渐变 + 光斑，不用深色、不加动画。
+ * - CRTWarp 与 ElectricBorder 从这页撤掉：双卡本身就是干净白卡，再描
+ *   电流边框会跟 STARFIND 的样子打架；登录/注册/找回/验证码的逻辑、
+ *   字段与校验一个没动。主按钮按任务要求换成近黑实底按钮。
+ * - 右卡结构留了扩展口：.starfind-methods 是登录方式列表，以后加扫码
+ *   登录时在这里再加一个方法块就行，不用改卡片版式；这批不画二维码、
+ *   不做扫码功能（站里没有扫码登录，不做假功能）。
+ * - 游客入口是条件传入的（App 层 showGuestEntry 为真才传 onGuestLogin），
+ *   没传时右卡整张不渲染，只剩左卡居中。
+ */
+
+/* 背景光斑层：铺在 .login-flow 渐变之上、卡片之下；静态，无动画。 */
+.starfind-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 380px at 12% 8%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 70%),
+    radial-gradient(640px 460px at 88% 10%, rgba(186, 211, 244, .55), rgba(186, 211, 244, 0) 70%),
+    radial-gradient(720px 520px at 86% 90%, rgba(203, 224, 248, .5), rgba(203, 224, 248, 0) 70%),
+    radial-gradient(520px 420px at 6% 86%, rgba(224, 231, 245, .65), rgba(224, 231, 245, 0) 70%);
+}
+
+/* 双卡网格：桌面并排，窄屏上下叠放、左卡在上。 */
+.login-wrap.starfind .starfind-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 424px) minmax(0, 348px);
+  gap: 20px;
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
+  max-width: 792px;
+  margin-inline: auto;
+}
+
+/* 白卡：纯白实底，不用磨砂（门禁：登录面不用 backdrop blur）。 */
+.login-wrap.starfind .starfind-card {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid rgba(31, 42, 58, .08);
+  border-radius: 20px;
+  box-shadow: 0 18px 48px rgba(39, 58, 91, .12), 0 2px 8px rgba(39, 58, 91, .06);
+  padding: 28px 26px;
+}
+
+.login-wrap.starfind .starfind-card-login {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-wrap.starfind .starfind-card-login .qz-login-card-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 左卡：记住我 + 忘记密码同一行，忘记密码靠右。 */
+.login-wrap.starfind .starfind-login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 6px 0 2px;
+}
+
+.login-wrap.starfind .starfind-forgot {
+  margin-left: auto;
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  color: #2f5fd0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.login-wrap.starfind .starfind-forgot:hover {
+  text-decoration: underline;
+}
+
+/* 左卡主按钮：近黑实底（STARFIND 同款）。 */
+.login-wrap.starfind .starfind-btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #1a1a2e;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.login-wrap.starfind .starfind-btn-primary:disabled {
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+/* 左卡底部：注册入口 + 反馈入口，细线分隔。 */
+.login-wrap.starfind .starfind-card-foot {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(31, 42, 58, .08);
+}
+
+.login-wrap.starfind .starfind-card-foot .login-switch {
+  margin-top: 8px;
+}
+
+/* 右卡：角标 + 一句话介绍撑起版式；内容纵向散开，按钮沉底。
+ * 注册/找回模式下左卡会变很高，右卡限高 560px，不至于拉成空长条。 */
+.login-wrap.starfind .starfind-card-guest {
+  display: flex;
+  flex-direction: column;
+  max-height: 560px;
+}
+
+.login-wrap.starfind .starfind-guest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: center;
+}
+
+.login-wrap.starfind .starfind-guest h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.login-wrap.starfind .starfind-guest-intro {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #3c4658;
+}
+
+.login-wrap.starfind .starfind-guest-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a93a6;
+}
+
+/* 登录方式列表（扩展口）：以后加扫码登录，在这里再加一个方法块即可。 */
+.login-wrap.starfind .starfind-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.login-wrap.starfind .starfind-btn-guest {
+  width: 100%;
+  min-height: 50px;
+  border: 1.5px solid #1a1a2e;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a2e;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .login-wrap.starfind .starfind-btn-primary:not(:disabled):hover {
+    background: #2a2a44;
+    transform: translateY(-1px);
+  }
+  .login-wrap.starfind .starfind-btn-guest:hover {
+    background: #f2f4f8;
+    transform: translateY(-1px);
+  }
+}
+
+/* 窄屏：两张卡上下叠放，左卡在上；卡片收窄，不横向溢出。 */
+@media (max-width: 760px) {
+  .login-wrap.starfind .starfind-grid {
+    grid-template-columns: minmax(0, 424px);
+  }
+  .login-wrap.starfind .starfind-card {
+    padding: 24px 20px;
+  }
+  .login-wrap.starfind .starfind-card-guest {
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-wrap.starfind .starfind-btn-primary,
+  .login-wrap.starfind .starfind-btn-guest {
+    transition: none;
+  }
+}

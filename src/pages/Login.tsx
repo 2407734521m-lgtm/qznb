@@ -10,17 +10,14 @@ import VisitCounter from '../components/VisitCounter';
 import PasswordField from '../components/PasswordField';
 import FloatField from '../components/FloatField';
 import CodeSlots from '../components/fx4/CodeSlots';
-import ElectricBorder from '../components/fx4/ElectricBorder';
-import CRTWarp from '../components/fx4/CRTWarp';
 import CheckboxBounce from '../components/fx4/CheckboxBounce';
 import InputGlow from '../components/fx4/InputGlow';
-import GlassButton from '../components/glass/GlassButton';
-import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
 import { GlassInput as LiquidGlassInput } from '../components/liquid-glass/glass-input';
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import { reportLoginDevice } from '../lib/deviceFingerprint';
 import './Login.polish.css';
+import './Login.starfind.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
 import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate';
 import Stepper from '../components/fx3/Stepper';
@@ -457,19 +454,15 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
     <>
       {bg && <div className="login-bg" ref={bgPreviewRef} style={{ backgroundImage: `url(${bg})`, filter: `blur(${blur}px) brightness(${100 - dark}%)`, transform: 'scale(1.1)' }} />}
       {!bg && <div className="login-flow" aria-hidden="true" />}
-      {/* 效果第二轮批次4 P7：漩涡星云为首屏唯一重效果，替换原极光+光束双背景（二选一）；
-          登录卡为全屏纸面，漩涡层嵌卡内（见卡内 CRTWarp 之后）；有自定义壁纸时保留光束 */}
-      <div className="login-wrap kb1 kb1-login">
-        <motion.div className="login-card page fx4-electric-host"
+      {!bg && <div className="starfind-bg" aria-hidden="true" />}
+      {/* STARFIND 双卡（2026-12-26）：两张白卡并排——左卡账号密码登录、
+          右卡游客登录；CRTWarp 与 ElectricBorder 从这页撤掉，登录逻辑零改动 */}
+      <div className="login-wrap kb1 kb1-login starfind">
+        <motion.div className="login-card page"
           initial={reduce ? {} : { opacity: 0, y: 24, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
-          {/* fx4 批次5（292）：CRT 扭曲背景层——扭曲网格+扫描线+轻微色散作纸面纹理，
-              垫在 203 边框层与卡内容之下，登录逻辑零改动 */}
-          <CRTWarp />
-          {/* 效果第二轮批次4 P7：漩涡星云（卡内 z0，CRT 纹理之上、边框与表单之下；无壁纸时挂） */}
-          {/* fx4 批次4（203）：登录卡边框电流光效——多段电荷沿周界流动 + 偶发火花，
-              一屏一处；卡内代码槽/光晕/复选与登录校验逻辑零改动 */}
-          <ElectricBorder />
+          <div className="starfind-grid">
+          <section className="starfind-card starfind-card-login" aria-label="账号密码登录">
           <div className="qz-login-card-content">
           <div className="login-head">
             <div className="login-mark" aria-hidden="true">{BRAND_MARK}</div>
@@ -525,26 +518,29 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               </InputGlow>
             </FloatField>
             {err && <p className="err">{err}</p>}
-            {trustedLoginAvailable && !ident.includes('@') && <>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-                <CheckboxBounce checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} ariaLabel="信任此私人设备 30 天" />
-                信任此私人设备 30 天（仍需密码；公用设备请勿选择）
-              </label>
+            <div className="starfind-login-row">
+              {trustedLoginAvailable && !ident.includes('@') && (
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                  <CheckboxBounce checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} ariaLabel="信任此私人设备 30 天" />
+                  信任此私人设备 30 天（仍需密码；公用设备请勿选择）
+                </label>
+              )}
+              <button type="button" className="starfind-forgot" onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>忘记密码？</button>
+            </div>
+            {trustedLoginAvailable && !ident.includes('@') && (
               <button type="button" disabled={busy} onClick={forgetDevice}>取消本浏览器的设备信任</button>
-            </>}
+            )}
             {usernameThrottled && <div role="status" className="priv-note">
               用户名登录暂受限。可尝试注册邮箱和密码；若已启用并信任私人设备，该设备有独立额度。
               {emailRecoveryEnabled && <button type="button" disabled={busy} onClick={requestEmailLogin}>向已验证绑定邮箱请求登录链接</button>}
               {!emailRecoveryEnabled && <span>邮箱链接兜底尚未启用；未绑定真实邮箱请联系管理员核验。</span>}
             </div>}
             {recoveryMessage && <p role="status" className="priv-note">{recoveryMessage}</p>}
-            {/* 液态玻璃第一批：登录主按钮换 GlassButton（tinted 取站内主色 #526b8c，
-                宽 100% + 6px 上边距沿用原来 button.pri 的尺寸；登录逻辑、busy 态不变） */}
-            <LiquidGlassButton size="lg" material="tinted" className="lg-tint-accent lg-login-btn" disabled={busy} onClick={doLogin}>{busy ? <><Spin />登录中…</> : '登录'}</LiquidGlassButton>
-            <p className="login-switch">忘记密码了？<button onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>点我重置</button></p>
-            <p className="login-switch">还没有账号？<button onClick={() => { setMode('reg'); setErr(''); setCode(''); setForgotSent(false); }}>去注册</button></p>
-            <p className="login-switch" style={{ marginTop: 2 }}>如果登录不上<button onClick={() => setFbOpen(true)}>点我反馈</button></p>
-            {onGuestLogin && <GlassButton type="button" variant="ghost" style={{ width: '100%', marginTop: 10 }} onClick={onGuestLogin}>游客登录（仅浏览）</GlassButton>}
+            <button type="button" className="starfind-btn-primary" disabled={busy} onClick={doLogin}>{busy ? <><Spin />登录中…</> : '登录'}</button>
+            <div className="starfind-card-foot">
+              <p className="login-switch">还没有账号？<button onClick={() => { setMode('reg'); setErr(''); setCode(''); setForgotSent(false); }}>注册账号</button></p>
+              <p className="login-switch">如果登录不上<button onClick={() => setFbOpen(true)}>点我反馈</button></p>
+            </div>
           </>) : mode === 'forgot' ? (<>
             <h1 style={{ fontSize: 22 }}>重置密码</h1>
             <p className="sub">找 回 密 码</p>
@@ -713,6 +709,27 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
                 onCommit={value => setDark(value)} /></div>
             </div>)}
           </div>
+          </div>
+          </section>
+          {onGuestLogin && (
+            <section className="starfind-card starfind-card-guest" aria-label="游客登录">
+              <div className="starfind-guest">
+                <div>
+                  <div className="login-mark" aria-hidden="true">{BRAND_MARK}</div>
+                  <h2>游客登录</h2>
+                </div>
+                <div>
+                  <p className="starfind-guest-intro">不用账号，也能先逛逛。</p>
+                  <p className="starfind-guest-note">仅浏览：可以看看帖子，发帖、评论与私信需要登录。</p>
+                </div>
+                <div className="starfind-methods">
+                  {/* 扩展口：以后加扫码登录，在这里再加一个方法块即可，不用改卡片版式。
+                      这批不画二维码、不做扫码功能（站里没有扫码登录，不做假功能）。 */}
+                  <button type="button" className="starfind-btn-guest" onClick={onGuestLogin}>游客登录（仅浏览）</button>
+                </div>
+              </div>
+            </section>
+          )}
           </div>
         </motion.div>
       </div>

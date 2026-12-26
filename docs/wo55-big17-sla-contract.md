@@ -85,9 +85,12 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
   `confirmed_at IS NOT NULL OR admin_reply IS NOT NULL`。
 - 解决截止 = `created_at + resolve_minutes`；已解决 =
   `status='done'`（解决时间取 `handled_at`，为空时回落 `updated_at`）。
-- 提醒阈值：剩余时间 ≤ 时限的 25%（即已走完 75%）时发提醒，每单每种
-  时限只提醒一次。普通 24 小时规则即截止前 6 小时提醒；紧急 4 小时规则
-  即截止前 1 小时提醒。
+- 提醒阈值：剩余时间在 `(0, 时限的 25%]`（即已走完 75% 但未超时）时发提
+  醒，每单每种时限只提醒一次。普通 24 小时规则即截止前 6 小时提醒；紧急
+  4 小时规则即截止前 1 小时提醒。**截止一过只走升级，不再补提醒**
+  （2026-12-26 端到端实测修：旧条件只有 `now >= deadline - 25%`、缺
+  上限，超时单会同时拿 reminder + escalation；补丁迁移
+  `20261226110000_wo55_big17_sla_fix1` 加 `now < deadline`）。
 - 升级：截止时间一过、且对应事项仍未完成时升级，每单每种时限只升级一次。
 - 巡查每轮内，一单的两个时限按轮次开始时的快照算（同一轮内 priority
   翻转不改变本轮已算出的截止时间）；priority 一轮内最多翻转一次。
@@ -111,9 +114,9 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
 
 - 门控：`auth.jwt() ->> 'role' = 'service_role'`，否则 42501。
 - 逐单（§2 的快照）：
-  1. 提醒：未响应且 `now >= first_response_deadline - 25%` 且无
-     `(order,'first_response','reminder')` 事件 → 记事件；未解决且
-     `now >= resolve_deadline - 25%` 且无 `(order,'resolve','reminder')`
+  1. 提醒：未响应且 `first_response_deadline - 25% <= now < first_response_deadline`
+     且无 `(order,'first_response','reminder')` 事件 → 记事件；未解决且
+     `resolve_deadline - 25% <= now < resolve_deadline` 且无 `(order,'resolve','reminder')`
      事件 → 记事件。
   2. 升级：未响应且 `now > first_response_deadline` 且无
      `(order,'first_response','escalation')` 事件 → 记事件；未解决且
@@ -165,7 +168,18 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
      emails_skipped, at}`。巡查本身幂等（事件唯一键 + 通知只跟新事件），
      重发 POST 安全。
 - `email-dispatch` 改动：白名单只加类别 `sla_notice` 与来源
-  `sla-patrol`，其余一字未动；已重部署 v18（ACTIVE，`verify_jwt` 不变）。
+  `sla-patrol`，其余一字未动；已重部署 v18。**网关 `verify_jwt` 必须为
+  `false`**（函数本体按 `apikey == service key` 鉴权，注释写明网关 JWT
+  检查应关闭；v17/v18 部署脚本误带 `verify_jwt=true`，网关先拦
+  apikey-only 的内部调用、返回 401 `Missing authorization header`，致使
+  2026-12-26 端到端 4 封升级邮件全失败、email_delivery_logs 无行；已用
+  `deploy-email-dispatch-nojwt.py` 重部署改回 `false`，见 §6 实测记录。
+  注意：函数内 `SUPABASE_SERVICE_ROLE_KEY` 是轮换后的新格式密钥，与
+  Management API 列出的旧版 service_role JWT 不是同一个串——外部调用
+  方拿旧 JWT 当 apikey 会在函数内 401，只有同项目 Edge Function 用自
+  身 env 密钥才能通过；因此 sla-patrol 等内部调用一律只传 apikey，不传
+  Bearer。**此问题同样影响第 13 批 dispatch-notification 的邮件腿
+  （同款 apikey-only 调用，之前从未端到端验过邮件送达）。**
 - 排空 cron：`sla-patrol-tick.py`（抄 `emit-webhook-tick.py` 的模式：
   Management API 取 legacy service_role JWT + curl 子进程 POST，密钥只
   放进程内存、不进 argv、不落盘）每 5 分钟调一次 `{"action": "run"}`。
@@ -198,6 +212,18 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
   分页；统计（平均处理时长与达成率按 §3.3 口径算出）。
 - 生产验证：建测试工单（快超时）→ 手动 tick → 回读事件 + 通知 +
   priority 翻转 → 删测试工单与测试 SLA 事件并回读验证。不动用户真工单。
+- 2026-12-26 09:50 第一轮端到端（测试单 #62 提醒单 20 小时前、#63
+  升级单 25 小时前）抓到 2 个 bug，见 §2 / §4；修完重测见下：
+  - bug ① 提醒条件缺上限：tick 回 `reminders=4`（#63 超时单也拿了 2
+    个 reminder，与 2 个 escalation 并存）、`escalations=2`、
+    `notified=6`；#63 priority 已翻为 urgent（升级本身正确）。
+  - bug ② 升级邮件 4 封全失败（`emails_sent=0, emails_failed=4`），
+    email_delivery_logs 无行；直测确认网关 401
+    `Missing authorization header`（email-dispatch verify_jwt=true
+    拦 apikey-only 调用）。
+  - 修复：补丁迁移 `20261226110000_wo55_big17_sla_fix1`（提醒窗口加
+    `now < deadline`）；email-dispatch 重部署改回 `verify_jwt=false`；
+    回归加第 10 组（超时单只升级不提醒）与提醒窗口单 F，10 组全过。
 
 ## §7 未移植 / 不做
 
@@ -210,9 +236,11 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
 
 - `supabase/migrations/20261226100000_wo55_big17_sla.sql`（表、种子、
   priority 列、内部函数、7 个 RPC、巡查函数）
+- `supabase/migrations/20261226110000_wo55_big17_sla_fix1.sql`（补丁：
+  只 CREATE OR REPLACE `sla_patrol()`，提醒窗口加 `now < deadline`）
 - `supabase/functions/sla-patrol/index.ts`（巡查 Edge Function）
 - `supabase/functions/email-dispatch/index.ts`（白名单 +2：类别
-  `sla_notice`、来源 `sla-patrol`）
+  `sla_notice`、来源 `sla-patrol`；网关 `verify_jwt` 须为 `false`，见 §4）
 - `docs/wo55-big17-sla-contract.md`（本文件）
 - `scripts/test-sla-sql.mjs`（PGlite 回归）
 - `THIRD_PARTY_NOTICES.md`（FreeScout 条目，AGPL-3.0 全文）

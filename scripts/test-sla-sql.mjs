@@ -13,7 +13,9 @@ import { readFileSync } from 'node:fs';
 // 测试断言的值全部取自该模型：
 //   * 规则 =（类型，优先级）→ 首次响应时限 + 解决时限；默认普通 24 小时、
 //     紧急 4 小时。
-//   * 快超时提醒：剩余 ≤ 时限 25% 时发提醒，每单每种时限只提醒一次。
+//   * 快超时提醒：剩余在 (0, 时限 25%] 时发提醒，每单每种时限只提醒一次；
+//     截止一过只走升级，不再补提醒（2026-12-26 端到端实测修：旧条件缺上限，
+//     超时单会同时拿 reminder + escalation）。
 //   * 超时升级：截止一过且事项仍未完成时升级，每单每种时限只升级一次；
 //     升级只改工单 priority（normal → urgent），不改内容、不改状态、不结单。
 //   * SLA 达成率进统计：已解决 = status='done'；处理时长 =
@@ -136,6 +138,10 @@ await db.exec(`
 const migration = 'supabase/migrations/20261226100000_wo55_big17_sla.sql';
 await db.exec(readFileSync(new URL(migration, root), 'utf8'));
 console.log(`PASS ${migration}`);
+// 补丁：提醒窗口加 v_now < deadline（超时单不再同时拿 reminder）。
+const fixMigration = 'supabase/migrations/20261226110000_wo55_big17_sla_fix1.sql';
+await db.exec(readFileSync(new URL(fixMigration, root), 'utf8'));
+console.log(`PASS ${fixMigration}`);
 
 async function claimsFor(sub, sessionId) {
   const claims = sub
@@ -219,13 +225,15 @@ await db.exec(`
   -- C：已解决（创建后 2 小时处理完，在 24 小时内）→ 不超时，计入统计。
   -- D：5 小时前创建、未响应、紧急 → 4 小时规则下双双超时。
   -- E：1 小时前创建、未响应、紧急 → 首次响应剩约 3 小时，不超时。
+  -- F：20 小时前创建、未响应、普通 → 在提醒窗口内（18~24 小时），只提醒不升级。
   insert into public.zhi_work_orders
     (id, created_by, title, content, status, created_at, confirmed_at, handled_at, priority) values
     (1, '${aliceId}', 'order-a', 'a', 'awaiting_confirm', now() - interval '25 hours', null, null, 'normal'),
     (2, '${aliceId}', 'order-b', 'b', 'confirmed', now() - interval '1 hour', now() - interval '30 minutes', null, 'normal'),
     (3, '${aliceId}', 'order-c', 'c', 'done', now() - interval '26 hours', now() - interval '25 hours', now() - interval '24 hours', 'normal'),
     (4, '${aliceId}', 'order-d', 'd', 'awaiting_confirm', now() - interval '5 hours', null, null, 'urgent'),
-    (5, '${aliceId}', 'order-e', 'e', 'awaiting_confirm', now() - interval '1 hour', null, null, 'urgent');
+    (5, '${aliceId}', 'order-e', 'e', 'awaiting_confirm', now() - interval '1 hour', null, null, 'urgent'),
+    (6, '${aliceId}', 'order-f', 'f', 'awaiting_confirm', now() - interval '20 hours', null, null, 'normal');
   set role authenticated;
 `);
 
@@ -371,12 +379,13 @@ await db.exec(`
   await claimsServiceRole();
   await db.query('set role service_role');
   const first = await callJson('select public.sla_patrol()');
-  // A、D 各 2 提醒（首次响应 + 解决）与 2 升级；E 未到阈值、B 已响应、C 已解决。
-  assert.equal(first.reminders, 4, 'first patrol must write 4 reminders');
+  // F 在提醒窗口内：2 提醒（首次响应 + 解决），不升级；A、D 已超时：各 2 升级、0 提醒；
+  // E 未到阈值、B 已响应、C 已解决。
+  assert.equal(first.reminders, 2, 'first patrol must write 2 reminders (order F only)');
   assert.equal(first.escalations, 4, 'first patrol must write 4 escalations');
-  assert.equal(first.reminded.length, 2, 'first patrol must remind 2 orders');
+  assert.equal(first.reminded.length, 1, 'first patrol must remind 1 order');
   assert.equal(first.escalated.length, 2, 'first patrol must escalate 2 orders');
-  assert.equal(first.notified, 4, 'first patrol must notify super_admin twice per order kind batch (2 reminded + 2 escalated)');
+  assert.equal(first.notified, 3, 'first patrol must notify super_admin 3 times (1 reminded + 2 escalated)');
 
   const eventsA = await asOwner(
     "select event_type, deadline_kind from public.work_order_sla_events where order_id = 1 order by event_type, deadline_kind",
@@ -384,11 +393,18 @@ await db.exec(`
   assert.deepEqual(eventsA, [
     { event_type: 'escalation', deadline_kind: 'first_response' },
     { event_type: 'escalation', deadline_kind: 'resolve' },
+  ], 'overdue order A must get escalations only, no reminders');
+  const eventsF = await asOwner(
+    "select event_type, deadline_kind from public.work_order_sla_events where order_id = 6 order by event_type, deadline_kind",
+  );
+  assert.deepEqual(eventsF, [
     { event_type: 'reminder', deadline_kind: 'first_response' },
     { event_type: 'reminder', deadline_kind: 'resolve' },
-  ]);
+  ], 'order F in the reminder window must get reminders only, no escalations');
   const prioA = await asOwnerOne('select priority from public.zhi_work_orders where id = 1');
   assert.equal(prioA.priority, 'urgent', 'escalated order must flip priority to urgent');
+  const prioF = await asOwnerOne('select priority from public.zhi_work_orders where id = 6');
+  assert.equal(prioF.priority, 'normal', 'reminded-only order must stay normal');
   const prioE = await asOwnerOne('select priority from public.zhi_work_orders where id = 5');
   assert.equal(prioE.priority, 'urgent', 'order E was already urgent');
   const prioB = await asOwnerOne('select priority from public.zhi_work_orders where id = 2');
@@ -399,7 +415,7 @@ await db.exec(`
   );
   assert.deepEqual(notes, [
     { type: 'sla_escalation', n: 2 },
-    { type: 'sla_reminder', n: 2 },
+    { type: 'sla_reminder', n: 1 },
   ]);
   const noteTargets = await asOwner(
     "select distinct profile_id from public.notifications",
@@ -418,7 +434,7 @@ await db.exec(`
   assert.equal(second.escalations, 0, 'second patrol must write 0 escalations');
   assert.equal(second.notified, 0, 'second patrol must notify nobody');
   const eventCount = await asOwnerOne('select count(*)::bigint as n from public.work_order_sla_events');
-  assert.equal(Number(eventCount.n), 8, 'event count must stay 8 after rerun');
+  assert.equal(Number(eventCount.n), 6, 'event count must stay 6 after rerun');
 
   await db.query('set role authenticated');
   await claimsFor(aliceId, aliceSession);
@@ -451,11 +467,11 @@ await db.exec(`
 // ---- 6. 事件分页 --------------------------------------------------------------
 {
   await claimsFor(adminId, adminSession);
-  const page1 = await callJson('select public.admin_list_work_order_sla_events(1, 2, 0)');
-  assert.equal(page1.total, 4, 'order A must have 4 events');
-  assert.equal(page1.rows.length, 2, 'page 1 must have 2 rows');
-  const page2 = await callJson('select public.admin_list_work_order_sla_events(1, 2, 2)');
-  assert.equal(page2.rows.length, 2, 'page 2 must have 2 rows');
+  const page1 = await callJson('select public.admin_list_work_order_sla_events(1, 1, 0)');
+  assert.equal(page1.total, 2, 'order A must have 2 events (escalations only)');
+  assert.equal(page1.rows.length, 1, 'page 1 must have 1 row');
+  const page2 = await callJson('select public.admin_list_work_order_sla_events(1, 1, 1)');
+  assert.equal(page2.rows.length, 1, 'page 2 must have 1 row');
   assert.notDeepEqual(
     page1.rows.map((r) => r.id).sort(),
     page2.rows.map((r) => r.id).sort(),
@@ -476,13 +492,13 @@ await db.exec(`
 {
   await claimsFor(adminId, adminSession);
   const stats = await callJson('select public.admin_list_work_order_sla_stats()');
-  assert.equal(stats.total_orders, 5, 'stats total must be 5');
+  assert.equal(stats.total_orders, 6, 'stats total must be 6');
   assert.equal(stats.resolved_orders, 1, 'stats resolved must be 1 (order C)');
   assert.ok(Math.abs(Number(stats.avg_resolve_seconds) - 7200) < 5, 'avg resolve must be ~7200s (order C handled 2h after creation)');
   assert.equal(Number(stats.achievement_rate), 1, 'achievement must be 1 (order C resolved within 24h)');
   assert.equal(stats.by_type.length, 1, 'by_type must have one row');
   assert.equal(stats.by_type[0].order_type, 'zhi_work_order', 'by_type key must be zhi_work_order');
-  assert.equal(stats.by_type[0].total_orders, 5, 'by_type total must be 5');
+  assert.equal(stats.by_type[0].total_orders, 6, 'by_type total must be 6');
   await claimsFor(aliceId, aliceSession);
   await expectCode('select public.admin_list_work_order_sla_stats()', [], '42501', 'member cannot read sla stats');
   console.log('PASS sla stats: avg resolve ~7200s, achievement 1');

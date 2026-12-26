@@ -61,19 +61,21 @@
   color: #8d94a3;
 }
 
-/* 密码可见切换贴在框内右侧：之前是没有定位的裸按钮，落在密码框下方左侧。 */
+/* 密码可见切换贴在框内右侧：小眼睛图标（与左卡登录密码框同款羽毛图标）。 */
 .password-field { position: relative; }
 .password-field .password-reveal {
   position: absolute;
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   background: transparent;
-  padding: 8px 10px;
+  padding: 8px;
   border-radius: 8px;
-  color: #7a6a58;
-  font-size: 13px;
+  color: #666;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

@@ -50,7 +50,7 @@ if (roleError || role!== 'super_admin') return response({ error: '仅超级管�
 let payload: { applicationId?: unknown; kind?: unknown};
 try { payload = await req.json();} catch { return response({ error: '请求内容格式不正确。'}, 400);}
 const applicationId = typeof payload.applicationId === 'number' && Number.isInteger(payload.applicationId)? payload.applicationId: null;
-const kind = payload.kind === 'offer' || payload.kind === 'rejection'? payload.kind: null;
+const kind = payload.kind === 'offer' || payload.kind === 'rejection' || payload.kind === 'dismissal'? payload.kind: null;
 if (!applicationId ||!kind) return response({ error: '参数不正确。'}, 400);
 
 const admin = createClient(url, serviceKey, { auth: { persistSession: false}});
@@ -60,9 +60,9 @@ const { data: application, error: appError} = await admin
 .eq('id', applicationId)
 .maybeSingle();
 if (appError ||!application) return response({ error: '找不到这条申请。'}, 404);
-const expectedStatus = kind === 'offer'? 'approved': 'rejected';
+const expectedStatus = kind === 'offer'? 'approved': kind === 'rejection'? 'rejected': 'dismissed';
 if (application.status!== expectedStatus) {
-return response({ error: kind === 'offer'? '这条申请尚未通过，无法发送录用通知。': '这条申请尚未驳回，无法发送婉拒邮件。'}, 409);
+return response({ error: kind === 'offer'? '这条申请尚未通过，无法发送录用通知。': kind === 'rejection'? '这条申请尚未驳回，无法发送婉拒邮件。': '这条申请尚未标记离职，无法发送离职通知。'}, 409);
 }
 const { data: position, error: posError} = await admin
 .from('recruit_positions')
@@ -82,10 +82,25 @@ const interviewLine = kind === 'offer' && interviewAt
   : '';
 const subject = kind === 'offer'
 ? `录用通知——${title}`
-: `应聘反馈——${title}`;
+: kind === 'rejection'
+? `应聘反馈——${title}`
+: `离职通知——${title}`;
+// 离职生效日按北京时间写进邮件：函数跑在 UTC 服务器上，直接取本地日期会差 8 小时。
+const dismissDate = kind === 'dismissal'
+  ? (() => {
+      const parts = new Intl.DateTimeFormat('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric', month: 'numeric', day: 'numeric',
+      }).formatToParts(new Date());
+      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+      return `${get('year')}年${get('month')}月${get('day')}日`;
+    })()
+  : '';
 const text = kind === 'offer'
 ? `${name} 您好：\n\n感谢您应聘${COMPANY}「${title}」一职。经审核，您已被录用。${interviewLine}\n\n请在收到本邮件后 3 个工作日内回复本邮件，确认入职意向；具体入职时间、地点与所需材料，人事部将通过电话或邮件另行通知。\n\n${COMPANY} 人事部`
-: `${name} 您好：\n\n感谢您应聘${COMPANY}「${title}」一职。经综合评估，本次未能录用，感谢您的关注与付出。\n\n欢迎您继续关注我司后续招聘信息，期待未来有机会合作。\n\n${COMPANY} 人事部`;
+: kind === 'rejection'
+? `${name} 您好：\n\n感谢您应聘${COMPANY}「${title}」一职。经综合评估，本次未能录用，感谢您的关注与付出。\n\n欢迎您继续关注我司后续招聘信息，期待未来有机会合作。\n\n${COMPANY} 人事部`
+: `${name} 您好：\n\n感谢您在${COMPANY}「${title}」任职期间的付出。因公司安排，您的任职将于 ${dismissDate} 结束，感谢您的理解与配合。\n\n如有未结事项（工作交接、费用结算等），请与人事部联系。\n\n${COMPANY} 人事部`;
 
 const eventKey = `recruit:${kind}:${application.id}`;
 let dispatchResult: Record<string, unknown> = {};

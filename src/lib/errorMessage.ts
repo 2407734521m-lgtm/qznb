@@ -53,3 +53,17 @@ export function adminErrorMessage(error: unknown, fallback = ''): string {
   if (isPermissionError(error)) return PERMISSION_ERROR_MESSAGE;
   return errorMessage(error, fallback);
 }
+
+// 登录专用：网络类错误翻译成人话，其余回落 errorMessage() 原样。
+// 只给登录失败兜底用，不动 errorMessage / adminErrorMessage 的现有行为。
+export const NETWORK_ERROR_MESSAGE = '网络连接失败，请检查网络后重试';
+export const REQUEST_TIMEOUT_MESSAGE = '请求超时，请稍后重试';
+
+export function loginErrorMessage(error: unknown, fallback = ''): string {
+  const m = rawMessage(error);
+  if (/failed to fetch|networkerror|network request failed|load failed|ERR_NETWORK|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION/i.test(m)) {
+    return NETWORK_ERROR_MESSAGE;
+  }
+  if (/timeout|timed out|aborted/i.test(m)) return REQUEST_TIMEOUT_MESSAGE;
+  return errorMessage(error, fallback);
+}

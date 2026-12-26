@@ -1,4 +1,4 @@
-import { errorMessage } from '../lib/errorMessage';
+import { errorMessage, loginErrorMessage } from '../lib/errorMessage';
 import { resolveBrandTitle } from '../lib/brand';
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '../lib/useScrollLock';
@@ -16,6 +16,7 @@ import { GlassInput as LiquidGlassInput } from '../components/liquid-glass/glass
 import { isCodeErrorMessage } from '../components/fx4/fx4FormHelpers';
 import { alertDialog } from '../lib/dialog';
 import { reportLoginDevice } from '../lib/deviceFingerprint';
+import { useVisualViewportResizeScroll } from '../lib/visualViewport';
 import './Login.polish.css';
 import './Login.starfind.css';
 import { getQqAvatarPreviewUrl, getQqNumberFromEmail } from '../lib/qqAvatar';
@@ -58,6 +59,9 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
   // 隐私政策框打开时锁住背后页面滚动。
   useScrollLock(showPrivacyPolicy);
+  // P2-14：键盘弹起时把聚焦输入框滚入可见区。Login 同时挂在独立登录页与
+  // 游客壳登录浮层里，一处监听覆盖两处；昵称对话框与登录页同屏挂载时同样覆盖。
+  useVisualViewportResizeScroll();
   const PRIVACY_POLICY_VERSION = '2026-11-07-v3';
   const [ident, setIdent] = useState(''); // 登录标识
   const [pw, setPw] = useState('');
@@ -183,6 +187,12 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         em = id;
         const { error } = await supabase.auth.signInWithPassword({ email: em, password: pw });
         if (error) throw error;
+        // 记住我（邮箱登录）：用户名登录在 username-login 函数内发设备信任；
+        // 邮箱登录直调 Auth，成功后 best-effort 补调 trust_device，失败不阻断登录。
+        if (trustedLoginAvailable && rememberDevice) {
+          supabase.functions.invoke('username-login', { body: { action: 'trust_device' } })
+            .then(() => undefined, () => undefined);
+        }
       } else {
         const { data, error } = await supabase.functions.invoke('username-login', {
           body: { username: id, password: pw, remember_device: trustedLoginAvailable && rememberDevice },
@@ -233,7 +243,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
         : m === 'USERNAME_LOGIN_RATE_LIMITED'
           ? '尝试次数过多，请稍后再试'
           : /Invalid login credentials/i.test(m) ? '账号或密码错误'
-          : '登录失败：' + (m || '网络错误'));
+          : loginErrorMessage(e, '登录失败：网络错误'));
     } finally { setBusy(false); }
   }
 
@@ -534,7 +544,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               </label>
               <button type="button" className="starfind-forgot" onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>忘记密码？</button>
             </div>
-            {trustedLoginAvailable && !ident.includes('@') && (
+            {trustedLoginAvailable && (
               <button type="button" disabled={busy} onClick={forgetDevice}>取消本浏览器的设备信任</button>
             )}
             {usernameThrottled && <div role="status" className="priv-note">

@@ -257,6 +257,46 @@ Deno.test('JSON device secrets are ignored; unapproved origins cannot issue or r
   revoke.headers.delete('Origin');
   equal((await handleRequest(revoke,mock().fetcher)).status,400);
 });
+Deno.test('trust_device issues a device cookie for an already-logged-in email user, without touching username rate limits', async () => {
+  const req = request('classmate', '203.0.113.1', { action: 'trust_device' });
+  req.headers.set('Authorization', 'Bearer test-user-jwt');
+  const { calls, fetcher } = mock();
+  const response = await handleRequest(req, fetcher);
+  const data = await response.json();
+  const cookie = response.headers.get('Set-Cookie') || '';
+  const raw = cookie.split(';')[0].split('=')[1];
+  assert(/^[0-9a-f]{64}$/.test(raw));
+  assert(cookie.includes('Secure; HttpOnly; SameSite=Strict'));
+  assert(!JSON.stringify(data).includes(raw) && !('device_token' in data));
+  equal(data, { ok: true, device_trusted: true, device_expires_in: 2592000 });
+  const registration = calls.find((c) => c.path.endsWith('/register_username_login_device'))!;
+  assert(registration.body.p_token_hash !== raw);
+  equal(registration.body.p_user_id, '11111111-1111-4111-8111-111111111111');
+  assert(!calls.some((c) => c.path.endsWith('/consume_username_login_attempt')));
+});
+
+Deno.test('trust_device rejects unauthenticated callers and never registers a device', async () => {
+  const denied = mock({ authDenied: true });
+  const req = request('classmate', '203.0.113.1', { action: 'trust_device' });
+  req.headers.set('Authorization', 'Bearer bogus-jwt');
+  equal((await (await handleRequest(req, denied.fetcher)).json()).code, 'invalid_credentials');
+  assert(!denied.calls.some((c) => c.path.endsWith('/register_username_login_device')));
+  const noBearer = mock();
+  equal((await (await handleRequest(request('classmate', '203.0.113.1', { action: 'trust_device' }), noBearer.fetcher)).json()).code, 'invalid_credentials');
+  assert(!noBearer.calls.some((c) => c.path.endsWith('/register_username_login_device')));
+});
+
+Deno.test('trust_device rejects non-same-origin callers before any Auth lookup', async () => {
+  const req = request('classmate', '203.0.113.1', { action: 'trust_device' });
+  req.headers.set('Authorization', 'Bearer test-user-jwt');
+  req.headers.set('Origin', 'https://evil.example');
+  const { calls, fetcher } = mock();
+  const response = await handleRequest(req, fetcher);
+  equal(response.status, 400);
+  equal(await response.json(), { ok: false, code: 'invalid_request' });
+  equal(calls.length, 0);
+});
+
 Deno.test('revoke-all requires verified Auth identity, never a body user_id', async () => {
   const req=request('', '203.0.113.1',{action:'revoke_all_devices',user_id:'attacker-selected'});
   req.headers.set('Authorization','Bearer test-user-jwt');

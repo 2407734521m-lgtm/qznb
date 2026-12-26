@@ -15,9 +15,11 @@ import {
  * 低分辨率 canvas（宽封顶 360、DPR 封顶 1.5）逐像素算两团色晕的
  * 连续场，再用 Bayer 有序抖动量化成 5 个色阶，CSS 放大 + pixelated
  * 即是点阵颗粒；方向 A 配色（近白底、浅灰蓝晕、极淡莓红晕），
- * 强度压得很低，不与正文抢对比。20fps 节流绘制（减弱动效 10fps），
- * 切后台与滚动中暂停；fixed 铺满视口、pointer-events none 不挡点击。
+ * 强度压得很低，不与正文抢对比。正常 20fps 节流绘制，减弱动效时不启动
+ * rAF、只画一帧静态底（P2-15），切后台与滚动中暂停；fixed 铺满视口、
  * 宿主容器挂 .fx4-dither-host，让其余子元素抬到幕布之上。
+ * P2-15：prefers-reduced-motion 时不启动 rAF，只画一帧静态底（t=0，
+ * 与正常首帧同色），窗口变化时重画一帧——零持续 CPU 开销，不只放慢。
  */
 
 const BASE = { r: 252, g: 253, b: 254 };
@@ -39,8 +41,8 @@ export default function DitherVeil({ className }: { className?: string }) {
     let lastDraw = 0;
     let elapsed = 0;
     let lastStamp = 0;
-    const interval = veilFrameIntervalMs(reduce);
-    const timeScale = veilTimeScale(reduce);
+    const interval = veilFrameIntervalMs(false);
+    const timeScale = veilTimeScale(false);
 
     const resize = () => {
       const size = veilCanvasSize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
@@ -83,6 +85,18 @@ export default function DitherVeil({ className }: { className?: string }) {
       lastDraw = stamp;
       draw();
     };
+
+    // P2-15：减弱动效时直接停 rAF——只画一帧静态底（elapsed 恒为 0，
+    // 与正常首帧同色），窗口尺寸变化时重画一帧即可；不启动 tick 循环，
+    // 不再每秒 10 帧逐像素重算。
+    if (reduce) {
+      const redrawStatic = () => { resize(); draw(); };
+      redrawStatic();
+      window.addEventListener('resize', redrawStatic);
+      return () => {
+        window.removeEventListener('resize', redrawStatic);
+      };
+    }
 
     resize();
     draw();

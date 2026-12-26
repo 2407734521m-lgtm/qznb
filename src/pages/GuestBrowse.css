@@ -57,7 +57,8 @@
 .guest-feature-copy p { margin: 4px 0 0; color: #8b939d; font-size: 11px; line-height: 1.5; }
 .guest-feature-arrow { color: #aab0b8; font-size: 15px; }
 .guest-feature-card.is-locked { opacity: .62; }
-.guest-inline-link { color: #687380; font-size: 11px; font-weight: 620; text-decoration: none; }
+/* P2-13：行内小链接统一触控高度 36px（视觉字号 11px 不动）。 */
+.guest-inline-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; color: #687380; font-size: 11px; font-weight: 620; text-decoration: none; }
 .guest-inline-link:hover { color: var(--guest-ink); }
 .guest-notice-row { display: grid; grid-template-columns: 7px minmax(0,1fr); gap: 11px; padding: 13px 0; border-top: 1px solid #eff0f2; }
 .guest-notice-marker { width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #8f9aa5; }

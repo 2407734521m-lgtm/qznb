@@ -79,6 +79,8 @@
 }
 .password-field .password-reveal:active { transform: translateY(-50%) scale(.94); }
 .password-field .password-reveal:disabled { opacity: .45; cursor: default; }
+/* 显隐按钮已换成 20×20 眼睛 SVG：去掉行内 SVG 的基线空隙，图标在按钮内居中。 */
+.password-field .password-reveal svg { display: block; }
 /* 登录卡浮动标签框的内边距会盖掉通用规则，这里把右侧留给切换钮。 */
 .login-card .float-field .password-field > input:not([type="checkbox"]):not([type="range"]):not([type="file"]) { padding-right: 54px; }
 

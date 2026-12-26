@@ -51,6 +51,23 @@ export const useAuth = () => useContext(C);
 
 // Guest identity is a tab-scoped browsing convenience only. It never creates
 // a Supabase Auth user, profile row, member-presence record, or member count.
+//
+// SECURITY BOUNDARY (P2-21, 2026-12-26, accepted as-is by design — no
+// anonymous-login refactor): this identity is NOT a credential. No guest RPC
+// receives or verifies it, and the server never checks whether a caller is a
+// "valid guest": anyone holding the anon key gets exactly the same data as a
+// guest whose session is still fresh, because every guest gate lives in
+// site_settings (guest_browse_available + the per-section switches) and is
+// enforced inside the SECURITY DEFINER RPCs, not in this session. Expiry /
+// revocation only clears this local sessionStorage entry (see leaveGuest +
+// the 10s poll below); it does not — and cannot — invalidate data already
+// fetched or Storage signed URLs already issued (those live 3600s, see
+// src/lib/media.ts). In other words: the real boundary is the guest master
+// switch, not the session. Guest browsing is public content by design; if a
+// future product decision needs "expired means cut off", the path is
+// supabase.auth.signInAnonymously() + checking auth.jwt()->>'is_anonymous'
+// and exp inside the RPCs — a large, risky refactor deliberately not done
+// in this batch.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);

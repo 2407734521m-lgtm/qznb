@@ -23,6 +23,7 @@ import { CallProvider } from './lib/call';
 import { GroupCallProvider } from './lib/groupCall';
 import { startSitePresence } from './lib/sitePresence';
 import { startGuestPresence } from './lib/guestPresence';
+import { clearGuestEndedReason, readGuestEndedReason, type GuestEndedReason } from './lib/guestSession';
 import { useAuth } from './auth';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, isDefaultWhiteWallpaper, readCachedTokens, storeCachedTokens } from './lib/wallpaperTheme';
@@ -1488,6 +1489,14 @@ function Shell() {
   // 公共站点配置由受限 RPC 返回：只暴露访客首页所需字段，不开放成员表读取。
   const [siteConfig, setSiteConfig] = useState<any>(null);
   const [siteConfigLoading, setSiteConfigLoading] = useState(true);
+  // P1-5：配置从未成功拿到过、刷新又出错时为 true（“配置未知”，与“明确关闭”区分开）。
+  const [siteConfigError, setSiteConfigError] = useState(false);
+  // P1-5：刷新函数存进 ref，供游客页“重新加载”与重试回调用。
+  const refreshSiteConfigRef = useRef<(() => void) | null>(null);
+  // P1-4：游客会话结束原因（过期/撤销），登录页顶部提示条读它，只显示一次。
+  const [guestEndedReason, setGuestEndedReason] = useState<GuestEndedReason | null>(() => readGuestEndedReason());
+  // P1-5：手动进游客时配置重试失败，登录页顶部显示网络错误（与 P1-4 提示条共用位置）。
+  const [guestEntryError, setGuestEntryError] = useState<string | null>(null);
   // 配置拿到过一次之后，切页/定时刷新只在后台静默更新，不再亮整页骨架。
   // 之前这里每次 pathname 变化都先 setSiteConfigLoading(true)，切页必闪白屏，
   // 再加上分块与数据等待，就是基线里首页→动态 5.1 秒、切页 2.5 秒骨架的根因之一。
@@ -1554,14 +1563,24 @@ function Shell() {
       inFlight = true;
       try {
         const { data, error } = await supabase.rpc('public_guest_landing');
-        if (alive && !error) { setSiteConfig(data ?? null); siteConfigReadyRef.current = true; }
+        if (alive && !error) {
+          setSiteConfig(data ?? null);
+          siteConfigReadyRef.current = true;
+          setSiteConfigError(false);
+        } else if (alive && error && !siteConfigReadyRef.current) {
+          // P1-5：从未成功拿到配置又出错，是“配置未知”不是“明确关闭”。
+          setSiteConfigError(true);
+        }
       } catch {
         // 保留上一次成功配置；短暂网络故障不应让维护页闪烁。
+        // P1-5：从未成功拿到配置时记一次未知态，游客页不再按“已关闭”渲染。
+        if (alive && !siteConfigReadyRef.current) setSiteConfigError(true);
       } finally {
         inFlight = false;
         if (alive && initial) setSiteConfigLoading(false);
       }
     };
+    refreshSiteConfigRef.current = () => { void refreshSiteConfig(false); };
     void refreshSiteConfig(true);
     // 定时维护由数据库按当前时间计算；每 60 秒刷新，使已打开页面也能准时切换。
     // 审计第 2 批：15 秒 → 60 秒。定时维护的切换、游客会话 epoch 变化最长晚 60 秒生效；
@@ -1601,10 +1620,20 @@ function Shell() {
     const available = guestBrowseAvailable === true;
     const currentEpoch = String(guestSessionEpoch ?? '1');
     if (!available || guest.sessionEpoch !== currentEpoch) {
-      leaveGuest();
+      leaveGuest('revoked');
       setShowLogin(false);
     }
   }, [guest, siteConfigLoading, guestBrowseAvailable, guestSessionEpoch]);
+
+  // P1-4：会话结束标志是 leaveGuest('expired' | 'revoked') 在游客态写下的，
+  // 当时登录页尚未挂载（useState 初始化读不到）；游客态一结束就读一次并显示。
+  // 进入游客成功后清掉，不再提示。
+  useEffect(() => {
+    if (guest) { setGuestEndedReason(null); return; }
+    if (session || loading) return;
+    const reason = readGuestEndedReason();
+    if (reason) setGuestEndedReason(reason);
+  }, [guest, session, loading]);
 
   // 每个已登录站点会话仅持有一个匿名 Presence 连接。
   useEffect(() => {
@@ -1820,6 +1849,8 @@ function Shell() {
       nickname={guest.nickname}
       expiresAt={guest.expiresAt}
       siteConfig={siteConfig}
+      siteConfigUnknown={siteConfigError}
+      onRetrySiteConfig={() => refreshSiteConfigRef.current?.()}
       loginOpen={showLogin}
       loginEnabled={siteConfig?.close_login_entry !== 'true'}
       onOpenLogin={() => setShowLogin(true)}
@@ -1841,14 +1872,62 @@ function Shell() {
     const showGuestEntry = !siteConfig
       || (guestBrowseAvailable === true && guestEntryVisible === true);
     const openGuestEntry = () => setGuestEntryOpen(true);
-    const finishGuestEntry = (nickname: string) => {
+    const finishGuestEntry = async (nickname: string) => {
+      if (!siteConfig) {
+        // P1-5：配置为空时先直接重试一次 public_guest_landing；成功则用回包值进入，
+        // 失败则不进入、关对话框并在登录页顶部显示网络错误。
+        try {
+          const { data, error } = await supabase.rpc('public_guest_landing');
+          if (error || !data) throw error ?? new Error('guest landing failed');
+          setSiteConfig(data);
+          siteConfigReadyRef.current = true;
+          setSiteConfigError(false);
+          const cfg = data as any;
+          enterGuest(nickname, Number(cfg?.guest?.session_minutes ?? cfg?.guest_session_minutes ?? 60), String(cfg?.guest?.session_epoch ?? cfg?.guest_session_epoch ?? '1'));
+          setGuestEntryOpen(false);
+          clearGuestEndedReason();
+          setGuestEndedReason(null);
+          setGuestEntryError(null);
+          return;
+        } catch {
+          setGuestEntryOpen(false);
+          setGuestEntryError('网络连接失败，暂时无法进入游客浏览，请检查网络后重试。');
+          return;
+        }
+      }
       enterGuest(nickname, Number(guestSessionMinutes || 60), String(guestSessionEpoch || '1'));
       setGuestEntryOpen(false);
+      clearGuestEndedReason();
+      setGuestEndedReason(null);
+      setGuestEntryError(null);
     };
-    if (showLogin && siteConfig?.close_login_entry !== 'true') return <><div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><button className="mini ghost" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 }} onClick={() => setShowLogin(false)}>返回公开首页</button><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
-    if (siteConfig?.skip_login_screen === 'true') return <><PublicLanding data={siteConfig} onLogin={() => setShowLogin(true)} onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
-    if (siteConfig?.close_login_entry === 'true') return <><LoginClosedScreen onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
-    return <><div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
+    // P1-4/P1-5：登录页顶部提示条（白色简洁风），四个 !session 变体共用。
+    // 会话结束原因只显示一次；“重新进入游客浏览”打开昵称对话框，
+    // 进入游客成功或点“不再提示”后清除标志。
+    const dismissLoginTopNotice = () => {
+      clearGuestEndedReason();
+      setGuestEndedReason(null);
+      setGuestEntryError(null);
+    };
+    const guestEndedText = guestEndedReason === 'expired'
+      ? '游客浏览已结束，会话到期了，可以重新进入游客浏览，或登录账号。'
+      : guestEndedReason === 'revoked'
+        ? '游客浏览已结束，管理员关闭了游客浏览或更新了会话，可以重新进入游客浏览，或登录账号。'
+        : null;
+    const loginTopNotice = (guestEndedText || guestEntryError) ? (
+      <div role="status" style={{ position: 'relative', zIndex: 950, margin: '12px 14px 0', padding: '12px 14px', background: '#fff', border: '1px solid #e5e8eb', borderRadius: 14, color: '#303846', fontSize: 13, lineHeight: 1.7, boxShadow: '0 8px 24px rgba(20,35,55,.08)' }}>
+        {guestEndedText && <p style={{ margin: 0 }}>{guestEndedText}</p>}
+        {guestEntryError && <p style={{ margin: guestEndedText ? '6px 0 0' : 0 }}>{guestEntryError}</p>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          {guestEndedText && <button type="button" onClick={openGuestEntry} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新进入游客浏览</button>}
+          <button type="button" onClick={dismissLoginTopNotice} style={{ minHeight: 36, padding: '0 14px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>不再提示</button>
+        </div>
+      </div>
+    ) : null;
+    if (showLogin && siteConfig?.close_login_entry !== 'true') return <>{loginTopNotice}<div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><button className="mini ghost" style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 }} onClick={() => setShowLogin(false)}>返回公开首页</button><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
+    if (siteConfig?.skip_login_screen === 'true') return <>{loginTopNotice}<PublicLanding data={siteConfig} onLogin={() => setShowLogin(true)} onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
+    if (siteConfig?.close_login_entry === 'true') return <>{loginTopNotice}<LoginClosedScreen onGuestLogin={openGuestEntry} showGuestEntry={showGuestEntry} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
+    return <>{loginTopNotice}<div className="glow" /><Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} onGuestLogin={showGuestEntry ? openGuestEntry : undefined} /><GuestNicknameDialog open={guestEntryOpen} onClose={() => setGuestEntryOpen(false)} onConfirm={finishGuestEntry} /></>;
   }
   // 维护模式：后台开关开着时，主站所有人只显示维护页。
   if (maintenanceActive && !maintenanceAccess) {

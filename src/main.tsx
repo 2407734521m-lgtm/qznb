@@ -1,11 +1,11 @@
 import { RouteLoading } from './components/fx/Skeleton';
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, useLocation } from 'react-router-dom';
 const App = lazyWithRetry(() => import('./App'));
 const IntroAnimation = lazyWithRetry(() => import('./components/IntroAnimation'));
-import { AuthProvider } from './auth';
+import { AuthProvider, useAuth } from './auth';
 import QianzhiIslandProvider from './components/QianzhiIslandProvider';
 import { DialogHost } from './lib/dialog';
 import FxToaster from './components/fx3/FxToaster';
@@ -93,6 +93,7 @@ function PaperToaster() {
 // 同一标签页会话内只播一次，点按跳过。IntroAnimation 自己管淡出，
 // 这里只负责挂载与会话去重。
 function SiteIntro() {
+  const { guest } = useAuth();
   const [show, setShow] = useState<boolean>(() => {
     try { return !sessionStorage.getItem('qz_intro_seen_v1'); } catch { return true; }
   });
@@ -100,6 +101,11 @@ function SiteIntro() {
     try { sessionStorage.setItem('qz_intro_seen_v1', '1'); } catch {}
     setShow(false);
   }
+  // P1-8：游客自动入站成功（guest 一出现）就立即结束开场动画，不挡游客首屏；
+  // 其余逻辑不动：同一标签页只播一次、点按跳过、减弱动效跳过、成员正常播放。
+  useEffect(() => {
+    if (guest) done();
+  }, [guest]);
   if (!show) return null;
   return (
     <Suspense fallback={null}>

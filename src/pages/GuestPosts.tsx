@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
-import { useThumbSignedUrls } from '../lib/media';
+import { useThumbSignedUrlsWithStatus } from '../lib/media';
 import { timeAgo } from '../lib/time';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import PostMedia from '../components/PostMedia';
@@ -27,10 +27,12 @@ type Props = {
 const PAGE_SIZE = 20;
 
 
-function GuestPostCard({ post, imageUrl, imageFallbackUrl, onLoginRequired, index }: {
+function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRetryImageSign, onLoginRequired, index }: {
   post: GuestPost;
   imageUrl?: string;
   imageFallbackUrl?: string;
+  imageSignFailed: boolean;
+  onRetryImageSign: () => void;
   onLoginRequired: () => void;
   index: number;
 }) {
@@ -57,7 +59,9 @@ function GuestPostCard({ post, imageUrl, imageFallbackUrl, onLoginRequired, inde
       {post.image_url && (
         imageUrl
           ? <PostMedia url={imageUrl} fallbackUrl={imageFallbackUrl} className="guest-post-image" />
-          : <div className="fx-skel-wrap" role="status" aria-label="图片加载中"><div className="fx-skel" style={{ width: '100%', height: 180 }} /></div>
+          : imageSignFailed
+            ? <div className="guest-post-state" role="alert"><button type="button" className="guest-retry-button" onClick={onRetryImageSign}>图片加载失败，点击重试</button></div>
+            : <div className="fx-skel-wrap" role="status" aria-label="图片加载中"><div className="fx-skel" style={{ width: '100%', height: 180 }} /></div>
       )}
 
       <div className="guest-post-actions">
@@ -81,7 +85,7 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const imageUrls = useThumbSignedUrls('media', posts.map(post => post.image_url), '480');
+  const { urls: imageUrls, error: imageSignError, retry: retryImageSign } = useThumbSignedUrlsWithStatus('media', posts.map(post => post.image_url), '480');
 
   useEffect(() => {
     let alive = true;
@@ -192,6 +196,8 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
             post={post}
             imageUrl={post.image_url ? (imageUrls[post.image_url]?.thumb ?? imageUrls[post.image_url]?.full) : undefined}
             imageFallbackUrl={post.image_url && imageUrls[post.image_url]?.thumb ? imageUrls[post.image_url]?.full : undefined}
+            imageSignFailed={Boolean(post.image_url && imageSignError)}
+            onRetryImageSign={retryImageSign}
             onLoginRequired={onLoginRequired}
             index={index}
           />

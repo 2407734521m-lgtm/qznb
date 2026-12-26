@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
+import { writeGuestEndedReason, type GuestEndedReason } from './lib/guestSession';
 
 export type GuestIdentity = {
   nickname: string;
@@ -36,7 +37,7 @@ type AuthContextValue = {
   loading: boolean;
   guest: GuestIdentity | null;
   enterGuest: (nickname: string, sessionMinutes: number, sessionEpoch: string) => void;
-  leaveGuest: () => void;
+  leaveGuest: (reason?: GuestEndedReason) => void;
 };
 
 const C = createContext<AuthContextValue>({
@@ -70,8 +71,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setGuest(identity);
   }
 
-  function leaveGuest() {
+  // reason 只在会话过期/被撤销时传：登录页读到后显示一次“游客浏览已结束”
+  // 提示条。手动退出、登录成功清理不传，不留提示。
+  function leaveGuest(reason?: GuestEndedReason) {
     try { sessionStorage.removeItem(GUEST_SESSION_KEY); } catch {}
+    if (reason) writeGuestEndedReason(reason);
     setGuest(null);
   }
 
@@ -117,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!guest) return;
     const checkExpiry = () => {
-      if (Date.now() >= guest.expiresAt) leaveGuest();
+      if (Date.now() >= guest.expiresAt) leaveGuest('expired');
     };
     const interval = window.setInterval(checkExpiry, 10_000);
     window.addEventListener('focus', checkExpiry);

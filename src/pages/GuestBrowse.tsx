@@ -27,6 +27,9 @@ type Props = {
   siteConfig: any;
   showLoveWall: boolean;
   showAnnouncements: boolean;
+  // P1-5：配置未知（从未成功拿到配置又刷新失败）时为 true；与“明确关闭”区分开。
+  siteConfigUnknown?: boolean;
+  onRetrySiteConfig?: () => void;
   loginOpen: boolean;
   loginEnabled: boolean;
   onOpenLogin: () => void;
@@ -170,6 +173,25 @@ function GuestBoard({ siteConfig }: { siteConfig: any }) {
   );
 }
 
+// P1-5：配置未知时的加载/重试态——不渲染 GuestUnavailable 的“管理员关闭”文案，
+// 配置本身可能只是网络问题拉不到，不是真的关了。
+function GuestConfigLoading({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <main style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px', textAlign: 'center', color: '#697386' }}>
+      <div style={{ fontSize: 26, marginBottom: 8 }}>◌</div>
+      <h2 style={{ color: '#303846', fontSize: 18, margin: '0 0 8px' }}>公开内容正在加载</h2>
+      <p style={{ fontSize: 13, lineHeight: 1.7, margin: '0 0 16px' }}>网络好像有点问题。</p>
+      <button
+        type="button"
+        onClick={() => onRetry?.()}
+        style={{ minHeight: 39, padding: '0 16px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 12, fontWeight: 650, cursor: 'pointer' }}
+      >
+        重新加载
+      </button>
+    </main>
+  );
+}
+
 function GuestUnavailable() {
   return (
     <main style={{ maxWidth: 760, margin: '0 auto', padding: '36px 18px', textAlign: 'center', color: '#697386' }}>
@@ -201,8 +223,11 @@ function GuestLoginPrompt({ title, message, loginEnabled, onLoginRequired }: {
 
 export default function GuestBrowse({
   nickname, expiresAt, siteConfig, showLoveWall, showAnnouncements,
+  siteConfigUnknown, onRetrySiteConfig,
   loginOpen, loginEnabled, onOpenLogin, onCloseLogin, onExit,
 }: Props) {
+  // P1-5：siteConfig 为空即配置未知（开关状态还不知道），不要按“已关闭”渲染。
+  const configUnknown = siteConfigUnknown === true || siteConfig == null;
   // 游客登录框打开时锁住背后页面滚动（以前没锁，滑登录框会连带滑走页面）。
   useScrollLock(loginOpen);
   function requestLogin() {
@@ -235,11 +260,6 @@ export default function GuestBrowse({
           { to: '/home', label: '首页' },
           { to: '/feed', label: '动态' },
           { to: '/daily', label: '日常' },
-          { to: '/songs', label: '歌声墙' },
-          { to: '/timeline', label: '回忆' },
-          { to: '/events', label: '活动' },
-          { to: '/calendar', label: '日历' },
-          { to: '/me', label: '我的' },
           ...(showLoveWall ? [{ to: '/love-wall', label: '表白墙' }] : []),
           ...(showAnnouncements ? [{ to: '/board', label: '公告' }] : []),
         ].map(item => (
@@ -254,8 +274,8 @@ export default function GuestBrowse({
         <Route path="/home" element={<GuestHome siteConfig={siteConfig} onLoginRequired={requestLogin} showLoveWall={showLoveWall} showAnnouncements={showAnnouncements} />} />
         <Route path="/feed" element={<GuestPosts section="feed" onLoginRequired={requestLogin} />} />
         <Route path="/daily" element={<GuestPosts section="daily" onLoginRequired={requestLogin} />} />
-        <Route path="/love-wall" element={showLoveWall ? <GuestLoveWall onLoginRequired={requestLogin} /> : <GuestUnavailable />} />
-        <Route path="/board" element={showAnnouncements ? <GuestBoard siteConfig={siteConfig} /> : <GuestUnavailable />} />
+        <Route path="/love-wall" element={showLoveWall ? <GuestLoveWall onLoginRequired={requestLogin} /> : configUnknown ? <GuestConfigLoading onRetry={onRetrySiteConfig} /> : <GuestUnavailable />} />
+        <Route path="/board" element={showAnnouncements ? <GuestBoard siteConfig={siteConfig} /> : configUnknown ? <GuestConfigLoading onRetry={onRetrySiteConfig} /> : <GuestUnavailable />} />
         <Route path="/songs" element={<GuestLoginPrompt title="歌声墙" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/timeline" element={<GuestLoginPrompt title="回忆" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />
         <Route path="/timeline/:uid" element={<GuestLoginPrompt title="回忆" loginEnabled={loginEnabled} onLoginRequired={requestLogin} />} />

@@ -150,7 +150,8 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
 
 ## §4 Edge Function（`supabase/functions/sla-patrol/index.ts`，576）
 
-- 部署：HTTP 201，ACTIVE v1，`verify_jwt=true`；ping tick 实测 HTTP 200。
+- 部署：HTTP 201，ACTIVE v2，`verify_jwt=true`；v2 加 `email_errors[]`
+  诊断与邮件腿 Bearer 头；ping tick 实测 HTTP 200。
 - 身份（二选一，与 `credit-daily-recovery` 同款）：内部调用（apikey =
   service key 或 Bearer service_role JWT）或超管手动触发（Bearer 用户
   JWT + `my_role()` 为 super_admin）。
@@ -168,7 +169,7 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
      emails_skipped, at}`。巡查本身幂等（事件唯一键 + 通知只跟新事件），
      重发 POST 安全。
 - `email-dispatch` 改动：白名单只加类别 `sla_notice` 与来源
-  `sla-patrol`，其余一字未动；已重部署 v18。**网关 `verify_jwt` 必须为
+  `sla-patrol`，其余一字未动；已重部署 v19（ACTIVE，`verify_jwt=false`）。**网关 `verify_jwt` 必须为
   `false`**（函数本体按 `apikey == service key` 鉴权，注释写明网关 JWT
   检查应关闭；v17/v18 部署脚本误带 `verify_jwt=true`，网关先拦
   apikey-only 的内部调用、返回 401 `Missing authorization header`，致使
@@ -224,6 +225,20 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
   - 修复：补丁迁移 `20261226110000_wo55_big17_sla_fix1`（提醒窗口加
     `now < deadline`）；email-dispatch 重部署改回 `verify_jwt=false`；
     回归在巡查组加超时单只升级不提醒断言与提醒窗口单 F，8 组全过。
+  - 第二轮端到端（2026-12-26 10:00，测试单 #64 提醒单 20 小时前、#65
+    升级单 25 小时前）：SQL 侧全对——`reminders=2, escalations=2,
+    notified=4`，#64 只 2 个 reminder、#65 只 2 个 escalation，#65
+    priority 已翻 urgent；但邮件仍 `emails_sent=0, emails_failed=4`，
+    email_delivery_logs 仍无行。**bug ② 未修掉**：verify_jwt=false 只
+    解决了网关那层（直测证实请求能到函数体），失败点还在函数内鉴权
+    或 fetch 层。已给 sla-patrol 加诊断：邮件腿补传
+    `Authorization: Bearer <serviceKey>`，失败时返回里带
+    `email_errors[]`（每封的 HTTP 状态 + error / errorCode，最多 8
+    条），第三轮端到端用它定位。测试单 #64/#65 与通知行 73~76 已由
+    测试方自删并回读验证（0 残留）。另注意：第一轮测试单 #62/#63 是
+    被工单巡查当成真实用户工单接手（01:51:21 UTC 两条
+    zhi_work_order_confirmed 审计）随后删掉的——测试单须快建快测快删，
+    内容须写明巡查请勿处理。
   - 第三轮端到端（2026-12-26 10:07，测试单 #66 升级单 25 小时前）：
     SQL 侧全对（`reminders=0, escalations=2, notified=2`），但邮件仍
     `emails_sent=0, emails_failed=4`；这次 `email_errors[]` 报明了：
@@ -243,6 +258,19 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
     （fix2 前 23514、fix2 后新值能插、非法值仍被拦），9 组全过
     （8 组原有 + 第 9 组邮件日志 CHECK）。
     测试单 #66 与通知行 77~78 已由测试方自删并回读验证（0 残留）。
+  - 第四轮端到端（2026-12-26 10:16，测试单 #67 升级单 25 小时前，
+    fix2 迁移已上库）：**全通**——`reminders=0, escalations=2,
+    notified=2, emails_sent=4, emails_failed=0, email_errors=[]`；
+    email_delivery_logs 4 行全 `accepted`，各有 Resend
+    provider_message_id（`01a2b022-…`）；#67 只 2 个 escalation、
+    priority 已翻 urgent。**注意：4 封升级邮件已真实发出**（两位超管
+    各 2 封，主题「工单 SLA 超时升级：#67」，正文含【SLA 测试勿动】
+    标记，收到请忽略）。测试单 #67 与通知行 79~80 已由测试方自删并
+    回读验证（0 残留）；4 行邮件日志留作证据，不删。
+- 本批生产终态：迁移登记 234 条（base + fix1 + fix2）；规则 2 行
+  （普通 24h / 紧急 4h）；sla-patrol v2 ACTIVE（verify_jwt=true）；
+  email-dispatch v19 ACTIVE（verify_jwt=false）；排空 cron
+  `sla-patrol-5m` 每 5 分钟在跑；后台 PR #64 待按本契约核对后合并。
 
 ## §7 未移植 / 不做
 

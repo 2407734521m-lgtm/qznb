@@ -285,7 +285,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
   );
   const [tab, setTab] = useState<'messages' | 'friends' | 'reqs' | 'blocked' | 'discover'>(() => {
     const requestedTab = searchParams.get('tab');
-    return requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked' ? requestedTab : 'messages';
+    return requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked' || requestedTab === 'friends' ? requestedTab : 'messages';
   });
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
@@ -294,7 +294,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
       return;
     }
     setSection('private');
-    if (requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked') setTab(requestedTab);
+    if (requestedTab === 'reqs' || requestedTab === 'discover' || requestedTab === 'blocked' || requestedTab === 'friends') setTab(requestedTab);
   }, [searchParams]);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [blockedMembers, setBlockedMembers] = useState<Friend[]>([]);

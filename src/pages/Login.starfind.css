@@ -238,13 +238,24 @@
   }
 }
 
-/* 窄屏：两张卡上下叠放，左卡在上；卡片收窄，不横向溢出。 */
+/* 窄屏：两张卡上下叠放，左卡在上；卡片收窄，不横向溢出。
+ * 窄屏全屏表单（2026-12-26，用户点选）：手机上不要居中浮着的小白卡，
+ * 直接全屏——白卡的底色、描边、圆角、阴影在窄屏下全部取消，表单直接透出
+ * 底下浅色渐变 + 光斑（2026-12-13 全屏表单 PR #1046 同款做法）；横向留白
+ * 只走外层 .login-card 的 20px，纵向内边距保留。桌面双卡一行不动。
+ * 不用 !important：这些属性本身都不带 !important，同特异度下本文件后写
+ * 的媒体查询规则直接盖掉前面的；!important 总数不增加。 */
 @media (max-width: 760px) {
   .login-wrap.starfind .starfind-grid {
-    grid-template-columns: minmax(0, 424px);
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
   }
   .login-wrap.starfind .starfind-card {
-    padding: 24px 20px;
+    padding: 24px 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
   .login-wrap.starfind .starfind-card-guest {
     max-height: none;

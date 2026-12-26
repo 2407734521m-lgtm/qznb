@@ -114,27 +114,77 @@ export function useThumbSignedUrl(bucket: string, path?: string | null, suffix =
   return urls;
 }
 
-/** 批量小图签名：每条 path 返回 { thumb?, full? }；无小图（GIF/视频/外链/旧图）时 thumb 为空，调用方回落 full。 */
-export function useThumbSignedUrls(bucket: string, paths: Array<string | null | undefined>, suffix = '480') {
+/** 把一批原图路径拆成原图 batch 与小图 batch：原图与小图分开签名，
+ *  小图 batch 失败不再拖垮原图签名。绝对 URL 不进签名（调用方直接用原地址），
+ *  GIF/视频/旧图无小图时 thumbPaths 里没有对应项，调用方回落原图。纯函数，供单测。 */
+export function partitionThumbPaths(paths: Array<string | null | undefined>, suffix: string): { fullPaths: string[]; thumbPaths: string[] } {
+  const fullPaths: string[] = [];
+  const thumbPaths: string[] = [];
+  for (const path of paths) {
+    if (!path || /^https?:\/\//.test(path) || fullPaths.includes(path)) continue;
+    fullPaths.push(path);
+    const thumbPath = thumbPathFor(path, suffix);
+    if (thumbPath && !thumbPaths.includes(thumbPath)) thumbPaths.push(thumbPath);
+  }
+  return { fullPaths, thumbPaths };
+}
+
+export type ThumbSignedUrlsStatus = {
+  urls: Record<string, { thumb?: string; full?: string }>;
+  /** 仅原图签名失败时设置；小图 batch 失败只让对应 thumb 为空，不置 error。 */
+  error: string | null;
+  /** 重新签名一次（原图与小图 batch 各重签一次）。 */
+  retry: () => void;
+};
+
+/** 批量小图签名（带错误态与重试）：每条 path 返回 { thumb?, full? }；无小图（GIF/视频/外链/旧图）时 thumb 为空，调用方回落 full。
+ *  原图 batch 与小图 batch 分开签、各自 catch 互不拖累：小图签不过（例如 Storage 策略
+ *  尚不放行派生路径）只丢小图，原图仍可显示；原图 batch 失败才置 error。 */
+export function useThumbSignedUrlsWithStatus(bucket: string, paths: Array<string | null | undefined>, suffix = '480'): ThumbSignedUrlsStatus {
   const [urls, setUrls] = useState<Record<string, { thumb?: string; full?: string }>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const key = [...new Set(paths.filter(Boolean) as string[])].sort().join('|');
   useEffect(() => {
     let alive = true;
     const current = key ? key.split('|') : [];
-    if (!current.length) { setUrls({}); return; }
-    const thumbPaths = current.map(p => thumbPathFor(p, suffix)).filter((p): p is string => !!p);
-    getSignedUrls(bucket, [...current, ...thumbPaths]).then(value => {
+    if (!current.length) { setUrls({}); setError(null); return; }
+    const { fullPaths, thumbPaths } = partitionThumbPaths(current, suffix);
+    setError(null);
+    void (async () => {
+      let fullValue: Record<string, string> = {};
+      try {
+        fullValue = await getSignedUrls(bucket, fullPaths);
+      } catch (e) {
+        if (!alive) return;
+        setUrls({});
+        setError(e instanceof Error ? e.message : '图片签名失败');
+        return;
+      }
+      // 小图 batch 单独签、单独吞错：失败只让对应 thumb 为空，调用方回落原图。
+      let thumbValue: Record<string, string> = {};
+      try {
+        thumbValue = thumbPaths.length ? await getSignedUrls(bucket, thumbPaths) : {};
+      } catch {
+        thumbValue = {};
+      }
       if (!alive) return;
       const next: Record<string, { thumb?: string; full?: string }> = {};
       current.forEach(p => {
         const tp = thumbPathFor(p, suffix);
-        next[p] = { thumb: tp ? value[tp] : undefined, full: value[p] };
+        next[p] = { thumb: tp ? thumbValue[tp] : undefined, full: fullValue[p] };
       });
       setUrls(next);
-    }).catch(() => {});
+    })();
     return () => { alive = false; };
-  }, [bucket, key, suffix]);
-  return urls;
+  }, [bucket, key, suffix, reloadKey]);
+  return { urls, error, retry: () => setReloadKey(value => value + 1) };
+}
+
+/** 批量小图签名：每条 path 返回 { thumb?, full? }；无小图（GIF/视频/外链/旧图）时 thumb 为空，调用方回落 full。
+ *  旧接口，现为 useThumbSignedUrlsWithStatus 的包装（不暴露 error/retry），返回类型不变。 */
+export function useThumbSignedUrls(bucket: string, paths: Array<string | null | undefined>, suffix = '480') {
+  return useThumbSignedUrlsWithStatus(bucket, paths, suffix).urls;
 }
 
 const uploadMimeTypes: Record<string, readonly string[]> = {

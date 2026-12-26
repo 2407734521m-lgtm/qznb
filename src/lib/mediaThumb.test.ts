@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { thumbPathFor } from './media';
+import { partitionThumbPaths, thumbPathFor } from './media';
 
 // 小图路径约定：原图与小图同桶同目录，只改文件名后缀；
 // 展示层按此约定拼小图地址，旧图无小图时回落原图。
@@ -32,5 +32,39 @@ describe('thumbPathFor', () => {
     expect(thumbPathFor('https://qianzhi.pw/x-avatar.png', '128')).toBeNull();
     expect(thumbPathFor(null, '128')).toBeNull();
     expect(thumbPathFor(undefined, '128')).toBeNull();
+  });
+});
+
+describe('partitionThumbPaths', () => {
+  it('原图与小图分开，去重后各成一批', () => {
+    expect(partitionThumbPaths(
+      ['uid/a.jpg', 'uid/b.png', 'uid/a.jpg', null, undefined],
+      '480',
+    )).toEqual({
+      fullPaths: ['uid/a.jpg', 'uid/b.png'],
+      thumbPaths: ['uid/a_480.jpg', 'uid/b_480.jpg'],
+    });
+  });
+
+  it('GIF/视频/外链不出小图 batch，原图 batch 只留站内路径', () => {
+    expect(partitionThumbPaths(
+      ['uid/anim.gif', 'uid/clip.mp4', 'https://qianzhi.pw/x.png', 'uid/c.jpg'],
+      '480',
+    )).toEqual({
+      fullPaths: ['uid/anim.gif', 'uid/clip.mp4', 'uid/c.jpg'],
+      thumbPaths: ['uid/c_480.jpg'],
+    });
+  });
+
+  it('空输入返回两空数组', () => {
+    expect(partitionThumbPaths([], '480')).toEqual({ fullPaths: [], thumbPaths: [] });
+    expect(partitionThumbPaths([null, undefined], '480')).toEqual({ fullPaths: [], thumbPaths: [] });
+  });
+
+  it('头像后缀 128 与照片后缀 480 各走各的派生规则', () => {
+    expect(partitionThumbPaths(['uid/a.jpg'], '128')).toEqual({
+      fullPaths: ['uid/a.jpg'],
+      thumbPaths: ['uid/a_128.jpg'],
+    });
   });
 });

@@ -94,7 +94,7 @@ export interface TimelineStep {
 }
 
 export interface TimelineApplicationInput {
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'dismissed';
   created_at: string;
   reviewed_at: string | null;
   admin_note: string;
@@ -121,6 +121,14 @@ export function applicationTimelineSteps(app: TimelineApplicationInput): Timelin
         note: app.interview_note || undefined,
       });
     }
+  } else if (app.status === 'dismissed') {
+    steps.push({
+      key: 'reviewing',
+      label: '已离职',
+      time: app.reviewed_at,
+      state: 'bad',
+      note: app.admin_note || undefined,
+    });
   } else {
     steps.push({
       key: 'reviewing',

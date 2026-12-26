@@ -58,7 +58,7 @@ export interface RecruitApplication {
   phone: string;
   intro: string;
   experience: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'dismissed';
   admin_note: string;
   reviewed_at: string | null;
   email_sent_at: string | null;
@@ -71,7 +71,7 @@ export interface RecruitMyApplication {
   id: number;
   position_id: number;
   position_title: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'dismissed';
   created_at: string;
   reviewed_at: string | null;
   admin_note: string;
@@ -102,6 +102,7 @@ export const STATUS_LABEL: Record<RecruitApplication['status'], string> = {
   pending: '待审核',
   approved: '已通过',
   rejected: '未通过',
+  dismissed: '已离职',
 };
 
 export function salaryText(p: Pick<RecruitPosition, 'salary_min' | 'salary_max'>): string {

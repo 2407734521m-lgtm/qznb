@@ -32,6 +32,7 @@ import {
   type AppDownloadId,
   type AppEntry,
 } from '../lib/appDownloads';
+import { isInApp } from '../lib/installedApp';
 
 type PanelKey = 'font' | 'search' | 'chat' | 'island' | 'apps' | 'appearance' | 'storage' | 'about';
 // 392 GlassPanelPro 光泽呼应序号：按面板在设置页的出现顺序（灵动岛→私聊→字体→搜索→应用）。
@@ -238,7 +239,8 @@ export default function MeSettings() {
   };
   const visibleGroups = GROUPS.map(group => ({
     ...group,
-    rows: group.rows.filter(row => !normalizedQuery || (group.title + row.label + (row.searchTerms || '')).toLocaleLowerCase().includes(normalizedQuery)),
+    // 2026-12-26：私信仅 App 提供——网站版隐藏「聊天草稿」入口（它指向私信列表）。
+    rows: group.rows.filter(row => (isInApp() || row.label !== '聊天草稿') && (!normalizedQuery || (group.title + row.label + (row.searchTerms || '')).toLocaleLowerCase().includes(normalizedQuery))),
   })).filter(group => group.rows.length > 0);
 
   function openRow(row: SettingRow) {

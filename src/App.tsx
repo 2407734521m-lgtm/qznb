@@ -106,6 +106,7 @@ const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
 const LiquidGlassPage = lazyWithRetry(() => import('./pages/LiquidGlass'));
 import { alertDialog } from './lib/dialog';
+import { DM_APP_ONLY_MESSAGE } from './components/DmAppOnlyNotice';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
 import MusicIsland from './components/MusicIsland';
@@ -114,7 +115,8 @@ import { BRAND_NAME, BRAND_SUBTITLE, DEFAULT_BANNER_TEXT, resolveBrandTitle, res
 // Dock 保留四个高频入口：首页、发现、私聊、我的。（2026-11-15 用户定：
 // 第二栏改回「发现」，取代 PR #518 的「回忆」；「回忆」入口在「我的 → 内容管理」。
 // 2026-12-13 用户定：长按 Dock 的玻璃快捷面板整个删掉，只把「消息」移到私聊页。
-// 「班级」取消——成员列表页已在 PR #462 下线，不恢复。）
+// 「班级」取消——成员列表页已在 PR #462 下线，不恢复。
+// 2026-12-26 用户定：私信仅 App 提供——网站版 Dock 不放「私聊」栏，只留三栏。
 type DockKind = 'home' | 'memories' | 'explore' | 'friends' | 'me';
 const TABS: { to: string; label: string; kind: DockKind }[] = [
   { to: '/home', label: '首页', kind: 'home' },
@@ -793,10 +795,11 @@ function Shell() {
     return () => window.removeEventListener('board-read', h);
   }, []);
   // 私聊红点：有未读私信时显示；切页与新消息到达时都刷新。计数同时供岛上未读角标用。
+  // 2026-12-26：私信仅 App 提供——网站版不拉私信未读，计数恒为 0。
   const [messageUnreadCount, setMessageUnreadCount] = useState(0);
   const messageUnread = messageUnreadCount > 0;
   useEffect(() => {
-    if (!session) { setMessageUnreadCount(0); return; }
+    if (!session || !isInApp()) { setMessageUnreadCount(0); return; }
     let alive = true;
     (async () => {
       try {
@@ -900,7 +903,15 @@ function Shell() {
               body,
               priority: isFriendRequest ? 46 : isInteraction ? 28 : 36,
               alert: !isInteraction,
-              onPress: () => nav(href),
+              // 2026-12-26：私信仅 App 提供——通知 link 指向 /chat/（如群 @ 提醒）时，
+              // 网站版不跳转，弹 App-only 提示；好友请求与消息中心入口不受影响。
+              onPress: () => {
+                if (!isInApp() && (href === '/chat' || href.startsWith('/chat/'))) {
+                  void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' });
+                  return;
+                }
+                nav(href);
+              },
             });
           }
         }
@@ -912,6 +923,31 @@ function Shell() {
       if (payload?.eventType !== 'INSERT') return;
       const message = payload?.new as Record<string, any> | undefined;
       if (!message || message.id == null || message.sender_id === uid) return;
+      // 2026-12-26：私信仅 App 提供——网站版不拉私信未读、不调 my_conversations
+      // 解析发件人、不跳 /chat/、不提供快捷回复；只按通知偏好给一条通用提醒，
+      // 不展示发件人姓名与正文，点按弹 App-only 提示。
+      if (!isInApp()) {
+        if (document.visibilityState !== 'visible' || quietHoursActiveRef.current) return;
+        if (readCachedUserPreferences(uid).notifications.message === false) return;
+        const webMessageId = String(message.id);
+        if (seenMessageIds.has(webMessageId)) return;
+        seenMessageIds.add(webMessageId);
+        if (seenMessageIds.size > 160) {
+          const oldest = seenMessageIds.values().next().value;
+          if (oldest) seenMessageIds.delete(oldest);
+        }
+        alertScheduler.enqueue({
+          id: webMessageId,
+          kind: 'message',
+          title: '收到新私信',
+          body: '私信仅在 App 内提供',
+          priority: 55,
+          alert: true,
+          durationMs: 9000,
+          onPress: () => { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); },
+        });
+        return;
+      }
       // 新私信一到就刷新 Dock 红点，不等切页；提醒弹窗本身仍按通知偏好走。
       void (async () => {
         try {
@@ -1099,7 +1135,9 @@ function Shell() {
       activeConversationId = conversationId;
       islandApi.start(createVoiceRecordingIslandActivity({
         startedAt,
-        onPress: () => nav('/chat/' + conversationId),
+        // 2026-12-26：私信仅 App 提供——录音岛点按进会话只在 App 内做；
+        // 该事件只由聊天页发出，网站版聊天页已门控，此处只是防御。
+        onPress: () => { if (isInApp()) nav('/chat/' + conversationId); },
       }));
     };
     window.addEventListener('qz-island-voice-recording', onVoiceRecording);
@@ -1822,7 +1860,9 @@ function Shell() {
   // useMemo here would change the Hook order between renders and crash App.
   // Dock 栏位固定按 TABS 顺序（首页/发现/私聊/我的）：抖动拖拽换位已删，
   // 不再读本机存的自定义顺序。
-  const dockItems = TABS.map((tab) => ({
+  // 2026-12-26：私信仅 App 提供——网站版 Dock 不放「私聊」栏，只留三栏。
+  const dockTabs = isInApp() ? TABS : TABS.filter((tab) => tab.kind !== 'friends');
+  const dockItems = dockTabs.map((tab) => ({
     id: tab.to,
     label: tab.label,
     icon: (
@@ -1838,7 +1878,7 @@ function Shell() {
     ),
   }));
   // 没有任何一栏匹配时（比如 /feed 动态页）不默认高亮首页：没有高亮比错误高亮诚实。
-  const activeDockItem = TABS.find((tab) => isTabActive(tab.to, loc.pathname))?.to ?? '';
+  const activeDockItem = dockTabs.find((tab) => isTabActive(tab.to, loc.pathname))?.to ?? '';
   const installedApp = detectInstalledAdminApp() ?? detectInstalledApp();
   const latestAppCode = appUpdate ? Number(appUpdate.app_version_code || 0) : 0;
   const appForce = appUpdate?.app_force_update === 'true';

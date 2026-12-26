@@ -8,7 +8,9 @@ import { useThumbSignedUrl } from '../lib/media';
 import { RowSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import { AnimatedList, AnimatedListItem } from '../components/fx/AnimatedList';
 import { preloadRoute } from '../lib/routePreload';
-import { confirmDialog } from '../lib/dialog';
+import { alertDialog, confirmDialog } from '../lib/dialog';
+import { isInApp } from '../lib/installedApp';
+import DmAppOnlyNotice, { DM_APP_ONLY_MESSAGE } from '../components/DmAppOnlyNotice';
 import { showUndoToast } from '../components/SwipeToDelete';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
@@ -257,6 +259,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
   activeConversationId?: number | null;
 } = {}) {
   const nav = useNavigate();
+  // 2026-12-26：私信仅 App 提供——网站版不加载私信列表、不建会话、不进聊天页。
+  const webDmOff = !isInApp();
   const reduceMotion = useReducedMotion();
   const [searchParams] = useSearchParams();
   const me = useAuth().session!.user.id;
@@ -351,6 +355,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
     setHiddenLoading(false);
   };
   const openHiddenConversations = () => {
+    // 2026-12-26：私信仅 App 提供——网站版不打开已隐藏会话，也不拉取。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     setShowHiddenConversations(true);
     void loadHiddenConversations();
   };
@@ -376,6 +382,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
     return true;
   };
   const restoreAndOpenConversation = async (item: HiddenConversation) => {
+    // 2026-12-26：私信仅 App 提供——网站版不恢复、不进会话。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     const success = await restoreHiddenConversation(item);
     if (!success) return;
     closeHiddenConversations();
@@ -386,11 +394,12 @@ export default function Friends({ embedded = false, activeConversationId = null 
   const [loading, setLoading] = useState(true);
   const showInboxSkeleton = useDelayedLoading(loading);
   // 进消息中心后空闲时预热聊天页分块：在列表里挑会话、点进去是下一步最可能的动作，
-  // 提前取回来，点会话时不用等分块。
+  // 提前取回来，点会话时不用等分块。网站版私信仅 App 提供，不预热。
   useEffect(() => {
+    if (webDmOff) return;
     const timer = window.setTimeout(() => { preloadRoute('/chat'); }, 1200);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [webDmOff]);
   const [searchResults, setSearchResults] = useState<MemberSearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -430,11 +439,17 @@ export default function Friends({ embedded = false, activeConversationId = null 
 
   async function load() {
     const requestId = ++loadSequenceRef.current;
+    // 2026-12-26：私信仅 App 提供——网站版跳过 my_conversations /
+    // my_group_conversations，不拉私信列表；好友、请求、黑名单照常拉取。
     const [friendResult, requestResult, conversationResult, groupResult, sentRequestResult, blockedResult] = await Promise.all([
       supabase.rpc('my_friends'),
       supabase.rpc('friend_requests'),
-      supabase.rpc('my_conversations'),
-      supabase.rpc('my_group_conversations'),
+      webDmOff
+        ? Promise.resolve({ data: [] as ConversationPreview[], error: null })
+        : supabase.rpc('my_conversations'),
+      webDmOff
+        ? Promise.resolve({ data: [] as never[], error: null })
+        : supabase.rpc('my_group_conversations'),
       supabase.from('friendships').select('addressee').eq('requester', me).eq('status', 'pending'),
       supabase.rpc('my_blocked_members'),
     ]);
@@ -525,6 +540,12 @@ export default function Friends({ embedded = false, activeConversationId = null 
     setNotificationActionError('');
     if (!(await markNotificationRead(item.id))) return;
     const target = typeof item.link === 'string' ? item.link.trim() : '';
+    // 2026-12-26：私信仅 App 提供——通知 link 指向 /chat/（如群 @ 提醒）时，
+    // 网站版不跳转，弹 App-only 提示；其他站内 link 照常跳转。
+    if (webDmOff && (target === '/chat' || target.startsWith('/chat/'))) {
+      await alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' });
+      return;
+    }
     if (target.startsWith('/') && !target.startsWith('//')) nav(target);
   }
 
@@ -594,9 +615,12 @@ export default function Friends({ embedded = false, activeConversationId = null 
       window.clearTimeout(realtimeTimer);
       realtimeTimer = window.setTimeout(() => { void load(); }, 180);
     };
-    const channel = supabase.channel('inbox-' + me)
+    const channelBase = supabase.channel('inbox-' + me);
+    // 2026-12-26：私信仅 App 提供——网站版不订阅 messages /
+    // conversation_members；好友与通知订阅保留。
+    const channel = (webDmOff ? channelBase : channelBase
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, scheduleLoad)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: 'profile_id=eq.' + me }, scheduleLoad)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: 'profile_id=eq.' + me }, scheduleLoad))
       // friendships 的 RLS 只允许当前用户读取自己参与的关系，因此无需重复建立两条过滤订阅。
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, scheduleLoad)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: 'profile_id=eq.' + me }, scheduleNotificationLoad)
@@ -721,6 +745,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
   }, [searchTerm, directoryQuery, me, tab, section]);
 
   async function openChat(friend: Friend) {
+    // 2026-12-26：私信仅 App 提供——网站版不建会话、不跳聊天页。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     setMsg('');
     const { data, error } = await supabase.rpc('get_or_create_conversation', { other: friend.id });
     const conversationId = Number(data);
@@ -732,12 +758,16 @@ export default function Friends({ embedded = false, activeConversationId = null 
   }
 
   async function openConversation(conversation: ConversationPreview) {
+    // 2026-12-26：私信仅 App 提供——网站版不进聊天页。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     nav('/chat/' + conversation.conversation_id, {
       state: { name: conversation.group_name ?? conversation.display_name ?? conversation.username, isGroup: Boolean(conversation.is_group) },
     });
   }
 
   async function createGroupConversation() {
+    // 2026-12-26：私信仅 App 提供——网站版不建群聊。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     const cleanName = groupName.trim();
     if (!cleanName || groupSelectedIds.length < 1 || creatingGroup) return;
     setCreatingGroup(true);
@@ -757,6 +787,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
   // 工单 #55 第 10 批 497：发现公开群。list_public_rooms 只列未解散的
   // 公开群；加入走 join_public_room（已是成员报 22023，直接进群）。
   async function openPublicRooms() {
+    // 2026-12-26：私信仅 App 提供——网站版不列公开群（加入后即进群聊）。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     setShowPublicRooms(true);
     setPublicRoomsLoading(true);
     setPublicRoomsError('');
@@ -771,6 +803,8 @@ export default function Friends({ embedded = false, activeConversationId = null 
   }
 
   async function joinPublicRoom(room: PublicRoom) {
+    // 2026-12-26：私信仅 App 提供——网站版不加入公开群。
+    if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     if (joiningRoomId !== null) return;
     setJoiningRoomId(room.room_id);
     setMsg('');
@@ -1069,7 +1103,11 @@ export default function Friends({ embedded = false, activeConversationId = null 
     { key: 'filter-direct', icon: <ChatInboxIcon name="direct" />, label: '私聊', checked: conversationFilter === 'direct', onClick: () => { setSection('private'); setTab('messages'); switchFilter('direct'); } },
     { key: 'filter-groups', icon: <ChatInboxIcon name="groups" />, label: '群组', checked: conversationFilter === 'groups', onClick: () => { setSection('private'); setTab('messages'); switchFilter('groups'); } },
     { key: 'discover', icon: <BsPerson />, label: '找人', onClick: () => setTab('discover') },
-    { key: 'create-group', icon: <MdGroupAdd />, label: '新建群聊', onClick: () => setShowCreateGroup(true) },
+    { key: 'create-group', icon: <MdGroupAdd />, label: '新建群聊', onClick: () => {
+      // 2026-12-26：私信仅 App 提供——网站版不打开建群弹窗。
+      if (webDmOff) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
+      setShowCreateGroup(true);
+    } },
     { key: 'discover-groups', icon: <MdGroupAdd />, label: '发现公开群', onClick: () => { setSection('private'); setTab('messages'); switchFilter('groups'); void openPublicRooms(); } },
     {
       key: 'unread-only', icon: <MdOutlineMarkEmailUnread />, label: '仅看未读',
@@ -1368,11 +1406,13 @@ export default function Friends({ embedded = false, activeConversationId = null 
 
   // 私信 tab 走 nazmul 默认 Chats；加载骨架只替列表区，不整页消失；
   // 其他 tab 用自己的列表内容替换 Chats。
+  // 2026-12-26：私信仅 App 提供——网站版私信 tab 显示 App-only 提示页，
+  // 不渲染会话列表；好友/找人/请求/黑名单与消息区照常。
   const messagesList = showInboxSkeleton ? (
     <div className="bg-sideBG p-2"><RowSkeleton count={4} /></div>
   ) : undefined;
   const tabBody = section === 'private'
-    ? tab === 'messages' ? messagesList : tab === 'discover' ? discoverTab : tab === 'friends' ? friendsTab : tab === 'blocked' ? blockedTab : reqsTab
+    ? webDmOff && tab === 'messages' ? <DmAppOnlyNotice /> : tab === 'messages' ? messagesList : tab === 'discover' ? discoverTab : tab === 'friends' ? friendsTab : tab === 'blocked' ? blockedTab : reqsTab
     : notificationsTab;
   const listProps = {
     ...menubarProps,

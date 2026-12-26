@@ -11,6 +11,9 @@ import { createCallActionThrottle } from './callActionThrottle';
 import { useScrollLock } from './useScrollLock';
 import { CallElapsedTime, createCallIslandActivity, resolveCallIslandTargetRect } from '../components/QianzhiCallIslandActivity';
 import { useAuth } from '../auth';
+import { alertDialog } from './dialog';
+import { DM_APP_ONLY_MESSAGE } from '../components/DmAppOnlyNotice';
+import { isInApp } from './installedApp';
 import '../styles-call.css';
 
 export type CallPeerInfo = { id: string; name: string; avatarUrl?: string | null };
@@ -737,6 +740,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const cid = convIdRef.current;
     if (phaseRef.current === 'incoming') rejectCall();
     else minimizeCall();
+    // 2026-12-26：私信仅 App 提供——网站版不跳聊天页，弹 App-only 提示。
+    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     if (cid) navigate('/chat/' + cid);
   }, [minimizeCall, navigate, rejectCall]);
 
@@ -803,11 +808,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const messageInstead = useCallback(() => {
     const cid = convIdRef.current;
     minimizeCall();
+    // 2026-12-26：私信仅 App 提供——网站版不跳聊天页，弹 App-only 提示。
+    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     if (cid) navigate('/chat/' + cid);
   }, [minimizeCall, navigate]);
   const rejectAndMessage = useCallback(() => {
     const cid = convIdRef.current;
     rejectCall();
+    // 2026-12-26：私信仅 App 提供——网站版不跳聊天页，弹 App-only 提示。
+    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
     if (cid) navigate('/chat/' + cid);
   }, [navigate, rejectCall]);
 

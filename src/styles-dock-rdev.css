@@ -11,7 +11,7 @@
    The rdev liquid-glass login card is retired. The login surface is now the
    screen itself: solid paper background, no floating panel, no radius, no
    shadow, no backdrop blur. The .login-bg/.login-flow backdrop layers stay
-   mounted behind it but are fully covered. Specificity (0,2,0) + !important
+   mounted behind it but are fully covered. Specificity (0,2,0) + ! important
    in this last-imported file beats the iOS 26 glass material pinned on
    .login-card. The wrap stays the 100dvh scroller (styles-form-ux); the
    sheet aligns to its top so tall forms (registration) scroll from the

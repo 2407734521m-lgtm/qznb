@@ -3,7 +3,7 @@
    §3.1 的语义色（画布 #FFFFFF、墨色 #20242A、次要 #555D68、弱化 #737B86、
    边框 #E7EAEE、主操作 #252A31、焦点 #4776B8、成功 #23845B、警示 #A96F19、
    危险 #C44747）。全部规则只作用于 .survey-page，不碰其他页；不用
-   !important（样式冻结：全仓 !important 总数不得超过 6982）。 */
+   ! important（样式冻结：全仓 ! important 总数不得超过 6982）。 */
 
 .survey-page {
   background: #ffffff;

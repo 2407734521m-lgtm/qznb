@@ -268,11 +268,11 @@
  *    （--fx-glass-dark-bg），而 dg-seg 按钮字色仍是浅色模式的深字
  *    rgba(43,40,35,.6)，深底配深字 → 未选中段“消息”对比度约 1.2:1，
  *    几乎看不清；选中段因白药丸滑块本身是白的才幸免。
- * ② 全局 input 规则（styles-ios26-liquid-glass.css，用 !important 写死
+ * ② 全局 input 规则（styles-ios26-liquid-glass.css，用 ! important 写死
  *    背景 rgba(255,255,255,.58) / 边框 / 圆角 14px）盖掉了
  *    .glass-search__box input 的透明底，输入框自带白底药丸，与外层
  *    玻璃盒形成双层药丸；浅色下两层都是浅色只剩 faint 内框，深色下
- *    外深内白，双层感最明显。输入框的 !important 只能用 !important 夺回。
+ *    外深内白，双层感最明显。输入框的 ! important 只能用 ! important 夺回。
  * 只修呈现：不碰搜索过滤、切换逻辑、数据、权限、Dock。 */
 .glass-force-light.glass-piece,
 .glass-force-light .glass-piece {

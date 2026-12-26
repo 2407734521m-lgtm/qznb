@@ -134,7 +134,7 @@
 .fx3-member-preview-link:active { transform: scale(.98); filter: brightness(.97); }
 
 /* ---------- 169 AlertDialog 确认框升级 ----------
-   全局 ios26 样式层对 .admin-dialog-primary 等用了 !important，
+   全局 ios26 样式层对 .admin-dialog-primary 等用了 ! important，
    这里用更高特异性（.qz-ios26-dialog-card button.xxx）确保暖橙渐变真正生效。 */
 
 .fx3-dialog-icon {

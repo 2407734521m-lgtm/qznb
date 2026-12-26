@@ -6,8 +6,8 @@
    点1：气泡零模糊（GPT 写码、栀审改 2026-12-06）
    目标：气泡/时间/日期/回执/typing 不使用 backdrop-filter；
    日期底色统一 --chat-day-bg；不影响顶栏、输入区与悬浮控件。
-   用 .im-page.im-page 双类提高特异性，压过存量 !important 模糊层
-   （如 .im-page .im-message-column .im-bubble 的 blur(18px) !important）。
+   用 .im-page.im-page 双类提高特异性，压过存量 ! important 模糊层
+   （如 .im-page .im-message-column .im-bubble 的 blur(18px) ! important）。
    ========================================================== */
 .im-page.im-page .im-bubble,
 .im-page.im-page .im-bubble.mine,

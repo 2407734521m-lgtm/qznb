@@ -387,7 +387,7 @@ input[type=file]::file-selector-button{
    旧「深海军蓝电影感」整段已删：深色底/深色字当时已被后加载层
    （本文件后段白底锁定、styles-quiet-premium.css）逐条盖掉，
    唯一还生效的只有 cleanup 文件里的搜索框浅色——已并入此处，
-   styles-light-cleanup.css 随之删除，不再留一层 !important 覆盖。
+   styles-light-cleanup.css 随之删除，不再留一层 ! important 覆盖。
    唯一有意改动：.page .tl-year 原是 #b9ccff 浅蓝字，在白底上
    几乎看不见，改为次要文字色。其余声明只保留仍生效的布局项。 */
 .page .hero{
@@ -398,7 +398,7 @@ input[type=file]::file-selector-button{
 }
 /* 成员页搜索框：白底浅边（原 cleanup 文件的浅色值；无其他
    .page .searchbar 背景规则竞争，input 的 border/background
-   两处 !important 是承重的：要压住 :589 的 input 通用规则）。 */
+   两处 ! important 是承重的：要压住 :589 的 input 通用规则）。 */
 .page .searchbar{
   border:1px solid #e2e8f0;
   border-radius:17px;

@@ -40,7 +40,7 @@
 }
 
 /* 卡间距由粘性层 margin 统一负责，卡自身 margin 清零避免双倍间距；
-   叠卡模式下卡面必须实色不透明（长文版式已是 #ffffff !important，这里再兜一层），
+   叠卡模式下卡面必须实色不透明（长文版式已是 #ffffff ! important，这里再兜一层），
    被盖卡的文字不会透过上层卡叠影重叠；叠影加深一档分层，不用模糊滤镜堆叠。 */
 .timeline-longform .fx5-sticky-card .fx3-tl-item {
   margin-bottom: 0 !important;

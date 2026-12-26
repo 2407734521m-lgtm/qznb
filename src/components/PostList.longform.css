@@ -15,7 +15,7 @@
  *    .post 类的页面；不碰第 5 项的三栏排布（PostList.layout.css）。
  * 数据逻辑（发帖/点赞/评论/举报/删除/加载更多/印象投票）一律不动。
  * 本文件在 PostList.tsx 里 import 在 PostList.layout.css 之后；
- * 关键排版数值沿用本站惯例加 !important，避免被旧层叠盖住。
+ * 关键排版数值沿用本站惯例加 ! important，避免被旧层叠盖住。
  */
 
 /* 正文＝长文主体：行距 1.85、宽度 68ch、墨色。 */

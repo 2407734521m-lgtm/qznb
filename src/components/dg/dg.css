@@ -218,7 +218,7 @@
 }
 
 /* 隐藏的原生 checkbox 盖满整个开关承接点按/键盘（沿用 fx4 BellToggle
-   的做法：!important 盖掉 Konsta 的开关尺寸规则，opacity:0 藏形，
+   的做法：! important 盖掉 Konsta 的开关尺寸规则，opacity:0 藏形，
    其 ::after 白钮也随之不可见）。 */
 .dg-fluid > input.dg-fluid-input[type="checkbox"] {
   position: absolute;

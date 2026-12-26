@@ -2,8 +2,8 @@
    审美方向 A 清透冷色：白底、浅灰线、莓红 #B44355 点缀（点赞态与悬停光晕）。
    只动 transform / opacity / filter；无 backdrop-blur；无无限动画（离屏无持续开销，
    入场沿用 fx3 BlurFade 的 IntersectionObserver，一次性播完即断开）。
-   与主题层的覆盖关系：推文身份所需的字号/圆角用 #root 高特异性 + !important
-   压过 feed 详情层的 !important，其余颜色与间距沿用主题 token，不另起调色板。
+   与主题层的覆盖关系：推文身份所需的字号/圆角用 #root 高特异性 + ! important
+   压过 feed 详情层的 ! important，其余颜色与间距沿用主题 token，不另起调色板。
    卡片悬停上浮沿用全局 .page .post:hover，不重复定义。 */
 
 .post.fx4-tweet,

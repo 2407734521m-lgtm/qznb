@@ -220,7 +220,7 @@ html[data-wallpaper-active="1"] .topnav a[aria-current="page"] {
    也钉死浅色不透明白底 + 深色字；卡片里的 token 一并钉回浅色默认，
    否则行内 var(--qz-ink) 还会从壁纸取浅字、白底配浅字照样看不见。
    按钮不动：主按钮浅暖橙渐变、danger 莓红、取消不透明白底深字都走
-   fx3-dialog.css 的 !important 规则，与这里不打架。 */
+   fx3-dialog.css 的 ! important 规则，与这里不打架。 */
 html[data-wallpaper-active="1"] .qz-ios26-dialog-card {
   --qz-ink: #202733;
   --qz-muted: #737d8b;

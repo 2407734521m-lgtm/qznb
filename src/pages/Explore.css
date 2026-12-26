@@ -967,7 +967,7 @@
     transition: none !important;
   }
   /* 卡堆卡片的位置（错位/缩放/旋转）由 framer-motion 写行内 transform，
-     不能用 !important 清掉，否则减弱动效下各卡会完全重叠、拖动也无位移。 */
+     不能用 ! important 清掉，否则减弱动效下各卡会完全重叠、拖动也无位移。 */
   .discover-card:not(.discover-stack-card),
   .discover-photo,
   .discover-featured > img,

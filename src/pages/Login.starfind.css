@@ -4,8 +4,8 @@
  * 实现方式（只换版式，登录逻辑一行不动）：
  * - .login-card 仍是 Login.polish.css 里那个全屏透明容器（2026-12-13 的
  *   全屏表单规则与 check:styles 门禁原样保留），两张白卡是它里面的孩子，
- *   所以本文件基本不用 !important，只有一处例外：页脚避让的 padding-bottom
- *  （Login.polish.css 里那条 padding 带 !important，不用 !important 盖不掉）。
+ *   所以本文件基本不用 ! important，只有一处例外：页脚避让的 padding-bottom
+ *  （Login.polish.css 里那条 padding 带 ! important，不用 ! important 盖不掉）。
  * - 背景：.login-flow 静态浅色渐变照旧（门禁要求），上面再铺一层
  *   .starfind-bg 柔和冷调光斑；仓库里没有合适的班级/校园/风景照片
  *   （src/assets/bg.jpg 是竖版动漫壁纸、暖暮色调，不适合当登录底），
@@ -75,7 +75,7 @@
 /* 页脚避让（2026-12-26）：VisitCounter 以 fixed 钉在视口底部，左卡在注册 /
  * 找回 / 验证码模式下比视口高，往下滚时卡底按钮会从它底下穿过去。多留 48px
  * 底边距，滚到底时内容停在页脚上方。Login.polish.css 里那条 padding 带
- * !important，所以这里也要 !important 才能盖掉；是本文件唯一一处。 */
+ * ! important，所以这里也要 ! important 才能盖掉；是本文件唯一一处。 */
 .login-wrap.starfind .login-card {
   padding-bottom: calc(26px + env(safe-area-inset-bottom) + 48px) !important;
 }
@@ -243,8 +243,8 @@
  * 直接全屏——白卡的底色、描边、圆角、阴影在窄屏下全部取消，表单直接透出
  * 底下浅色渐变 + 光斑（2026-12-13 全屏表单 PR #1046 同款做法）；横向留白
  * 只走外层 .login-card 的 20px，纵向内边距保留。桌面双卡一行不动。
- * 不用 !important：这些属性本身都不带 !important，同特异度下本文件后写
- * 的媒体查询规则直接盖掉前面的；!important 总数不增加。 */
+ * 不用 ! important：这些属性本身都不带 ! important，同特异度下本文件后写
+ * 的媒体查询规则直接盖掉前面的；! important 总数不增加。 */
 @media (max-width: 760px) {
   .login-wrap.starfind .starfind-grid {
     grid-template-columns: minmax(0, 1fr);

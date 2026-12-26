@@ -9,7 +9,7 @@
  *   EXCEPT the hand-maintained glass-host shim appended after the generated
  *   rules (PREFLIGHT_SHIM below): upstream components assume Tailwind
  *   preflight, and the site's own src/styles-ios26-liquid-glass.css sets
- *   color/background/border with !important on EVERY input/textarea/select
+ *   color/background/border with ! important on EVERY input/textarea/select
  *   (plus input::placeholder), which breaks the glass components' own
  *   utilities (text-transparent, placeholder:text-transparent,
  *   bg-transparent) and lets native button faces show through. The shim is
@@ -2628,9 +2628,9 @@
  * Upstream components assume Tailwind preflight: buttons render with no
  * background/border of their own, and inputs carry no site-global styling.
  * This site has no preflight, and src/styles-ios26-liquid-glass.css sets
- * color/background/border/border-radius/box-shadow with !important on EVERY
+ * color/background/border/border-radius/box-shadow with ! important on EVERY
  * input/textarea/select (plus input::placeholder { color: #8290a5
- * !important }). That broke three glass components at once:
+ * ! important }). That broke three glass components at once:
  * - GlassDateReel: the segment spinbutton's text-transparent never applied,
  *   so the input's own dark text rendered over the reel (and its white
  *   translucent background + border covered the drum/lens) — the digits
@@ -2642,7 +2642,7 @@
  *   (grey #efefef + 2px black border) as tall vertical ovals.
  * The button reset uses :where() so it stays at element specificity and any
  * component class (bg-*, border-*) still wins over it. The input reset needs
- * !important because the site-global rule uses it; background/border are
+ * ! important because the site-global rule uses it; background/border are
  * reset for every glass input (all of them are designed transparent and
  * borderless), while colour is only re-asserted for the two utilities that
  * must be transparent (text-transparent, placeholder:text-transparent) —

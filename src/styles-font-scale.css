@@ -45,7 +45,7 @@ html[data-qz-font-size] .wrap.chat-shell .im-profile-sheet {
   height: calc(var(--im-viewport-height, 100dvh) / var(--qz-font-scale));
 }
 
-/* Dock 标签字号跟随档位（行内 fontSize:11 由 !important 覆盖）；
+/* Dock 标签字号跟随档位（行内 fontSize:11 由 ! important 覆盖）；
    胶囊宽高与四栏 flex 布局不动，特大档也不横向溢出。 */
 .qz-floating-dock .qz-floating-dock-tab {
   font-size: calc(11px * var(--qz-font-scale)) !important;

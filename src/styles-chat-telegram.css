@@ -91,16 +91,16 @@
   opacity: 1;
 }
 .tg-dm.im-page.im-page .im-inline-meta.mine {
-  /* 白字在蓝气泡上本来就可读；加 !important 是为了压住
-     Chat.polish.css 里那条按深色玻璃气泡写的白字 !important，
+  /* 白字在蓝气泡上本来就可读；加 ! important 是为了压住
+     Chat.polish.css 里那条按深色玻璃气泡写的白字 ! important，
      让两边颜色都不再依赖样式表顺序。 */
   color: rgba(255, 255, 255, .85) !important;
   text-shadow: none !important;
 }
 .tg-dm.im-page.im-page .im-inline-meta.theirs {
-  /* 缺陷 1 根因：Chat.polish.css 的 .im-inline-meta 白字 !important
-     压住了本站的灰字（无 !important），白字贴在白气泡上看不见。
-     深灰字 + !important 盖回去，白气泡上约 4.8:1 可读；
+  /* 缺陷 1 根因：Chat.polish.css 的 .im-inline-meta 白字 ! important
+     压住了本站的灰字（无 ! important），白字贴在白气泡上看不见。
+     深灰字 + ! important 盖回去，白气泡上约 4.8:1 可读；
      text-shadow 是给照片上白字准备的，深字不需要。 */
   color: var(--tg-muted) !important;
   text-shadow: none !important;

@@ -224,6 +224,20 @@ RLS：`wsle_sel`——admin / super_admin（PIN 已验证）可读。只授 `sel
   - 修复：补丁迁移 `20261226110000_wo55_big17_sla_fix1`（提醒窗口加
     `now < deadline`）；email-dispatch 重部署改回 `verify_jwt=false`；
     回归加第 10 组（超时单只升级不提醒）与提醒窗口单 F，10 组全过。
+  - 第二轮端到端（2026-12-26 10:00，测试单 #64 提醒单 20 小时前、#65
+    升级单 25 小时前）：SQL 侧全对——`reminders=2, escalations=2,
+    notified=4`，#64 只 2 个 reminder、#65 只 2 个 escalation，#65
+    priority 已翻 urgent；但邮件仍 `emails_sent=0, emails_failed=4`，
+    email_delivery_logs 仍无行。**bug ② 未修掉**：verify_jwt=false 只
+    解决了网关那层（直测已证实请求能到函数体），失败点还在函数内鉴权
+    或 fetch 层。已给 sla-patrol 加诊断：邮件腿补传
+    `Authorization: Bearer <serviceKey>`，失败时返回里带
+    `email_errors[]`（每封的 HTTP 状态 + error / errorCode，最多 8
+    条），第三轮端到端用它定位。测试单 #64/#65 与通知行 73~76 已由
+    测试方自删并回读验证（0 残留）。另注意：第一轮测试单 #62/#63 是
+    被工单巡查当成真实用户工单接手（01:51:21 UTC 两条
+    zhi_work_order_confirmed 审计）随后删掉的——测试单须快建快测快删，
+    内容须写明巡查请勿处理。
 
 ## §7 未移植 / 不做
 

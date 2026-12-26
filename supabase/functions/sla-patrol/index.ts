@@ -133,6 +133,7 @@ Deno.serve(async (req: Request) => {
   let emailsSent = 0;
   let emailsFailed = 0;
   let emailsSkipped = 0;
+  const emailErrors: Array<Record<string, unknown>> = [];
   if (escalated.length > 0) {
     const { data: superAdmins } = await admin
       .from('profiles')
@@ -167,7 +168,11 @@ Deno.serve(async (req: Request) => {
           try {
             const res = await fetch(`${url}/functions/v1/email-dispatch`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', apikey: serviceKey },
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+              },
               body: JSON.stringify({
                 to,
                 subject: `工单 SLA 超时升级：#${orderId}`,
@@ -184,9 +189,21 @@ Deno.serve(async (req: Request) => {
               emailsSent += 1;
             } else {
               emailsFailed += 1;
+              if (emailErrors.length < 8) {
+                emailErrors.push({
+                  order_id: orderId,
+                  kind,
+                  status: res.status,
+                  error: typeof payload.error === 'string' ? payload.error : null,
+                  errorCode: typeof payload.errorCode === 'string' ? payload.errorCode : null,
+                });
+              }
             }
           } catch {
             emailsFailed += 1;
+            if (emailErrors.length < 8) {
+              emailErrors.push({ order_id: orderId, kind, status: 0, error: 'fetch_failed', errorCode: null });
+            }
           }
         }
       }
@@ -200,6 +217,7 @@ Deno.serve(async (req: Request) => {
     emails_sent: emailsSent,
     emails_failed: emailsFailed,
     emails_skipped: emailsSkipped,
+    email_errors: emailErrors,
     at: new Date().toISOString(),
   });
 });

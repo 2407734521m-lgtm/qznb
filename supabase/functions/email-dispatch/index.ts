@@ -15,6 +15,8 @@ const ALLOWED_CATEGORIES = new Set([
   'report_digest',
   // wo55-523：多渠道通知路由（dispatch_notification 的邮件 Provider）。
   'multi_channel',
+  // wo55-576：工单 SLA 超时升级邮件（sla-patrol 的邮件腿）。
+  'sla_notice',
 ]);
 const ALLOWED_SOURCES = new Set([
   'admin-bulk-email',
@@ -30,6 +32,8 @@ const ALLOWED_SOURCES = new Set([
   'report-scheduler',
   // wo55-523：多渠道通知路由（dispatch_notification 的邮件 Provider）。
   'dispatch-notification',
+  // wo55-576：工单 SLA 超时升级邮件（sla-patrol 的邮件腿）。
+  'sla-patrol',
 ]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

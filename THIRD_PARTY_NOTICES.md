@@ -952,3 +952,43 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## svix/svix-webhooks — 事件 Webhook 对外推送（工单 #55 第 14 批，2026-12-26）
+
+- Repository: https://github.com/svix/svix-webhooks（2026-12-26 实查；原仓库 `svix/svix` 已更名为 `svix/svix-webhooks`）
+- License: **MIT**。仓库根 `LICENSE` 原文（Copyright (c) 2021 Svix (https://www.svix.com)）即 MIT 全文，见本节末尾；GitHub API 的 license 字段为 MIT。
+- 直接抄（按用户 2026-12-19 “直接照搬”口径与 2026-12-20 13:21 纠正“不要自己写代码、去抄”）：Svix 是 Rust 服务 + 多语言 SDK，没法原样跑在本站 Supabase 架构上，按原样逐行移植成 SQL + Edge Function，只改必须适配本站的地方（表名、列名、RPC 名、事件集合、Postgres 触发器代替 Svix 的应用层事件源）。
+- Ported verbatim from upstream (main 分支，2026-12-26 实查）：
+  - 订阅模型：订阅 = 事件类型 + 目标 URL + 密钥 → `webhook_subscriptions`：一行 = 一个订阅（event_types 多选、target_url、secret_hash + secret_vault_id、is_enabled）；Svix 的 endpoint 模型另有 version / filter / rate-limit，本批不做。
+  - 签名：standard-webhooks（Svix JS SDK 直接委托它）：密钥去空白、去 `whsec_` 前缀、base64 解码得 key；待签串 = `{msgId}.{unix秒}.{payload}`；签名 = `v1,{base64(HMAC-SHA256(key, 待签串))}`；头为 `svix-id` / `svix-timestamp` / `svix-signature`；验签容差 5 分钟 → Edge Function `emit-webhook` 的发送步骤；密钥生成 `whsec_ + 32 字节随机 base64` 与上游 `EndpointSecret` 同款格式。
+  - 重试：`server/svix-server/config.default.toml` 的 retry_schedule `[5, 300, 1800, 7200, 18000, 36000, 36000]` 秒 → 本批最多 3 次重试，取前 3 段（5 秒、300 秒、1800 秒），第 3 次重试失败后记 failed。
+  - 投递记录：Svix 的 MessageAttempt（status / response status code / response body 摘要 / next retry）→ `webhook_deliveries`：status / http_status / response_summary / retry_count / next_retry_at；Svix 的投递状态机（pending / sending / success / failed）收敛为 pending / sending / sent / failed（sending 为排空认领态，失联 5 分钟后自动回 pending）。
+- Local adaptations（只改必须适配处）：
+  - 触发链路：outbox 模式——`webhook_deliveries` 即投递队列，触发器/RPC 直接写 pending 行，`emit-webhook` 每分钟由 cron 排空；不选 pg_net（仓库零先例、要新装扩展），不选写操作方直接调函数（举报与广播的写操作方是独立管理后台，触发器是唯一能覆盖全部写方的观测点）。
+  - 密钥存放：Supabase Vault（`supabase_vault` 已装；`vault.create_secret` / `decrypted_secrets` 实查存在；`delete_secret` 不存在，删密钥直接删 `vault.secrets` 行）——`secret_vault_id` + `secret_hash`（SHA-256 hex 指纹），明文只经 `get_webhook_secret`（仅 service_role）读 `vault.decrypted_secrets` 的 `decrypted_secret` 列。
+  - 事件源：member_joined（注册触发器）、report_upheld（reports.status pending→done，第 12 批 `credit_reports_upheld()` 同款条件）、event_full（`member_event_signup` 内 signup_count == capacity 的那一次调用）、broadcast_published（INSERT admin_broadcasts 即发布）。
+  - 投递 payload 脱敏：data 只含事件本身的 id 与公开事实（member_joined 只有 total_members、report_upheld 只有 report_id、event_full 只有 event_id + title、broadcast_published 只有 broadcast_id + title），不含任何成员隐私字段；见后端契约 `docs/wo55-big14-webhook-contract.md` §2。
+  - 未移植：多租户 organization、endpoint 限流、事件过滤器、签名密钥轮换（rotate）、消息重放（replay）API、统计端点；见后端契约 §8。
+- Local implementation: `supabase/migrations/20261226080000_wo55_big14_webhook.sql`（表、RPC、触发器）、`scripts/test-webhook-sql.mjs`（PGlite 回归，15 组全过）、`docs/wo55-big14-webhook-contract.md`（后端契约）、`supabase/functions/emit-webhook/index.ts`（投递 Edge Function）。
+
+The MIT License
+
+Copyright (c) 2021 Svix (https://www.svix.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

@@ -4,7 +4,8 @@
  * 实现方式（只换版式，登录逻辑一行不动）：
  * - .login-card 仍是 Login.polish.css 里那个全屏透明容器（2026-12-13 的
  *   全屏表单规则与 check:styles 门禁原样保留），两张白卡是它里面的孩子，
- *   所以本文件一个 !important 都不用，全部靠特异性取胜。
+ *   所以本文件基本不用 !important，只有一处例外：页脚避让的 padding-bottom
+ *  （Login.polish.css 里那条 padding 带 !important，不用 !important 盖不掉）。
  * - 背景：.login-flow 静态浅色渐变照旧（门禁要求），上面再铺一层
  *   .starfind-bg 柔和冷调光斑；仓库里没有合适的班级/校园/风景照片
  *   （src/assets/bg.jpg 是竖版动漫壁纸、暖暮色调，不适合当登录底），
@@ -26,10 +27,10 @@
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(560px 380px at 12% 8%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 70%),
-    radial-gradient(640px 460px at 88% 10%, rgba(186, 211, 244, .55), rgba(186, 211, 244, 0) 70%),
-    radial-gradient(720px 520px at 86% 90%, rgba(203, 224, 248, .5), rgba(203, 224, 248, 0) 70%),
-    radial-gradient(520px 420px at 6% 86%, rgba(224, 231, 245, .65), rgba(224, 231, 245, 0) 70%);
+    radial-gradient(640px 460px at 88% 10%, rgba(148, 184, 235, .8), rgba(148, 184, 235, 0) 70%),
+    radial-gradient(720px 520px at 86% 90%, rgba(168, 198, 244, .75), rgba(168, 198, 244, 0) 70%),
+    radial-gradient(520px 420px at 6% 86%, rgba(190, 206, 246, .7), rgba(190, 206, 246, 0) 70%),
+    radial-gradient(560px 380px at 12% 8%, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 70%);
 }
 
 /* 双卡网格：桌面并排，窄屏上下叠放、左卡在上。 */
@@ -66,6 +67,14 @@
   min-height: 0;
 }
 
+/* 页脚避让（2026-12-26）：VisitCounter 以 fixed 钉在视口底部，左卡在注册 /
+ * 找回 / 验证码模式下比视口高，往下滚时卡底按钮会从它底下穿过去。多留 48px
+ * 底边距，滚到底时内容停在页脚上方。Login.polish.css 里那条 padding 带
+ * !important，所以这里也要 !important 才能盖掉；是本文件唯一一处。 */
+.login-wrap.starfind .login-card {
+  padding-bottom: calc(26px + env(safe-area-inset-bottom) + 48px) !important;
+}
+
 /* 左卡：记住我 + 忘记密码同一行，忘记密码靠右。 */
 .login-wrap.starfind .starfind-login-row {
   display: flex;
@@ -90,6 +99,26 @@
 
 .login-wrap.starfind .starfind-forgot:hover {
   text-decoration: underline;
+}
+
+/* 左卡密码小眼睛（2026-12-26）：只管左卡登录密码框这个 end 槽按钮，
+ * 不动全局 .password-field .password-reveal（那是 PasswordField 用的）。 */
+.login-wrap.starfind .starfind-card-login .password-reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #666;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.login-wrap.starfind .starfind-card-login .password-reveal:disabled {
+  opacity: .45;
+  cursor: default;
 }
 
 /* 左卡主按钮：近黑实底（STARFIND 同款）。 */

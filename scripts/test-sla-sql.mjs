@@ -52,12 +52,12 @@ await db.exec(`
   create table auth.users(id uuid primary key);
   create table auth.sessions(id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade);
   insert into auth.users values
-    ('${superAdminId}'), ('${adminId}'), ('${aliceId}'), ('${bobId}');
+    ('11111111-1111-4111-8111-111111111111'), ('${adminId}'), ('${aliceId}'), ('${bobId}');
   insert into auth.sessions values
-    ('${superSession}', '${superAdminId}'),
+    ('${superSession}', '11111111-1111-4111-8111-111111111111'),
     ('${adminSession}', '${adminId}'),
     ('${aliceSession}', '${aliceId}'),
-    ('${unverifiedSession}', '${superAdminId}');
+    ('${unverifiedSession}', '11111111-1111-4111-8111-111111111111');
 
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
@@ -76,7 +76,7 @@ await db.exec(`
     created_at timestamptz not null default now()
   );
   insert into public.profiles (id, username, display_name, role, joined, created_at) values
-    ('${superAdminId}', 'super-test', 'Super', 'super_admin', true, '2025-01-01'),
+    ('11111111-1111-4111-8111-111111111111', 'super-test', 'Super', 'super_admin', true, '2025-01-01'),
     ('${adminId}', 'admin-test', 'Admin', 'admin', true, '2025-01-01'),
     ('${aliceId}', 'alice-test', 'Alice', 'member', true, '2025-01-01'),
     ('${bobId}', 'bob-test', 'Bob', 'member', true, '2025-01-01');
@@ -121,6 +121,29 @@ await db.exec(`
   create table public.profile_emails(
     profile_id uuid primary key references public.profiles(id) on delete cascade,
     email text not null
+  );
+
+  -- 生产原样：email_delivery_logs 的 category / source CHECK 还是旧白名单
+  --（无 multi_channel / sla_notice / dispatch-notification / sla-patrol），
+  -- 补丁迁移 fix2 负责补齐；第 9 组回归覆盖。
+  create table public.email_delivery_logs(
+    id bigint generated always as identity primary key,
+    event_key text not null,
+    category text not null,
+    source text not null,
+    actor_id uuid,
+    recipient_user_id uuid,
+    reference_id text,
+    provider text not null default 'resend',
+    provider_message_id text,
+    status text not null default 'pending',
+    attempt_count integer not null default 1,
+    error_code text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    claim_token text,
+    constraint email_delivery_logs_category_check check (category = any (array['admin_broadcast','maintenance_recovery','maintenance_confirm','support_feedback','security_notice','friend_notification','product_update','system_notice','recruit_notice','report_digest'])),
+    constraint email_delivery_logs_source_check check (source = any (array['admin-bulk-email','maintenance-notify','dev-feedback','friend-request-email','recruit-notify','admin-account','maintenance-subscribe','login-alert','report-scheduler']))
   );
 
   -- 生产原样（无 priority 列；迁移负责加）。
@@ -218,7 +241,7 @@ async function asOwnerOne(sql, params = []) {
 // ---- Fixture 数据 ------------------------------------------------------------
 await db.exec(`
   insert into private.admin_secondary_verified_sessions values
-    ('${superAdminId}', '${superSession}', now() + interval '1 hour'),
+    ('11111111-1111-4111-8111-111111111111', '${superSession}', now() + interval '1 hour'),
     ('${adminId}', '${adminSession}', now() + interval '1 hour');
   -- A：25 小时前创建、未响应、普通 → 首次响应与解决双双超时。
   -- B：1 小时前创建、已确认（已响应）→ 首次响应剩余为 null，不超时。
@@ -513,6 +536,61 @@ await db.exec(`
   assert.equal(statuses[0].remaining_resolve_seconds, null, 'order without rule must have null resolve remaining');
   assert.equal(statuses[0].is_overdue, false, 'order without rule must not be overdue');
   console.log('PASS no-rule order has null deadlines and is never overdue');
+}
+
+// ---- 9. 邮件日志 CHECK：补丁 fix2 前后 -----------------------------------------
+// 补丁 fix2 之前：sla_notice / sla-patrol 与 multi_channel /
+// dispatch-notification 都不在表 CHECK 白名单里，claim insert 报 23514，
+// email-dispatch 回 503 email_log_unavailable（第三轮端到端实测根因）。
+// 注意：裸 INSERT 须以 owner 身份跑（authenticated 在 fixture 表上无 grant），
+{
+  async function expectOwnerCode(sql, code, label) {
+    try {
+      await asOwner(sql);
+    } catch (error) {
+      assert.equal(error.code, code, `${label}: expected ${code}, got ${error.code} (${error.message})`);
+      return;
+    }
+    assert.fail(`${label}: expected error ${code}, insert succeeded`);
+  }
+  // fix2 未应用：新类别/来源插不进。
+  await expectOwnerCode(
+    "insert into public.email_delivery_logs (event_key, category, source, recipient_user_id, reference_id) values ('sla-escalation:66:first_response:11111111-1111-4111-8111-111111111111', 'sla_notice', 'sla-patrol', '11111111-1111-4111-8111-111111111111', '66')",
+    '23514', 'sla_notice/sla-patrol must fail the old CHECK',
+  );
+  await expectOwnerCode(
+    "insert into public.email_delivery_logs (event_key, category, source, recipient_user_id, reference_id) values ('notify:1:email', 'multi_channel', 'dispatch-notification', '11111111-1111-4111-8111-111111111111', '1')",
+    '23514', 'multi_channel/dispatch-notification must fail the old CHECK',
+  );
+  // 应用 fix2（ALTER TABLE 须以表 owner 身份跑，先 reset role）。
+  await db.query('reset role');
+  const fix2 = 'supabase/migrations/20261226120000_wo55_big17_sla_fix2.sql';
+  await db.exec(readFileSync(new URL(fix2, root), 'utf8'));
+  await db.query('set role authenticated');
+  console.log(`PASS ${fix2}`);
+  // fix2 之后：新类别/来源能插；旧值仍能插；非法值仍被拦。
+  await asOwner(
+    "insert into public.email_delivery_logs (event_key, category, source, recipient_user_id, reference_id) values ('sla-escalation:66:first_response:11111111-1111-4111-8111-111111111111', 'sla_notice', 'sla-patrol', '11111111-1111-4111-8111-111111111111', '66')",
+  );
+  await asOwner(
+    "insert into public.email_delivery_logs (event_key, category, source, recipient_user_id, reference_id) values ('notify:1:email', 'multi_channel', 'dispatch-notification', '11111111-1111-4111-8111-111111111111', '1')",
+  );
+  await asOwner(
+    "insert into public.email_delivery_logs (event_key, category, source, recipient_user_id, reference_id) values ('rep:1', 'report_digest', 'report-scheduler', '11111111-1111-4111-8111-111111111111', '1')",
+  );
+  const rows = await asOwner(
+    "select event_key from public.email_delivery_logs order by id",
+  );
+  assert.deepEqual(rows.map((r) => r.event_key), [
+    'sla-escalation:66:first_response:11111111-1111-4111-8111-111111111111',
+    'notify:1:email',
+    'rep:1',
+  ]);
+  await expectOwnerCode(
+    "insert into public.email_delivery_logs (event_key, category, source) values ('bad:1', 'nope', 'sla-patrol')",
+    '23514', 'unknown category must still fail the CHECK',
+  );
+  console.log('PASS email log CHECKs: fix2 admits sla/multi_channel, still rejects unknown values');
 }
 
 console.log('ALL SLA TESTS PASSED');

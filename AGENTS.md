@@ -5,7 +5,7 @@ Working notes for AI coding agents in this repository. Keep changes scoped and v
 ## Design
 
 - Before changing any page or component, read `DESIGN.md` (Qianzhi Design System v1.0) and identify the relevant area system (§4) and component standard (§5).
-- Main site: white-first, minimal foundation. Messaging, admin, music, Dynamic Island and Dock keep their own visual systems; they share typography, spacing, interaction feedback and motion rules.
+- Main site: white-first, minimal foundation. Messaging, admin, music and Dock keep their own visual systems; they share typography, spacing, interaction feedback and motion rules.
 - Reuse existing tokens and components. Search for duplicate or conflicting CSS before adding overrides. Do not hard-code a new palette or introduce a competing breakpoint system.
 - A visual change must not remove features, change permissions, alter data contracts, or change navigation behavior. Functional scope comes from the task, never from this file or `DESIGN.md` alone.
 

@@ -20,8 +20,7 @@ import { useScrollLock } from '../../../lib/useScrollLock';
  *   完全没有出现动画）；③ accordion 手风琴展开（Disclosure 只是高度动画容器，
  *   AccordionGallery 是画廊专用横向条，全站没有通用手风琴列表组件，也没有 FAQ）。
  * - 跳过：④ bottom-sheet——OptionSheet（vaul Drawer）已有弹簧升起、拖动关闭、抓手、
- *   背后页面缩 0.92 的完整底部抽屉，等价；⑤ island-expand——灵动岛展开已存在，
- *   展开卡上限 248 与药丸均衡器 5 根是硬约束，不动岛文件；⑥ shake-error——
+ *   背后页面缩 0.92 的完整底部抽屉，等价；⑤ island-expand——灵动岛已撤除，该转场不再提供；⑥ shake-error——
  *   styles-form-ux.css 的 float-field-shake（420ms）已是输错密码时整格摇头，等价。
  * 新转场复用全站动效 tokens（src/lib/motion.ts），不自造时长与缓动。
  */

@@ -13,7 +13,7 @@ This document defines the shared visual and interaction language for Qianzhi. It
 
 Qianzhi is a multi-area web ecosystem. Its surfaces have different jobs and may use different visual treatments. The system is **cohesive, not monochromatic**.
 
-The public-facing site uses a white-first, minimal foundation. Messaging, administration, music playback, the Dynamic Island and the Dock may use their own carefully defined surface treatments. Each area should feel purpose-built while retaining shared rules for typography, spacing, interaction quality, accessibility and motion.
+The public-facing site uses a white-first, minimal foundation. Messaging, administration, music playback and the Dock may use their own carefully defined surface treatments. Each area should feel purpose-built while retaining shared rules for typography, spacing, interaction quality, accessibility and motion.
 
 ### Design principles
 
@@ -97,8 +97,8 @@ Color rules:
     sheets is the retained quiet-surface treatment, not a color gradient.
   - Theme-preview dots show the two user-chosen theme colors; they are a
     preview swatch, not decoration.
-- Glass (`backdrop-filter: blur`) belongs only to floating layers (island,
-  dock, dialogs, composer overlays). A parent and its child must never both
+- Glass (`backdrop-filter: blur`) belongs only to floating layers (dock,
+  dialogs, composer overlays). A parent and its child must never both
   blur: the chat context overlay/sheet already force `backdrop-filter: none`.
   Audit new blur usage against this rule; do not add blur to message content.
 
@@ -210,18 +210,6 @@ Music may use a distinct dark, immersive visual system.
 - Motion should support playback state and beat/level visualization without distracting from controls.
 - Keep the music space’s theme scoped to its own route and components.
 
-### 4.6 Dynamic Island
-
-The Dynamic Island is a floating, stateful component with its own visual grammar.
-
-- Use a dark translucent capsule or carefully tuned glass surface where contrast remains sufficient.
-- Glass, blur, highlight and displacement effects must remain scoped to the island and related floating overlays.
-- Expansion, collapse, minimized, active-call and media states must be visibly distinct.
-- Tapping a minimized island should reopen it; gesture behavior must not be the only way to recover it.
-- Preserve the existing configurable position and dimension behavior.
-- Respect safe areas and avoid covering page controls or important content.
-- Progress, percentage and visualizer content must remain legible and fully visible.
-
 ### 4.7 Dock
 
 The Dock is a dedicated navigation surface and may use a floating translucent/glass treatment.
@@ -266,7 +254,6 @@ Suggested starting ranges (tune through device testing):
 | Small menu | 160–220ms |
 | Dialog | 180–260ms |
 | Page / panel transition | 200–320ms |
-| Island expansion | 220–360ms |
 
 Use easing that starts promptly and settles smoothly. Avoid overshoot that makes controls feel unstable, long sequences that delay use, continuous animation without informational value, and layout shifts that move content unexpectedly.
 
@@ -334,6 +321,6 @@ The following require direct source inspection and browser validation before imp
 - Verify chat wallpaper, bubble and call states on real mobile viewports.
 - Verify admin tables, forms and security-status states.
 - Verify the music player in portrait and landscape.
-- Verify Dynamic Island and Dock interactions, safe-area behavior and reduced-motion mode.
+- Verify Dock interactions, safe-area behavior and reduced-motion mode.
 
 Until those checks are performed, numerical tokens in this document are proposed standards and may be adjusted through reviewed design work.

@@ -3,16 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { alertDialog, confirmDialog } from '../lib/dialog';
 import FeedbackModal from '../components/FeedbackModal';
-import IslandAlignOverlay from '../components/IslandAlignOverlay';
 import SettingIcon, { SETTING_ICON_TONES, type SettingIconName } from '../components/SettingIcon';
 import SponsorModal from '../components/SponsorModal';
-import ElasticSlider from '../components/fx/ElasticSlider';
-import { RangeSlider } from '../components/liquid-glass/controls/RangeSlider';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { applyFontSize, readFontSize, type FontSize } from '../lib/fontSize';
-import { DEFAULT_ISLAND_PREFERENCE } from '../lib/userPreferences';
-import { ISLAND_TRACK_EVENT, readIslandLastTrack, type IslandLastTrack } from '../lib/islandLastTrack';
-import { islandPreviewSensorWidth } from '../lib/island/qianzhi-metrics';
 import Disclosure from '../components/fx3/Disclosure';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
 import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger } from '../components/liquid-glass/glass-accordion';
@@ -34,9 +28,9 @@ import {
 } from '../lib/appDownloads';
 import { isInApp } from '../lib/installedApp';
 
-type PanelKey = 'font' | 'search' | 'chat' | 'island' | 'apps' | 'appearance' | 'storage' | 'about';
-// 392 GlassPanelPro 光泽呼应序号：按面板在设置页的出现顺序（灵动岛→私聊→字体→搜索→应用）。
-const PANEL_ORDER: PanelKey[] = ['appearance', 'island', 'chat', 'font', 'search', 'apps', 'storage', 'about'];
+type PanelKey = 'font' | 'search' | 'chat' | 'apps' | 'appearance' | 'storage' | 'about';
+// 392 GlassPanelPro 光泽呼应序号：按面板在设置页的出现顺序（私聊→字体→搜索→应用）。
+const PANEL_ORDER: PanelKey[] = ['appearance', 'chat', 'font', 'search', 'apps', 'storage', 'about'];
 
 type AppCheckState =
   | { status: 'idle' }
@@ -67,7 +61,6 @@ const GROUPS: { title: string; rows: SettingRow[] }[] = [
   ]},
   { title: '通用', rows: [
     { icon: 'settings', label: '通用设置', path: '/me/settings/general', searchTerms: '动画 动效 页面体验' },
-    { icon: 'device', label: '灵动岛', panel: 'island', searchTerms: '动态胶囊 灵动岛 位置 水平 垂直 宽度 高度 尺寸' },
     { icon: 'bell', label: '通知设置', path: '/me/settings/notifications', searchTerms: '评论 点赞 留言 公告 表白墙 管理员私信 纪律处理 提醒 免打扰' },
     { icon: 'chat', label: '私聊与已读回执', panel: 'chat', searchTerms: '聊天 私聊 已读 回执 隐私' },
     { icon: 'wallpaper', label: '主页主题与壁纸', path: '/me/edit?sec=look', searchTerms: '动态壁纸 背景 颜色 布局 主页装扮' },
@@ -104,51 +97,11 @@ export default function MeSettings() {
   const { session } = useAuth();
   const uid = session!.user.id;
   const { prefs, setPrefs } = useUserPreferences(uid);
-  const [aligning, setAligning] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sponsorOpen, setSponsorOpen] = useState(false);
   const [searchHistory, setSearchHistory] = useState<string[]>(() => readSearchHistory(uid));
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<PanelKey | null>(null);
-  const islandStageRef = useRef<HTMLDivElement | null>(null);
-  // ElasticSlider 预览只写预览药丸 DOM 与数值标签；useUserPreferences 每
-  // setPrefs 即写 localStorage，故拖动中不调 setPrefs，松手提交才落盘。
-  // 设置打开时真岛 chrome 本就隐藏（data-qz-island-settings-open），
-  // 预览药丸即唯一预览面，拖动观感不变。
-  const islandPreviewRef = useRef<HTMLSpanElement | null>(null);
-  const islandPreviewGapRef = useRef<HTMLSpanElement | null>(null);
-  // F1：预览空档宽度与真岛同公式，见 islandPreviewSensorWidth
-  //（src/lib/island/qianzhi-metrics.ts，默认宽 104 时为 28px）。
-  const islandValsRef = useRef({ offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height });
-  islandValsRef.current = { offsetX: prefs.island.offsetX, offsetY: prefs.island.offsetY, width: prefs.island.width, height: prefs.island.height };
-  const islandLabelRefs = {
-    offsetX: useRef<HTMLElement | null>(null),
-    offsetY: useRef<HTMLElement | null>(null),
-    width: useRef<HTMLElement | null>(null),
-    height: useRef<HTMLElement | null>(null),
-  };
-  const applyIslandPreview = () => {
-    const el = islandPreviewRef.current;
-    if (!el) return;
-    const v = islandValsRef.current;
-    el.style.width = `${v.width}px`;
-    el.style.height = `${v.height}px`;
-    el.style.top = `${20.5 + v.offsetY}px`;
-    el.style.transform = `translateX(calc(-50% + ${v.offsetX}px))`;
-    const gap = islandPreviewGapRef.current;
-    if (gap) gap.style.width = `${islandPreviewSensorWidth(v.width)}px`;
-  };
-  // 液态玻璃第二批：上游 RangeSlider 只有连续 onChange、没有松手提交事件；
-  // 预览/提交分离沿用 ElasticSlider 的口径（见 111 行注释）：拖动中只写
-  // 预览 DOM 与数值标签，松手/按键弹起/失焦时才 setPrefs 落盘（同值去重）。
-  const commitIslandOffsetX = () => {
-    const v = islandValsRef.current.offsetX;
-    if (v !== prefs.island.offsetX) setPrefs(old => ({ ...old, island: { ...old.island, offsetX: v } }));
-  };
-  // The preview pill shows the last song the island played (or a sample title
-  // when nothing has played yet on this device), so it reads like the real
-  // island instead of a bare dot-and-line placeholder.
-  const [previewTrack, setPreviewTrack] = useState<IslandLastTrack | null>(() => readIslandLastTrack());
   // App 下载与更新面板：网页端显示「下载 App」，在某个 App 里打开本站时
   // 那个 App 显示「检查更新」。版本数据在面板第一次展开时拉取。
   const [currentApp] = useState(() => detectCurrentApp());
@@ -171,16 +124,6 @@ export default function MeSettings() {
   const [appChecks, setAppChecks] = useState<Partial<Record<AppDownloadId, AppCheckState>>>({});
   const appLoadStartedRef = useRef(false);
 
-  useEffect(() => {
-    const onTrack = (event: Event) => {
-      const detail = (event as CustomEvent<IslandLastTrack>).detail;
-      if (detail && typeof detail.title === 'string' && detail.title.trim()) {
-        setPreviewTrack({ title: detail.title, artist: typeof detail.artist === 'string' ? detail.artist : '' });
-      }
-    };
-    window.addEventListener(ISLAND_TRACK_EVENT, onTrack);
-    return () => window.removeEventListener(ISLAND_TRACK_EVENT, onTrack);
-  }, []);
   const [fontSize, setFontSize] = useState<FontSize>(() => readFontSize());
 
   useEffect(() => {
@@ -188,46 +131,6 @@ export default function MeSettings() {
     applyFontSize(fontSize);
     window.dispatchEvent(new Event('qznb-font-size-changed'));
   }, [fontSize]);
-
-  // While the island panel is open, the live island chrome at the top of the
-  // viewport would sit on top of the in-panel preview and read as a second,
-  // misaligned capsule. Hide it; the preview is the thing being adjusted.
-  // The drag-align overlay needs the real island visible, so it is excluded.
-  useEffect(() => {
-    const open = expanded === 'island' && !aligning;
-    if (!open) return;
-    document.documentElement.dataset.qzIslandSettingsOpen = 'true';
-    return () => { delete document.documentElement.dataset.qzIslandSettingsOpen; };
-  }, [expanded, aligning]);
-
-  // The panel-open flag alone cannot cover the scrolled-to-top position: when
-  // the preview stage's top edge meets the viewport top, the live island sits
-  // exactly on the preview pill. Hide the live chrome whenever the stage is
-  // inside the viewport-top band (120px), not only while the panel is open.
-  // Same drag-align exclusion as above: while aligning, the real island must
-  // stay visible so there is something to line up.
-  useEffect(() => {
-    const open = expanded === 'island' && !aligning;
-    const stage = islandStageRef.current;
-    if (!open || !stage) return;
-    const TOP_BAND_PX = 120;
-    const sync = () => {
-      const rect = stage.getBoundingClientRect();
-      if (rect.top < TOP_BAND_PX && rect.bottom > 0) {
-        document.documentElement.dataset.qzIslandStageNearTop = 'true';
-      } else {
-        delete document.documentElement.dataset.qzIslandStageNearTop;
-      }
-    };
-    sync();
-    window.addEventListener('scroll', sync, { passive: true });
-    window.addEventListener('resize', sync);
-    return () => {
-      window.removeEventListener('scroll', sync);
-      window.removeEventListener('resize', sync);
-      delete document.documentElement.dataset.qzIslandStageNearTop;
-    };
-  }, [expanded, aligning]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const rowValue = (row: SettingRow): string | undefined => {
@@ -492,24 +395,6 @@ export default function MeSettings() {
         .qz-app-result-force{color:#a33b2e;font-weight:600}
         .qz-app-result-err{color:#a33b2e}
         .qz-app-notes{white-space:pre-line}
-        .qz-island-settings-stage{height:160px;margin:12px 0 14px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:14px;background:#efebe6 /* P2-3: 装饰渐变改单色 */}
-        .qz-island-settings-stage:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:rgba(5,5,6,.35)}
-        .qz-island-settings-preview{position:absolute;left:50%;display:flex;align-items:center;justify-content:flex-start;padding:0 10px;overflow:hidden;border-radius:999px;background:#050506;box-shadow:0 5px 14px rgba(0,0,0,.2);transition:width .14s ease,height .14s ease,top .14s ease,transform .14s ease}
-        .qz-island-settings-preview-dot{flex:0 0 auto;color:rgba(255,255,255,.9);font-size:10px;line-height:1;margin-right:6px}
-        .qz-island-settings-preview-title{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.92);font-size:10px;line-height:1.2;text-align:left}
-        .qz-island-settings-preview-gap{flex:0 0 auto;background:transparent}
-        .qz-island-settings-preview-eq{flex:0 0 auto;display:flex;align-items:flex-end;gap:2px;height:12px;margin-left:6px}
-        .qz-island-settings-preview-eq i{display:block;width:2px;border-radius:1px;background:rgba(255,255,255,.85)}
-        .qz-island-range{display:block!important;padding:11px 0!important;border-bottom:1px solid #eee7dd}
-        .qz-island-range>span{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#302b24}
-        .qz-island-range b{font-size:12px;font-weight:600;color:#80513c;font-variant-numeric:tabular-nums}
-        .qz-island-range input[type=range]{display:block;width:100%;height:26px;margin:7px 0 0;padding:0!important;accent-color:#80513c;touch-action:pan-y}
-        .qz-island-perf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #eee7dd;font-size:14px;color:#302b24}
-        .qz-island-perf-options{display:flex;gap:6px}
-        .qz-island-perf-options button{appearance:none;border:1px solid #e3d9c8;background:#fffdf8;color:#5c5344;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
-        .qz-island-perf-options button.is-selected{background:#80513c;border-color:#80513c;color:#fff}
-        .qz-island-settings-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-        .qz-island-settings-actions button{border:1px solid #e6dccf;border-radius:999px;background:#fff;color:#80513c;padding:8px 13px;font:inherit;font-size:13px}
         @media(min-width:700px){
           .qz-settings-page{max-width:900px;padding:24px 0 24px!important}
           .qz-settings-top{margin-bottom:22px}
@@ -568,97 +453,6 @@ export default function MeSettings() {
                   {/* 392 GlassPanelPro：只换玻璃材质，展开逻辑与面板内容零改动 */}
                   <GlassPanelPro open={expanded === row.panel} index={PANEL_ORDER.indexOf(row.panel)}>
                   <div className="qz-settings-panel">
-                    {row.panel === 'island' && <>
-                      <p>调整灵动岛在页面中的位置和胶囊尺寸。下面的框就是屏幕顶部，位置与外尺寸与真机一致，内部按音乐药丸示意；预览里的歌名是最近一次播放的歌，没播过歌时显示示例；改动会即时预览，并同步到当前账号。</p>
-                      <div className="qz-island-settings-stage" ref={islandStageRef} aria-label="灵动岛位置预览（屏幕顶部，等比）">
-                        <span
-                          ref={islandPreviewRef}
-                          className="qz-island-settings-preview"
-                          style={{
-                            width: prefs.island.width,
-                            height: prefs.island.height,
-                            // 与真机上同一个公式：锚点 18px + 引擎 shape-top 12.5px +（垂直偏移 - 10px 提供方上抬）。
-                            top: 20.5 + prefs.island.offsetY,
-                            transform: `translateX(calc(-50% + ${prefs.island.offsetX}px))`,
-                          }}
-                        >
-                          <span className="qz-island-settings-preview-dot" aria-hidden="true">♫</span>
-                          <span className="qz-island-settings-preview-title">{previewTrack?.title ?? '流沙'}</span>
-                          <span ref={islandPreviewGapRef} className="qz-island-settings-preview-gap" aria-hidden="true" style={{ width: islandPreviewSensorWidth(prefs.island.width) }} />
-                          <span className="qz-island-settings-preview-eq" aria-hidden="true"><i style={{ height: 5 }} /><i style={{ height: 10 }} /><i style={{ height: 7 }} /></span>
-                        </span>
-                      </div>
-                      {/* 液态玻璃第二批：只换第 1 个滑杆（水平位置）。上游 RangeSlider
-                          没有松手提交事件，onChange 只做预览（写 islandValsRef +
-                          预览药丸 + 数值标签），提交走外层 label 的 pointerup /
-                          keyup / blur（与原来 ElasticSlider 的 onCommit 同口径，
-                          同值去重）；label="" + showValue={false} 藏掉它自带的
-                          标题/数值行，行里的标题与 <b> 数值仍由上面这行负责。 */}
-                      <label className="qz-island-range"
-                        onPointerUp={() => commitIslandOffsetX()}
-                        onKeyUp={() => commitIslandOffsetX()}
-                        onBlur={() => commitIslandOffsetX()}>
-                        <span><span>水平位置</span><b ref={islandLabelRefs.offsetX}>{`${prefs.island.offsetX > 0 ? '+' : ''}${prefs.island.offsetX} px`}</b></span>
-                        <RangeSlider min={-90} max={90} step={1} value={prefs.island.offsetX} label="" showValue={false}
-                          onChange={value => {
-                            islandValsRef.current.offsetX = value;
-                            applyIslandPreview();
-                            const lab = islandLabelRefs.offsetX.current;
-                            if (lab) lab.textContent = `${value > 0 ? '+' : ''}${value} px`;
-                          }} />
-                      </label>
-                      <label className="qz-island-range">
-                        <span><span>垂直位置</span><b ref={islandLabelRefs.offsetY}>{`${prefs.island.offsetY > 0 ? '+' : ''}${prefs.island.offsetY} px`}</b></span>
-                        <ElasticSlider min={-30} max={90} step={1} value={prefs.island.offsetY} ariaLabel="灵动岛垂直位置"
-                          labelRef={islandLabelRefs.offsetY} formatLabel={value => `${value > 0 ? '+' : ''}${value} px`}
-                          onPreview={value => { islandValsRef.current.offsetY = value; applyIslandPreview(); }}
-                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, offsetY: value } }))} />
-                      </label>
-                      <label className="qz-island-range">
-                        <span><span>胶囊长度</span><b ref={islandLabelRefs.width}>{`${prefs.island.width} px`}</b></span>
-                        <ElasticSlider min={88} max={144} step={1} value={prefs.island.width} ariaLabel="灵动岛胶囊长度"
-                          labelRef={islandLabelRefs.width} formatLabel={value => `${value} px`}
-                          onPreview={value => { islandValsRef.current.width = value; applyIslandPreview(); }}
-                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, width: value } }))} />
-                      </label>
-                      <label className="qz-island-range">
-                        <span><span>胶囊高度</span><b ref={islandLabelRefs.height}>{`${prefs.island.height} px`}</b></span>
-                        <ElasticSlider min={28} max={42} step={0.5} value={prefs.island.height} ariaLabel="灵动岛胶囊高度"
-                          labelRef={islandLabelRefs.height} formatLabel={value => `${value} px`}
-                          onPreview={value => { islandValsRef.current.height = value; applyIslandPreview(); }}
-                          onCommit={value => setPrefs(old => ({ ...old, island: { ...old.island, height: value } }))} />
-                      </label>
-                      <label><span>触感反馈</span><GlassSwitch checked={prefs.island.haptics} onChange={e => setPrefs(old => ({ ...old, island: { ...old.island, haptics: e.target.checked } }))} ariaLabel="触感反馈" /></label>
-                      <div className="qz-island-perf-row">
-                        <span>动画性能</span>
-                        <DgSegmentedCapsule
-                          className="dg-seg--in-row"
-                          ariaLabel="灵动岛动画性能"
-                          value={prefs.island.perfTier}
-                          onChange={value => setPrefs(old => ({ ...old, island: { ...old.island, perfTier: value } }))}
-                          options={[
-                            { value: 'auto', label: '自动' },
-                            { value: 'p1', label: '流畅' },
-                            { value: 'p2', label: '均衡' },
-                            { value: 'p3', label: '省电' },
-                          ] as const}
-                        />
-                      </div>
-                      <p className="qz-settings-row-note">自动会按实际帧率在三档间切换：卡顿时自动降低模糊与弹性，流畅时恢复。手动选择后固定该档。</p>
-                      <div className="qz-island-settings-actions">
-                        <button type="button" onClick={() => setAligning(true)}>拖动对准</button>
-                        <button type="button" onClick={() => setPrefs(old => ({ ...old, island: { ...DEFAULT_ISLAND_PREFERENCE } }))}>恢复默认</button>
-                      </div>
-                      {aligning && (
-                        <IslandAlignOverlay
-                          offsetX={prefs.island.offsetX}
-                          offsetY={prefs.island.offsetY}
-                          onSave={(x, y) => setPrefs(old => ({ ...old, island: { ...old.island, offsetX: x, offsetY: y } }))}
-                          onClose={() => setAligning(false)}
-                        />
-                      )}
-                      <p className="qz-settings-row-note">提示：位置是相对默认居中位置的偏移；尺寸会同步影响收起和展开状态。轻触顶部露出的玻璃边缘即可重新展开。触感反馈需要手机支持振动。</p>
-                    </>}
                     {row.panel === 'chat' && <>
                       <p>你可以决定是否向好友发送自己的已读状态，以及是否在聊天气泡下显示对方的已读状态。</p>
                       <label><span>发送已读回执</span><GlassSwitch checked={prefs.chat.sendReadReceipts} onChange={e => setPrefs(old => ({ ...old, chat: { ...old.chat, sendReadReceipts: e.target.checked } }))} ariaLabel="发送已读回执" /></label>
@@ -666,7 +460,7 @@ export default function MeSettings() {
                       <p className="qz-settings-row-note">关闭发送回执不会影响收件箱未读计数；重新开启后，下一次打开聊天时恢复更新回执。</p>
                     </>}
                     {row.panel === 'font' && <>
-                      <p>调整全站字号，切换后立刻生效。首页、发现、私聊和底部 Dock 标签都跟着变；灵动岛保持原样。</p>
+                      <p>调整全站字号，切换后立刻生效。首页、发现、私聊和底部 Dock 标签都跟着变。</p>
                       <DgSegmentedCapsule
                         ariaLabel="字体大小"
                         value={String(fontSize)}

@@ -1120,11 +1120,6 @@ function ChatInner() {
       recordStartPendingRef.current = false;
       recordStartedAtMsRef.current = null;
       if (recordingStartedAtRef.current !== null) {
-        emitVoiceRecordingIslandEvent(
-          'stop',
-          recordingStartedAtRef.current,
-          recordingConversationIdRef.current ?? Number(cid),
-        );
         recordingStartedAtRef.current = null;
         recordingConversationIdRef.current = null;
       }
@@ -1144,36 +1139,6 @@ function ChatInner() {
       streamRef.current?.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     };
-  }, []);
-
-  // 通话中录音互斥（灵动岛批次 1）：岛侧检测到通话活动时会派发 blocked 事件，
-  // 这里真正停掉录音（岛侧已给出「通话中无法录音」条幅提示）。
-  useEffect(() => {
-    const onRecordingBlocked = () => {
-      cancelRecordingRef.current = true;
-      recordStartPendingRef.current = false;
-      recordStartedAtMsRef.current = null;
-      recordingStartedAtRef.current = null;
-      recordingConversationIdRef.current = null;
-      if (recordTimerRef.current !== null) {
-        window.clearInterval(recordTimerRef.current);
-        recordTimerRef.current = null;
-      }
-      const recorder = recorderRef.current;
-      if (recorder) {
-        recorder.ondataavailable = null;
-        recorder.onstop = null;
-        if (recorder.state !== 'inactive') {
-          try { recorder.stop(); } catch { /* Tracks are stopped below. */ }
-        }
-        recorderRef.current = null;
-      }
-      streamRef.current?.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-      setRecording(false);
-    };
-    window.addEventListener('qz-island-voice-recording-blocked', onRecordingBlocked);
-    return () => window.removeEventListener('qz-island-voice-recording-blocked', onRecordingBlocked);
   }, []);
 
   // A3/A4 数据层：首屏游标分页（最近 50 条）+ Realtime 定向合并 + 断线增量兜底。
@@ -2398,18 +2363,6 @@ function ChatInner() {
     }
   }
 
-  function emitVoiceRecordingIslandEvent(
-    phase: 'start' | 'stop',
-    startedAt: number,
-    conversationIdOverride?: number,
-  ) {
-    const conversationId = conversationIdOverride === undefined ? Number(cid) : conversationIdOverride;
-    if (!Number.isFinite(conversationId) || conversationId <= 0) return;
-    window.dispatchEvent(new CustomEvent('qz-island-voice-recording', {
-      detail: { phase, conversationId, startedAt },
-    }));
-  }
-
   function stopRecording() {
     const recorder = recorderRef.current;
     if (!recorder || recorder.state === 'inactive') {
@@ -2419,7 +2372,6 @@ function ChatInner() {
     setRecording(false);
     const recordingStartedAt = recordingStartedAtRef.current;
     if (recordingStartedAt !== null) {
-      emitVoiceRecordingIslandEvent('stop', recordingStartedAt, recordingConversationIdRef.current ?? Number(cid));
       recordingStartedAtRef.current = null;
       recordingConversationIdRef.current = null;
     }
@@ -2434,7 +2386,6 @@ function ChatInner() {
     setRecordCancelProgress(0);
     const recordingStartedAt = recordingStartedAtRef.current;
     if (recordingStartedAt !== null) {
-      emitVoiceRecordingIslandEvent('stop', recordingStartedAt, recordingConversationIdRef.current ?? Number(cid));
       recordingStartedAtRef.current = null;
       recordingConversationIdRef.current = null;
     }
@@ -2609,7 +2560,6 @@ function ChatInner() {
       recordingStartedAtRef.current = startedAt;
       const recordingConversationId = Number(cid);
       recordingConversationIdRef.current = recordingConversationId;
-      emitVoiceRecordingIslandEvent('start', startedAt, recordingConversationId);
       setRecordSeconds(0);
       setRecording(true);
       recordTimerRef.current = window.setInterval(() => {
@@ -2623,7 +2573,6 @@ function ChatInner() {
       recordStartPendingRef.current = false;
       const startedAt = recordingStartedAtRef.current;
       if (startedAt !== null) {
-        emitVoiceRecordingIslandEvent('stop', startedAt, recordingConversationIdRef.current ?? Number(cid));
         recordingStartedAtRef.current = null;
         recordingConversationIdRef.current = null;
       }

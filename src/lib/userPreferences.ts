@@ -15,26 +15,6 @@ export type ChatPreference = {
   showReadReceipts: boolean;
 };
 
-export type IslandPreference = {
-  offsetX: number;
-  offsetY: number;
-  width: number;
-  height: number;
-  /** Short vibration cues for island alerts and gestures (phones that support it). */
-  haptics: boolean;
-  /** Animation performance tier: measured automatically, or pinned by hand. */
-  perfTier: 'auto' | 'p1' | 'p2' | 'p3';
-};
-
-export const DEFAULT_ISLAND_PREFERENCE: IslandPreference = {
-  offsetX: 0,
-  offsetY: 0,
-  width: 104,
-  height: 31.5,
-  haptics: true,
-  perfTier: 'auto',
-};
-
 export type UserPreferences = {
   motion: 'system' | 'reduce' | 'full';
   /** 外观：浅色 / 深色 / 跟随系统（作用于个人中心与设置，见 colorScheme.ts）。 */
@@ -42,7 +22,6 @@ export type UserPreferences = {
   notifications: Record<string, boolean>;
   quietHours: QuietHoursPreference;
   chat: ChatPreference;
-  island: IslandPreference;
 };
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
@@ -62,7 +41,6 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   },
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
   chat: { sendReadReceipts: true, showReadReceipts: true },
-  island: DEFAULT_ISLAND_PREFERENCE,
 };
 
 function isClockValue(value: unknown): value is string {
@@ -73,13 +51,7 @@ export function normalizeUserPreferences(value: unknown): UserPreferences {
   const raw = value && typeof value === 'object' ? value as Record<string, any> : {};
   const quiet = raw.quietHours && typeof raw.quietHours === 'object' ? raw.quietHours : {};
   const chat = raw.chat && typeof raw.chat === 'object' ? raw.chat : {};
-  const island = raw.island && typeof raw.island === 'object' ? raw.island : {};
   const notifications = raw.notifications && typeof raw.notifications === 'object' ? raw.notifications : {};
-  const bounded = (value: unknown, fallback: number, min: number, max: number, step = 1) => {
-    const number = typeof value === 'number' ? value : Number(value);
-    if (!Number.isFinite(number)) return fallback;
-    return Math.round(Math.min(max, Math.max(min, number)) / step) * step;
-  };
   return {
     // 'full' 曾是与 'system' 恒等效果的假档位，已撤；存量值归一为跟随设备。
     motion: raw.motion === 'reduce' ? 'reduce' : 'system',
@@ -93,14 +65,6 @@ export function normalizeUserPreferences(value: unknown): UserPreferences {
     chat: {
       sendReadReceipts: chat.sendReadReceipts !== false,
       showReadReceipts: chat.showReadReceipts !== false,
-    },
-    island: {
-      offsetX: bounded(island.offsetX, DEFAULT_ISLAND_PREFERENCE.offsetX, -90, 90),
-      offsetY: bounded(island.offsetY, DEFAULT_ISLAND_PREFERENCE.offsetY, -30, 90),
-      width: bounded(island.width, DEFAULT_ISLAND_PREFERENCE.width, 88, 144),
-      height: bounded(island.height, DEFAULT_ISLAND_PREFERENCE.height, 28, 42, 0.5),
-      haptics: island.haptics !== false,
-      perfTier: island.perfTier === 'p1' || island.perfTier === 'p2' || island.perfTier === 'p3' ? island.perfTier : 'auto',
     },
   };
 }
@@ -119,8 +83,7 @@ export function readCachedUserPreferences(profileId: string | null | undefined):
  * The one rule for "should this surface reduce motion": reduced when the
  * account preference says "reduce", or when the operating system does.
  * "full" only means "don't force it yourself" — it never overrides the system
- * setting, and "system" follows the system. The island engine mapping in
- * resolveIslandReducedMotion expresses the same rule in its own terms.
+ * setting, and "system" follows the system.
  */
 export function resolveMotionReduced(
   preference: UserPreferences['motion'],

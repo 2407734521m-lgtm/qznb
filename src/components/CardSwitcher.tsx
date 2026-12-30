@@ -20,7 +20,7 @@ export type CardSwipeDirection = 'next' | 'previous';
 /**
  * 一次拖动的落点：横向够 40px、且横向至少是纵向的 1.5 倍才算换卡；
  * 短拖、纵向滑、对角拖都返回 null，原地不动。
- * 阈值与岛上的横滑手势（resolveIslandSwipeGesture）保持同一套语言。
+ * 阈值沿用全站横滑手势的同一套语言。
  */
 export function resolveCardSwipe(dx: number, dy: number): CardSwipeDirection | null {
   if (Math.abs(dx) < CARD_SWIPE_MIN_PX) return null;

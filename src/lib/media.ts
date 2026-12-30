@@ -211,48 +211,14 @@ const uploadMimeTypes: Record<string, readonly string[]> = {
   ],
 };
 
-export type MediaUploadIslandEvent = {
-  id: string;
-  phase: 'start' | 'progress' | 'complete' | 'error';
-  label: string;
-  progress: number | null;
-};
-
-let uploadActivitySequence = 0;
-
-function uploadActivityLabel(file: File) {
-  if (file.type.startsWith('image/')) return '正在上传图片';
-  if (file.type.startsWith('video/')) return '正在上传视频';
-  if (file.type.startsWith('audio/')) return '正在上传音频';
-  return '正在上传文件';
-}
-
-function emitUploadIslandEvent(detail: MediaUploadIslandEvent) {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent<MediaUploadIslandEvent>('qz-island-upload', { detail }));
-}
-
 async function trackMediaUpload<T>(
-  file: File,
   upload: (reportProgress: (pct: number) => void) => Promise<T>,
   onProgress?: (pct: number) => void,
 ): Promise<T> {
-  const id = 'media-upload-' + Date.now() + '-' + (++uploadActivitySequence);
-  const label = uploadActivityLabel(file);
-  emitUploadIslandEvent({ id, phase: 'start', label, progress: null });
   const reportProgress = (pct: number) => {
-    const progress = Math.max(0, Math.min(100, Math.round(pct)));
-    onProgress?.(progress);
-    emitUploadIslandEvent({ id, phase: 'progress', label, progress });
+    onProgress?.(Math.max(0, Math.min(100, Math.round(pct))));
   };
-  try {
-    const result = await upload(reportProgress);
-    emitUploadIslandEvent({ id, phase: 'complete', label, progress: 100 });
-    return result;
-  } catch (error) {
-    emitUploadIslandEvent({ id, phase: 'error', label, progress: null });
-    throw error;
-  }
+  return upload(reportProgress);
 }
 /** 上传文件到私有 bucket 的"自己的文件夹"，返回 storage path。 */
 export async function uploadMedia(bucket: string, file: File, folder?: string): Promise<string> {
@@ -264,7 +230,7 @@ export async function uploadMedia(bucket: string, file: File, folder?: string): 
     throw new Error('文件格式不受支持，请选择常见图片、MP4/WebM 视频或支持的聊天音频格式。');
   }
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-  return trackMediaUpload(file, async () => {
+  return trackMediaUpload(async () => {
     const r = await withRetry(async () => {
       const prefix = folder ? folder.split('/').filter(Boolean).join('/') + '/' : user.id + '/';
       const path = prefix + Date.now() + '.' + ext;
@@ -311,24 +277,10 @@ export async function uploadMediaWithProgress(bucket: string, file: File, folder
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
       const prefix = folder ? folder.split('/').filter(Boolean).join('/') + '/' : user.id + '/';
   const path = prefix + Date.now() + '.' + ext;
-  return trackMediaUpload(file, async reportProgress => {
+  return trackMediaUpload(async reportProgress => {
     await uploadWithProgress(bucket, path, file, reportProgress);
     return path;
   }, onProgress);
-}
-
-export type MediaDownloadIslandEvent = {
-  id: string;
-  phase: 'start' | 'progress' | 'complete' | 'error';
-  label: string;
-  progress: number | null;
-};
-
-let downloadActivitySequence = 0;
-
-function emitDownloadIslandEvent(detail: MediaDownloadIslandEvent) {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent<MediaDownloadIslandEvent>('qz-island-download', { detail }));
 }
 
 /**
@@ -370,9 +322,6 @@ export async function downloadMediaWithProgress(
     .replace(/[<>:"|?*]/g, '_')
     .trim()
     .slice(0, 120) || '下载文件';
-  const id = 'media-download-' + Date.now() + '-' + (++downloadActivitySequence);
-  const label = '正在下载 ' + safeName.slice(0, 36);
-  emitDownloadIslandEvent({ id, phase: 'start', label, progress: null });
 
   try {
     const response = await fetch(parsed.href, {
@@ -399,8 +348,7 @@ export async function downloadMediaWithProgress(
           chunks.push(chunk.buffer);
           loaded += value.byteLength;
           const progress = total === null ? null : Math.min(100, Math.round((loaded / total) * 100));
-          onProgress?.(progress);
-          emitDownloadIslandEvent({ id, phase: 'progress', label, progress });
+
         }
       } finally {
         reader.releaseLock();
@@ -411,7 +359,6 @@ export async function downloadMediaWithProgress(
       loaded = blob.size;
       const progress = total === null ? null : 100;
       onProgress?.(progress);
-      emitDownloadIslandEvent({ id, phase: 'progress', label, progress });
     }
 
     const blob = new Blob(chunks, { type: response.headers.get('Content-Type') || 'application/octet-stream' });
@@ -427,9 +374,7 @@ export async function downloadMediaWithProgress(
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
 
     onProgress?.(100);
-    emitDownloadIslandEvent({ id, phase: 'complete', label, progress: 100 });
   } catch (error) {
-    emitDownloadIslandEvent({ id, phase: 'error', label, progress: null });
     if (error instanceof TypeError) {
       throw new Error('浏览器无法读取此下载链接的内容；请使用原始打开链接');
     }

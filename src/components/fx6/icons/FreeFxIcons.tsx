@@ -89,7 +89,7 @@ const ICON_STROKE = {
 
 /**
  * 对勾描画：一笔勾出对勾，成功反馈；描画后停留、淡出、再描画，自动循环。
- * 注意：描画动画已有两处内嵌实现（BroadcastPopup.css、QianzhiIslandDownloadActivity.css），
+ * 注意：描画动画已有一处内嵌实现（BroadcastPopup.css），
  * 这里是首个可复用的通用组件；StatefulButton 成功态改用它，旧静态 CheckIcon 随之删除。
  */
 export function CheckDrawIcon({ size = 20, label, className, strokeWidth = 2.4 }: Fx6IconProps & { strokeWidth?: number }) {

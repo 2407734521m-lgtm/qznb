@@ -1,0 +1,54 @@
+/* Music station bridge chrome: the return pill and the connect fallback on the
+   /music route. (The island styles that used to live beside these rules in
+   MusicIsland.css are gone with the island.) */
+
+.qz-music-return {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 9px);
+  right: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(0,0,0,.08);
+  border-radius: 999px;
+  padding: 8px 12px;
+  color: #202126;
+  background: rgba(255,255,255,.9);
+  box-shadow: 0 4px 18px rgba(0,0,0,.12);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-size: 12px;
+  font-weight: 650;
+  transition: opacity .24s ease, visibility .24s ease, transform .24s ease;
+}
+
+/* While the music station shows its immersive fullscreen look, the return
+   pill steps aside: true fullscreen would cover it anyway, and the CSS
+   fallback inside the iframe cannot. Exiting fullscreen brings it back. */
+.qz-music-return[data-immersive="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+}
+
+.qz-music-connect {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: min(330px, calc(100vw - 34px));
+  transform: translate(-50%, -50%);
+  padding: 20px;
+  border-radius: 19px;
+  color: #25272c;
+  background: rgba(255,255,255,.96);
+  border: 1px solid rgba(0,0,0,.07);
+  box-shadow: 0 16px 48px rgba(0,0,0,.16);
+  text-align: center;
+}
+
+.qz-music-connect-title { font-size: 15px; font-weight: 700; }
+.qz-music-connect-copy { margin-top: 7px; color: #777b84; font-size: 12px; line-height: 1.6; }
+.qz-music-connect a { display: inline-block; margin-top: 13px; color: #20242b; font-size: 12px; font-weight: 700; }

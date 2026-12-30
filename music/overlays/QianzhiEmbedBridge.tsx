@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import type { AppOverlaysModel } from '../app/overlays/buildAppOverlaysModel';
 import { getSongArtistLabel } from '../../services/onlineMusic/songMetadata';
 import { PlayerState } from '../../types';
-import { audioBands, audioLevel } from '../../stores/motionSignals';
 import { handleSetVolume, useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import {
     selectDisplayCoverUrl,
@@ -46,8 +45,8 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
 
         let parentOrigin: string | null = null;
         // The lyric line sounding right now: the last line that has
-        // started. Before the first line (or with no lyrics at all) the
-        // island's lyric row stays hidden.
+        // started. Before the first line (or with no lyrics at all) it
+        // stays null.
         const computeLyricLine = (): string | null => {
             const controls = modelRef.current.floatingControls;
             const currentTime = Number(controls?.currentTime.get() ?? 0);
@@ -113,44 +112,6 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
             }, parentOrigin);
         };
 
-        // Prefer frequency bands. When they carry no useful energy, fall back to
-        // the same analyser's time-domain RMS loudness; never create another audio graph.
-        const publishSpectrum = () => {
-            if (!parentOrigin) return;
-            const playback = playbackRef.current;
-            const playing = playback.displayPlayerState === PlayerState.PLAYING;
-            // Paused: the bars already fall back to idle on the next STATE, so there is
-            // nothing to push until playback resumes.
-            if (!playing) return;
-            const routeSupportsWebAnalyser = playback.playbackRoute === 'web';
-            const spectrumData = audioBands.spectrum.get();
-            const spectrumReady = playing && routeSupportsWebAnalyser && spectrumData.length > 0;
-            const normalizeBand = (value: number) => Math.max(0, Math.min(1, Number.isFinite(value) ? value / 255 : 0));
-            const bands = spectrumReady ? {
-                bass: normalizeBand(audioBands.bass.get()),
-                lowMid: normalizeBand(audioBands.lowMid.get()),
-                vocal: normalizeBand(audioBands.vocal.get()),
-                treble: normalizeBand(audioBands.treble.get()),
-            } : null;
-            const hasSpectrumEnergy = !!bands && (bands.bass + bands.lowMid + bands.vocal + bands.treble) > 0.025;
-            const levelValue = playing && routeSupportsWebAnalyser ? audioLevel.get() : 0;
-            const level = Math.max(0, Math.min(1, Number.isFinite(levelValue) ? levelValue : 0));
-            const hasAudioLevel = playing && routeSupportsWebAnalyser && level > 0.012;
-            // Some playback routes do not expose analyser data. Mark them explicitly so the
-            // main-site capsule can use its lightweight visual fallback instead of freezing.
-            const mode = hasSpectrumEnergy ? 'spectrum' : hasAudioLevel ? 'level' : 'fallback';
-            window.parent.postMessage({
-                source: 'qznb-music',
-                type: 'SPECTRUM',
-                version: 1,
-                playing,
-                available: hasSpectrumEnergy,
-                mode,
-                level,
-                bands: mode === 'spectrum' ? bands : null,
-            }, parentOrigin);
-        };
-
         const onMessage = (event: MessageEvent<unknown>) => {
             if (event.source !== window.parent || !MAIN_SITE_ORIGINS.has(event.origin)) return;
             const message = event.data as Partial<BridgeCommand> | null;
@@ -211,25 +172,17 @@ const QianzhiEmbedBridge = ({ model }: Props) => {
         }, 700);
         // Lyrics change on their own clock: a line can start up to 700ms
         // before the next STATE would carry it. Watch at 250ms and
-        // republish the moment the sounding line changes, so the island's
-        // lyric row keeps time with the song.
+        // republish the moment the sounding line changes, so the reported
+        // lyric line keeps time with the song.
         const lyricTimer = window.setInterval(() => {
             if (document.hidden || !parentOrigin) return;
             if (computeLyricLine() !== lastPublishedLyricLine) publish();
         }, 250);
-        // The main site smooths the bands itself (attack/release), so it
-        // wants samples at its P1 write cadence: push every 33ms and let
-        // its perf tiers gate the writes. A paused or backgrounded tab
-        // sends nothing.
-        const spectrumTimer = window.setInterval(() => {
-            if (!document.hidden) publishSpectrum();
-        }, 33);
         return () => {
             window.removeEventListener('message', onMessage);
             immersiveObserver.disconnect();
             window.clearInterval(timer);
             window.clearInterval(lyricTimer);
-            window.clearInterval(spectrumTimer);
         };
     }, []);
 

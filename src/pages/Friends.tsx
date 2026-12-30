@@ -12,6 +12,7 @@ import { alertDialog, confirmDialog } from '../lib/dialog';
 import { isInApp } from '../lib/installedApp';
 import DmAppOnlyNotice, { DM_APP_ONLY_MESSAGE } from '../components/DmAppOnlyNotice';
 import { showUndoToast } from '../components/SwipeToDelete';
+import { deleteConversationForMe } from '../lib/chatDeleteConversation';
 import { GlassSwipeListRow } from '../components/glass/GlassSwipeList';
 import { getChatBubbleEffect, stripChatBubbleEffect } from '../lib/chatMessageEffect';
 import { readCachedUserPreferences } from '../lib/userPreferences';
@@ -408,7 +409,7 @@ export default function Friends({ embedded = false, activeConversationId = null 
   const [friendActionId, setFriendActionId] = useState<string | null>(null);
   const loadSequenceRef = useRef(0);
   const notificationsLoadSequenceRef = useRef(0);
-  // 左滑隐藏进行中（已从界面拿掉、5 秒撤销窗口内、还没真正调 hide_conversation）的会话 id：
+  // 左滑隐藏 / 删除进行中（已从界面拿掉、5 秒撤销窗口内、还没真正提交）的会话 id：
   // 15 秒兜底刷新 / realtime 重拉会把还没提交的会话带回来，渲染时先过滤掉，别让它在撤销窗口里闪回来。
   const [pendingHiddenIds, setPendingHiddenIds] = useState<ReadonlySet<number>>(new Set());
   const [notifications, setNotifications] = useState<InboxNotification[]>([]);
@@ -892,6 +893,82 @@ export default function Friends({ embedded = false, activeConversationId = null 
     });
   }
 
+  /** 左滑删除的真正提交：只在 5 秒撤销窗口过去后调 deleteConversationForMe（先逐条仅自己删除，再 hide_conversation；只用已有 RPC，不新增接口）。 */
+  async function commitDeleteConversation(conversation: ConversationPreview, index: number) {
+    const kindLabel = conversation.is_group ? '群聊' : '会话';
+    try {
+      await deleteConversationForMe(conversation.conversation_id, {
+        listMessageIds: async (conversationId, from, pageSize) => {
+          const { data, error } = await supabase.from('messages').select('id')
+            .eq('conversation_id', conversationId)
+            .order('id', { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (error) throw new Error(error.message);
+          return (data ?? []).map(row => row.id);
+        },
+        deleteMessageForMe: async (messageId) => {
+          const { error } = await supabase.rpc('delete_chat_message_for_me', { p_message_id: messageId });
+          if (error) throw new Error(error.message);
+        },
+        hideConversation: async (conversationId) => {
+          const { error } = await supabase.rpc('hide_conversation', { p_conversation_id: conversationId });
+          if (error) throw new Error(error.message);
+        },
+      });
+      setPendingHiddenIds(prev => {
+        const next = new Set(prev);
+        next.delete(conversation.conversation_id);
+        return next;
+      });
+      setMsg(`已删除该${kindLabel}。`);
+    } catch (error) {
+      // 提交失败：把行放回原位并报错，不要静默丢会话（已删的消息是幂等的，用户可再点一次删除重试）。
+      setPendingHiddenIds(prev => {
+        const next = new Set(prev);
+        next.delete(conversation.conversation_id);
+        return next;
+      });
+      setConversations(prev => insertAt(prev, conversation, index));
+      setMsg('删除失败：' + (error instanceof Error ? error.message : '请稍后重试。'));
+    }
+  }
+
+  /**
+   * 左滑删除（与隐藏同一模式，先确认、再延迟提交）：站内确认框先问一次，
+   * 点确认才从界面上拿掉；5 秒内点 toast 上的“撤销”就放回原位，不点才真正提交。
+   * 删除只影响当前用户：该会话的消息记录从自己这边清除，对方 / 其他成员不受影响；
+   * 新消息进来数据库触发器会取消隐藏，会话带新消息回来（旧消息仍是已删状态）。
+   */
+  async function swipeDeleteConversation(conversation: ConversationPreview, index: number) {
+    const isGroup = conversation.is_group === true;
+    const name = isGroup
+      ? (conversation.group_name ?? '该群聊')
+      : (conversation.display_name ?? conversation.username ?? '该会话');
+    const kindLabel = isGroup ? '群聊' : '会话';
+    const peerNote = isGroup ? '其他成员不受影响。' : '对方不受影响。';
+    const ok = await confirmDialog(
+      `删除${isGroup ? '「' + name + '」群聊' : '与「' + name + '」的会话'}？该${kindLabel}的消息记录将从你的这边清除，${peerNote}`,
+      { danger: true, confirmText: '删除' + kindLabel },
+    );
+    if (!ok) return;
+    setPendingHiddenIds(prev => new Set(prev).add(conversation.conversation_id));
+    setConversations(prev => prev.filter(item => item.conversation_id !== conversation.conversation_id));
+    showUndoToast({
+      message: `已删除该${kindLabel}`,
+      onUndo: () => {
+        setPendingHiddenIds(prev => {
+          const next = new Set(prev);
+          next.delete(conversation.conversation_id);
+          return next;
+        });
+        setConversations(prev => insertAt(prev, conversation, index));
+      },
+      onCommit: () => {
+        void commitDeleteConversation(conversation, index);
+      },
+    });
+  }
+
   async function withdrawRequest(person: MemberSearchResult) {
     if (friendActionId) return;
     if (!(await confirmDialog(`撤回给「${person.display_name ?? person.username}」的好友申请？`, { confirmText: '撤回申请' }))) return;
@@ -1177,11 +1254,13 @@ export default function Friends({ embedded = false, activeConversationId = null 
     <LongPressWrap onLongPress={() => setActionTarget(conversations.find(item => item.conversation_id === Number(row.key)) ?? null)}>
       <GlassSwipeListRow
         mode="wrap" showToggle={false}
-        actions={[{ id: 'hide', label: '隐藏', destructive: true }]}
+        actions={[{ id: 'hide', label: '隐藏', destructive: true }, { id: 'delete', label: '删除', destructive: true }]}
         onAction={action => {
-          if (action.id !== 'hide') return;
           const conversation = conversations.find(item => item.conversation_id === Number(row.key));
-          if (conversation) swipeHideConversation(conversation, conversations.findIndex(item => item.conversation_id === conversation.conversation_id));
+          if (!conversation) return;
+          const index = conversations.findIndex(item => item.conversation_id === conversation.conversation_id);
+          if (action.id === 'hide') swipeHideConversation(conversation, index);
+          else if (action.id === 'delete') void swipeDeleteConversation(conversation, index);
         }}
       >
         {rowElement}

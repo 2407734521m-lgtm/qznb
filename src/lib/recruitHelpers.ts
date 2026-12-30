@@ -227,3 +227,25 @@ export function validateRecruitPhotoFile(file: { type: string; size: number }): 
   if (file.size > RECRUIT_PHOTO_MAX_BYTES) return '照片不能超过 2MB，请换一张小一点的';
   return null;
 }
+
+/** 扩招申请：增加名额只能是 1 到 10 人（服务端 RPC 同口径）。 */
+export function isValidQuotaIncreaseCount(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= 10;
+}
+
+/** 扩招申请提交失败文案：服务端错误串映射成中文，验码服务没上线也直说。 */
+export function describeQuotaRequestError(message: string): string {
+  if (message.includes('position not full')) return '这个职位还有名额，不用申请增加名额。';
+  if (message.includes('position closed')) return '这个职位已经关闭报名了。';
+  if (message.includes('recruit closed')) return '招聘已结束，不能再申请了。';
+  if (message.includes('already requested')) return '这个 QQ 邮箱已经提交过这个职位的扩招申请，正在审核中，请耐心等一下。';
+  if (message.includes('bad count')) return '增加名额只能是 1 到 10 人。';
+  if (message.includes('bad email')) return 'QQ 邮箱格式不对，请检查一下。';
+  if (message.includes('bad text')) return '申请理由太长了（500 字以内）。';
+  if (message.includes('bad position')) return '这个职位不存在。';
+  if (message.includes('今日提交次数过多')) return '今日提交次数过多，请明天再试。';
+  if (message.includes('邮箱验证服务尚未上线')) return '邮箱验证服务尚未上线，请稍后再试。';
+  if (message.includes('验证码错误或已过期')) return '验证码错误或已过期，请重新申请验证码。';
+  if (message.includes('请先输入邮箱验证码')) return '请先输入邮箱验证码。';
+  return message || '提交失败，请稍后重试。';
+}

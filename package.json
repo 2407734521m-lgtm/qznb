@@ -19,6 +19,7 @@
     "test:admin-account-sql": "node scripts/test-admin-account-sql.mjs",
     "test:recruit-security-sql": "node scripts/test-recruit-security-sql.mjs",
     "test:recruit-photo-avatar-sql": "node scripts/test-recruit-photo-avatar-sql.mjs",
+    "test:recruit-quota-sql": "node scripts/test-recruit-quota-request-sql.mjs",
     "test:storage-files-sql": "node scripts/test-storage-files-sql.mjs",
     "test:excel-import-sql": "node scripts/test-excel-import-sql.mjs",
     "test:survey-sql": "node scripts/test-survey-sql.mjs",

@@ -7,6 +7,14 @@ type Props = {
   onConfirm: (nickname: string) => void;
 };
 
+// P3-6：保留名最小集（站内三位超管名 + 通用名本身），命中时提示换一个。
+// 自动入场的「游客·随机 4 位」不命中（精确匹配），改动只改这一处即可。
+export const RESERVED_GUEST_NICKNAMES = ['游客', '千栀', '千', '只只'];
+
+export function isReservedGuestNickname(value: string): boolean {
+  return RESERVED_GUEST_NICKNAMES.includes(value.trim());
+}
+
 export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props) {
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
@@ -29,6 +37,10 @@ export default function GuestNicknameDialog({ open, onClose, onConfirm }: Props)
     }
     if (/[\u0000-\u001f\u007f]/.test(value)) {
       setError('昵称不能包含特殊控制字符');
+      return;
+    }
+    if (isReservedGuestNickname(value)) {
+      setError('这个昵称已被使用，换一个吧');
       return;
     }
     onConfirm(value);

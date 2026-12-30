@@ -147,6 +147,7 @@ export function useThumbSignedUrlsWithStatus(bucket: string, paths: Array<string
   const key = [...new Set(paths.filter(Boolean) as string[])].sort().join('|');
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const current = key ? key.split('|') : [];
     if (!current.length) { setUrls({}); setError(null); return; }
     const { fullPaths, thumbPaths } = partitionThumbPaths(current, suffix);
@@ -175,8 +176,11 @@ export function useThumbSignedUrlsWithStatus(bucket: string, paths: Array<string
         next[p] = { thumb: tp ? thumbValue[tp] : undefined, full: fullValue[p] };
       });
       setUrls(next);
+      // P2-5：签名有效期 3600 秒；57 分钟后走 reloadKey 复拉重签一次，
+      // 长会话（>1 小时）里图片不悄悄失效，与单图钩子同款定时。
+      timer = setTimeout(() => setReloadKey(value => value + 1), 57 * 60_000);
     })();
-    return () => { alive = false; };
+    return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [bucket, key, suffix, reloadKey]);
   return { urls, error, retry: () => setReloadKey(value => value + 1) };
 }

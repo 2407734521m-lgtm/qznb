@@ -508,6 +508,11 @@ function PublicLanding({ data, onLogin, onGuestLogin, showGuestEntry }: { data: 
   </main></>);
 }
 
+/** P3-6：自动入场昵称「游客·随机 4 位」，与手动保留名「游客」区分开。 */
+function randomGuestNickname(): string {
+  return `游客·${String(Math.floor(1000 + Math.random() * 9000))}`;
+}
+
 function Shell() {
   const { session, loading, guest, enterGuest, leaveGuest } = useAuth();
   const [role, setRole] = useState('');
@@ -1053,6 +1058,8 @@ function Shell() {
   const refreshSiteConfigRef = useRef<(() => void) | null>(null);
   // P1-4：游客会话结束原因（过期/撤销），登录页顶部提示条读它，只显示一次。
   const [guestEndedReason, setGuestEndedReason] = useState<GuestEndedReason | null>(() => readGuestEndedReason());
+  // P3-7：用户主动点“结束游客浏览”后才置 true，登录页显示“继续以游客浏览”中间态。
+  const [exitedGuest, setExitedGuest] = useState(false);
   // P1-5：手动进游客时配置重试失败，登录页顶部显示网络错误（与 P1-4 提示条共用位置）。
   const [guestEntryError, setGuestEntryError] = useState<string | null>(null);
   // 配置拿到过一次之后，切页/定时刷新只在后台静默更新，不再亮整页骨架。
@@ -1142,10 +1149,11 @@ function Shell() {
     void refreshSiteConfig(true);
     // 定时维护由数据库按当前时间计算；每 60 秒刷新，使已打开页面也能准时切换。
     // 审计第 2 批：15 秒 → 60 秒。定时维护的切换、游客会话 epoch 变化最长晚 60 秒生效；
-    // 切页时 effect 会重新拉一次，focus 时维护校验另有 30 秒轮询兜底。
+    // 切页不再重拉（P3-13：依赖去掉 loc.pathname），只靠 60 秒定时；
+    // focus 时维护校验另有 30 秒轮询兜底。
     const timer = window.setInterval(() => { void refreshSiteConfig(false); }, 60_000);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [loc.pathname]);
+  }, []);
   // P2-8：配置未知（首屏拉取失败、siteConfig 为空）时加快重试到 15 秒一次，
   // 拿到配置即停；与上面 60 秒定时刷新并行，refreshSiteConfig 内有 inFlight
   // 守卫不会并发。登录页顶部的“正在加载公开配置，稍后再试”靠它自动消失，
@@ -1155,7 +1163,7 @@ function Shell() {
     const timer = window.setInterval(() => { refreshSiteConfigRef.current?.(); }, 15_000);
     return () => window.clearInterval(timer);
   }, [siteConfig, siteConfigLoading]);
-  useEffect(() => { setShowLogin(false); }, [session]);
+  useEffect(() => { setShowLogin(false); if (session) setExitedGuest(false); }, [session]);
 
   // Public-first entry: once the public site settings are available, create a tab-scoped
   // guest browsing identity automatically. No nickname form or login gate on first visit.
@@ -1173,7 +1181,7 @@ function Shell() {
 
     guestAutoEntryStarted.current = true;
     enterGuest(
-      '游客',
+      randomGuestNickname(),
       Number(guestSessionMinutes || 60),
       String(guestSessionEpoch || '1')
     );
@@ -1199,7 +1207,7 @@ function Shell() {
   // 当时登录页尚未挂载（useState 初始化读不到）；游客态一结束就读一次并显示。
   // 进入游客成功后清掉，不再提示。
   useEffect(() => {
-    if (guest) { setGuestEndedReason(null); return; }
+    if (guest) { setGuestEndedReason(null); setExitedGuest(false); return; }
     if (session || loading) return;
     const reason = readGuestEndedReason();
     if (reason) setGuestEndedReason(reason);
@@ -1435,7 +1443,7 @@ function Shell() {
       onCloseLogin={() => setShowLogin(false)}
       showLoveWall={guestShowLoveWall === true}
       showAnnouncements={guestShowAnnouncements === true}
-      onExit={() => { setShowLogin(false); leaveGuest(); }}
+      onExit={() => { setShowLogin(false); setExitedGuest(true); leaveGuest(); }}
     />;
   }
   if (!session) {
@@ -1493,6 +1501,7 @@ function Shell() {
       clearGuestEndedReason();
       setGuestEndedReason(null);
       setGuestEntryError(null);
+      setExitedGuest(false);
     };
     const guestEndedText = guestEndedReason === 'expired'
       ? '游客浏览已结束，会话到期了，可以重新进入游客浏览，或登录账号。'
@@ -1502,32 +1511,39 @@ function Shell() {
     // P2-8：配置未知时在登录页顶部显示加载提示（不是“管理员关闭”），带手动重试；
     // 自动重试见上面的 15 秒 effect，配置一到本条自动消失。
     const configUnknownText = !siteConfig && siteConfigError ? '正在加载公开配置，稍后再试。' : null;
-    const loginTopNotice = (guestEndedText || guestEntryError || configUnknownText) ? (
-      <div role="status" style={{ position: 'relative', zIndex: 950, margin: '12px 14px 0', padding: '12px 14px', background: '#fff', border: '1px solid #e5e8eb', borderRadius: 14, color: '#303846', fontSize: 13, lineHeight: 1.7, boxShadow: '0 8px 24px rgba(20,35,55,.08)' }}>
-        {guestEndedText && <p style={{ margin: 0 }}>{guestEndedText}</p>}
-        {guestEntryError && <p style={{ margin: guestEndedText ? '6px 0 0' : 0 }}>{guestEntryError}</p>}
-        {configUnknownText && <p style={{ margin: (guestEndedText || guestEntryError) ? '6px 0 0' : 0 }}>{configUnknownText}</p>}
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          {guestEndedText && <button type="button" onClick={openGuestEntry} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新进入游客浏览</button>}
-          {configUnknownText && <button type="button" onClick={() => refreshSiteConfigRef.current?.()} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新加载</button>}
-          {(guestEndedText || guestEntryError) && <button type="button" onClick={dismissLoginTopNotice} style={{ minHeight: 36, padding: '0 14px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>不再提示</button>}
-        </div>
-      </div>
-    ) : null;
     // P2-10：“返回公开首页”只在 skip_login_screen 模式下才是真返回（回到 PublicLanding）；
     // 默认配置下点它只会 setShowLogin(false) 又渲染同一个 <Login>，按钮消失、页面一字不变。
-    // 默认配置改为“返回游客浏览”：setShowLogin(false) + 配置允许时直接进游客态（昵称“游客”，
-    // 与自动入场同款；guestAutoEntryStarted 置 true，过期后不静默重进，与 P1-4 口径一致）。
+    // 默认配置改为“返回游客浏览”：setShowLogin(false) + 配置允许时直接进游客态（昵称“游客·随机 4 位”，
+    // 与自动入场同款（P3-6）；guestAutoEntryStarted 置 true，过期后不静默重进，与 P1-4 口径一致）。
     // 配置不允许进游客时不渲染任何返回按钮。
     const canReturnToGuest = guestBrowseAvailable === true && guestEntryVisible === true;
     const returnToGuest = () => {
       guestAutoEntryStarted.current = true;
-      enterGuest('游客', Number(guestSessionMinutes || 60), String(guestSessionEpoch || '1'));
+      enterGuest(randomGuestNickname(), Number(guestSessionMinutes || 60), String(guestSessionEpoch || '1'));
       clearGuestEndedReason();
       setGuestEndedReason(null);
       setGuestEntryError(null);
       setShowLogin(false);
     };
+    // P3-7：主动退出游客浏览后的中间态——登录页顶部提示 + 显眼的“继续以游客浏览”按钮，
+    // 点按即重新入场（复用 returnToGuest，不用再填昵称）。
+    const exitedGuestText = exitedGuest && canReturnToGuest
+      ? '已结束游客浏览，可以继续以游客浏览，或登录账号。'
+      : null;
+    const loginTopNotice = (guestEndedText || guestEntryError || configUnknownText || exitedGuestText) ? (
+      <div role="status" style={{ position: 'relative', zIndex: 950, margin: '12px 14px 0', padding: '12px 14px', background: '#fff', border: '1px solid #e5e8eb', borderRadius: 14, color: '#303846', fontSize: 13, lineHeight: 1.7, boxShadow: '0 8px 24px rgba(20,35,55,.08)' }}>
+        {guestEndedText && <p style={{ margin: 0 }}>{guestEndedText}</p>}
+        {exitedGuestText && <p style={{ margin: guestEndedText ? '6px 0 0' : 0 }}>{exitedGuestText}</p>}
+        {guestEntryError && <p style={{ margin: (guestEndedText || exitedGuestText) ? '6px 0 0' : 0 }}>{guestEntryError}</p>}
+        {configUnknownText && <p style={{ margin: (guestEndedText || guestEntryError || exitedGuestText) ? '6px 0 0' : 0 }}>{configUnknownText}</p>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          {guestEndedText && <button type="button" onClick={openGuestEntry} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新进入游客浏览</button>}
+          {exitedGuestText && <button type="button" onClick={returnToGuest} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>继续以游客浏览</button>}
+          {configUnknownText && <button type="button" onClick={() => refreshSiteConfigRef.current?.()} style={{ minHeight: 36, padding: '0 14px', border: 'none', borderRadius: 999, background: '#303846', color: '#fff', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>重新加载</button>}
+          {(guestEndedText || guestEntryError || exitedGuestText) && <button type="button" onClick={dismissLoginTopNotice} style={{ minHeight: 36, padding: '0 14px', border: '1px solid #e5e8eb', borderRadius: 999, background: '#fff', color: '#56616c', font: 'inherit', fontSize: 13, fontWeight: 650, cursor: 'pointer' }}>不再提示</button>}
+        </div>
+      </div>
+    ) : null;
     const backButtonStyle = { position: 'fixed', top: 'calc(env(safe-area-inset-top) + 12px)', right: 14, zIndex: 900 } as const;
     const loginBackButton = siteConfig?.skip_login_screen === 'true'
       ? <button className="mini ghost" style={backButtonStyle} onClick={() => setShowLogin(false)}>返回公开首页</button>

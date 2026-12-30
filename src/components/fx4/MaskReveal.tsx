@@ -13,7 +13,7 @@ import { maskGradientCss, maskRevealDelayMs, maskRevealTotalMs, maskSweepMotion 
  * 实现注记：Aceternity 原版用 SVG <mask> 元素；SVG mask 以 url(#id) 挂到
  * HTML 元素在 Chrome 上不可靠（会整卡不可见），故用等价的 CSS 渐变遮罩
  * （mask-image 线性渐变 + mask-position 扫过）实现同一视觉，跨浏览器稳定。
- * 遮罩只动 mask-position/transform/opacity；减动效只加快扫过、收小上浮。
+ * 遮罩只动 mask-position/transform/opacity；减动效直接出终态（P3-15），不扫过。
  */
 export default function MaskReveal({ index = 0, className, children }: {
   /** 列表下标：错峰延迟来源（6 张后封顶） */
@@ -27,6 +27,8 @@ export default function MaskReveal({ index = 0, className, children }: {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
+    // P3-15：减弱动效时直接出终态（is-done 撤罩、无过渡），不扫过、不上浮。
+    if (reduce) { setDone(true); return undefined; }
     if (!inView) return undefined;
     const timer = window.setTimeout(() => setDone(true), maskRevealTotalMs(index, reduce));
     return () => window.clearTimeout(timer);

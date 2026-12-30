@@ -78,7 +78,10 @@
   .guest-brand-mark { width: 38px; height: 38px; }
   .guest-header-status { display: none; }
   .guest-header-actions { margin-left: auto; }
-  .guest-button { min-height: 38px; padding-inline: 14px; }
+  /* P3-11：移动端按钮触控高度 38px → 44px（DESIGN.md §7：触控目标约 44px）。 */
+  .guest-button { min-height: 44px; padding-inline: 14px; }
+  /* P3-11：页底“结束游客浏览”与右下“写表白”悬浮按钮（宽约 110px）错开，避免被盖住。 */
+  .guest-bottom-note { padding-right: 110px; }
   .guest-nav { gap: 23px; overflow-x: auto; min-height: 48px; scrollbar-width: none; }
   .guest-nav::-webkit-scrollbar { display: none; }
   .guest-nav-link { height: 48px; flex: 0 0 auto; font-size: 12px; }

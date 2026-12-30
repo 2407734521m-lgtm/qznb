@@ -8,6 +8,7 @@ import SponsorModal from '../components/SponsorModal';
 import { useUserPreferences } from '../lib/useUserPreferences';
 import { applyFontSize, readFontSize, type FontSize } from '../lib/fontSize';
 import Disclosure from '../components/fx3/Disclosure';
+import CallChip from '../components/fx4/CallChip';
 import GlassPanelPro from '../components/fx5/GlassPanelPro';
 import { GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger } from '../components/liquid-glass/glass-accordion';
 import GlassSwitch from '../components/glass/GlassSwitch';
@@ -537,10 +538,28 @@ export default function MeSettings() {
                                         : entry.latestName ? `最新版 v${entry.latestName} · 安卓安装包` : '安卓安装包'}
                                     </div>
                                   </div>
+                                  {/* 267 CallChip 通话胶囊：检查更新是真实异步任务（RPC 查最新版，
+                                      成功分三档、失败可重试），检查中用胶囊显示实时毫秒计时，
+                                      失败时胶囊本身可点重试。颜色按本页现有 token 走浅色
+                                      （白底 + #2b2823 字 + #80513c 进度，与 .qz-app-btn 同色），
+                                      不用上游默认深底——深底小牌在本站判过丑。检查出结论后
+                                      胶囊撤掉，结论行（已是最新 / 发现新版 / 强制更新）就是
+                                      完成态显示，不再另画绿底。 */}
                                   {entry.isCurrent ? (
-                                    <button type="button" className="qz-app-btn" disabled={check.status === 'checking'} onClick={() => void checkAppUpdate(entry)}>
-                                      {check.status === 'checking' ? '检查中…' : '检查更新'}
-                                    </button>
+                                    check.status === 'checking' ? (
+                                      <CallChip
+                                        name={entry.name}
+                                        argument="检查更新"
+                                        status="running"
+                                        color="#2b2823"
+                                        surfaceColor="#ffffff"
+                                        progressColor="#80513c"
+                                      />
+                                    ) : (
+                                      <button type="button" className="qz-app-btn" onClick={() => void checkAppUpdate(entry)}>
+                                        检查更新
+                                      </button>
+                                    )
                                   ) : (
                                     <button type="button" className="qz-app-btn" disabled={!entry.apkUrl} onClick={() => downloadApp(entry)}>
                                       {entry.apkUrl ? '下载 App' : '暂不可用'}
@@ -559,7 +578,22 @@ export default function MeSettings() {
                                     </div>
                                   </div>
                                 )}
-                                {check.status === 'error' && <p className="qz-app-result qz-app-result-err" role="alert">{check.text}，可以再点一次「检查更新」重试。</p>}
+                                {check.status === 'error' && (
+                                  <>
+                                    <p className="qz-app-result qz-app-result-err" role="alert">{check.text}，可以再点一次「检查更新」重试。</p>
+                                    <div className="qz-app-result">
+                                      <CallChip
+                                        name={entry.name}
+                                        argument="检查更新"
+                                        status="error"
+                                        color="#2b2823"
+                                        surfaceColor="#ffffff"
+                                        progressColor="#80513c"
+                                        onRetry={() => void checkAppUpdate(entry)}
+                                      />
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             );
                           })}

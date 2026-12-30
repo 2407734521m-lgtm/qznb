@@ -246,6 +246,20 @@
   min-width: 64px;
 }
 
+/* 275 PeekRating 偷看评分：星行容器。上游 CSS 在触屏上给每颗星 44px 最小宽，
+   10 星（max 上限）会撑出 390px 屏；星多时才放宽，5 星默认尺寸不受影响。
+   行内点按用行宽换算星序（上游 indexAt），星体缩小仍能准确命中；键盘与
+   radiogroup 语义不受影响。 */
+.survey-rating {
+  display: flex;
+}
+
+@media (pointer: coarse) {
+  .survey-rating--wide .peek-rating__star {
+    min-width: 0;
+  }
+}
+
 .survey-text {
   width: 100%;
   box-sizing: border-box;

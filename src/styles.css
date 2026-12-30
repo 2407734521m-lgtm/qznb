@@ -25,7 +25,6 @@ a{color:var(--a)}
 .topnav a,.topnav button{color:var(--mut);background:none;border:0;font:inherit;text-decoration:none;cursor:pointer;padding:8px 12px;border-radius:10px;white-space:nowrap}
 .topnav a.on{color:var(--fg);background:#ffffff14}
 .topnav .sp{flex:1}
-.tabbar{display:none}
 @media(max-width:768px){
   .topnav{display:none}
   .wrap{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
@@ -33,30 +32,6 @@ a{color:var(--a)}
   .inbox-shell>div{height:100%}
   .searchbar{top:10px}
   /* 悬浮胶囊底栏 */
-  .tabbar{
-    display:flex;position:fixed;z-index:50;left:50%;transform:translateX(-50%);
-    bottom:calc(14px + env(safe-area-inset-bottom));
-    width:max-content;max-width:calc(100vw - 28px);
-    padding:6px;gap:2px;
-    background:color-mix(in srgb,#1a1e30 38%,transparent);
-    backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);
-    border:1px solid #ffffff2e;border-radius:999px;
-    box-shadow:0 14px 44px #000c,inset 0 1px 0 #ffffff2b;
-  }
-  .tabbar{
-    overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;
-  }
-  .tabbar::-webkit-scrollbar{display:none}
-  .tabbar a{
-    flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-    padding:9px 10px;border-radius:999px;
-    color:var(--mut);text-decoration:none;font-size:12.5px;white-space:nowrap;
-    transition:background .2s,color .2s;
-  }
-  .tabbar a.on{
-    background:linear-gradient(135deg,var(--a),var(--b));color:#1c2030;font-weight:700;
-    box-shadow:0 4px 16px color-mix(in srgb,var(--a) 45%,transparent);
-  }
 }
 
 /* ============ 通用 ============ */
@@ -494,50 +469,6 @@ input[type=file]::file-selector-button{
 }
 
 
-/* ============ 可收起的悬浮 Dock ============ */
-@media(max-width:768px){
-  .tabbar{
-    align-items:center;
-    gap:5px;
-    will-change:transform,left,right,width,opacity;
-    transition:left .62s cubic-bezier(.16,1,.3,1),right .62s cubic-bezier(.16,1,.3,1),transform .62s cubic-bezier(.16,1,.3,1),width .48s cubic-bezier(.16,1,.3,1),padding .35s ease,background .35s ease;
-  }
-  .tabbar .dock-item{flex:0 0 auto;display:flex;align-items:center;justify-content:center;will-change:transform,opacity}
-  .tabbar .dock-item>a{
-    position:relative;min-width:48px;min-height:44px;padding:7px 9px;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
-    border-radius:14px;font-size:11px;line-height:1.2;white-space:nowrap;
-    transition:background .3s ease,color .3s ease,transform .35s cubic-bezier(.16,1,.3,1);
-  }
-  .tabbar .dock-tab-label{max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tabbar .dock-item>a.on{border-radius:14px}
-  .tabbar .dock-unread-dot{position:absolute;right:5px;top:4px;width:6px;height:6px;border-radius:50%;background:#ff4d67;box-shadow:0 0 8px #ff4d67}
-  .tabbar .dock-action{
-    flex:0 0 auto;width:42px;height:42px;padding:0;display:grid;place-items:center;
-    border:1px solid rgba(255,255,255,.2);border-radius:15px;
-    color:#f5f8ff;background:rgba(255,255,255,.09);
-    font:600 22px/1 system-ui,sans-serif;cursor:pointer;
-    transition:background .3s ease,transform .45s cubic-bezier(.16,1,.3,1),border-color .3s ease,box-shadow .3s ease;
-    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-    box-shadow:0 4px 16px rgba(0,0,0,.12);
-  }
-  .tabbar .dock-action:active{transform:scale(.92);background:rgba(255,255,255,.18)}
-  .tabbar .dock-toggle{position:relative;z-index:5}
-  .tabbar.dock-collapsed{
-    left:auto;right:14px;transform:none;width:auto;max-width:none;overflow:visible;
-    padding:6px;gap:0;border-radius:18px;
-    background:color-mix(in srgb,#1a1e30 58%,transparent);
-  }
-  .tabbar.dock-collapsed.dock-side-left{left:14px;right:auto}
-  .tabbar.dock-collapsed.dock-side-right{left:auto;right:14px}
-  .tabbar.dock-collapsed .dock-toggle{width:46px;height:46px;border-radius:16px;font-size:25px}
-
-}
-@media(prefers-reduced-motion:reduce){
-  .tabbar,.tabbar .dock-item>a,.tabbar .dock-action{transition:none!important}
-}
-
-
 /* Canvas and global palette are owned by styles-ios26-tokens.css and styles-ios26-liquid-glass.css. */
 /* Keep shared backdrop layers mounted; the active visual system styles them. */
 a{color:#303642}
@@ -553,21 +484,11 @@ button.ghost,.ghost{background:#fff!important;color:#333946!important;border:1px
 button.pri{background:#252a31!important;color:#fff!important} /* P2-3: DESIGN --qz-action 单色，旧深灰渐变去掉 */
 .center,.mut,.tm,.sub{color:#747985!important}
 .photo{background:#f1f3f6!important}
-.tabbar{background:rgba(255,255,255,.94)!important;border:1px solid #e5e8ef!important;box-shadow:0 10px 32px #17203318!important;backdrop-filter:blur(24px) saturate(1.2)!important;-webkit-backdrop-filter:blur(24px) saturate(1.2)!important}
-.tabbar a{color:#707684!important}
-.tabbar a.on{background:#202632!important;color:#fff!important;box-shadow:0 4px 14px #20263220!important}
 .dock-toggle{background:#202632!important;color:#fff!important;border:0!important;box-shadow:0 4px 12px #20263222!important}
 .dock-item{flex:0 0 auto;min-width:0}
-.tabbar{gap:4px!important;max-width:calc(100vw - 20px)!important;transition:width .32s cubic-bezier(.22,1,.36,1),left .32s cubic-bezier(.22,1,.36,1),right .32s cubic-bezier(.22,1,.36,1),border-radius .32s ease!important}
-.tabbar .dock-toggle{flex:0 0 36px!important;width:36px!important;height:36px!important;display:flex!important;align-items:center!important;justify-content:center!important;border-radius:50%!important;position:sticky!important;right:0!important;z-index:4!important}
-.tabbar.dock-collapsed{width:54px!important;min-width:54px!important;max-width:54px!important;overflow:hidden!important;padding:8px!important}
-.tabbar.dock-collapsed.dock-side-left{left:14px!important;right:auto!important;transform:none!important}
-.tabbar.dock-collapsed.dock-side-right{left:auto!important;right:14px!important;transform:none!important}
-.tabbar.dock-collapsed .dock-toggle{position:relative!important;right:auto!important}
-.tabbar .dock-item{transition:opacity .22s ease,transform .32s cubic-bezier(.22,1,.36,1)}
 .page h1,.page h2,.page h3,.page b{color:#202124}
 @media(prefers-reduced-motion:no-preference){
- .card,.post,.page button,.tabbar a{transition:background-color .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s cubic-bezier(.22,1,.36,1)}
+ .card,.post,.page button{transition:background-color .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s cubic-bezier(.22,1,.36,1)}
  .page button:active{transform:scale(.985)}
 }
 
@@ -675,88 +596,14 @@ button.pri{background:#252a31!important;color:#fff!important} /* P2-3: DESIGN --
   .page .mgrid.c4 .mcard p, .page .mgrid.c6 .mcard p { display: block; }
   .page .mgrid.list .mcard .photo { width: 56px; height: 56px; aspect-ratio: 1; flex: 0 0 56px; }
   .page .mgrid.list .mcard h3 { margin: 0; }
-  .tabbar {
-    box-sizing: border-box !important;
-    left: 12px !important;
-    right: 12px !important;
-    bottom: calc(10px + env(safe-area-inset-bottom)) !important;
-    transform: none !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    height: 66px;
-    max-height: calc(100dvh - 24px);
-    padding: 6px !important;
-    gap: 4px !important;
-    display: flex;
-    align-items: center;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-radius: 24px;
-    scroll-padding-inline: 8px;
-    overscroll-behavior-x: contain;
-  }
-  .tabbar .dock-item { flex: 0 0 auto; min-width: 0; }
-  .tabbar .dock-item > a {
-    box-sizing: border-box;
-    min-width: 52px;
-    min-height: 48px;
-    padding: 7px 8px;
-    font-size: 11px;
-    line-height: 1.2;
-    gap: 2px;
-    border-radius: 16px;
-  }
-  .tabbar .dock-tab-label { max-width: 76px; }
-  .tabbar .dock-toggle {
-    position: sticky !important;
-    right: 0 !important;
-    z-index: 6 !important;
-    align-self: center;
-    flex: 0 0 42px !important;
-    width: 42px !important;
-    min-width: 42px !important;
-    height: 42px !important;
-    min-height: 42px !important;
-    margin-left: 2px;
-    border-radius: 50% !important;
-    box-shadow: 0 3px 12px #17203324 !important;
-  }
-  .tabbar.dock-collapsed {
-    left: auto !important;
-    right: 14px !important;
-    width: 58px !important;
-    min-width: 58px !important;
-    max-width: 58px !important;
-    height: 58px;
-    padding: 6px !important;
-    overflow: hidden !important;
-    border-radius: 20px;
-  }
-  .tabbar.dock-collapsed.dock-side-left {
-    left: 14px !important;
-    right: auto !important;
-  }
-  .tabbar.dock-collapsed .dock-toggle {
-    position: relative !important;
-    right: auto !important;
-    margin: 0;
-    flex-basis: 44px !important;
-    width: 44px !important;
-    min-width: 44px !important;
-    height: 44px !important;
-    min-height: 44px !important;
-  }
 }
 @media (max-width: 380px) {
   .wrap { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
   .page .hero { padding: 17px 14px !important; }
   .page .mgrid, .page .mgrid.c3, .page .mgrid.c4, .page .mgrid.c6 { gap: 9px; }
   .page .mcard { padding: 6px 6px 9px; }
-  .tabbar .dock-item > a { min-width: 48px; padding-inline: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tabbar, .tabbar .dock-item, .tabbar .dock-item > a, .tabbar .dock-toggle,
   .page .mcard { transition: none !important; }
 }
 
@@ -800,16 +647,6 @@ img { backface-visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .mcard:hover img, .member-card:hover img { transform: scale(1.025); }
 }
-/* Keep the bottom dock composed and stable on narrow Android screens. */
-.tabbar {
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
-.tabbar .dock-item, .tabbar .dock-item > a {
-  transform-origin: center bottom;
-  will-change: transform;
-}
 .page, .wrap, .mgrid, .mcard { min-width: 0; }
 .page, .wrap { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -828,44 +665,6 @@ img { backface-visibility: hidden; }
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
-  }
-}
-
-
-/* Friends / Messages page only: extend its blue-silver glass language to the floating dock.
-   The context class is added only on /friends, so every other page keeps the original dock. */
-@media (max-width: 768px) {
-  .tabbar.dock-glass-context {
-    background:
-      linear-gradient(135deg, rgba(226, 242, 255, .34), rgba(226, 235, 249, .20) 52%, rgba(248, 251, 255, .28)) !important;
-    -webkit-backdrop-filter: blur(34px) saturate(1.65) brightness(1.08);
-    backdrop-filter: blur(34px) saturate(1.65) brightness(1.08);
-    border: 1px solid rgba(232, 245, 255, .48) !important;
-    box-shadow:
-      0 16px 42px rgba(18, 42, 75, .18),
-      inset 0 1px 0 rgba(255, 255, 255, .62),
-      inset 0 -1px 0 rgba(120, 157, 194, .12) !important;
-  }
-  .tabbar.dock-glass-context .dock-item > a {
-    color: rgba(35, 54, 78, .76);
-    text-shadow: 0 1px 0 rgba(255, 255, 255, .24);
-  }
-  .tabbar.dock-glass-context .dock-item > a.on {
-    color: #17324f !important;
-    background: linear-gradient(135deg, rgba(255,255,255,.58), rgba(205,229,255,.36)) !important;
-    border: 1px solid rgba(255,255,255,.48);
-    box-shadow: 0 5px 16px rgba(45, 93, 145, .12), inset 0 1px 0 rgba(255,255,255,.68);
-  }
-  .tabbar.dock-glass-context .dock-toggle {
-    color: #f7fbff !important;
-    background: linear-gradient(145deg, rgba(39, 57, 82, .88), rgba(21, 35, 56, .92)) !important;
-    border: 1px solid rgba(255,255,255,.28) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(1.4);
-    backdrop-filter: blur(20px) saturate(1.4);
-    box-shadow: 0 7px 20px rgba(20, 39, 64, .24), inset 0 1px 0 rgba(255,255,255,.2) !important;
-  }
-  .tabbar.dock-glass-context .dock-unread-dot {
-    box-shadow: 0 0 0 2px rgba(226,242,255,.72);
   }
 }
 
@@ -937,68 +736,6 @@ button.ghost, .mini.ghost {
   background: #dff1f1;
 }
 .topnav button { border: 1px solid #d8e8ea; background: #ffffffb8; }
-
-/* Glass dock is consistent on every user-facing page. */
-@media (max-width: 768px) {
-  .tabbar, .tabbar.dock-glass-context {
-    background:
-      linear-gradient(135deg, rgba(250, 255, 255, .84), rgba(225, 244, 245, .68) 52%, rgba(246, 252, 253, .82)) !important;
-    -webkit-backdrop-filter: blur(36px) saturate(1.7) brightness(1.06);
-    backdrop-filter: blur(36px) saturate(1.7) brightness(1.06);
-    border: 1px solid rgba(255, 255, 255, .88) !important;
-    box-shadow:
-      0 16px 42px rgba(6, 39, 57, .18),
-      inset 0 1px 0 rgba(255, 255, 255, .94),
-      inset 0 -1px 0 rgba(66, 139, 150, .10) !important;
-  }
-  .tabbar .dock-item > a,
-  .tabbar.dock-glass-context .dock-item > a {
-    color: #426371 !important;
-    text-shadow: none !important;
-  }
-  .tabbar .dock-item > a.on,
-  .tabbar.dock-glass-context .dock-item > a.on {
-    color: #124b59 !important;
-    background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(195,236,230,.76)) !important;
-    border: 1px solid rgba(255,255,255,.96) !important;
-    box-shadow: 0 5px 16px rgba(39, 129, 137, .15), inset 0 1px 0 #fff !important;
-  }
-  .tabbar .dock-search {
-    flex: 0 0 38px !important;
-    width: 38px !important;
-    min-width: 38px !important;
-    height: 40px !important;
-    min-height: 40px !important;
-    margin: 0 2px 0 0;
-    padding: 0 !important;
-    border-radius: 13px !important;
-    color: #1d6872 !important;
-    background: rgba(255,255,255,.74) !important;
-    border: 1px solid rgba(255,255,255,.82) !important;
-    font-size: 22px;
-    line-height: 1;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
-  }
-  .tabbar .dock-toggle {
-    flex: 0 0 36px !important;
-    width: 36px !important;
-    min-width: 36px !important;
-    height: 40px !important;
-    min-height: 40px !important;
-    border-radius: 13px !important;
-    color: #2b6570 !important;
-    background: rgba(255,255,255,.76) !important;
-    border: 1px solid rgba(255,255,255,.82) !important;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.9) !important;
-  }
-  .tabbar.dock-collapsed .dock-toggle {
-    width: 44px !important;
-    min-width: 44px !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    border-radius: 14px !important;
-  }
-}
 @media (min-width: 769px) {
   .topnav { padding-left: max(20px, calc((100vw - 1120px) / 2)); padding-right: max(20px, calc((100vw - 1120px) / 2)); }
 }

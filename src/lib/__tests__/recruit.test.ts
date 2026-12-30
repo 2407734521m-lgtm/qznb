@@ -14,6 +14,7 @@ import {
   positionOccupied,
   positionRemaining,
   toggleFavoritePositionId,
+  validateRecruitPhotoFile,
 } from '../recruitHelpers';
 
 function fakeStorage() {
@@ -204,5 +205,24 @@ describe('parseSalaryRange', () => {
     expect(parseSalaryRange('9000–6000')).toBeNull();
     expect(parseSalaryRange('abc')).toBeNull();
     expect(parseSalaryRange('6000–9000–12000')).toBeNull();
+  });
+});
+
+describe('入职照片前端校验（与站内头像同一口径）', () => {
+  it('JPG / PNG / WebP 在 2MB 内通过', () => {
+    expect(validateRecruitPhotoFile({ type: 'image/jpeg', size: 1024 })).toBeNull();
+    expect(validateRecruitPhotoFile({ type: 'image/png', size: 2 * 1024 * 1024 })).toBeNull();
+    expect(validateRecruitPhotoFile({ type: 'image/webp', size: 100 })).toBeNull();
+  });
+
+  it('GIF、视频与无类型都拒绝', () => {
+    expect(validateRecruitPhotoFile({ type: 'image/gif', size: 100 })).toMatch('仅支持');
+    expect(validateRecruitPhotoFile({ type: 'video/mp4', size: 100 })).toMatch('仅支持');
+    expect(validateRecruitPhotoFile({ type: '', size: 100 })).toMatch('仅支持');
+  });
+
+  it('超过 2MB 与空文件都拒绝', () => {
+    expect(validateRecruitPhotoFile({ type: 'image/jpeg', size: 2 * 1024 * 1024 + 1 })).toMatch('2MB');
+    expect(validateRecruitPhotoFile({ type: 'image/jpeg', size: 0 })).toMatch('空的');
   });
 });

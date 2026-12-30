@@ -18,8 +18,10 @@ import {
   sharePosition,
   submitApplicationChecked,
   toggleFavoritePositionId,
+  validateRecruitPhotoFile,
   type RecruitPosition,
 } from '../lib/recruit';
+import { downscaleImage, makeThumbFile } from '../lib/media';
 import './Jobs.css';
 
 function StarIcon({ filled }: { filled: boolean }) {
@@ -62,6 +64,8 @@ export default function JobDetail() {
   const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [fav, setFav] = useState(false);
 
   useEffect(() => {
@@ -107,6 +111,22 @@ export default function JobDetail() {
   const full = position != null && isPositionFull(position.quota, filled, holders);
   const closed = isRecruitClosed(closeAt);
 
+  function pickPhoto(f?: File) {
+    if (!f) return;
+    const problem = validateRecruitPhotoFile(f);
+    if (problem) { setFormError(problem); return; }
+    setFormError('');
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(f);
+    setPhotoPreview(URL.createObjectURL(f));
+  }
+
+  function removePhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!position || submitting || closed || full) return;
@@ -117,6 +137,20 @@ export default function JobDetail() {
     setFormError('');
     setSubmitting(true);
     try {
+      // 入职照片：按现有头像流程先压图（≤1280）再生成 128 小图，随申请一起发；
+      // 服务端按魔数再验一次类型与大小。压图/小图失败也不拦提交，走无照片提交。
+      let photo: File | null = null;
+      let photoThumb: File | null = null;
+      if (photoFile) {
+        try {
+          photo = await downscaleImage(photoFile);
+          photoThumb = await makeThumbFile(photo, 128);
+        } catch {
+          // 压图极少失败：失败时用原图继续提交，小图由服务端缺省（列表回落原图）。
+          photo = photoFile;
+          photoThumb = null;
+        }
+      }
       const result = await submitApplicationChecked({
         positionId: position.id,
         name: trimmedName,
@@ -124,6 +158,8 @@ export default function JobDetail() {
         phone: phone.trim(),
         intro: intro.trim(),
         experience: experience.trim(),
+        photo,
+        photoThumb,
       });
       if (result.ok) {
         setConfirmationSent(result.confirmationEmailSent === true);
@@ -243,6 +279,12 @@ export default function JobDetail() {
             <div className="rj-success" role="status" style={{ marginTop: 24 }}>
               <h2>已提交，待审核</h2>
               <p>你的申请已经收到，正在等待审核。审核通过后，我们会发邮件到你的 QQ 邮箱（{qqEmail.trim()}）通知你。</p>
+              {photoPreview ? (
+                <p className="rj-photo-done">
+                  <img src={photoPreview} alt="已提交的入职照片" />
+                  <span>入职照片已随申请提交，审核通过后会设为你的头像。</span>
+                </p>
+              ) : null}
               {confirmationSent
                 ? <p>确认信已经发到你的 QQ 邮箱，请留意查收。</p>
                 : <p>确认信发送失败也没关系，申请已经收到，审核结果仍会发到你的 QQ 邮箱。</p>}
@@ -288,6 +330,26 @@ export default function JobDetail() {
               <div className="rj-field">
                 <label htmlFor="rj-exp">工作经历</label>
                 <textarea id="rj-exp" value={experience} maxLength={2000} onChange={e => setExperience(e.target.value)} placeholder="以前做过什么工作，有什么经验…" />
+              </div>
+              <div className="rj-field">
+                <span className="rj-field-label">入职照片（可选）</span>
+                {photoPreview ? (
+                  <div className="rj-photo-picked">
+                    <img src={photoPreview} alt="入职照片预览" />
+                    <button type="button" className="rj-photo-remove" onClick={removePhoto}>换一张</button>
+                  </div>
+                ) : (
+                  <label className="rj-photo-pick" htmlFor="rj-photo">
+                    选择照片
+                    <input
+                      id="rj-photo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }}
+                    />
+                  </label>
+                )}
+                <p className="rj-field-hint">审核通过后，这张照片会设为你的头像（如果你在站里已有头像，就不换）。仅支持 JPG / PNG / WebP，不超过 2MB。照片只是补充，不能代替 QQ 头像验证：QQ 没设头像仍无法通过。</p>
               </div>
               <button className="rj-submit" type="submit" disabled={submitting}>
                 {submitting ? '正在提交…' : '提交应聘申请'}

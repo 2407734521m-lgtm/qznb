@@ -4,6 +4,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // 先做 QQ 头像校验：QQ 邮箱必须是真实的——拉 https://q1.qlogo.cn/g?b=qq&nk={QQ号}&s=100
 // 的头像算哈希，和腾讯默认头像比；一样就是没换过头像，大概率是假号，直接拒绝申请并附原因。
 // 校验只在服务端做，前端不参与判断，防止绕过。
+// 入职照片（可选）：申请人可在申请表上自愿传一张照片，随申请以 multipart 发来；
+// 服务端验魔数与大小后存入 avatars 桶 recruit/<uuid>/…，审核通过时由
+// sync_recruit_photo_avatar 按 QQ 邮箱找站内账号、没头像时设为头像。
+// 照片只是补充，不能代替 QQ 头像校验：没 QQ 头像仍按原规则自动拒绝，不存照片。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -24,6 +28,42 @@ const AVATAR_URL = (qq: string) => `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`;
 
 const AUTO_REJECT_NOTE = '系统自动拒绝：该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱';
 const AVATAR_UNAVAILABLE_NOTE = '头像验证未完成（服务暂不可达），请人工核对';
+
+// 入职照片：与站内头像同一口径（MyProfile  pickAvatar：JPG/PNG/WebP ≤ 2MB）。
+// 服务端按魔数验类型，不信任前端传的 MIME 与扩展名。
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+// 原图 2MB + 小图 2MB + 字段：请求体 5MB 封顶，超了直接拒。
+const MAX_FORM_BYTES = 5 * 1024 * 1024;
+
+/** 魔数验图片类型（与 qq-avatar-import 同款）：只认 JPG / PNG / WebP。 */
+function detectImageType(bytes: Uint8Array): { extension: string; contentType: string } | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { extension: 'jpg', contentType: 'image/jpeg' };
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return { extension: 'png', contentType: 'image/png' };
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) return { extension: 'webp', contentType: 'image/webp' };
+  return null;
+}
+
+/** 验一张照片：大小 ≤2MB 且魔数是 JPG/PNG/WebP。成功返回字节与真实类型，失败返回原因。 */
+async function readPhotoFile(
+  file: File,
+): Promise<{ bytes: Uint8Array; extension: string; contentType: string } | { error: string }> {
+  if (file.size === 0) return { error: '照片是空的，请重新选择。' };
+  if (file.size > MAX_PHOTO_BYTES) return { error: '照片不能超过 2MB，请换一张小一点的。' };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = detectImageType(bytes);
+  if (!type) return { error: '照片格式不对，仅支持 JPG / PNG / WebP。' };
+  return { bytes, ...type };
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const QQ_NUMBER_RE = /^\d{5,12}$/;
@@ -62,11 +102,45 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = await req.json();
-  } catch {
-    return response({ ok: false, reason: '请求内容格式不正确。' }, 400);
+  // 入参两种形态：无照片走 JSON（老客户端），有照片走 multipart/form-data。
+  const contentType = req.headers.get('content-type') ?? '';
+  const isMultipart = contentType.includes('multipart/form-data');
+  let payload: Record<string, unknown> = {};
+  let photoFile: File | null = null;
+  let photoThumbFile: File | null = null;
+  if (isMultipart) {
+    const declaredLength = Number(req.headers.get('content-length') ?? 0);
+    if (declaredLength > MAX_FORM_BYTES) {
+      return response({ ok: false, reason: '照片太大了，请换一张 2MB 以内的。' }, 413);
+    }
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return response({ ok: false, reason: '请求内容格式不正确。' }, 400);
+    }
+    const str = (key: string): string => {
+      const value = form.get(key);
+      return typeof value === 'string' ? value : '';
+    };
+    payload = {
+      positionId: Number(str('positionId')),
+      name: str('name'),
+      qqEmail: str('qqEmail'),
+      phone: str('phone'),
+      intro: str('intro'),
+      experience: str('experience'),
+    };
+    const photo = form.get('photo');
+    if (photo instanceof File) photoFile = photo;
+    const thumb = form.get('photoThumb');
+    if (thumb instanceof File) photoThumbFile = thumb;
+  } else {
+    try {
+      payload = await req.json();
+    } catch {
+      return response({ ok: false, reason: '请求内容格式不正确。' }, 400);
+    }
   }
 
   const positionId =
@@ -163,6 +237,43 @@ Deno.serve(async (req: Request) => {
   }
 
   // 有头像，或腾讯那边拉不到（放行，但留备注给后台人工核对）。
+  // 入职照片（可选）：QQ 头像校验通过后才处理——没 QQ 头像被拒的申请不存照片。
+  // 服务端再验一次类型（魔数）与大小，不信任前端；原图与小图都存 avatars 桶
+  // recruit/<uuid>/…，与现有头像同一桶、同目录派生小图约定（…_128.jpg）。
+  let photoPath = '';
+  const uploadedPhotoPaths: string[] = [];
+  if (photoFile) {
+    const folder = crypto.randomUUID();
+    const fileId = crypto.randomUUID();
+    const checked = await readPhotoFile(photoFile);
+    if ('error' in checked) {
+      return response({ ok: false, reason: checked.error }, 400);
+    }
+    photoPath = `recruit/${folder}/${fileId}.${checked.extension}`;
+    const { error: uploadError } = await admin.storage.from('avatars').upload(photoPath, checked.bytes, {
+      contentType: checked.contentType,
+      cacheControl: '31536000',
+      upsert: false,
+    });
+    if (uploadError) {
+      return response({ ok: false, reason: '照片上传失败，请稍后重试。' }, 500);
+    }
+    uploadedPhotoPaths.push(photoPath);
+    // 小图尽力而为：无效或上传失败只丢小图，不拦提交（列表回落原图，与站内约定一致）。
+    if (photoThumbFile) {
+      const thumbChecked = await readPhotoFile(photoThumbFile);
+      if (!('error' in thumbChecked)) {
+        const thumbPath = `recruit/${folder}/${fileId}_128.jpg`;
+        const { error: thumbError } = await admin.storage.from('avatars').upload(thumbPath, thumbChecked.bytes, {
+          contentType: thumbChecked.contentType,
+          cacheControl: '31536000',
+          upsert: false,
+        });
+        if (!thumbError) uploadedPhotoPaths.push(thumbPath);
+      }
+    }
+  }
+
   const { data: applicationId, error: rpcError } = await admin.rpc('submit_recruit_application', {
     p_position_id: positionId,
     p_name: name,
@@ -170,8 +281,13 @@ Deno.serve(async (req: Request) => {
     p_phone: phone,
     p_intro: intro,
     p_experience: experience,
+    p_photo_path: photoPath,
   });
   if (rpcError) {
+    // 提交失败：刚传的照片成孤儿文件，尽力删掉，不阻塞错误返回。
+    if (uploadedPhotoPaths.length) {
+      await admin.storage.from('avatars').remove(uploadedPhotoPaths).catch(() => {});
+    }
     return response({ ok: false, reason: rpcError.message || '提交失败，请稍后重试。' }, 200);
   }
   if (avatar === 'unknown') {
@@ -210,5 +326,5 @@ Deno.serve(async (req: Request) => {
   } catch {
     confirmationEmailSent = false;
   }
-  return response({ ok: true, id: applicationId, avatarCheck: avatar, confirmationEmailSent });
+  return response({ ok: true, id: applicationId, avatarCheck: avatar, confirmationEmailSent, photoPath });
 });

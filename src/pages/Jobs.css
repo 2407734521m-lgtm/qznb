@@ -199,6 +199,15 @@
 .rj-field textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
 .rj-field input:focus, .rj-field textarea:focus { outline: 2px solid #4776b8; outline-offset: 1px; border-color: #4776b8; }
 .rj-field-hint { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #737b86; }
+.rj-field-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.rj-photo-pick { display: inline-block; padding: 8px 16px; border: 1px solid #d5dae0; border-radius: 8px; background: #fff; color: #2f353d; font-size: 14px; font-weight: 600; cursor: pointer; }
+.rj-photo-pick:hover { border-color: #4776b8; color: #4776b8; }
+.rj-photo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.rj-photo-picked { display: flex; align-items: center; gap: 12px; }
+.rj-photo-picked img, .rj-photo-done img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 1px solid #e7eaee; }
+.rj-photo-remove { padding: 6px 12px; border: 1px solid #d5dae0; border-radius: 8px; background: #fff; color: #555d68; font-size: 13px; cursor: pointer; }
+.rj-photo-remove:hover { border-color: #c44747; color: #c44747; }
+.rj-photo-done { display: flex; align-items: center; gap: 12px; }
 .rj-submit {
   width: 100%; min-height: 46px; font: inherit; font-size: 15px; font-weight: 600;
   color: #ffffff; background: #252a31; border: 1px solid #252a31; border-radius: 12px; cursor: pointer;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import BackButton from '../components/BackButton';
+import PeekRating from '../components/fx4/PeekRating';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import {
   firstMissingQuestion,
@@ -106,22 +107,29 @@ function QuestionField({
     );
   }
 
+  // 275 PeekRating 偷看评分：问卷评分题的作答控件。分值仍是 1..max 的整数，
+  // 与原来数字按钮同一份答案契约（后端只收 1..max 整数）；allowClear 关掉，
+  // 点过的星不能再点回 0 分——原来数字按钮也没有“取消选择”，语义不变。
+  // max 3~10（契约，默认 5）：星多时星体缩小，10 星时再放宽触屏最小宽，
+  // 见 Surveys.css .survey-rating--wide。
   if (question.type === 'rating') {
     const max = ratingMax(question);
     const current = typeof value === 'number' ? value : 0;
     return (
-      <div className="survey-options" role="group" aria-label={`${question.prompt}（1 到 ${max} 分）`}>
-        {Array.from({ length: max }, (_, i) => i + 1).map((score) => (
-          <button
-            key={score}
-            type="button"
-            className={'survey-opt survey-opt--num' + (current === score ? ' is-selected' : '')}
-            aria-pressed={current === score}
-            onClick={() => onChange(score)}
-          >
-            {score} 分
-          </button>
-        ))}
+      <div
+        className={'survey-rating' + (max > 5 ? ' survey-rating--wide' : '')}
+        role="group"
+        aria-label={`${question.prompt}（1 到 ${max} 分）`}
+      >
+        <PeekRating
+          count={max}
+          value={current}
+          onChange={(next) => onChange(next)}
+          allowClear={false}
+          size={max <= 5 ? 28 : max <= 7 ? 24 : 20}
+          labels={Array.from({ length: max }, (_, i) => `${i + 1} 分`)}
+          ariaLabel={`${question.prompt}（1 到 ${max} 分）`}
+        />
       </div>
     );
   }

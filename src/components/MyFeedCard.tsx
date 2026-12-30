@@ -1,5 +1,7 @@
 import PostMedia from './PostMedia';
 import { formatFeedTime, type FeedItem } from '../lib/myFeed';
+/* 去 AI 味第 1 批：点赞 / 评论计数改单色线性图标（原 ♥ / 💬，💬 是真彩 emoji）。 */
+import SettingIcon from './SettingIcon';
 import './MyFeedCard.css';
 
 /** “我的发布”卡片：个人中心预览与内容管理完整列表共用同一张卡。 */
@@ -23,7 +25,7 @@ export default function MyFeedCard({ item, imageUrl, imageFallbackUrl, onOpen }:
           {item.image_url && imageUrl && (
             <PostMedia url={imageUrl} fallbackUrl={imageFallbackUrl} style={{ width: '100%', borderRadius: 10, marginTop: 8 }} />
           )}
-          <div className="me-hub-feed-foot"><span>♥ {item.likes}</span><span>💬 {item.comments}</span><span className="me-hub-feed-more">查看 ›</span></div>
+          <div className="me-hub-feed-foot"><span className="me-hub-feed-count"><SettingIcon name="heart" size={13} /> {item.likes}</span><span className="me-hub-feed-count"><SettingIcon name="comment" size={13} /> {item.comments}</span><span className="me-hub-feed-more">查看 ›</span></div>
         </>
       )}
       {item.kind === 'love' && (

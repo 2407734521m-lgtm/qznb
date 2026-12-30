@@ -20,6 +20,8 @@
 //    hooks 只能在组件里调，不能直接写在 map 回调里（与 RoshanAvatar 同法）。
 import { useEffect, useState, type ReactNode } from 'react';
 import { useThumbSignedUrl } from '../../lib/media';
+/* 去 AI 味第 1 批：置顶 / 免打扰标记改单色线性图标（原 📌 / 🔕 真彩 emoji）。 */
+import SettingIcon from '../SettingIcon';
 
 // 本站已有的按人取纯色逻辑（原 Friends.tsx 的 tgAvatarColor，原样挪过来）：
 // 7 色板与旧版一致，颜色按 id 稳定取，换了组件位置、色板与取法不动。
@@ -146,10 +148,10 @@ function NazmulChatRowView({ row }: { row: NazmulChatRow }) {
             <h3 className="text-lg font-semibold truncate">
               {row.name}
               {row.pinned && (
-                <span className="text-xs font-medium" aria-label="已置顶"> 📌</span>
+                <span className="inline-flex align-middle" aria-label="已置顶"><SettingIcon name="pin" size={13} /></span>
               )}
               {row.muted && (
-                <span className="text-xs font-medium" aria-label="消息免打扰"> 🔕</span>
+                <span className="inline-flex align-middle" aria-label="消息免打扰"><SettingIcon name="bellOff" size={13} /></span>
               )}
             </h3>
             <span className="flex flex-col items-end gap-1 flex-none">

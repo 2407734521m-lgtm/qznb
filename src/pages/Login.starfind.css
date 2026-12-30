@@ -13,9 +13,9 @@
  * - CRTWarp 与 ElectricBorder 从这页撤掉：双卡本身就是干净白卡，再描
  *   电流边框会跟 STARFIND 的样子打架；登录/注册/找回/验证码的逻辑、
  *   字段与校验一个没动。主按钮按任务要求换成近黑实底按钮。
- * - 右卡结构留了扩展口：.starfind-methods 是登录方式列表，以后加扫码
- *   登录时在这里再加一个方法块就行，不用改卡片版式；这批不画二维码、
- *   不做扫码功能（站里没有扫码登录，不做假功能）。
+ * - 右卡结构留了扩展口：.starfind-methods 是登录方式列表，扫码登录
+ *   已于 2026-12-31 接在这里（QrLoginPanel，二维码是真的、编的是本站
+ *   确认页地址，扫码后由用户本人在手机上确认授权）。
  * - 游客入口是条件传入的（App 层 showGuestEntry 为真才传 onGuestLogin），
  *   没传时右卡整张不渲染，只剩左卡居中。
  */
@@ -205,7 +205,7 @@
   color: #8a93a6;
 }
 
-/* 登录方式列表（扩展口）：以后加扫码登录，在这里再加一个方法块即可。 */
+/* 登录方式列表（扩展口）：扫码登录已接在这里（QrLoginPanel）。 */
 .login-wrap.starfind .starfind-methods {
   display: flex;
   flex-direction: column;

@@ -13,6 +13,7 @@
     "types:gen": "bash scripts/gen-types.sh",
     "check:styles": "node scripts/check-style-contracts.mjs",
     "test:login-sql": "node scripts/test-username-login-sql.mjs",
+    "test:qr-login-sql": "node scripts/test-qr-login-sql.mjs",
     "test:read-receipt-sql": "node scripts/test-read-receipt-sql.mjs",
     "check:priority-fixes": "node scripts/check-priority-fixes.mjs",
     "test:admin-secondary-pin-sql": "node scripts/test-admin-secondary-pin-sql.mjs",

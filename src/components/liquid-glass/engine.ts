@@ -3102,11 +3102,54 @@ function createEngine(): GlassEngine | null {
     requestAnimationFrame(coast)
   }
 
+  // Slow-renderer circuit breaker (2026-12-31, DM glass crash): the engine's
+  // frame does its WebGL work and the WebGL→2d readback synchronously on the
+  // main thread. On a software renderer (cloud browser / SwiftShader, weak
+  // devices) a single frame measured 0.2–2.7s, once 71s (first shader compile
+  // flushed by the first readback); on rapid page jumps the mount/unmount
+  // churn keeps scheduling such frames back to back, timers and input starve,
+  // and the tab freezes or is killed. A try/catch cannot help: nothing throws.
+  // So a frame that overruns trips the breaker: the engine is shut down the
+  // same way as on context loss (views cleared, hosts restored, morph drivers
+  // coast on), the GL context is freed, and the module latch below makes
+  // getGlassEngine() return null for the rest of the page — every glass falls
+  // back to the CSS look it already uses when WebGL2 is absent. Hardware-GPU
+  // frames are a few ms, far below the thresholds, so real devices keep full
+  // liquid glass. One frame over 2s trips at once; three consecutive frames
+  // over 250ms trip together; a fast frame resets the streak.
+  const SLOW_FRAME_MS = 250
+  const SLOW_FRAME_TRIP = 3
+  const SINGLE_FRAME_TRIP_MS = 2000
+  let slowFrames = 0
+  const tripSlowRenderer = (ms: number) => {
+    if (dead) return
+    console.warn(`[liquid-glass] WebGL frame took ${Math.round(ms)}ms on this renderer — switching to the CSS look`)
+    dead = true
+    for (const v of views) {
+      v.lost()
+      v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+    }
+    // No frame comes after this: the hosts get back what the engine wrote on them.
+    for (const [v, p] of pulls) {
+      const host = hostOf(v)
+      v.held = false
+      if (host && p.moved) host.style.translate = ''
+      if (host && p.scaled) host.style.scale = ''
+    }
+    pulls.clear()
+    startCoast()
+    // Free the context (the webglcontextlost handler below also runs; it only repeats the same cleanup).
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    engine = undefined
+    slowRenderer = true
+  }
+
   let raf = 0
   let last = 0
   const frame = (now: number) => {
     raf = 0
     if (dead) return
+    const frameStarted = performance.now()
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches
@@ -3217,6 +3260,15 @@ function createEngine(): GlassEngine | null {
     // A fade of the surroundings asks for the next frame and for nothing else: it is no motion on
     // the page, and no picture waits for it to end.
     if (turning.size || waiting) wake()
+    // Slow-renderer circuit breaker (see tripSlowRenderer above): a frame that
+    // blocks the main thread this long is the freeze itself, so it is measured
+    // here, on the frame, not on any single GL call.
+    const frameCostMs = performance.now() - frameStarted
+    if (frameCostMs > SINGLE_FRAME_TRIP_MS) tripSlowRenderer(frameCostMs)
+    else if (frameCostMs > SLOW_FRAME_MS) {
+      slowFrames += 1
+      if (slowFrames >= SLOW_FRAME_TRIP) tripSlowRenderer(frameCostMs)
+    } else slowFrames = 0
   }
   const wake = () => {
     if (!raf && !dead) raf = requestAnimationFrame(frame)
@@ -3577,9 +3629,13 @@ function createEngine(): GlassEngine | null {
 
 let engine: GlassEngine | null | undefined
 
+/** A renderer that kept freezing the main thread (see tripSlowRenderer) is not tried again on this page: the CSS look stays. */
+let slowRenderer = false
+
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
+  if (slowRenderer) return null
   if (engine === undefined) engine = createEngine()
   return engine
 }

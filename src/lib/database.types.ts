@@ -5487,6 +5487,10 @@ export type Database = {
         Args: { p_message_id: number }
         Returns: undefined
       }
+      delete_chat_message_for_me: {
+        Args: { p_message_id: number }
+        Returns: undefined
+      }
       delete_invite_code: { Args: { cid: number }; Returns: undefined }
       delete_member: { Args: { target: string }; Returns: undefined }
       delete_storage_files: {

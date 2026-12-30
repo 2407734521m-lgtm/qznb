@@ -1,0 +1,51 @@
+/* 去 AI 味主站第 1 批（2026-12-31，照用户 2026-12-20 四条方向；对照管理后台
+ * 第 1 批 deai-tokens.scss 的做法）。
+ *
+ * 本文件只做一件事：把 DESIGN.md §3 已定好的令牌真正落到 :root 上。
+ * 现状是各组件早已在用 var(--qz-ink, #20242a) 这类引用、却没有任何地方定义
+ * 它们，全靠回退值撑着；这里按 §3.1 / §3.2 / §3.3 的表原样定义，视觉零变化，
+ * 之后的新改动直接引用变量、不再硬编码色值。
+ * 间距按 §3.3 的 4px 节奏（4 / 8 / 12 / 16 / 24 / 32 / 48）；圆角按 §3.3
+ * （8 紧凑控件、12 标准卡片、16 大面板）；主色只留一个暖橙（弹窗主按钮已确认
+ * 的本站主色，DESIGN.md §3.1 渐变例外），不另起新色板。 */
+:root {
+  /* §3.1 颜色角色 */
+  --qz-canvas: #ffffff;
+  --qz-surface: #ffffff;
+  --qz-surface-subtle: #f6f7f8;
+  --qz-surface-hover: #f1f3f5;
+  --qz-ink: #20242a;
+  --qz-ink-secondary: #555d68;
+  --qz-ink-muted: #737b86;
+  --qz-border: #e7eaee;
+  --qz-border-strong: #d5dae0;
+  --qz-action: #252a31;
+  --qz-action-hover: #3a414a;
+  --qz-focus: #4776b8;
+  --qz-success: #23845b;
+  --qz-warning: #a96f19;
+  --qz-danger: #c44747;
+  /* 本站唯一暖色主色（弹窗主按钮渐变同款，不作他用） */
+  --qz-accent-warm: #bf671f;
+  /* §3.3 间距：4px 节奏 */
+  --qz-space-1: 4px;
+  --qz-space-2: 8px;
+  --qz-space-3: 12px;
+  --qz-space-4: 16px;
+  --qz-space-6: 24px;
+  --qz-space-8: 32px;
+  --qz-space-12: 48px;
+  /* §3.3 圆角 */
+  --qz-radius-control: 8px;
+  --qz-radius-card: 12px;
+  --qz-radius-panel: 16px;
+  /* §3.2 字体：系统无衬线 */
+  --qz-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 数字（计数、统计、版本号）一律等宽，避免跳动。 */
+.deai-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}

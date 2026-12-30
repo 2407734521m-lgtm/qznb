@@ -45,6 +45,8 @@ import './styles-quiet-community-detail.css';
 import './styles-archive.css';
 import './styles-motion-premium.css'; // Final motion layer: keep after all visual overrides.
 import './styles-ui-foundation.css'; // Scoped public-page polish; leaves Dock and admin styles untouched.
+/* 去 AI 味第 1 批：DESIGN.md §3 令牌落到 :root（只定义变量，不改任何现有样式）。 */
+import './styles-deai.css';
 
 /* 换壁纸 Material You 适配：必须在 quiet-premium 等视觉层之后（同特异性
    靠顺序胜出），toast 之前（Toast 纸面冷白不随壁纸变）。规则以

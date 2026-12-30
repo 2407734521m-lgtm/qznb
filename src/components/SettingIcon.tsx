@@ -2,7 +2,9 @@
 export type SettingIconName =
   | 'account' | 'lock' | 'settings' | 'bell' | 'chat' | 'play' | 'wallpaper'
   | 'palette' | 'font' | 'device' | 'key' | 'history' | 'content' | 'help'
-  | 'photo' | 'calendar' | 'download';
+  | 'photo' | 'calendar' | 'download'
+  /* 去 AI 味第 1 批：置顶 / 免打扰 / 点赞 / 评论的单色线性图标（替真彩 emoji）。 */
+  | 'pin' | 'bellOff' | 'heart' | 'comment';
 
 /** Konsta / iOS 设置式彩色图标块底色（白图标压彩块），设置行与快捷入口共用。 */
 export const SETTING_ICON_TONES: Record<SettingIconName, string> = {
@@ -23,6 +25,11 @@ export const SETTING_ICON_TONES: Record<SettingIconName, string> = {
   photo: '#30d158',
   calendar: '#ff3b30',
   download: '#007aff',
+  /* 新增四项只用中性灰：它们只在行内以 currentColor 出现，不带彩块。 */
+  pin: '#636366',
+  bellOff: '#8e8e93',
+  heart: '#8e8e93',
+  comment: '#636366',
 };
 
 export default function SettingIcon({ name, size = 23 }: { name: SettingIconName; size?: number }) {
@@ -46,6 +53,10 @@ export default function SettingIcon({ name, size = 23 }: { name: SettingIconName
       {name === 'photo' && <><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4.5 3 3L16 12l3 3"/></>}
       {name === 'calendar' && <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></>}
       {name === 'download' && <><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11A2.5 2.5 0 0 0 20 18.5V17"/></>}
+      {name === 'pin' && <><path d="M9 4h6l1 7 2.5 3.5v1.5h-13V14.5L8 11l1-7Z"/><path d="M12 16v5M8.5 21h7"/></>}
+      {name === 'bellOff' && <><path d="M18 9a6 6 0 0 0-12 0c0 7-2.5 7-2.5 9h17C20.5 16 18 16 18 9Z"/><path d="M10 21h4"/><path d="m4 4 16 16"/></>}
+      {name === 'heart' && <><path d="M12 20.5S3.5 15.5 3.5 9.6A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.5 2.9c0 5.9-8.5 10.9-8.5 10.9Z"/></>}
+      {name === 'comment' && <><path d="M20.5 11.5a8.5 8.5 0 0 1-9 8.5 9.8 9.8 0 0 1-4.3-1L3 20l1.2-3.7A8.1 8.1 0 0 1 3 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 8.5 8.5Z"/></>}
     </svg>
   );
 }

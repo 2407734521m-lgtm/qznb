@@ -1,17 +1,17 @@
-# Qianzhi Design System
+# Class Memory Design System
 
 > Status: Active design specification  
-> Version: 1.0  
-> Last reviewed: 2026-11-15  
-> Project: Qianzhi / 堯  
+> Version: 1.1  
+> Last reviewed: 2026-12-31  
+> Project: Class Memory  
 > Stack: React, TypeScript, Vite  
 > Repository: https://github.com/2407734521m-lgtm/qznb
 
-This document defines the shared visual and interaction language for Qianzhi. It is an implementation reference for developers and AI coding agents. It describes how the product should look and behave; it does not authorize unrelated functional changes.
+This document defines the shared visual and interaction language for Class Memory. It is an implementation reference for developers and AI coding agents. It describes how the product should look and behave; it does not authorize unrelated functional changes.
 
 ## 1. Product design direction
 
-Qianzhi is a multi-area web ecosystem. Its surfaces have different jobs and may use different visual treatments. The system is **cohesive, not monochromatic**.
+Class Memory is a multi-area web ecosystem. Its surfaces have different jobs and may use different visual treatments. The system is **cohesive, not monochromatic**.
 
 The public-facing site uses a white-first, minimal foundation. Messaging, administration, music playback and the Dock may use their own carefully defined surface treatments. Each area should feel purpose-built while retaining shared rules for typography, spacing, interaction quality, accessibility and motion.
 
@@ -45,31 +45,38 @@ The public homepage was fetched on 2026-11-15 and returned HTTP 200. The inspect
 
 The live extraction surfaced legacy brand labels and a brown accent in the current guest-page markup. Treat those as observations of the captured page, **not approved product positioning or required design tokens**. Do not use legacy archive/classroom wording as a design premise.
 
-The page’s HTML/DOM and automated branding extraction were inspected. A screenshot was requested, but its image pixels could not be independently reviewed in this capture. Exact current CSS values, spacing measurements, hover states and all responsive breakpoints have therefore not been certified. Token values below are proposed design decisions, not claims of exact values extracted from production. Verify them against the actual source styles and browser rendering before implementation.
+The page’s HTML/DOM and automated branding extraction were inspected. A screenshot was requested, but its image pixels could not be independently reviewed in this capture. Exact current CSS values, spacing measurements, hover states and all responsive breakpoints have therefore not been certified. Token values in §3.1 and §3.3 are no longer proposals: they were decided as final values on 2026-12-31 (see §12) and match `src/styles-ios26-tokens.css`. Other numerical values in this document remain proposed until verified against the actual source styles and browser rendering.
 
 ## 3. Shared foundations
 
 ### 3.1 Color roles
 
-Use semantic tokens rather than hard-coded colors inside components. These values establish a neutral base; area-specific themes may override surface and accent tokens.
+Use semantic tokens rather than hard-coded colors inside components. These values are final (decided 2026-12-31, see §12) and match the definitions in `src/styles-ios26-tokens.css`. Area-specific themes may override surface and accent tokens.
 
-| Token | Proposed value | Role |
+| Token | Final value | Role |
 |---|---|---|
-| `--qz-canvas` | `#FFFFFF` | Default public-site canvas |
+| `--qz-bg` | `#FFFFFF` | Default public-site canvas |
 | `--qz-surface` | `#FFFFFF` | Standard content surface |
-| `--qz-surface-subtle` | `#F6F7F8` | Quiet secondary surface |
-| `--qz-surface-hover` | `#F1F3F5` | Hover / selected neutral |
-| `--qz-ink` | `#20242A` | Primary text |
+| `--qz-surface-soft` | `#F6F7F9` | Quiet secondary surface |
+| `--qz-surface-raised` | `#F0F2F5` | Hover / selected neutral |
+| `--qz-ink` | `#202733` | Primary text |
 | `--qz-ink-secondary` | `#555D68` | Secondary text |
-| `--qz-ink-muted` | `#737B86` | Supporting text |
-| `--qz-border` | `#E7EAEE` | Standard divider and border |
-| `--qz-border-strong` | `#D5DAE0` | Emphasized border |
-| `--qz-action` | `#252A31` | Default primary action |
-| `--qz-action-hover` | `#3A414A` | Primary action hover |
+| `--qz-muted` | `#737D8B` | Supporting text |
+| `--qz-faint` | `#9AA2AD` | Faint text |
+| `--qz-line` | `#E7EAEE` | Standard divider and border |
+| `--qz-line-strong` | `#D9DEE5` | Emphasized border |
+| `--qz-accent` | `#526B8C` | Slate-blue accent / primary action |
+| `--qz-accent-soft` | `#EEF2F7` | Accent tint surface |
+| `--qz-accent-red` | `#B0404F` | Brand accent (seal red) |
 | `--qz-focus` | `#4776B8` | Focus indicator |
 | `--qz-success` | `#23845B` | Success state |
 | `--qz-warning` | `#A96F19` | Warning state |
-| `--qz-danger` | `#C44747` | Error / destructive state |
+| `--qz-danger` | `#BD5D68` | Error / destructive state |
+
+Notes:
+
+- `--qz-accent-red` (seal red, `#B0404F`) is the brand accent: delete/destructive emphasis, selected states and labels. It is a different role from `--qz-danger` (status), even though the hues are close. Do not merge them.
+- The 2026-11-15 proposal names `--qz-canvas`, `--qz-surface-subtle`, `--qz-surface-hover`, `--qz-ink-muted`, `--qz-border`, `--qz-border-strong`, `--qz-action` and `--qz-action-hover` were never implemented (zero references in code) and are retired; do not reintroduce them. Primary actions use `--qz-accent`; main-site dialog primary buttons keep the user-confirmed warm-orange gradient exception in the gradient decision below.
 
 Color rules:
 
@@ -141,12 +148,11 @@ Use a 4px base rhythm:
 - 32px: major content grouping
 - 48px: large section separation
 
-Suggested radius roles:
+Radius scale (final, decided 2026-12-31; tokens `--qz-radius-sm/md/lg` in `src/styles-ios26-tokens.css`):
 
-- 8px: compact inputs and utility controls
-- 12px: standard cards and menus
-- 16px: larger panels and media cards
-- 20px: prominent feature surfaces
+- 9px (`--qz-radius-sm`): compact inputs and utility controls
+- 14px (`--qz-radius-md`): standard cards and menus
+- 18px (`--qz-radius-lg`): larger panels and media cards
 - Full pill: only for chips, compact status markers or controls whose shape benefits from it
 
 Use borders before shadows. Shadows should be soft, shallow and reserved for floating layers that need separation. Avoid stacking several shadows or wrapping every item in a card.
@@ -214,6 +220,8 @@ Music may use a distinct dark, immersive visual system.
 
 The Dock is a dedicated navigation surface and may use a floating translucent/glass treatment.
 
+- The Dock stays light: the active implementation is the light liquid-glass `FloatingDock` (`qz-floating-dock`). Its material and color change only with explicit user approval.
+- The dark mobile Dock is retired, not paused: the legacy `.tabbar` dark capsule had no render site (nothing in the app renders a `tabbar` element) and its rules in `src/styles.css` were deleted on 2026-12-31. Do not reintroduce a dark Dock.
 - Keep its icon, label, active and pressed states coherent with the overall system.
 - Distinguish it from a browser-native bottom bar.
 - Ensure it remains usable on narrow screens and does not obscure page content.
@@ -323,4 +331,46 @@ The following require direct source inspection and browser validation before imp
 - Verify the music player in portrait and landscape.
 - Verify Dock interactions, safe-area behavior and reduced-motion mode.
 
-Until those checks are performed, numerical tokens in this document are proposed standards and may be adjusted through reviewed design work.
+Until those checks are performed, the remaining numerical values in this document are proposed standards and may be adjusted through reviewed design work. §3.1 and §3.3 are exempt: their values are final per §12.
+
+## 12. Design decision record (2026-12-31)
+
+The six open decisions from the 2026-11-15 design-system audit (`docs/audits/design-system-audit-2026-11-15.md`, §8), decided directly under the "go with the better option" instruction. Each decision lists what was done and what was deliberately not done.
+
+### 1. Seal red (`#b0404f`): keep
+
+- **Decision: keep as the brand accent.** It is the de facto accent across the site (delete surfaces, selected states, labels — dozens of uses), and dropping it for slate blue or dark gray would erase brand recognition for zero visual gain.
+- **Landed:** new token `--qz-accent-red: #b0404f` in §3.1 and in `src/styles-ios26-tokens.css`.
+- **Not done:** the 30+ hard-coded `#b0404f` uses across components were not bulk-rewritten to `var(--qz-accent-red)` in this change, to avoid colliding with the ongoing de-AI-look main-site work on the same files. That convergence is a follow-up (see below).
+
+### 2. Token final values: follow the live code, not the 2026-11-15 proposal
+
+- **Decision: the spec follows the shipped values.** The proposal values (`--qz-ink #20242A`, `--qz-danger #C44747`, `--qz-surface-subtle #F6F7F8`, `--qz-action`, etc.) were never implemented — zero references in code — while the live values (`--qz-ink #202733`, `--qz-danger #bd5d68`, `--qz-surface-soft #f6f7f9`, `--qz-radius-*`) are referenced across the site. Rewriting the site to match an unshipped proposal would be pure churn with regression risk.
+- **Landed:** §3.1 rewritten to the live token names and values; the proposal-only names are listed as retired above. `src/styles-ios26-tokens.css` gained the five missing definitions from the audit's stage-0 list (`--qz-accent-red`, `--qz-ink-secondary #555d68`, `--qz-focus #4776b8`, `--qz-success #23845b`, `--qz-warning #a96f19`) — all previously undefined, none previously rendered, so no pixel changes. No existing token value was changed.
+
+### 3. Radius scale: keep the live 9 / 14 / 18
+
+- **Decision: keep `--qz-radius-sm 9px / --qz-radius-md 14px / --qz-radius-lg 18px`.** The proposal scale (8/12/16/20) was never implemented; the live scale is already wired through `styles-ui-foundation.css` and other sheets. Changing it would move every card and input for no visible benefit.
+- **Landed:** §3.3 rewritten to 9/14/18. Pill (`999px`) stays restricted to chips, compact status markers and controls whose shape benefits from it.
+
+### 4. Dark Dock: retired, not restored
+
+- **Decision: the dark mobile Dock stays dead.** It has no render site (no component renders a `tabbar` element; the active Dock is the light `FloatingDock`), the user has ruled the Dock stays light, and the audit already found the dark rules overridden into invisibility. Restoring it would contradict the user's explicit call.
+- **Landed:** §4.7 records the retirement; all `.tabbar` rules were deleted from `src/styles.css` (dark capsule, collapsible-dock block and light override alike — all dead).
+
+### 5. Island opacity: moot — the web island is gone
+
+- **Decision: no opacity call to make.** The website Dynamic Island was removed by user decision on 2026-12-31 (PR #1223); there is no island code left on the website to restyle, and §4.6 was already deleted from this document by that PR. The audit's recommendation (accept the opaque black capsule) is adopted as a frozen fallback only: if the user ever orders the island back, it returns as the already-verified opaque capsule, and nobody re-litigates translucency or rewrites it to glass.
+- **Landed:** this record only. No island code was touched here.
+
+### 6. Open-source pilot: none of the three
+
+- **Decision: do not pilot Open Props, Ariakit or TanStack Table.** Each gap already has a stable in-house answer: tokens are now final (§3.1, no second source needed), dialogs/menus/toasts are the site's own custom system (a user requirement — no native dialogs — and already working), and the admin tables live in the separate `qznb-admin` repo (Art Design Pro), not in this repo, so there is nothing here to pilot TanStack Table on. Adding a dependency to re-solve a solved problem is the worse option. Chat UI Kit stays reference-only, never installed (per the audit).
+- **Landed:** this record only. No dependency was added. The standing rule is unchanged: when a genuinely new gap appears, check GitHub for an existing project first before building one.
+
+### Follow-ups (not done here, listed singly)
+
+- Delete the remaining dead `.tabbar` rules in six other sheets (`styles-ios26-liquid-glass.css`, `styles-motion-polish.css`, `styles-motion-premium.css`, `styles-visual-rules.css`, `styles-wallpaper-material.css`, `mobile-polish.css`) — same dead component, left out of this change to keep the diff to one file.
+- Converge hard-coded `#b0404f` uses to `var(--qz-accent-red)` file by file, coordinated with the de-AI-look main-site line.
+- Re-check the audit's pill overuse claim (75 `999px` uses, 2026-11-15) against current code before any cleanup.
+- Real-device check: light Dock rendering and the new token definitions on the user's phone (390px).

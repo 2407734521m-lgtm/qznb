@@ -42,6 +42,9 @@
   --qz-bg:#ffffff; --qz-surface:#ffffff; --qz-surface-soft:#f6f7f9; --qz-surface-raised:#f0f2f5;
   --qz-ink:#202733; --qz-muted:#737d8b; --qz-faint:#9aa2ad;
   --qz-line:#e7eaee; --qz-line-strong:#d9dee5; --qz-accent:#526b8c; --qz-accent-soft:#eef2f7; --qz-danger:#bd5d68;
+  /* Decided 2026-12-31 (DESIGN.md §12): brand accent red + the audit stage-0 tokens that were
+     referenced but never defined. All five were previously undefined, so no pixel changes. */
+  --qz-accent-red:#b0404f; --qz-ink-secondary:#555d68; --qz-focus:#4776b8; --qz-success:#23845b; --qz-warning:#a96f19;
   --qz-radius-sm:9px; --qz-radius-md:14px; --qz-radius-lg:18px;
   --qz-shadow-float:0 12px 34px rgba(28,39,55,.12); --qz-ease:cubic-bezier(.22,1,.36,1);
   --visual-bg:var(--qz-bg); --visual-surface:var(--qz-surface); --visual-surface-raised:var(--qz-surface-soft);

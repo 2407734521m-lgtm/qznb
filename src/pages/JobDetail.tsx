@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner'; // 提示收口到全站 Sonner（第 3 批）
 import { Link, NavLink, useParams } from 'react-router-dom';
+import OptionSheet from '../components/OptionSheet';
 import {
   RECRUIT_COMPANY,
   QQ_EMAIL_RE,
   departmentColor,
   describeApplyResultError,
+  describeQuotaRequestError,
   formatCloseDeadline,
   getOpenPosition,
   getPositionCounts,
@@ -14,9 +16,11 @@ import {
   isPositionFull,
   isRecruitClosed,
   positionOccupied,
+  requestRecruitQuotaCode,
   salaryText,
   sharePosition,
   submitApplicationChecked,
+  submitQuotaRequestChecked,
   toggleFavoritePositionId,
   validateRecruitPhotoFile,
   type RecruitPosition,
@@ -45,6 +49,148 @@ function ShareIcon() {
 
 function paragraphs(text: string): string[] {
   return text.split(/\n+/).map(s => s.trim()).filter(Boolean);
+}
+
+const QUOTA_COUNT_OPTIONS = ['1', '2', '3', '4', '5'].map(n => ({
+  value: n,
+  label: `增加 ${n} 人`,
+}));
+
+/**
+ * 满员职位的扩招申请表单：先向 QQ 邮箱发验证码（与应聘提交共用
+ * recruit-verify），验过码才能提交；提交走服务端 recruit-quota，
+ * 后台审核通过后该职位名额加上。这里不做应聘、不占名额、不校验 QQ 头像
+ * （头像校验是应聘提交那条线的，扩招不碰它）。
+ */
+function QuotaRequestSection({ position }: { position: RecruitPosition }) {
+  const [qqEmail, setQqEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [count, setCount] = useState('1');
+  const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  async function onRequestCode() {
+    const trimmedEmail = qqEmail.trim();
+    if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
+    setFormError('');
+    setCodeBusy(true);
+    try {
+      await requestRecruitQuotaCode(trimmedEmail);
+      setCodeSent(true);
+      setCode('');
+      toast.success('验证码已发送至你的 QQ 邮箱，请留意查收。');
+    } catch (err) {
+      setFormError(describeQuotaRequestError(err instanceof Error ? err.message : ''));
+    } finally {
+      setCodeBusy(false);
+    }
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    const trimmedEmail = qqEmail.trim();
+    if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
+    if (!/^\d{6,8}$/.test(code.trim())) { setFormError('请输入邮件中的数字验证码。'); return; }
+    setFormError('');
+    setSubmitting(true);
+    try {
+      const result = await submitQuotaRequestChecked({
+        positionId: position.id,
+        requestedAdditional: Number(count),
+        reason: reason.trim(),
+        qqEmail: trimmedEmail,
+        code: code.trim(),
+      });
+      if (result.ok) {
+        setSubmitted(true);
+      } else {
+        setFormError(describeQuotaRequestError(result.reason ?? ''));
+      }
+    } catch (err) {
+      setFormError(describeQuotaRequestError(err instanceof Error ? err.message : ''));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (submitted) {
+    return (
+      <div className="rj-success" role="status" style={{ marginTop: 24 }}>
+        <h2>扩招申请已提交，待审核</h2>
+        <p>你的扩招申请已经收到，正在等待审核。审核通过后，「{position.title}」的名额会增加 {count} 人，可以回职位列表查看。</p>
+        <p><Link to="/jobs">回职位列表 →</Link></p>
+      </div>
+    );
+  }
+
+  return (
+    <form className="rj-form" onSubmit={onSubmit} style={{ marginTop: 24 }}>
+      <h2>申请增加名额</h2>
+      <p>这个职位已经招满了。如果你觉得这个职位应该多招几个人，可以申请增加名额；后台审核通过后，名额会加上。提交前需要验证你的 QQ 邮箱，防止别人冒用你的邮箱乱申请。</p>
+      {formError ? <div className="rj-error" role="alert">{formError}</div> : null}
+      <div className="rj-field">
+        <label htmlFor="rj-quota-email">QQ 邮箱 <span>*</span></label>
+        <input
+          id="rj-quota-email"
+          type="email"
+          value={qqEmail}
+          maxLength={254}
+          onChange={e => setQqEmail(e.target.value)}
+          placeholder="例如：123456@qq.com"
+          autoComplete="email"
+        />
+      </div>
+      <div className="rj-field">
+        <label htmlFor="rj-quota-code">邮箱验证码 <span>*</span></label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            id="rj-quota-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            maxLength={8}
+            onChange={e => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
+            placeholder="输入邮件中的数字验证码"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          <button type="button" className="rj-icon-btn" onClick={() => void onRequestCode()} disabled={codeBusy}>
+            {codeBusy ? '发送中…' : codeSent ? '重新发送' : '获取验证码'}
+          </button>
+        </div>
+        {codeSent ? <p className="rj-field-hint">验证码已发送至你的 QQ 邮箱，请留意查收。</p> : null}
+      </div>
+      <div className="rj-field">
+        <label>增加名额 <span>*</span></label>
+        <OptionSheet
+          title="选择增加人数"
+          value={count}
+          options={QUOTA_COUNT_OPTIONS}
+          onChange={setCount}
+          buttonText={`增加 ${count} 人`}
+          buttonClassName="rj-filter-btn"
+        />
+      </div>
+      <div className="rj-field">
+        <label htmlFor="rj-quota-reason">申请理由</label>
+        <textarea
+          id="rj-quota-reason"
+          value={reason}
+          maxLength={500}
+          onChange={e => setReason(e.target.value)}
+          placeholder="简单说说为什么这个职位需要多招人（可选，500 字以内）…"
+        />
+      </div>
+      <button className="rj-submit" type="submit" disabled={submitting}>
+        {submitting ? '正在提交…' : '提交扩招申请'}
+      </button>
+    </form>
+  );
 }
 
 export default function JobDetail() {
@@ -295,15 +441,21 @@ export default function JobDetail() {
               招聘已结束，不能再报名了。可以回职位列表看看其他职位，或者在“查询申请进度”里查看已提交申请的审核进度。
             </div>
           ) : isFilled && full ? (
-            <div className="rj-closed" role="status" style={{ marginTop: 24 }}>
-              该职位已有任职人员，不再接受申请。
-              <br />任职人员：{holders.join('、')}
-              <br /><Link to="/jobs">回职位列表看看其他职位</Link>
-            </div>
+            <>
+              <div className="rj-closed" role="status" style={{ marginTop: 24 }}>
+                该职位已有任职人员，不再接受应聘申请。
+                <br />任职人员：{holders.join('、')}
+                <br /><Link to="/jobs">回职位列表看看其他职位</Link>
+              </div>
+              <QuotaRequestSection position={position} />
+            </>
           ) : full ? (
-            <div className="rj-error" role="status" style={{ marginTop: 24 }}>
-              这个职位已经招满了，暂时不能再报名。可以回职位列表看看其他正在招聘的职位。
-            </div>
+            <>
+              <div className="rj-error" role="status" style={{ marginTop: 24 }}>
+                这个职位已经招满了，暂时不能再报名。可以回职位列表看看其他正在招聘的职位。
+              </div>
+              <QuotaRequestSection position={position} />
+            </>
           ) : (
             <form className="rj-form" onSubmit={onSubmit}>
               <h2>应聘这个职位</h2>

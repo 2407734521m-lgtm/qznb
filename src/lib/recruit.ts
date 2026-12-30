@@ -8,12 +8,14 @@ export {
   RECRUIT_PHOTO_TYPES,
   applicationTimelineSteps,
   departmentColor,
+  describeQuotaRequestError,
   formatCloseDeadline,
   formatDateTime,
   formatHolderNames,
   isFavoritePositionId,
   isPositionFull,
   isRecruitClosed,
+  isValidQuotaIncreaseCount,
   loadFavoritePositionIds,
   parseHolderNames,
   parseSalaryRange,
@@ -540,6 +542,119 @@ export function describePositionRequestReviewError(message: string): string {
   if (message.includes('already reviewed')) return '这条申请已经审核过了。';
   if (message.includes('request not found')) return '这条申请找不到了。';
   if (message.includes('position exists')) return '这个岗位已经在职位列表里了。';
+  if (message.includes('forbidden')) return '需要超级管理员权限。';
+  return '审核失败，请稍后重试。';
+}
+
+// ---------- 申请增加名额（扩招） ----------
+// 与「申请新增岗位」（recruit_position_requests）分开：扩招指向一个已存在的
+// 满员职位，通过后只给该职位加名额，不建新职位。提交走公开 Edge Function
+// recruit-quota，先调 recruit-verify 验邮箱验证码再落库；验证码那条线
+// （recruit_apply_challenges + recruit-verify）尚未合并落地前，
+// 请求验证码与提交都会被服务端拒绝，不留口子。
+
+export type QuotaRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface RecruitQuotaRequest {
+  id: number;
+  created_at: string;
+  position_id: number;
+  position_title: string;
+  department: string;
+  current_quota: number;
+  requested_additional: number;
+  reason: string;
+  qq_email: string;
+  status: QuotaRequestStatus;
+  admin_note: string;
+  reviewed_at: string | null;
+  quota_before: number | null;
+  quota_after: number | null;
+}
+
+export const QUOTA_REQUEST_STATUS_LABEL: Record<QuotaRequestStatus, string> = {
+  pending: '待审核',
+  approved: '已通过',
+  rejected: '未通过',
+};
+
+/** 申请扩招：向申请人的 QQ 邮箱发验证码（与应聘提交共用 recruit-verify）。 */
+export async function requestRecruitQuotaCode(qqEmail: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('recruit-verify', {
+    body: { action: 'request_code', qqEmail, purpose: 'quota_increase' },
+  });
+  if (error) throw new Error(error.message);
+  if (!data || data.ok !== true) throw new Error('验证码暂时无法发送，请稍后重试。');
+}
+
+export interface SubmitQuotaRequestInput {
+  positionId: number;
+  requestedAdditional: number;
+  reason: string;
+  qqEmail: string;
+  code: string;
+}
+
+export interface SubmitQuotaRequestResult {
+  ok: boolean;
+  id?: number;
+  reason?: string;
+}
+
+/** 提交扩招请求：走服务端 recruit-quota 函数，先验邮箱验证码再提交。 */
+export async function submitQuotaRequestChecked(input: SubmitQuotaRequestInput): Promise<SubmitQuotaRequestResult> {
+  const { data, error } = await supabase.functions.invoke('recruit-quota', {
+    body: {
+      positionId: input.positionId,
+      requestedAdditional: input.requestedAdditional,
+      reason: input.reason,
+      qqEmail: input.qqEmail,
+      code: input.code,
+    },
+  });
+  if (error) throw new Error(error.message);
+  return data as SubmitQuotaRequestResult;
+}
+
+/** 管理端：扩招请求列表（status 传 'all' 查全部）。 */
+export async function adminListQuotaRequests(status: string): Promise<RecruitQuotaRequest[]> {
+  const { data, error } = await db.rpc('admin_list_recruit_quota_requests', {
+    p_status: status === 'all' ? null : status,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as RecruitQuotaRequest[];
+}
+
+export interface ReviewQuotaRequestResult {
+  id: number;
+  position_id: number;
+  position_title: string;
+  status: QuotaRequestStatus;
+  quota_before: number | null;
+  quota_after: number | null;
+}
+
+/** 管理端：审核扩招请求。通过时服务端把该职位的名额加上请求的人数。 */
+export async function adminReviewQuotaRequest(
+  id: number,
+  status: 'approved' | 'rejected',
+  note: string,
+): Promise<ReviewQuotaRequestResult> {
+  const { data, error } = await db.rpc('admin_review_recruit_quota_request', {
+    p_id: id,
+    p_status: status,
+    p_note: note,
+  });
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  return row as ReviewQuotaRequestResult;
+}
+
+export function describeQuotaRequestReviewError(message: string): string {
+  if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
+  if (message.includes('already reviewed')) return '这条申请已经审核过了。';
+  if (message.includes('request not found')) return '这条申请找不到了。';
+  if (message.includes('position not found')) return '这个职位找不到了。';
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   return '审核失败，请稍后重试。';
 }

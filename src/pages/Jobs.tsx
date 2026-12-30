@@ -505,9 +505,9 @@ export default function Jobs() {
                         <ShareIcon />分享
                       </button>
                       {taken && full
-                        ? <span className="rj-cta--full">已满员</span>
+                        ? <Link className="rj-cta--full" to={`/jobs/${p.id}`}>已满员，可申请扩招 →</Link>
                         : <Link className={closed || full ? 'rj-cta--full' : 'rj-cta'} to={`/jobs/${p.id}`}>
-                          {closed ? '招聘已结束' : full ? '已招满' : '查看并应聘 →'}
+                          {closed ? '招聘已结束' : full ? '已招满，可申请扩招 →' : '查看并应聘 →'}
                         </Link>}
                     </span>
                   </div>

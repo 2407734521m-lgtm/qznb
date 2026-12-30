@@ -83,7 +83,7 @@ function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRe
 
       {post.image_url && (
         imageUrl
-          ? <PostMedia url={imageUrl} fallbackUrl={imageFallbackUrl} className="guest-post-image" />
+          ? <PostMedia url={imageUrl} fallbackUrl={imageFallbackUrl} className="guest-post-image" autoPlayVideo={false} />
           : imageSignFailed
             ? <div className="guest-post-state" role="alert"><button type="button" className="guest-retry-button" onClick={onRetryImageSign}>图片加载失败，点击重试</button></div>
             : <div className="fx-skel-wrap" role="status" aria-label="图片加载中"><div className="fx-skel" style={{ width: '100%', height: 180 }} /></div>
@@ -97,6 +97,8 @@ function GuestPostCard({ post, imageUrl, imageFallbackUrl, imageSignFailed, onRe
           <span className="guest-post-login-cta__label">登录后点赞</span>
         </button>
         <button type="button" onClick={onLoginRequired}>评论 <span>{Number(post.comment_count) || 0}</span></button>
+        {/* P3-3：游客举报入口，点后走登录引导再举报（不新造举报后端）。 */}
+        <button type="button" onClick={onLoginRequired}>举报</button>
       </div>
     </motion.article>
   );
@@ -136,7 +138,7 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
         });
         if (!alive) return;
         if (rpcError) {
-          setError('公开动态暂时无法加载，请稍后重试。');
+          setError('加载失败，请稍后重试。');
           setPosts([]);
           return;
         }
@@ -144,7 +146,7 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
         setPosts(rows);
         setHasMore(rows.length === PAGE_SIZE);
       } catch {
-        if (alive) setError('公开动态暂时无法加载，请稍后重试。');
+        if (alive) setError('加载失败，请稍后重试。');
       } finally {
         if (alive) setLoading(false);
       }
@@ -217,7 +219,7 @@ export default function GuestPosts({ section, onLoginRequired }: Props) {
           <span className="guest-eyebrow">PUBLIC COMMUNITY</span>
           <h1>{title}</h1>
           <p>
-            可以自由浏览，点赞、评论和发布需要登录。
+            可以自由浏览。登录后点赞、评论与发布。
           </p>
         </header>
       )}

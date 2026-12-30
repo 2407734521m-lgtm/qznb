@@ -1,6 +1,7 @@
 import { errorMessage, loginErrorMessage } from '../lib/errorMessage';
 import { resolveBrandTitle } from '../lib/brand';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useScrollLock } from '../lib/useScrollLock';
 import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
@@ -39,11 +40,14 @@ function readLoginBackground() {
   }
 }
 
-// 按钮里的加载小圈圈（等待动画）
+// 按钮里的加载小圈圈（等待动画）；减弱动效时只显示静态圆环，不转。
 function Spin() {
+  const reduce = useReducedMotion();
+  const style = { display: 'inline-block', width: 13, height: 13, marginRight: 8, borderRadius: '50%', border: '2px solid rgba(255,255,255,.35)', borderTopColor: '#fff', verticalAlign: -2 } as const;
+  if (reduce) return <span aria-hidden style={style} />;
   return (
     <motion.span aria-hidden
-      style={{ display: 'inline-block', width: 13, height: 13, marginRight: 8, borderRadius: '50%', border: '2px solid rgba(255,255,255,.35)', borderTopColor: '#fff', verticalAlign: -2 }}
+      style={style}
       animate={{ rotate: 360 }}
       transition={{ repeat: Infinity, duration: 0.7, ease: 'linear' }} />
   );
@@ -545,7 +549,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
               <button type="button" className="starfind-forgot" onClick={() => { setMode('forgot'); setErr(''); setForgotSent(false); }}>忘记密码？</button>
             </div>
             {trustedLoginAvailable && (
-              <button type="button" disabled={busy} onClick={forgetDevice}>取消本浏览器的设备信任</button>
+              <button type="button" className="ghost" style={{ minHeight: 44, width: '100%' }} disabled={busy} onClick={forgetDevice}>取消本浏览器的设备信任</button>
             )}
             {usernameThrottled && <div role="status" className="priv-note">
               用户名登录暂受限。可尝试注册邮箱和密码；若已启用并信任私人设备，该设备有独立额度。
@@ -749,7 +753,8 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           </div>
         </motion.div>
       </div>
-      {showPrivacyPolicy && <div role="dialog" aria-modal="true" aria-labelledby="privacy-policy-title" onClick={() => setShowPrivacyPolicy(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, backdropFilter: 'blur(8px)', overscrollBehavior: 'contain' }}>
+      {/* P3-10：隐私弹窗走 portal 到 body，底部留 safe-area；maxHeight 已在 panel 上。 */}
+      {showPrivacyPolicy && createPortal(<div role="dialog" aria-modal="true" aria-labelledby="privacy-policy-title" onClick={() => setShowPrivacyPolicy(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, paddingBottom: 'max(16px, env(safe-area-inset-bottom))', backdropFilter: 'blur(8px)', overscrollBehavior: 'contain' }}>
         <section onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 620, maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', padding: 22, borderRadius: 18, color: '#f4f6ff', background: 'linear-gradient(160deg,#171d35,#0b1020)', border: '1px solid rgba(255,255,255,.16)', boxShadow: '0 24px 70px #000b' }}>
           <h2 id="privacy-policy-title" style={{ margin: '0 0 8px', fontSize: 22 }}>隐私政策与用户协议</h2>
           <p className="priv-note">版本：{PRIVACY_POLICY_VERSION} · 请认真阅读后再决定是否同意</p>
@@ -773,7 +778,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           <p style={{ marginTop: 14, fontSize: 12, opacity: .75 }}>提示：此文本是网站说明草案，不构成法律意见；上线前应由负责网站的成年人核对实际数据流、权限及适用规则。</p>
           <button className="pri" onClick={() => setShowPrivacyPolicy(false)} style={{ width: '100%', marginTop: 12 }}>返回注册</button>
         </section>
-      </div>}
+      </div>, document.body)}
       <VisitCounter fixed />
       {fbOpen && <FeedbackModal kind="login" onClose={() => setFbOpen(false)} />}
     </>

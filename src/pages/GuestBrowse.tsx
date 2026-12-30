@@ -1,9 +1,10 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { DEFAULT_BANNER_TEXT, resolveBrandTitle, resolveBrandSubtitle } from '../lib/brand';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import GlassButton from '../components/glass/GlassButton';
 import { GlassButton as LiquidGlassButton } from '../components/liquid-glass';
 import BrandMark from '../components/BrandMark';
+import { createPortal } from 'react-dom';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './Login';
 import GuestLoveWall from './GuestLoveWall';
@@ -75,7 +76,7 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
                行内写死全站卡片口径，样式表里的 20px / 移动端 16px 仍为准（同值，不冲突）。 */
             style={{ borderRadius: 'var(--kb-radius, 20px)' }}
           >
-            <img src={bannerUrl} alt="" />
+            <img src={bannerUrl} alt="" fetchPriority="high" decoding="async" />
           </figure>
         ) : null}
       </section>
@@ -120,7 +121,7 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
 
           <div className="guest-aside-note">
             <span className="guest-note-dot" />
-            游客可以浏览公开内容；点赞、评论与发布需要登录。
+            游客可以浏览公开内容。登录后点赞、评论与发布。
           </div>
         </aside>
       </div>
@@ -128,7 +129,7 @@ function GuestHome({ siteConfig, onLoginRequired, showLoveWall, showAnnouncement
       <section className="guest-cruip-cta" aria-label="加入社区">
         <span className="guest-eyebrow">JOIN {title.toUpperCase()}</span>
         <h2>准备好加入了吗？</h2>
-        <p>登录后可以点赞、评论、发布内容，认识更多同学。</p>
+        <p>登录后点赞、评论与发布，认识更多同学。</p>
         <div className="guest-cruip-hero-actions">
           <button type="button" className="guest-button guest-button-primary" onClick={onLoginRequired}>登录 / 注册</button>
           <NavLink to="/feed" className="guest-button guest-button-secondary">继续浏览动态</NavLink>
@@ -170,6 +171,8 @@ function GuestBoard({ siteConfig }: { siteConfig: any }) {
           </article>
         )) : <p className="guest-cruip-board-empty">暂时没有公开公告。</p>}
       </section>
+      {/* P3-5：服务端上限 8 条不动（放宽须产品定数字），只在底下注明口径。 */}
+      <p style={{ marginTop: 12, textAlign: 'center', color: '#a0a7af', fontSize: 11 }}>仅展示最近 8 条公告</p>
     </main>
   );
 }
@@ -213,12 +216,31 @@ function GuestLoginPrompt({ title, message, loginEnabled, onLoginRequired }: {
     <main className="guest-login-prompt">
       <span className="guest-eyebrow">MEMBERS ONLY</span>
       <h1>{title}</h1>
-      <p>{message ?? '这一页需要登录后查看。登录后可以点赞、评论、发布，解锁完整功能。'}</p>
+      <p>{message ?? '这一页需要登录后查看。登录后点赞、评论与发布，解锁完整功能。'}</p>
       <div className="guest-cruip-hero-actions">
         {loginEnabled && <button type="button" className="guest-button guest-button-primary" onClick={onLoginRequired}>登录 / 注册</button>}
         <NavLink to="/home" className="guest-button guest-button-secondary">回首页看看</NavLink>
       </div>
     </main>
+  );
+}
+
+// P3-16：离线横条——监听 online/offline 事件（与 guestPresence 的唤醒逻辑
+// 同款信号源），离线时提示内容可能不是最新，恢复后消失。
+function OfflineBanner() {
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+  if (!offline) return null;
+  return (
+    <div role="status" style={{ padding: '8px 14px', background: '#fff7e6', borderBottom: '1px solid #f0dfba', color: '#8a6d1b', fontSize: 12, textAlign: 'center' }}>
+      当前已离线，内容可能不是最新
+    </div>
   );
 }
 
@@ -239,6 +261,7 @@ export default function GuestBrowse({
 
   return (
     <div className="guest-shell fx4-dither-host kb1 kb1-guest">
+      <OfflineBanner />
       {/* fx4 批次4（303）：背景抖动渐变幕——点阵抖动色晕缓缓流动，pointer-events none；
           游客页内容与导航零改动 */}
       <DitherVeil />
@@ -301,7 +324,8 @@ export default function GuestBrowse({
       </div>
       <VisitCounter />
 
-      {!loginEnabled && loginOpen && (
+      {/* P3-10：登录浮层走 portal 到 body，不再依赖“祖先无 transform”才安全。 */}
+      {!loginEnabled && loginOpen && createPortal((
         <div role="dialog" aria-modal="true" onClick={onCloseLogin} style={{
           position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center',
           justifyContent: 'center', padding: 20, background: 'rgba(20,28,40,.42)', backdropFilter: 'blur(10px)',
@@ -313,9 +337,9 @@ export default function GuestBrowse({
             <GlassButton type="button" variant="warm" onClick={onCloseLogin}>知道了</GlassButton>
           </section>
         </div>
-      )}
+      ), document.body)}
 
-      {loginOpen && loginEnabled && (
+      {loginOpen && loginEnabled && createPortal((
         <div role="dialog" aria-modal="true" aria-label="登录或注册" onClick={onCloseLogin} style={{
           position: 'fixed', inset: 0, zIndex: 1100, overflowY: 'auto', overscrollBehavior: 'contain',
           background: 'rgba(20,28,40,.72)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
@@ -329,7 +353,7 @@ export default function GuestBrowse({
             <Login siteTitle={siteConfig?.site_title} siteSubtitle={siteConfig?.site_subtitle} />
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }

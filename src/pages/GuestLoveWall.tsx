@@ -86,7 +86,7 @@ function GuestLoveCard({ post, index, attachments, anonymousMediaHidden, onLogin
           <div style={{ display: 'grid', gridTemplateColumns: attachments.filter(item => item.kind === 'image').length === 1 ? '1fr' : 'repeat(3,minmax(0,1fr))', gap: 6, margin: '4px 0 10px' }}>
             {attachments.map(item => item.url ? item.kind === 'image' ? (
               <a key={item.id} href={item.url} target="_blank" rel="noreferrer">
-                <img src={item.url} alt="表白墙附件" loading="lazy" style={{ display: 'block', width: '100%', maxHeight: 340, objectFit: 'cover', borderRadius: 12 }} />
+                <img src={item.url} alt="表白墙附件" loading="lazy" decoding="async" style={{ display: 'block', width: '100%', maxHeight: 340, objectFit: 'cover', borderRadius: 12 }} />
               </a>
             ) : (
               <video key={item.id} src={item.url} controls playsInline preload="metadata" style={{ gridColumn: '1 / -1', width: '100%', maxHeight: 340, borderRadius: 12, background: '#000' }} />
@@ -103,6 +103,8 @@ function GuestLoveCard({ post, index, attachments, anonymousMediaHidden, onLogin
           {/* P2-13：点赞/评论触控高度提到 36px（字号 12.5px 不动），横向留出内边距。 */}
           <button type="button" onClick={onLoginRequired} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 36, border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, padding: '0 10px' }}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: 13, height: 13, verticalAlign: -2, marginRight: 3 }}><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>点赞</button>
           <button type="button" onClick={onLoginRequired} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 36, border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, padding: '0 10px' }}>评论（{Number(post.comment_count) || 0}）</button>
+          {/* P3-3：游客举报入口，点后走登录引导再举报（不新造举报后端）。 */}
+          <button type="button" onClick={onLoginRequired} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 36, border: 0, background: 'transparent', color: '#5a6472', fontSize: 12.5, padding: '0 10px' }}>举报</button>
         </div>
       </article>
     </MaskReveal>
@@ -163,8 +165,11 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
     setMedia(current => {
       const next = { ...current };
       Object.entries(grouped).forEach(([postId, items]) => {
-        const seen = new Set((next[postId] || []).map(item => item.id));
-        next[postId] = [...(next[postId] || []), ...items.filter(item => !seen.has(item.id))];
+        // P2-5：按 id 合并，已有附件只刷新签名 URL（位置不动），新附件追加——
+        // 57 分钟重签后图片地址能真正更新，而不是被去重挡掉。
+        const byId = new Map((next[postId] || []).map(item => [item.id, item]));
+        items.forEach(item => { byId.set(item.id, { ...(byId.get(item.id) ?? {}), ...item }); });
+        next[postId] = [...byId.values()];
       });
       return next;
     });
@@ -191,7 +196,7 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
         setHasMore(rows.length === PAGE_SIZE);
         await loadMediaForIds(rows.map(post => post.id));
       } catch {
-        if (alive) setError('公开内容暂时无法加载，请稍后刷新重试。');
+        if (alive) setError('加载失败，请稍后重试。');
       } finally {
         if (alive) setLoading(false);
       }
@@ -199,6 +204,14 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
     void load();
     return () => { alive = false; };
   }, [reloadKey, loadMediaForIds]);
+
+  // P2-5：签名有效期 3600 秒；帖子加载完 57 分钟后把附件重签一次，
+  // 长会话里表白图片不悄悄失效（与批量钩子同款定时）。
+  useEffect(() => {
+    if (loading || posts.length === 0) return undefined;
+    const timer = window.setTimeout(() => { void loadMediaForIds(posts.map(post => post.id)); }, 57 * 60_000);
+    return () => window.clearTimeout(timer);
+  }, [loading, posts, loadMediaForIds]);
 
   async function loadMore() {
     if (loadingMore || !hasMore) return;
@@ -245,7 +258,7 @@ export default function GuestLoveWall({ onLoginRequired }: { onLoginRequired: ()
           <span className="guest-eyebrow">PUBLIC · LITTLE FEELINGS</span>
           <h1>表白墙</h1>
           <p>
-            这里展示已经审核公开的心意。游客可以浏览，互动需要正式账号。
+            这里展示已经审核公开的心意。登录后点赞、评论与发布。
           </p>
         </header>
       </div>

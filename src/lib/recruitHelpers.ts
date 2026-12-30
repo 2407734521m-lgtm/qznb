@@ -212,3 +212,18 @@ export function positionRemaining(quota: number, approvedCount: number, holderNa
 export function isPositionFull(quota: number, approvedCount: number, holderNames: string[] | null | undefined): boolean {
   return positionOccupied(approvedCount, holderNames) >= quota;
 }
+
+// ---------- 入职照片 ----------
+
+/** 入职照片与站内头像同一口径（MyProfile pickAvatar）：JPG/PNG/WebP，2MB 以内。 */
+export const RECRUIT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+export const RECRUIT_PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** 前端校验一张入职照片：类型或大小不对返回中文原因，通过返回 null。
+ *  服务端 recruit-apply 会按魔数再验一次，这里只做即时提示。 */
+export function validateRecruitPhotoFile(file: { type: string; size: number }): string | null {
+  if (!RECRUIT_PHOTO_TYPES.includes(file.type)) return '仅支持 JPG / PNG / WebP 格式的照片';
+  if (file.size === 0) return '照片是空的，请重新选择';
+  if (file.size > RECRUIT_PHOTO_MAX_BYTES) return '照片不能超过 2MB，请换一张小一点的';
+  return null;
+}

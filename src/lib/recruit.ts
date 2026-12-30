@@ -4,6 +4,8 @@ import { PERMISSION_ERROR_MESSAGE, isPermissionErrorMessage } from './errorMessa
 // 纯函数（日期、收藏、时间线、部门配色）放在 recruitHelpers 里，不依赖 supabase，
 // 这样 node 单测环境也能跑；这里 re-export，页面照旧从本文件引用。
 export {
+  RECRUIT_PHOTO_MAX_BYTES,
+  RECRUIT_PHOTO_TYPES,
   applicationTimelineSteps,
   departmentColor,
   formatCloseDeadline,
@@ -18,6 +20,7 @@ export {
   positionOccupied,
   positionRemaining,
   toggleFavoritePositionId,
+  validateRecruitPhotoFile,
 } from './recruitHelpers';
 export type { ParsedSalaryRange, TimelineApplicationInput, TimelineStep } from './recruitHelpers';
 
@@ -65,6 +68,8 @@ export interface RecruitApplication {
   email_status: string;
   interview_at: string | null;
   interview_note: string;
+  /** 入职照片在 avatars 桶里的路径（recruit/<uuid>/…），没传为空字符串。 */
+  photo_path: string;
 }
 
 export interface RecruitMyApplication {
@@ -77,6 +82,8 @@ export interface RecruitMyApplication {
   admin_note: string;
   interview_at: string | null;
   interview_note: string;
+  /** 入职照片在 avatars 桶里的路径，没传为空字符串。 */
+  photo_path: string;
 }
 
 export interface RecruitStats {
@@ -160,6 +167,10 @@ export interface SubmitApplicationInput {
   phone: string;
   intro: string;
   experience: string;
+  /** 入职照片（可选，已按头像流程压好图）；有它时走 multipart 提交。 */
+  photo?: File | null;
+  /** 入职照片的 128 小图（makeThumbFile 生成），与原图一起发给服务端。 */
+  photoThumb?: File | null;
 }
 
 export interface SubmitApplicationResult {
@@ -168,23 +179,39 @@ export interface SubmitApplicationResult {
   reason?: string;
   avatarCheck?: 'ok' | 'missing' | 'unavailable';
   confirmationEmailSent?: boolean;
+  /** 服务端存好的入职照片路径，没传照片时为空字符串。 */
+  photoPath?: string;
 }
 
 /**
  * 提交申请：走服务端 recruit-apply 函数，先校验 QQ 有没有头像。
  * 没头像直接拒绝并返回原因；名额与重复投递校验仍在 submit_recruit_application RPC 里。
+ * 带照片时走 multipart：原图 + 128 小图一起发，服务端按魔数再验一次类型与大小，
+ * 存入 avatars 桶 recruit/<uuid>/…；审核通过后按 QQ 邮箱找站内账号、没头像时设为头像。
  */
 export async function submitApplicationChecked(input: SubmitApplicationInput): Promise<SubmitApplicationResult> {
-  const { data, error } = await supabase.functions.invoke('recruit-apply', {
-    body: {
-      positionId: input.positionId,
-      name: input.name,
-      qqEmail: input.qqEmail,
-      phone: input.phone,
-      intro: input.intro,
-      experience: input.experience,
-    },
-  });
+  const body: Record<string, unknown> | FormData = input.photo
+    ? (() => {
+        const form = new FormData();
+        form.append('positionId', String(input.positionId));
+        form.append('name', input.name);
+        form.append('qqEmail', input.qqEmail);
+        form.append('phone', input.phone);
+        form.append('intro', input.intro);
+        form.append('experience', input.experience);
+        form.append('photo', input.photo as File);
+        if (input.photoThumb) form.append('photoThumb', input.photoThumb);
+        return form;
+      })()
+    : {
+        positionId: input.positionId,
+        name: input.name,
+        qqEmail: input.qqEmail,
+        phone: input.phone,
+        intro: input.intro,
+        experience: input.experience,
+      };
+  const { data, error } = await supabase.functions.invoke('recruit-apply', { body });
   if (error) throw new Error(error.message);
   return data as SubmitApplicationResult;
 }

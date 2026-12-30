@@ -30,6 +30,8 @@ jobs:
           deno check supabase/functions/admin-bulk-email/index.ts
           deno check supabase/functions/recruit-notify/index.ts
           deno check supabase/functions/recruit-apply/index.ts
+          deno check supabase/functions/recruit-verify/index.ts
+          deno check supabase/functions/recruit-position-request/index.ts
           deno check supabase/functions/recruit-progress/index.ts
           deno check supabase/functions/maintenance-notify/index.ts
           deno check supabase/functions/report-scheduler/index.ts

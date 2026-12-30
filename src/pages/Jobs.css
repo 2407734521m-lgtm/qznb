@@ -199,6 +199,37 @@
 .rj-field textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
 .rj-field input:focus, .rj-field textarea:focus { outline: 2px solid #4776b8; outline-offset: 1px; border-color: #4776b8; }
 .rj-field-hint { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: #737b86; }
+/* 邮箱验证码 6 格：Telegram 码屏同款（见 styles-form-ux.css 的 .login-card .code-input），
+   招聘页不在 .login-card 里，这里按同样尺寸在 .rj-form 下复一份。 */
+.rj-form .code-input {
+  display: flex;
+  gap: 10px;
+  margin: 2px 0 10px;
+}
+.rj-form .code-input input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 64px;
+  margin: 0;
+  padding: 8px 0;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 700;
+  background: #f6f7f8;
+  color: #20242c;
+  border: 1.5px solid #dfe3e8;
+  border-radius: 14px;
+  caret-color: #4776b8;
+}
+.rj-form .code-input input:focus {
+  border-color: #4776b8;
+  box-shadow: 0 0 0 3px rgba(71, 118, 184, .18);
+}
+@media (max-width: 380px) {
+  .rj-form .code-input { gap: 8px; }
+  .rj-form .code-input input { height: 58px; font-size: 26px; }
+}
 .rj-field-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
 .rj-photo-pick { display: inline-block; padding: 8px 16px; border: 1px solid #d5dae0; border-radius: 8px; background: #fff; color: #2f353d; font-size: 14px; font-weight: 600; cursor: pointer; }
 .rj-photo-pick:hover { border-color: #4776b8; color: #4776b8; }

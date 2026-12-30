@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useReducedMotion } from 'framer-motion';
 import OptionSheet from '../components/OptionSheet';
+import CodeInput from '../components/CodeInput';
 import ScrollReveal from '../components/fx/ScrollReveal';
 import SplitText from '../components/fx/SplitText';
 import { SpotlightLayer, useSpotlight } from '../components/fx/Spotlight';
@@ -20,6 +21,7 @@ import {
   loadFavoritePositionIds,
   parseSalaryRange,
   positionOccupied,
+  requestRecruitVerifyCode,
   salaryText,
   sharePosition,
   submitPositionRequest,
@@ -135,12 +137,53 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  // 邮箱验证码（6 位，Telegram 码屏同款 6 格 + 重发倒计时）：先发码再提交，
+  // 服务端验码通过才写申请行，前端只做输入与倒计时展示。
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const [sendingCode, setSendingCode] = useState(false);
+
+  // 重发倒计时：Login.tsx 同款写法，每秒减 1，到 0 才能重发。
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn(v => v - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  async function onSendCode() {
+    const trimmedEmail = qqEmail.trim();
+    if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
+    if (sendingCode || resendIn > 0) return;
+    setFormError('');
+    setSendingCode(true);
+    try {
+      await requestRecruitVerifyCode(trimmedEmail, 'position_request');
+      setCodeSent(true);
+      setCode('');
+      setResendIn(60);
+    } catch {
+      setFormError('验证码暂时无法发送，请稍后重试。');
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
+  function onEmailChange(value: string) {
+    setQqEmail(value);
+    // 邮箱改了，之前那封码就作废了：收回码框，让用户按新邮箱重发。
+    if (codeSent) {
+      setCodeSent(false);
+      setCode('');
+      setResendIn(0);
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -153,6 +196,8 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
     if (parsed === null) { setFormError('薪资范围格式不对，例如 6000–9000。'); return; }
     const dept = department.trim();
     if (dept.length > 20) { setFormError('部门名称不对（20 字以内）。'); return; }
+    if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
+    if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
     setFormError('');
     setSubmitting(true);
     try {
@@ -163,6 +208,7 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
         salaryMax: parsed.max,
         description: description.trim(),
         qqEmail: trimmedEmail,
+        code,
       });
       setSubmitted(true);
     } catch (err) {
@@ -208,8 +254,24 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
               </div>
               <div className="rj-field">
                 <label htmlFor="rj-req-email">QQ 邮箱 <span>*</span></label>
-                <input id="rj-req-email" type="email" value={qqEmail} maxLength={254} onChange={e => setQqEmail(e.target.value)} placeholder="例如：123456@qq.com" autoComplete="email" />
+                <input id="rj-req-email" type="email" value={qqEmail} maxLength={254} onChange={e => onEmailChange(e.target.value)} placeholder="例如：123456@qq.com" autoComplete="email" />
                 <p className="rj-field-hint">审核通过后，这个岗位会直接出现在列表里；有问题时管理员会通过这个邮箱联系你。</p>
+              </div>
+              <div className="rj-field">
+                <label htmlFor="rj-req-code">邮箱验证码 <span>*</span></label>
+                {!codeSent ? (
+                  <button type="button" className="rj-icon-btn" onClick={() => void onSendCode()} disabled={sendingCode || resendIn > 0}>
+                    {sendingCode ? '正在发送…' : '获取验证码'}
+                  </button>
+                ) : (
+                  <>
+                    <CodeInput value={code} onChange={setCode} length={6} />
+                    <p className="rj-field-hint">验证码已发送到 {qqEmail.trim()}，10 分钟内有效，最多可尝试 5 次。</p>
+                    <button type="button" className="tg-code-resend" disabled={sendingCode || resendIn > 0} onClick={() => void onSendCode()}>
+                      {resendIn > 0 ? `重新发送验证码（${resendIn}s）` : '重新发送验证码'}
+                    </button>
+                  </>
+                )}
               </div>
               <button className="rj-submit" type="submit" disabled={submitting}>
                 {submitting ? '正在提交…' : '提交申请'}

@@ -15,6 +15,11 @@ import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, readCachedTokens } from './lib/wallpaperTheme';
 import { initColorScheme } from './lib/colorScheme';
 import { applyFontSize, readFontSize } from './lib/fontSize';
+import { initPerfMonitor } from './lib/perfMonitor';
+
+// 前端监控（RUM + 报错上报，免费/开源，见 src/lib/perfMonitor.ts）：
+// 只采指标数值与脱敏路由/报错，不采隐私数据；上报失败不影响页面。
+try { initPerfMonitor(); } catch { /* ignore */ }
 /* Global foundation and legacy compatibility sheets. Keep their order stable. */
 /* mobile-polish was previously linked from index.html ahead of the bundle CSS;
    it is now the first import so it stays ahead in the single inlined bundle. */

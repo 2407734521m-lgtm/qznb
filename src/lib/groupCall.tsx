@@ -4,10 +4,7 @@ import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from './supabase';
 import { useAuth } from '../auth';
-import { useCall } from './call';
-import { useIslandActions } from './island';
-import { CallElapsedTime } from '../components/QianzhiCallIslandActivity';
-import { createGroupCallIslandActivity } from '../components/QianzhiGroupCallIslandActivity';
+import { CallElapsedTime, useCall } from './call';
 import '../styles-group-call.css';
 
 type GroupCallPhase = 'idle' | 'connecting' | 'connected' | 'reconnecting';
@@ -144,7 +141,6 @@ function shortInitial(name: string) {
 export function GroupCallProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const oneToOneCall = useCall();
-  const islandApi = useIslandActions();
   const reduceMotion = Boolean(useReducedMotion());
   const myId = session?.user?.id ?? null;
 
@@ -153,7 +149,6 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   const [groupName, setGroupName] = useState('群聊');
   const [participants, setParticipants] = useState<GroupCallParticipant[]>([]);
   const [muted, setMuted] = useState(false);
-  const [minimized, setMinimized] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [watchedConversationId, setWatchedConversationId] = useState<number | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
@@ -209,7 +204,6 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     setParticipants([]);
     setMuted(false);
     mutedRef.current = false;
-    setMinimized(false);
     setStartedAt(null);
     setActiveConversationId(null);
     setActiveParticipantCount(0);
@@ -279,15 +273,13 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (phaseRef.current !== 'idle') {
-      if (conversationIdRef.current === nextConversationId) setMinimized(false);
-      else toast.error('当前已有一场群语音，请先结束后再加入其他群');
+      if (conversationIdRef.current !== nextConversationId) toast.error('当前已有一场群语音，请先结束后再加入其他群');
       return;
     }
 
     conversationIdRef.current = nextConversationId;
     setConversationId(nextConversationId);
     setGroupName(nextGroupName || '群聊');
-    setMinimized(false);
     setMuted(false);
     mutedRef.current = false;
     setStartedAt(null);
@@ -440,33 +432,15 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     toast.info('已退出群语音');
   }, [releaseRoom]);
 
-  const restore = useCallback(() => setMinimized(false), []);
-  const minimize = useCallback(() => setMinimized(true), []);
 
   useEffect(() => () => {
     releaseRoom(undefined, true);
-    islandApi.end('qz-group-call-session');
-  }, [islandApi, releaseRoom]);
+  }, [releaseRoom]);
 
   useEffect(() => {
     if (!myId && phaseRef.current !== 'idle') releaseRoom(undefined, true);
   }, [myId, releaseRoom]);
 
-  useEffect(() => {
-    if (phase === 'idle') {
-      islandApi.end('qz-group-call-session');
-      return;
-    }
-    islandApi.start(createGroupCallIslandActivity({
-      groupName,
-      participantCount: participants.length || (phase === 'connecting' ? 1 : 0),
-      startedAt,
-      muted,
-      onRestore: restore,
-      onToggleMute: () => { void toggleMute(); },
-      onHangUp: hangUp,
-    }));
-  }, [phase, groupName, participants.length, startedAt, muted, islandApi, restore, toggleMute, hangUp]);
 
   const contextValue = useMemo(() => ({
     busy: phase !== 'idle',
@@ -490,7 +464,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       {children}
       <div ref={audioHostRef} className="qz-group-audio-host" aria-hidden="true" />
       <AnimatePresence>
-        {phase !== 'idle' && !minimized && (
+        {phase !== 'idle' && (
           <motion.div
             className="qz-group-call-overlay"
             role="dialog"
@@ -514,9 +488,6 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
                   <h1>{groupName}</h1>
                   <p>{statusLabel}{startedAt !== null ? <> · <CallElapsedTime startedAt={startedAt} /></> : ''}</p>
                 </div>
-                <button type="button" className="qz-group-call-minimize" onClick={minimize} aria-label="最小化到灵动岛" title="最小化到灵动岛">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
-                </button>
               </header>
 
               <main className="qz-group-call-main">

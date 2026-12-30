@@ -107,9 +107,7 @@ export function useUserPreferences(uid: string | null | undefined) {
           ...remote,
           notifications: { ...DEFAULT_USER_PREFERENCES.notifications, ...localPreferences.notifications, ...(remote.notifications || {}) },
           chat: { ...localPreferences.chat, ...(remote.chat || {}) },
-          quietHours: { ...localPreferences.quietHours, ...(remote.quietHours || {}) },
-          island: { ...localPreferences.island, ...(remote.island || {}) },
-        }));
+          quietHours: { ...localPreferences.quietHours, ...(remote.quietHours || {}) },        }));
         setSyncState('saved');
       } else {
         const { error: insertError } = await (supabase as any).from('profile_notification_preferences').upsert({ profile_id: uid, preferences: localPreferences }, { onConflict: 'profile_id' });

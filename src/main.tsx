@@ -6,7 +6,6 @@ import { HashRouter, useLocation } from 'react-router-dom';
 const App = lazyWithRetry(() => import('./App'));
 const IntroAnimation = lazyWithRetry(() => import('./components/IntroAnimation'));
 import { AuthProvider, useAuth } from './auth';
-import QianzhiIslandProvider from './components/QianzhiIslandProvider';
 import { DialogHost } from './lib/dialog';
 import FxToaster from './components/fx3/FxToaster';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -60,7 +59,7 @@ import './styles-konsta-batch1.css';
 import './styles-konsta-batch2.css';
 /* Konsta 第 3 批：功能件（工具栏/cmdk 搜索/vaul 抽屉/PhotoSwipe 说明）。 */
 import './styles-konsta-batch3.css';
-/* 字体大小缩放层：zoom 内容区，Dock/灵动岛/私聊页不在作用域内。 */
+/* 字体大小缩放层：zoom 内容区，Dock/私聊页不在作用域内。 */
 import './styles-font-scale.css';
 /* 编辑资料页 Konsta 规格层（.me-edit-page 作用域）。 */
 import './styles-konsta-edit.css';
@@ -131,7 +130,7 @@ createRoot(document.getElementById('root')!).render(
   <React.StrictMode><HashRouter><AuthProvider>
     <RouteErrorBoundary>
       <Suspense fallback={<RouteLoading />}>
-        <QianzhiIslandProvider><App /></QianzhiIslandProvider>
+        <App />
       </Suspense>
       <SiteIntro />
       <TestSwitchFab />

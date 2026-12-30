@@ -230,24 +230,6 @@ html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav button {
   box-shadow: var(--k-seg-shadow);
   font-weight: 600;
 }
-.qz-settings-page .qz-island-perf-options {
-  display: flex;
-  gap: 0 !important;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--k-fill);
-}
-.qz-settings-page .qz-island-perf-options button {
-  border: 0 !important;
-  border-radius: 8px !important;
-  background: transparent !important;
-  color: var(--k-ink) !important;
-  min-height: 32px;
-}
-.qz-settings-page .qz-island-perf-options button.is-selected {
-  background: var(--k-seg-active) !important;
-  box-shadow: var(--k-seg-shadow);
-}
 
 /* 普通选择按钮 / 历史标签 / 应用按钮改冷调 */
 .qz-settings-page .qz-settings-choice button {
@@ -283,22 +265,6 @@ html[data-color-scheme="dark"] body:has(.qz-settings-page) .topnav button {
 .qz-settings-page .qz-app-current {
   background: color-mix(in srgb, var(--k-green) 16%, transparent) !important;
   color: var(--k-green) !important;
-}
-.qz-settings-page .qz-island-settings-stage {
-  border-radius: 16px !important;
-  background: var(--k-card-soft) !important;
-  box-shadow: inset 0 0 0 0.5px var(--k-line);
-}
-.qz-settings-page .qz-island-range { border-bottom: 0.5px solid var(--k-line) !important; }
-.qz-settings-page .qz-island-range > span { color: var(--k-ink) !important; }
-.qz-settings-page .qz-island-range b { color: var(--k-accent) !important; }
-.qz-settings-page .qz-island-perf-row { border-bottom: 0.5px solid var(--k-line) !important; color: var(--k-ink) !important; }
-.qz-settings-page .qz-island-settings-actions button {
-  border: 0 !important;
-  background: var(--k-fill) !important;
-  color: var(--k-accent) !important;
-  min-height: 40px;
-  font-weight: 600;
 }
 .qz-settings-page .qz-settings-time-input,
 .qz-settings-page .qz-sub-time-row > button {

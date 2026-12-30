@@ -168,13 +168,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## Dinggao — 液态玻璃悬浮 Dock / 灵动岛液态融合（D1）
+## Dinggao — 液态玻璃悬浮 Dock（D1）
 
 - Site: https://dinggao.design/
-- Sources: `motion-liquid-dock.html`, `motion-dynamic-island.html`（免费 MIT 成品，本地原版见 `~/workspace/dinggao-free/`）
+- Sources: `motion-liquid-dock.html`（免费 MIT 成品，本地原版见 `~/workspace/dinggao-free/`）
 - Local adaptations:
   - Dock 的划过放大 + CSS 透镜（PR #1081，`dockMagnify.ts`）已于 2026-12-13 随 glisse TabBar 可拖透镜上线而整套删掉（见下条 glisse），不再复用；Dock 固定浅色不变。
-  - `src/components/dg/islandFusion.ts` + `src/components/dg/DgIslandFusion.tsx` + `src/components/dg/dg.css` — 灵动岛取 smin 融球机制，以 SVG gooey（feGaussianBlur + alpha 对比）在展开/收起转场期间叠一层药丸剪影 + 拉出液滴，转场结束卸载；展开卡 248 上限与 5 根 EQ 原样不动。
 - License: MIT
 
 ## glisse — TabBar 可拖透镜（Dock 透镜选页）
@@ -404,27 +403,19 @@ SOFTWARE.
     Discover page (`src/pages/Discover.tsx`); pointer ripples, off-screen pause.
 - License: MIT
 
-## Dinggao — 精密阻尼旋钮 / 磁力游标精密刻度尺（D4 批次）
+## Dinggao — 磁力游标精密刻度尺（D4 批次）
 
 - Site: https://dinggao.design/
 - Adapted sources (free MIT pieces, single-file demos, zero external links):
-  `motion-damped-dial.html` (precision damped dial),
   `motion-vernier-scrubber.html` (precision magnetic vernier scrubber).
 - Local adaptations:
-  - `src/components/dg/dgDial.ts` + `src/components/dg/DgDampedDial.tsx` + `src/components/dg/dg.css` — the dial
-    ported as a real 2D Canvas control (270° arc, 60 ticks, damped needle, center % readout; no auto-play
-    keyframes — the value is controlled by the caller); wired to the island expanded-card volume
-    (`src/components/QianzhiMusicIslandActivity.tsx`), replacing the expanded-state range slider only; collapsed
-    state, mute behavior, volume echo and disabled state unchanged; `data-qz-island-no-swipe` keeps island
-    gestures from stealing the drag; `role="slider"` + arrow keys keep keyboard access; 2D canvas unavailable
-    falls back to the original range input.
   - `src/components/dg/dgScrubber.ts` + `src/components/dg/DgVernierScrubber.tsx` + `src/components/dg/dg.css` — the
     scrubber ported as a real 2D Canvas control (49 ticks with Gaussian proximity physics, fixed needle;
     drag-right seeks forward per progress-bar convention, tap jumps to the tapped position); wired to the
     fullscreen player progress (`src/components/MusicFullscreenPlayer.tsx`) under the same contract as
     ElasticSlider (onPreview writes only a ref, onCommit seeks, onCancel, labelRef direct time-label writes);
-    the small island progress range is untouched; 2D canvas unavailable falls back to ElasticSlider.
-  - Both land on dark glass surfaces (island expanded card, fullscreen player panel), so the original dark
+    2D canvas unavailable falls back to ElasticSlider.
+  - The scrubber lands on the fullscreen player panel dark glass surface, so the original dark
     palettes are kept verbatim with transparent canvas backgrounds; off-screen/scroll pause via the shared
     dgLoop gate, reduced-motion renders a single static frame.
 - License: MIT

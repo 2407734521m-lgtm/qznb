@@ -64,7 +64,7 @@ The main Qianzhi site opens this service in a persistent, hidden cross-origin if
 - Main-site parent origins allowed by the music Worker: `https://qianzhi.pw` and `https://www.qianzhi.pw` only.
 - Parent-to-child and child-to-parent messages validate both the exact origin and `event.source`; the protocol is versioned and exposes only play/pause, previous/next and seek.
 - The Worker adds a restrictive `frame-ancestors` directive to HTML responses and removes `X-Frame-Options` only for those HTML responses. Other CSP directives are retained.
-- The main-site island is presentation and transport only. Folia remains the single audio engine and queue owner.
+- The main-site bridge is presentation and transport only. Folia remains the single audio engine and queue owner.
 - This is strictly an in-site UI integration. It does not register system media controls, alter other apps, or add Android system-level playback integration.
 - If the bridge cannot connect, the embedded page offers an explicit fallback to open the music service separately.
 

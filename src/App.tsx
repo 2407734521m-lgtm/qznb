@@ -27,18 +27,7 @@ import { clearGuestEndedReason, readGuestEndedReason, type GuestEndedReason } fr
 import { useAuth } from './auth';
 import { getWallpaper } from './lib/wallpaper';
 import { applyWallpaperMaterial, isDefaultWhiteWallpaper, readCachedTokens, storeCachedTokens } from './lib/wallpaperTheme';
-import { readCachedUserPreferences, resolveMotionReduced, useQuietHoursActive } from './lib/userPreferences';
-import { useIslandActions } from './lib/island';
-import { showIslandAlert } from './components/QianzhiIslandAlert';
-import { createIslandAlertScheduler } from './components/islandAlertScheduler';
-import { MENTION_ALERT_PRIORITY, MENTION_BANNER_TIMING, messageMentionsUser } from './components/islandMention';
-import { createCountdownIslandActivity, resolveCountdownLabel } from './components/QianzhiIslandCountdownActivity';
-import { haptic } from './lib/haptics';
-import { createUploadIslandActivity } from './components/QianzhiIslandUploadActivity';
-import { createDownloadIslandActivity } from './components/QianzhiIslandDownloadActivity';
-import { createVoiceRecordingIslandActivity } from './components/QianzhiIslandVoiceRecordingActivity';
-import { createPausableDismissTimer } from './components/islandTaskDismissTimer';
-import type { MediaDownloadIslandEvent, MediaUploadIslandEvent } from './lib/media';
+import { resolveMotionReduced } from './lib/userPreferences';
 import { lazyWithRetry } from './lib/lazyWithRetry';
 import { preloadRoute, preloadRouteData, warmRoute } from './lib/routePreload';
 // 只在特定时刻才出现的覆盖层/弹窗：懒加载，不占首屏包体积。
@@ -106,11 +95,9 @@ const Daily = lazyWithRetry(() => import('./pages/Daily'));
 const ParticleFlower = lazyWithRetry(() => import('./pages/ParticleFlower'));
 const AirInk = lazyWithRetry(() => import('./pages/AirInk'));
 const LiquidGlassPage = lazyWithRetry(() => import('./pages/LiquidGlass'));
-import { alertDialog } from './lib/dialog';
-import { DM_APP_ONLY_MESSAGE } from './components/DmAppOnlyNotice';
 import { resolveApproximateRegion, resolveRegionByNetwork, saveSharedRegion } from './lib/location';
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch'));
-import MusicIsland from './components/MusicIsland';
+import MusicBridge from './components/MusicBridge';
 import { BRAND_NAME, BRAND_SUBTITLE, DEFAULT_BANNER_TEXT, resolveBrandTitle, resolveBrandSubtitle } from './lib/brand';
 
 // Dock 保留四个高频入口：首页、发现、私聊、我的。（2026-11-15 用户定：
@@ -523,14 +510,8 @@ function PublicLanding({ data, onLogin, onGuestLogin, showGuestEntry }: { data: 
 
 function Shell() {
   const { session, loading, guest, enterGuest, leaveGuest } = useAuth();
-  const islandApi = useIslandActions();
-  const quietHoursActive = useQuietHoursActive(session?.user.id);
-  const quietHoursActiveRef = useRef(quietHoursActive);
-  quietHoursActiveRef.current = quietHoursActive;
   const [role, setRole] = useState('');
   const loc = useLocation();
-  const currentLocationRef = useRef({ pathname: loc.pathname, search: loc.search });
-  currentLocationRef.current = { pathname: loc.pathname, search: loc.search };
   // 切页保留旧内容：地址变了先不换路由，等目标分块 + 首屏数据都就绪再切过去。
   // 等待期间旧页完整留在屏幕上，只在顶部露一条细进度条，不闪整页骨架。
   // 同一路径只换了 state（搜索、聚焦某条帖子）：页已挂载，直接切。
@@ -810,7 +791,7 @@ function Shell() {
     })();
     return () => { alive = false; };
   }, [session, loc.pathname]);
-  // 站内通知红点（计数供岛上未读角标用）
+  // 站内通知红点
   const [notifUnreadCount, setNotifUnreadCount] = useState(0);
   const notifUnread = notifUnreadCount > 0;
   useEffect(() => {
@@ -829,28 +810,10 @@ function Shell() {
     })();
     return () => { alive = false; };
   }, [session, loc.pathname]);
-  // 岛上未读角标：私信未读 + 站内通知未读，变化时广播给灵动岛宿主。
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent('qz-island-unread-count', {
-      detail: { count: messageUnreadCount + notifUnreadCount },
-    }));
-  }, [messageUnreadCount, notifUnreadCount]);
   useEffect(() => {
     if (!session) { setNotifUnreadCount(0); return; }
     let alive = true;
     const uid = session.user.id;
-    const seenNotificationIds = new Set<string>();
-    const seenMessageIds = new Set<string>();
-    // One short-lived notification surface: alerts are merged or queued, never silently dropped.
-    const alertScheduler = createIslandAlertScheduler({
-      show: input => {
-        haptic('alert');
-        return showIslandAlert(islandApi, input);
-      },
-      canShow: () => alive && !quietHoursActiveRef.current && document.visibilityState === 'visible',
-    });
-    // Swiping up on a heads-up closes just that alert (see QianzhiMusicIslandActivity).
-    window.addEventListener('qznb-island-alert-dismiss', alertScheduler.dismiss);
 
     const refreshBadge = async () => {
       try {
@@ -863,60 +826,7 @@ function Shell() {
       }
     };
 
-    const onNotificationInsert = (payload: any) => {
-      const row = payload?.new as Record<string, any> | undefined;
-      if (payload?.eventType === 'INSERT' && row && row.id != null && row.is_read !== true) {
-        const notificationId = String(row.id);
-        if (!seenNotificationIds.has(notificationId)) {
-          seenNotificationIds.add(notificationId);
-          if (seenNotificationIds.size > 120) {
-            const oldest = seenNotificationIds.values().next().value;
-            if (oldest) seenNotificationIds.delete(oldest);
-          }
-          const type = typeof row.type === 'string' ? row.type : '';
-          const preferences = readCachedUserPreferences(uid).notifications;
-          const location = currentLocationRef.current;
-          const viewingNotifications = location.pathname === '/friends' && location.search.includes('tab=notifications');
-          const viewingFriendRequests = location.pathname === '/friends' && location.search.includes('tab=reqs');
-          const categoryDisabled = type ? preferences[type] === false : false;
-          const alreadyOnTarget = viewingNotifications || (type === 'friend_request' && viewingFriendRequests);
-
-          if (!categoryDisabled && !alreadyOnTarget && !quietHoursActiveRef.current && document.visibilityState === 'visible') {
-            const isFriendRequest = type === 'friend_request';
-            const isInteraction = ['comment', 'like', 'greeting', 'love_wall', 'anonymous_question', 'anonymous_answer'].includes(type);
-            const kind = isFriendRequest ? 'friend' : isInteraction ? 'interaction' : 'system';
-            const title = isFriendRequest
-              ? '收到新的好友申请'
-              : String(row.title || (isInteraction ? '收到新的互动' : '收到新通知')).slice(0, 72);
-            // Friend-request notification bodies include account identifiers; show only a generic
-            // prompt because profile names and avatars are private by default.
-            const body = isFriendRequest
-              ? '有人想添加你为好友'
-              : '打开消息中心查看详情';
-            const href = typeof row.link === 'string' && row.link.startsWith('/') && !row.link.startsWith('//')
-              ? row.link
-              : isFriendRequest ? '/friends?tab=reqs' : '/friends?tab=notifications';
-
-            alertScheduler.enqueue({
-              id: notificationId,
-              kind,
-              title,
-              body,
-              priority: isFriendRequest ? 46 : isInteraction ? 28 : 36,
-              alert: !isInteraction,
-              // 2026-12-26：私信仅 App 提供——通知 link 指向 /chat/（如群 @ 提醒）时，
-              // 网站版不跳转，弹 App-only 提示；好友请求与消息中心入口不受影响。
-              onPress: () => {
-                if (!isInApp() && (href === '/chat' || href.startsWith('/chat/'))) {
-                  void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' });
-                  return;
-                }
-                nav(href);
-              },
-            });
-          }
-        }
-      }
+    const onNotificationInsert = () => {
       void refreshBadge();
     };
 
@@ -924,383 +834,31 @@ function Shell() {
       if (payload?.eventType !== 'INSERT') return;
       const message = payload?.new as Record<string, any> | undefined;
       if (!message || message.id == null || message.sender_id === uid) return;
-      // 2026-12-26：私信仅 App 提供——网站版不拉私信未读、不调 my_conversations
-      // 解析发件人、不跳 /chat/、不提供快捷回复；只按通知偏好给一条通用提醒，
-      // 不展示发件人姓名与正文，点按弹 App-only 提示。
-      if (!isInApp()) {
-        if (document.visibilityState !== 'visible' || quietHoursActiveRef.current) return;
-        if (readCachedUserPreferences(uid).notifications.message === false) return;
-        const webMessageId = String(message.id);
-        if (seenMessageIds.has(webMessageId)) return;
-        seenMessageIds.add(webMessageId);
-        if (seenMessageIds.size > 160) {
-          const oldest = seenMessageIds.values().next().value;
-          if (oldest) seenMessageIds.delete(oldest);
-        }
-        alertScheduler.enqueue({
-          id: webMessageId,
-          kind: 'message',
-          title: '收到新私信',
-          body: '私信仅在 App 内提供',
-          priority: 55,
-          alert: true,
-          durationMs: 9000,
-          onPress: () => { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); },
-        });
-        return;
-      }
-      // 新私信一到就刷新 Dock 红点，不等切页；提醒弹窗本身仍按通知偏好走。
+      // 2026-12-26：私信仅 App 提供——网站版不弹私信提醒；只在 App 内
+      // 收到新私信时刷新 Dock 红点，不等切页。
+      if (!isInApp()) return;
       void (async () => {
         try {
           const count = await fetchMessageUnreadCount(supabase, uid);
           if (alive) setMessageUnreadCount(count);
         } catch { /* 忽略，红点不影响主流程 */ }
       })();
-      if (document.visibilityState !== 'visible' || quietHoursActiveRef.current) return;
-
-      const messageId = String(message.id);
-      if (seenMessageIds.has(messageId)) return;
-      const conversationId = Number(message.conversation_id);
-      if (!Number.isFinite(conversationId) || conversationId <= 0) return;
-      const location = currentLocationRef.current;
-      if (location.pathname === '/chat/' + conversationId) return;
-      if (readCachedUserPreferences(uid).notifications.message === false) return;
-
-      // Resolve the sender through the existing membership-aware RPC. Never display the message
-      // body in the island, so private text cannot appear over another page or a shared screen.
-      const { data, error } = await supabase.rpc('my_conversations');
-      if (!alive || error) return;
-      const conversations = (data ?? []) as Array<Record<string, any>>;
-      const conversation = conversations.find(item => Number(item.conversation_id) === conversationId);
-      if (!conversation || Number(conversation.unread_count ?? 0) <= 0) return;
-      // 点9：先登记已见再判免打扰，避免取消免打扰后旧消息补弹。
-      seenMessageIds.add(messageId);
-      if (conversation.muted === true) return;
-      if (seenMessageIds.size > 160) {
-        const oldest = seenMessageIds.values().next().value;
-        if (oldest) seenMessageIds.delete(oldest);
-      }
-
-      const senderName = String(conversation.display_name || conversation.username || '好友').slice(0, 32);
-
-      // @我：群聊里 @ 了我走专属条幅（800ms 合并窗口、停留 3 秒、点按进会话），
-      // 不与普通私信提醒混排。正文只用于识别 @ 标记，绝不显示在岛上。
-      if (messageMentionsUser(message.body, uid)) {
-        alertScheduler.enqueueMention({
-          id: messageId,
-          kind: 'message',
-          title: senderName + ' @ 了你',
-          body: '点击打开会话查看',
-          priority: MENTION_ALERT_PRIORITY,
-          alert: true,
-          mention: true,
-          durationMs: MENTION_BANNER_TIMING.holdMs,
-          onPress: () => nav('/chat/' + conversationId),
-        });
-        return;
-      }
-
-      alertScheduler.enqueue({
-        id: messageId,
-        kind: 'message',
-        title: senderName + ' 发来新私信',
-        body: '点击打开私聊查看',
-        priority: 55,
-        alert: true,
-        durationMs: 9000,
-        onPress: () => nav('/chat/' + conversationId),
-        onQuickReply: async body => {
-          const messageBody = body.trim().slice(0, 2000);
-          if (!messageBody) throw new Error('消息内容不能为空');
-          // Re-check the active account before sending; Supabase RLS remains the authority
-          // for conversation membership and insert permissions.
-          const { data: authData, error: authError } = await supabase.auth.getUser();
-          if (authError || authData.user?.id !== uid) throw new Error('登录状态已变化');
-          const { error: sendError } = await supabase.from('messages')
-            .insert({ conversation_id: conversationId, sender_id: uid, body: messageBody })
-            .select('id').single();
-          if (sendError) throw new Error('消息发送失败');
-        },
-      });
     };
 
     const channel = supabase.channel('notification-badge-' + uid)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'profile_id=eq.' + uid }, onNotificationInsert)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: 'profile_id=eq.' + uid }, () => { void refreshBadge(); })
       // Messages are visible only to conversation members under the existing RLS policy.
-      // Membership-aware my_conversations() then resolves the permitted peer name and unread state.
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, onIncomingMessage)
       .subscribe();
 
     window.addEventListener('notif-read', refreshBadge);
     return () => {
       alive = false;
-      window.removeEventListener('qznb-island-alert-dismiss', alertScheduler.dismiss);
-      alertScheduler.dispose();
       window.removeEventListener('notif-read', refreshBadge);
       void supabase.removeChannel(channel);
     };
-  }, [session, islandApi]);
-
-  // 班级事件倒计时：复用 events 表（日历页同一数据源），一周内的下一场事件
-  // 以最低优先级占一个空药丸；有音乐/通话/提醒时自动让位。事件过了就撤。
-  useEffect(() => {
-    if (!session) { islandApi.end('qz-event-countdown'); return; }
-    let alive = true;
-    let nextEvent: { title: string; event_at: string; location: string | null } | null = null;
-
-    const render = () => {
-      if (!alive) return;
-      const label = nextEvent ? resolveCountdownLabel(nextEvent.event_at, Date.now()) : null;
-      if (!nextEvent || !label) {
-        islandApi.end('qz-event-countdown');
-        return;
-      }
-      islandApi.start(createCountdownIslandActivity({
-        title: nextEvent.title,
-        eventAt: nextEvent.event_at,
-        location: nextEvent.location,
-        onPress: () => nav('/calendar'),
-      }, label));
-    };
-
-    const load = async () => {
-      try {
-        const { data, error } = await supabase.from('events')
-          .select('title, event_at, location')
-          .gt('event_at', new Date().toISOString())
-          .order('event_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        if (!alive || error) return;
-        nextEvent = data && data.event_at
-          ? { title: String(data.title || '班级活动'), event_at: String(data.event_at), location: data.location ? String(data.location) : null }
-          : null;
-        render();
-      } catch { /* 倒计时读不到就不显示，不影响主流程 */ }
-    };
-
-    void load();
-    // Wording ticks locally every minute; the source row refetches hourly
-    // and whenever the page comes back to the foreground.
-    const tick = window.setInterval(render, 60_000);
-    const refetch = window.setInterval(() => { void load(); }, 3_600_000);
-    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      alive = false;
-      window.clearInterval(tick);
-      window.clearInterval(refetch);
-      document.removeEventListener('visibilitychange', onVisible);
-      islandApi.end('qz-event-countdown');
-    };
-  }, [session, islandApi, nav]);
-
-  // Mirror chat voice recording into the island. The recording clock ticks inside the activity
-  // component so one-second updates do not churn the shared activity store.
-  useEffect(() => {
-    let activeConversationId: number | null = null;
-    const onVoiceRecording = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        phase?: 'start' | 'stop';
-        conversationId?: number;
-        startedAt?: number;
-      }>).detail;
-      if (!detail) return;
-      const conversationId = Number(detail.conversationId);
-      if (!Number.isFinite(conversationId) || conversationId <= 0) return;
-      if (detail.phase === 'stop') {
-        if (activeConversationId !== null && activeConversationId !== conversationId) return;
-        activeConversationId = null;
-        islandApi.end('qz-voice-recording');
-        return;
-      }
-      const startedAt = Number(detail.startedAt);
-      if (detail.phase !== 'start' || !Number.isFinite(startedAt) || startedAt <= 0) return;
-      // Recording and a call fight over the microphone: during a call the island
-      // says so plainly (as a banner over the call) instead of showing a
-      // recording pill that silently loses the mic.
-      const callActive = islandApi.activities.some(activity => activity.id === 'qz-call-session' || activity.id === 'qz-group-call-session');
-      if (callActive) {
-        showIslandAlert(islandApi, {
-          id: 'voice-recording-blocked-' + conversationId,
-          kind: 'system',
-          title: '通话中无法录音',
-          body: '结束通话后再录制语音',
-          priority: 60,
-          durationMs: 4000,
-        });
-        window.dispatchEvent(new CustomEvent('qz-island-voice-recording-blocked', { detail: { conversationId } }));
-        return;
-      }
-      activeConversationId = conversationId;
-      islandApi.start(createVoiceRecordingIslandActivity({
-        startedAt,
-        // 2026-12-26：私信仅 App 提供——录音岛点按进会话只在 App 内做；
-        // 该事件只由聊天页发出，网站版聊天页已门控，此处只是防御。
-        onPress: () => { if (isInApp()) nav('/chat/' + conversationId); },
-      }));
-    };
-    window.addEventListener('qz-island-voice-recording', onVoiceRecording);
-    return () => {
-      window.removeEventListener('qz-island-voice-recording', onVoiceRecording);
-      activeConversationId = null;
-      islandApi.end('qz-voice-recording');
-    };
-  }, [islandApi, nav]);
-
-  // Aggregate storage upload events into one activity so concurrent uploads never create a stack of pills.
-  useEffect(() => {
-    const activeUploads = new Map<string, { progress: number | null; label: string }>();
-    let failedDuringUploadBatch = false;
-
-    const renderActiveUploads = () => {
-      const values = [...activeUploads.values()];
-      if (!values.length) return;
-      const measured = values.map(item => item.progress).filter((value): value is number => typeof value === 'number');
-      const progress = measured.length
-        ? Math.round(measured.reduce((total, value) => total + value, 0) / measured.length)
-        : null;
-      const label = values.length > 1 ? '正在上传 ' + values.length + ' 项' : values[0].label;
-      islandApi.start(createUploadIslandActivity({
-        count: values.length,
-        progress,
-        status: 'uploading',
-        label,
-        items: values.map(item => ({ label: item.label, progress: item.progress })),
-      }));
-    };
-
-    const terminalTimer = createPausableDismissTimer(() => {
-      if (activeUploads.size) renderActiveUploads();
-      else islandApi.end('qz-upload-progress');
-    });
-    const clearTerminalTimer = () => terminalTimer.cancel();
-    const onDrawerVisibility = (event: Event) => {
-      const open = (event as CustomEvent<{ open?: boolean }>).detail?.open === true;
-      if (open) terminalTimer.pause();
-      else terminalTimer.resume();
-    };
-
-    const showTerminalState = (status: 'completed' | 'failed') => {
-      islandApi.start(createUploadIslandActivity({ count: 0, progress: status === 'completed' ? 100 : null, status }));
-      // C-mix: the completed pop holds 900ms, then the pill settles away.
-      terminalTimer.restart(status === 'failed' ? 5000 : 900);
-    };
-
-    const onUploadEvent = (event: Event) => {
-      const detail = (event as CustomEvent<MediaUploadIslandEvent>).detail;
-      if (!detail || typeof detail.id !== 'string' || !detail.id) return;
-      clearTerminalTimer();
-
-      if (detail.phase === 'start') {
-        if (activeUploads.size === 0) failedDuringUploadBatch = false;
-        activeUploads.set(detail.id, { progress: detail.progress, label: detail.label || '正在上传文件' });
-        renderActiveUploads();
-        return;
-      }
-      if (detail.phase === 'progress') {
-        const current = activeUploads.get(detail.id) ?? { progress: null, label: detail.label || '正在上传文件' };
-        activeUploads.set(detail.id, { ...current, progress: detail.progress });
-        renderActiveUploads();
-        return;
-      }
-
-      activeUploads.delete(detail.id);
-      if (detail.phase === 'error') failedDuringUploadBatch = true;
-      if (activeUploads.size) {
-        renderActiveUploads();
-      } else {
-        showTerminalState(failedDuringUploadBatch ? 'failed' : 'completed');
-        failedDuringUploadBatch = false;
-      }
-    };
-
-    window.addEventListener('qz-island-upload', onUploadEvent);
-    window.addEventListener('qz-island-task-drawer-visibility', onDrawerVisibility);
-    return () => {
-      terminalTimer.dispose();
-      window.removeEventListener('qz-island-task-drawer-visibility', onDrawerVisibility);
-      window.removeEventListener('qz-island-upload', onUploadEvent);
-      islandApi.end('qz-upload-progress');
-    };
-  }, [islandApi]);
-  // Aggregate browser-readable download streams into one activity. Unknown content length
-  // stays indeterminate rather than inventing a percentage.
-  useEffect(() => {
-    const activeDownloads = new Map<string, { progress: number | null; label: string }>();
-    let failedDuringDownloadBatch = false;
-
-    const renderActiveDownloads = () => {
-      const values = [...activeDownloads.values()];
-      if (!values.length) return;
-      const measured = values.map(item => item.progress).filter((value): value is number => typeof value === 'number');
-      const progress = measured.length === values.length && values.length
-        ? Math.round(measured.reduce((total, value) => total + value, 0) / values.length)
-        : null;
-      const label = values.length > 1 ? '正在下载 ' + values.length + ' 项' : values[0].label;
-      islandApi.start(createDownloadIslandActivity({
-        count: values.length,
-        progress,
-        status: 'downloading',
-        label,
-        items: values.map(item => ({ label: item.label, progress: item.progress })),
-      }));
-    };
-
-    const terminalTimer = createPausableDismissTimer(() => {
-      if (activeDownloads.size) renderActiveDownloads();
-      else islandApi.end('qz-download-progress');
-    });
-    const clearTerminalTimer = () => terminalTimer.cancel();
-    const onDrawerVisibility = (event: Event) => {
-      const open = (event as CustomEvent<{ open?: boolean }>).detail?.open === true;
-      if (open) terminalTimer.pause();
-      else terminalTimer.resume();
-    };
-
-    const showTerminalState = (status: 'completed' | 'failed') => {
-      islandApi.start(createDownloadIslandActivity({ count: 0, progress: status === 'completed' ? 100 : null, status }));
-      // C-mix: the completed pop holds 900ms, then the pill settles away.
-      terminalTimer.restart(status === 'failed' ? 5000 : 900);
-    };
-
-    const onDownloadEvent = (event: Event) => {
-      const detail = (event as CustomEvent<MediaDownloadIslandEvent>).detail;
-      if (!detail || typeof detail.id !== 'string' || !detail.id) return;
-      clearTerminalTimer();
-
-      if (detail.phase === 'start') {
-        if (activeDownloads.size === 0) failedDuringDownloadBatch = false;
-        activeDownloads.set(detail.id, { progress: detail.progress, label: detail.label || '正在下载文件' });
-        renderActiveDownloads();
-        return;
-      }
-      if (detail.phase === 'progress') {
-        const current = activeDownloads.get(detail.id) ?? { progress: null, label: detail.label || '正在下载文件' };
-        activeDownloads.set(detail.id, { ...current, progress: detail.progress });
-        renderActiveDownloads();
-        return;
-      }
-
-      activeDownloads.delete(detail.id);
-      if (detail.phase === 'error') failedDuringDownloadBatch = true;
-      if (activeDownloads.size) renderActiveDownloads();
-      else {
-        showTerminalState(failedDuringDownloadBatch ? 'failed' : 'completed');
-        failedDuringDownloadBatch = false;
-      }
-    };
-
-    window.addEventListener('qz-island-download', onDownloadEvent);
-    window.addEventListener('qz-island-task-drawer-visibility', onDrawerVisibility);
-    return () => {
-      terminalTimer.dispose();
-      window.removeEventListener('qz-island-task-drawer-visibility', onDrawerVisibility);
-      window.removeEventListener('qz-island-download', onDownloadEvent);
-      islandApi.end('qz-download-progress');
-    };
-  }, [islandApi]);
+  }, [session]);
 
   // 登录弹窗公告：按后台设置的次数弹出（1/2/3次或每次）
   const [loginPop, setLoginPop] = useState<any>(null);
@@ -2031,7 +1589,7 @@ function Shell() {
       {/* Material You 自动遮罩：浓淡按壁纸 tone 生成，与手动 blur/dark 叠加；
           纯白默认时 CSS 隐藏，像素级不变。 */}
       <div className="app-bg-scrim" aria-hidden="true" />
-      <MusicIsland />
+      <MusicBridge />
       {!showAppUpdate && webSyncPrompt && (
         <WebSyncDialog
           notes={webSyncPrompt.info.notes || ''}
@@ -2087,10 +1645,10 @@ function Shell() {
               <Route path="/jobs/:id" element={<JobDetail />} />
               <Route path="/explore" element={<Explore />} />
               {/* P1-6（2026-12-20 复核结论：不要改成外跳重定向）：这个空 div 是有意的锚点，
-                  音乐页本身由 MusicIsland 的全屏 iframe（music.qianzhi.pw）渲染：
+                  音乐页本身由 MusicBridge 的全屏 iframe（music.qianzhi.pw）渲染：
                   isMusicPage=true 时挂载/前置 iframe、握手 HELLO、续播会话；
-                  改成 Navigate 外跳会摧毁站内播放器、续播与灵动岛。独立打开见
-                  MusicIsland 连接失败后的“在新页面打开音乐空间”链接。 */}
+                  改成 Navigate 外跳会摧毁站内播放器与续播。独立打开见
+                  MusicBridge 连接失败后的“在新页面打开音乐空间”链接。 */}
               <Route path="/music" element={<div className="qz-music-route-anchor" aria-hidden="true" />} />
               <Route path="/topics" element={<Topics />} />
               <Route path="/surveys" element={<Surveys />} />

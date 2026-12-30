@@ -166,10 +166,10 @@ function __maxMotionMs(source) {
   }
   return max;
 }
-// 核心交互样式：动效时长上限 640ms（装饰特效，DESIGN §6）；420ms 为岛过渡禁词。
+// 核心交互样式：动效时长上限 640ms（装饰特效，DESIGN §6）；420ms 为历史禁词。
 // 范围不含 fx4/fx5/liquid-glass 等效果库与环境氛围动画（另行分批收敛）。
 for (const f of ['../src/styles-motion-polish.css', '../src/styles.css', '../src/styles-form-ux.css', '../src/styles-motion-premium.css', '../src/pages/Chat.polish.composer.css', '../src/pages/Chat.polish.core.css', '../src/pages/Chat.polish.bubbles.css']) {
   const src = read(f);
   assert(!__maxMotionMs(src) || __maxMotionMs(src) <= 640, `motion duration in ${f} must not exceed the 640ms decorative cap (DESIGN §6), got ${__maxMotionMs(src)}ms`);
-  assert(!src.includes('420ms'), `420ms is banned in ${f} (island transition literal; use <=320ms)`);
+  assert(!src.includes('420ms'), `420ms is banned in ${f} (legacy banned literal; use <=320ms)`);
 }

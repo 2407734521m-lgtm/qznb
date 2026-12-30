@@ -1,4 +1,4 @@
-/* 液态玻璃共享材质（效果 16，批次 3）：Dock、灵动岛与 LiquidGlass 第一批
+/* 液态玻璃共享材质（效果 16，批次 3）：Dock 与 LiquidGlass 第一批
    8 个小件（GlassButton/Tabs/Switch/Toaster/Search/Input/ActionButton/Dialog，
    src/components/glass/）共用；小件用 .glass-piece（blur 16px 档见 glass.css），
    强面仍用本文件的 token（blur 24px）。
@@ -9,7 +9,6 @@
    - 柔玻璃（日期药丸）：rgba(246,249,253,.82) + blur(16px) saturate(1.2)
    - 减少透明度回退：实色 rgba(248,251,255,.98)、关 backdrop-filter
    深玻璃对齐 #927 深壁纸侧（rgba(8,29,39,.76) + blur(20px) 一带），
-   灵动岛 peek 现役值 blur(20px) saturate(1.4) 保留为岛专用档。
    真 WebGL 折射升级将来只换这一层的实现（类名与变量即开关位），调用方不动。 */
 
 :root {
@@ -31,11 +30,6 @@
     inset 0 -1px 0 rgba(255, 255, 255, .05);
   --fx-glass-dark-solid: #141926;
 
-  /* 灵动岛深玻璃（岛内容系统是白字深底，DESIGN §4.6 定 dark translucent capsule） */
-  --fx-island-glass-blur: 20px;
-  --fx-island-glass-sat: 1.4;
-  --fx-island-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015) 42%, rgba(255, 255, 255, 0) 72%);
-  --fx-island-glass-solid: #10131a;
 }
 
 .fx-glass {

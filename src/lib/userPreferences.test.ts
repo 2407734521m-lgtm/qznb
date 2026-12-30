@@ -13,14 +13,6 @@ describe('sendReadReceipts preference', () => {
   });
 });
 
-describe('island haptics preference', () => {
-  it('is on by default and stays off once switched off', () => {
-    expect(normalizeUserPreferences(null).island.haptics).toBe(true);
-    expect(normalizeUserPreferences({ island: { offsetX: 4 } }).island.haptics).toBe(true);
-    expect(normalizeUserPreferences({ island: { haptics: false } }).island.haptics).toBe(false);
-  });
-});
-
 describe('resolveMotionReduced', () => {
   it('forces reduced motion when the account preference is reduce', () => {
     expect(resolveMotionReduced('reduce', false)).toBe(true);

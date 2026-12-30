@@ -7,7 +7,7 @@
  * 0.5px 分隔线、浅灰底白卡、iOS 分段选择、彩色小标签、按压缩放反馈。
  * 本站无 Tailwind、不装 konsta 包，规格翻译成站内 CSS（同 styles-konsta-me.css）。
  * 方向 A 清透冷色；壁纸激活时改读 Material You --wp-*，纯白默认零影响门控
- * 在 token 层：无壁纸时 --kb-* 为清透冷色定值。Dock/灵动岛/私信/后台不在本表范围。
+ * 在 token 层：无壁纸时 --kb-* 为清透冷色定值。Dock/私信/后台不在本表范围。
  */
 
 .kb1-home,

@@ -29,7 +29,7 @@ export default function DgSegmentedCapsule<T extends string>({ options, value, o
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
-  /** 行内使用（如灵动岛动画性能行）传 'dg-seg--in-row' 去掉顶间距 */
+  /** 行内使用（如设置页行内选项）传 'dg-seg--in-row' 去掉顶间距 */
   className?: string;
 }) {
   const index = dgSegmentIndex(options, value);

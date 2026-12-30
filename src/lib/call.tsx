@@ -1,15 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { useSignedUrl } from './media';
-import { useIslandActions, useIslandReducedMotion } from './island';
+import { resolveMotionReduced } from './userPreferences';
+import { useUserPreferences } from './useUserPreferences';
 import { createCallActionThrottle } from './callActionThrottle';
 import { useScrollLock } from './useScrollLock';
-import { CallElapsedTime, createCallIslandActivity, resolveCallIslandTargetRect } from '../components/QianzhiCallIslandActivity';
 import { useAuth } from '../auth';
 import { alertDialog } from './dialog';
 import { DM_APP_ONLY_MESSAGE } from '../components/DmAppOnlyNotice';
@@ -18,11 +17,6 @@ import '../styles-call.css';
 
 export type CallPeerInfo = { id: string; name: string; avatarUrl?: string | null };
 export type CallPhase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'in-call';
-
-type CallIslandFlight = {
-  from: { left: number; top: number; width: number; height: number };
-  to: { left: number; top: number; width: number; height: number };
-};
 
 type CallContextValue = {
   phase: CallPhase;
@@ -44,6 +38,18 @@ function formatDuration(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+/** Updates only the timer text; it does not re-render the call state. */
+export function CallElapsedTime({ startedAt }: { startedAt: number | null }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (startedAt === null) return;
+    const timer = window.setInterval(() => setTick(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  const elapsed = startedAt === null ? 0 : Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  return <>{formatDuration(elapsed)}</>;
 }
 
 // Outgoing wait copy follows the 45s auto-cancel window in stages, so a long
@@ -122,19 +128,17 @@ function CallSwipePill({ onAccept, onReject }: { onAccept: () => void; onReject:
 
 export function CallProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  // The fullscreen call UI follows the same resolved motion setting as the
-  // island (account preference + system), not the system alone.
-  const reduceMotion = useIslandReducedMotion();
+  // The fullscreen call UI follows the resolved motion setting (account
+  // preference + system), not the system alone.
+  const { prefs } = useUserPreferences(session?.user.id ?? null);
+  const systemReducedMotion = useReducedMotion() === true;
+  const reduceMotion = resolveMotionReduced(prefs.motion, systemReducedMotion);
   const myId = session?.user?.id ?? null;
-  const islandApi = useIslandActions();
   const navigate = useNavigate();
 
   const [phase, setPhase] = useState<CallPhase>('idle');
-  const [minimized, setMinimized] = useState(false);
-  const [minimizing, setMinimizing] = useState(false);
   // 通话全屏打开时锁住背后页面滚动（以前只靠全屏遮罩盖住，触屏滑动仍会带走页面）。
-  useScrollLock(phase !== 'idle' && !minimized);
-  const [minimizeFlight, setMinimizeFlight] = useState<CallIslandFlight | null>(null);
+  useScrollLock(phase !== 'idle');
   const [peerName, setPeerName] = useState('');
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
@@ -173,8 +177,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const callCardRef = useRef<HTMLDivElement>(null);
   const callAvatarRingRef = useRef<HTMLDivElement>(null);
-  const minimizeTimerRef = useRef<number | null>(null);
-  const minimizeFinishedRef = useRef(false);
   const connectedRef = useRef(false);
   const callStartedAtRef = useRef<number | null>(null);
   const speakerEnabledRef = useRef(false);
@@ -197,8 +199,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // must see a stale epoch when it resolves and release its tracks.
     callEpochRef.current += 1;
     stopRing();
-    if (minimizeTimerRef.current) { window.clearTimeout(minimizeTimerRef.current); minimizeTimerRef.current = null; }
-    minimizeFinishedRef.current = false;
     if (pcRef.current) { try { pcRef.current.close(); } catch { /* 已关闭 */ } pcRef.current = null; }
     if (localStreamRef.current) { localStreamRef.current.getTracks().forEach(t => t.stop()); localStreamRef.current = null; }
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
@@ -224,9 +224,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (audioSession) audioSession.type = 'auto';
     } catch { /* 不支持音频会话路由时忽略 */ }
     setPeerName('');
-    setMinimized(false);
-    setMinimizing(false);
-    setMinimizeFlight(null);
     setPhaseBoth('idle');
   }, [stopRing, setPhaseBoth]);
 
@@ -566,7 +563,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ? remoteSource as MediaStream
       : null;
     if (
-      phase !== 'in-call' || minimized || minimizing || reduceMotion ||
+      phase !== 'in-call' || reduceMotion ||
       !ring || !stream || typeof window === 'undefined'
     ) {
       ring?.classList.remove('is-voice-active');
@@ -639,144 +636,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ring.style.removeProperty('--qz-call-voice-opacity');
       ring.style.removeProperty('--qz-call-voice-level');
     };
-  }, [phase, minimized, minimizing, reduceMotion, remoteAudioRevision]);
+  }, [phase, reduceMotion, remoteAudioRevision]);
 
-  const restoreCall = useCallback(() => {
-    setMinimizing(false);
-    setMinimizeFlight(null);
-    setMinimized(false);
-    islandApi.collapse();
-  }, [islandApi]);
 
-  // Tapping the minimized call pill expands the island in place so the
-  // hang-up action is visible right there — it never jumps back to the
-  // fullscreen call UI. "返回通话" in the expanded island still restores it.
-  const expandCallIsland = useCallback(() => {
-    islandApi.expand('qz-call-session');
-  }, [islandApi]);
 
-  // Finishing the minimize flight unmounts the fullscreen overlay. The flight's
-  // onAnimationComplete is the only trigger today, and framer-motion never fires
-  // it when the flight mounts with initial={false}: it jumps straight to the end
-  // values, so no animation runs at all. The transparent overlay then stays
-  // mounted forever and swallows every tap on the island pill. So the finish
-  // step runs exactly once, from whichever fires first: the animation callback
-  // or a 900ms fallback timer started with the flight.
-  const finishMinimize = useCallback(() => {
-    if (minimizeFinishedRef.current) return;
-    minimizeFinishedRef.current = true;
-    if (minimizeTimerRef.current) { window.clearTimeout(minimizeTimerRef.current); minimizeTimerRef.current = null; }
-    window.dispatchEvent(new Event('qz-call-island-arrived'));
-    setMinimized(true);
-    setMinimizing(false);
-    setMinimizeFlight(null);
-  }, []);
-
-  const minimizeCall = useCallback(() => {
-    if (minimized || minimizing) return;
-
-    const cardRect = callCardRef.current?.getBoundingClientRect();
-    const islandRoot = document.querySelector<HTMLElement>('.qz-island-call-anchor');
-    const islandHost = islandRoot?.closest<HTMLElement>('.qz-island-host') ?? null;
-    const pill = islandRoot?.querySelector<HTMLElement>('[data-islandcn-hit="pill"]') ?? null;
-    const pillRect = pill?.getBoundingClientRect() ?? null;
-
-    let destination: { left: number; top: number; width: number; height: number } | null = null;
-    if (islandRoot && islandHost) {
-      // The pill's DOM rect is translated off-screen while docked. Preserve its measured
-      // width, but resolve the landing Y from saved capsule geometry so calls still fly
-      // into the visible island position when the user previously hid it.
-      const hostStyle = getComputedStyle(islandHost);
-      const islandStyle = getComputedStyle(islandRoot);
-      const cssNumber = (value: string, fallback: number) => {
-        const parsed = Number.parseFloat(value);
-        return Number.isFinite(parsed) ? parsed : fallback;
-      };
-      const height = cssNumber(hostStyle.getPropertyValue('--qz-island-shape-height'), 31.5);
-      const top = cssNumber(hostStyle.getPropertyValue('--qz-island-shape-top'), 12.5);
-      const offsetX = cssNumber(hostStyle.getPropertyValue('--qz-island-offset-x'), 0);
-      const offsetY = cssNumber(hostStyle.getPropertyValue('--qz-island-offset-y'), 0);
-      const anchorTop = cssNumber(islandStyle.top, 18);
-      const width = cssNumber(hostStyle.getPropertyValue('--qz-island-capsule-width'), 104);
-      const docked = islandHost.classList.contains('is-docked');
-      destination = resolveCallIslandTargetRect({
-        presentation: islandRoot.dataset.presentation,
-        docked,
-        pillRect: pillRect ? { left: pillRect.left, top: pillRect.top, width: pillRect.width, height: pillRect.height } : null,
-        viewportWidth: window.innerWidth,
-        anchorTop,
-        shapeTop: top,
-        shapeHeight: height,
-        configuredWidth: width,
-        offsetX,
-        offsetY,
-      });
-      if (docked) window.dispatchEvent(new Event('qznb-island-restore'));
-    }
-
-    // Keep the WebRTC session, microphone tracks and elapsed-time clock untouched.
-    islandApi.collapse();
-    if (reduceMotion || !cardRect || !destination || cardRect.width <= 0 || cardRect.height <= 0) {
-      setMinimized(true);
-      setMinimizing(false);
-      setMinimizeFlight(null);
-      return;
-    }
-
-    minimizeFinishedRef.current = false;
-    setMinimizeFlight({
-      from: { left: cardRect.left, top: cardRect.top, width: cardRect.width, height: cardRect.height },
-      to: destination,
-    });
-    setMinimizing(true);
-    if (minimizeTimerRef.current) window.clearTimeout(minimizeTimerRef.current);
-    minimizeTimerRef.current = window.setTimeout(finishMinimize, 900);
-  }, [islandApi, minimized, minimizing, reduceMotion, finishMinimize]);
-
-  // Island quick reply (batch 4): same destinations as the fullscreen
-  // card — incoming declines then opens the conversation, outgoing keeps
-  // ringing from the island while the user types.
-  const islandMessageInstead = useCallback(() => {
-    const cid = convIdRef.current;
-    if (phaseRef.current === 'incoming') rejectCall();
-    else minimizeCall();
-    // 2026-12-26：私信仅 App 提供——网站版不跳聊天页，弹 App-only 提示。
-    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
-    if (cid) navigate('/chat/' + cid);
-  }, [minimizeCall, navigate, rejectCall]);
-
-  // Mirror the existing WebRTC lifecycle into the shared Qianzhi Island activity stack.
-  // Calls outrank messages and uploads; the underlying call/session implementation is unchanged.
-  useEffect(() => {
-    if (phase === 'idle') {
-      islandApi.end('qz-call-session');
-      return;
-    }
-    islandApi.start(createCallIslandActivity({
-      phase,
-      peerName,
-      startedAt: callStartedAt,
-      muted,
-      speakerEnabled,
-      onAccept: acceptCall,
-      onReject: rejectCall,
-      onCancel: cancelCall,
-      onHangUp: hangUp,
-      onToggleMute: toggleMute,
-      onToggleSpeaker: toggleSpeaker,
-      onRestore: restoreCall,
-      onMessageInstead: islandMessageInstead,
-      onExpand: expandCallIsland,
-      onCollapse: () => islandApi.collapse(),
-    }));
-  }, [phase, peerName, callStartedAt, muted, speakerEnabled, islandApi, acceptCall, rejectCall, cancelCall, hangUp, toggleMute, toggleSpeaker, restoreCall, islandMessageInstead, expandCallIsland]);
-
-  useEffect(() => () => islandApi.end('qz-call-session'), [islandApi]);
-
-  // Never leave a pending minimize timer behind on unmount.
-  useEffect(() => () => {
-    if (minimizeTimerRef.current) window.clearTimeout(minimizeTimerRef.current);
-  }, []);
 
   // Signing out during a call must release the microphone and remove its live activity.
   useEffect(() => {
@@ -803,15 +666,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
         ? '正在连接'
         : '通话中';
 
-  // Phony's Message shortcut: outgoing keeps ringing from the island while
-  // the user types; incoming declines first, then opens the conversation.
-  const messageInstead = useCallback(() => {
-    const cid = convIdRef.current;
-    minimizeCall();
-    // 2026-12-26：私信仅 App 提供——网站版不跳聊天页，弹 App-only 提示。
-    if (!isInApp()) { void alertDialog(DM_APP_ONLY_MESSAGE, { confirmText: '知道了' }); return; }
-    if (cid) navigate('/chat/' + cid);
-  }, [minimizeCall, navigate]);
   const rejectAndMessage = useCallback(() => {
     const cid = convIdRef.current;
     rejectCall();
@@ -834,15 +688,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       )}
       <header className="qz-call-topbar">
         <span className="qz-call-topbar-label">语音通话</span>
-        <button
-          type="button"
-          className="call-minimize"
-          aria-label="最小化通话窗口到灵动岛"
-          title="最小化到灵动岛"
-          onClick={minimizeCall}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
-        </button>
       </header>
 
       <main className="qz-call-stage">
@@ -886,10 +731,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
       {phase === 'outgoing' && (
         <div className="qz-call-bottom">
-          <button type="button" className="qz-call-message-pill" onClick={messageInstead}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" /></svg>
-            <span>改用消息联系</span>
-          </button>
           <button type="button" className="qz-call-cancel-pill" onClick={cancelCall} aria-label="取消呼叫">
             <span className="qz-call-cancel-knob" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d={PHONE_PATH} /></svg>
@@ -957,83 +798,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
       <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: 'none' }} />
       {note && phase === 'idle' && <div className="call-note" role="status" aria-live="polite"><span aria-hidden="true">☎</span><span>{note}</span></div>}
       <AnimatePresence>
-        {phase !== 'idle' && !minimized && (
+        {phase !== 'idle' && (
           <>
-            <motion.div key="call-overlay" className={`call-overlay${minimizing ? ' is-minimizing' : ''}`} role="dialog" aria-modal="true" aria-label="语音通话"
+            <motion.div key="call-overlay" className="call-overlay" role="dialog" aria-modal="true" aria-label="语音通话"
               initial={reduceMotion ? false : { opacity: 0 }}
-              animate={{ opacity: minimizing ? 0 : 1 }} exit={{ opacity: 0 }}
+              animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={reduceMotion
                 ? { duration: 0.01 }
-                : minimizing
-                  ? { opacity: { duration: 0.32, delay: 0.04, ease: [0.32, 0, 0.2, 1] } }
-                  : { opacity: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}>
-              {!minimizing && (
-                <motion.div ref={callCardRef} className="call-card"
+                : { opacity: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}>
+              <motion.div ref={callCardRef} className="call-card"
                   initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
                   transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 340, damping: 30, mass: 0.78 }}>
                   {callCardContent}
                 </motion.div>
-              )}
             </motion.div>
-            {minimizing && minimizeFlight && typeof document !== 'undefined' && createPortal(
-              <motion.div
-                key="call-card-flight"
-                className="call-card qz-call-card-flight"
-                aria-hidden="true"
-                initial={{ x: 0, y: 0, scaleX: 1, scaleY: 1, borderRadius: 0, opacity: 1 }}
-                animate={{
-                  x: minimizeFlight.to.left - minimizeFlight.from.left,
-                  y: minimizeFlight.to.top - minimizeFlight.from.top,
-                  scaleX: minimizeFlight.to.width / minimizeFlight.from.width,
-                  scaleY: minimizeFlight.to.height / minimizeFlight.from.height,
-                  borderRadius: 999,
-                  opacity: 0,
-                }}
-                transition={{
-                  // One near-critically-damped spring drives position, size and corner shape.
-                  // It preserves a continuous trajectory instead of easing every axis to a hard stop.
-                  type: 'spring',
-                  stiffness: 270,
-                  damping: 28,
-                  mass: 0.9,
-                  opacity: {
-                    type: 'tween',
-                    duration: 0.16,
-                    delay: 0.42,
-                    ease: [0.32, 0, 0.2, 1],
-                  },
-                }}
-                style={{
-                  position: 'fixed',
-                  left: minimizeFlight.from.left,
-                  top: minimizeFlight.from.top,
-                  width: minimizeFlight.from.width,
-                  height: minimizeFlight.from.height,
-                  margin: 0,
-                  boxSizing: 'border-box',
-                  overflow: 'hidden',
-                  zIndex: 4000,
-                  transformOrigin: 'top left',
-                  willChange: 'transform, opacity',
-                  pointerEvents: 'none',
-                }}
-                onAnimationComplete={finishMinimize}>
-                <motion.div
-                  className="qz-call-card-flight-content"
-                  initial={false}
-                  animate={{ opacity: 0, scale: 0.96, y: -3 }}
-                  transition={{
-                    opacity: { duration: 0.18, delay: 0.14, ease: [0.32, 0, 0.2, 1] },
-                    scale: { type: 'spring', stiffness: 320, damping: 30, mass: 0.8 },
-                    y: { type: 'spring', stiffness: 320, damping: 30, mass: 0.8 },
-                  }}>
-                  {callCardContent}
-                </motion.div>
-              </motion.div>,
-              document.body,
-            )}
           </>
         )}
       </AnimatePresence>

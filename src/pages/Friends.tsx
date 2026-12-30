@@ -1340,8 +1340,14 @@ export default function Friends({ embedded = false, activeConversationId = null 
     </div>
   );
 
+  // 2026-12-31：第 12 条（末尾）通知会被底部 Dock 盖住——Dock 是 fixed，
+  // 高 56px、距底 16px + safe-area，占据视口底部约 72px；本列表没有自己的
+  // 滚动容器、随页面滚动，.wrap 也没有底部留白，滚到底时末尾约 64px 永远
+  // 藏在 Dock 后面、滚不上来。私信列表（NazmulChats）自带 pb-16 兜底，
+  // 通知列表没有。只给本列表加底部留白：96px = Dock 56 + 16 间距 + 24 余量，
+  // 再加 safe-area；不改 Dock、不改别的页与别的 tab。
   const notificationsTab = (
-    <div className="flex flex-col gap-2 bg-sideBG p-2">
+    <div className="flex flex-col gap-2 bg-sideBG px-2 pb-[calc(96px+env(safe-area-inset-bottom))] pt-2">
       <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
         <button type="button" className={notificationFilter === 'all' ? personPrimaryClass : personActionClass}
           onClick={() => setNotificationFilter('all')}>全部（{notificationsLoading ? '…' : notifications.length}）</button>

@@ -5886,6 +5886,7 @@ export type Database = {
           visual_style: string
         }[]
       }
+      list_my_trash_items: { Args: Record<PropertyKey, never>; Returns: Json }
       member_community_stats: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -6237,6 +6238,7 @@ export type Database = {
         Returns: undefined
       }
       restore_record_version: { Args: { p_version_id: number }; Returns: Json }
+      restore_trash_item: { Args: { p_trash_id: number }; Returns: Json }
       review_game_profile: {
         Args: { approve: boolean; pid: string }
         Returns: undefined
@@ -6362,6 +6364,10 @@ export type Database = {
       transfer_group_ownership: {
         Args: { p_conversation_id: number; p_new_owner: string }
         Returns: undefined
+      }
+      trash_delete_content: {
+        Args: { p_kind: string; p_original_id: string }
+        Returns: Json
       }
       unblock_member: { Args: { target: string }; Returns: undefined }
       unhide_conversation: {

@@ -14,6 +14,7 @@ import SmoothProgress from '../components/fx/SmoothProgress';
 import { FeedSkeleton, useDelayedLoading } from '../components/fx/Skeleton';
 import FreeFxLoader from '../components/fx6/loaders/FreeFxLoaders';
 import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
+import { trashDeleteContent } from '../lib/trash';
 import { fetchRouteData, invalidateRouteDataCache, prefetchRouteData } from '../lib/routeDataCache';
 import { invalidateHomeCache } from './Home';
 import OptionSheet from '../components/OptionSheet';
@@ -312,37 +313,18 @@ export default function LoveWall() {
 
   async function deletePost(p: MyPost) {
     if (!session || session.user.id !== p.author_id || deletingPostId) return;
-    const ok = await confirmDialog('删除后，这条投稿及其评论将无法恢复。确认删除？', {
+    const ok = await confirmDialog('删除后进回收站，30 天内可恢复。确认删除？', {
       danger: true,
       confirmText: '删除投稿',
     });
     if (!ok) return;
 
     setDeletingPostId(p.id);
-    const mediaPaths = (mediaByPost[p.id] || []).map(item => item.path);
     try {
-      // 双重校验作者身份：前端限制按钮，数据库 RLS 再作最终授权。
-      const { data, error } = await supabase.from('love_wall_posts')
-        .delete()
-        .eq('id', p.id)
-        .eq('author_id', session.user.id)
-        .select('id')
-        .maybeSingle();
-      if (error || !data) {
-        setNotice(error ? '删除失败：当前账号没有删除权限，或网络暂时不可用。' : '没有找到可删除的投稿，请刷新后重试。');
-        return;
-      }
-
-      // 帖子删除成功后再清理本人上传的对象；附件行和评论由外键级联清理。
-      let mediaCleanupFailed = false;
-      if (mediaPaths.length) {
-        try {
-          const { error: mediaError } = await supabase.storage.from('media').remove(mediaPaths);
-          mediaCleanupFailed = Boolean(mediaError);
-        } catch {
-          mediaCleanupFailed = true;
-        }
-      }
+      // 工单 #55 第 16 批（548）：删表白走回收站 RPC（快照 + 软删），不再硬删；
+      // 评论与附件行都留在库里，恢复时一并回来，所以这里不清理存储文件。
+      // 前端限制作者本人按钮，后端 trash_delete_content 再校验一次。
+      await trashDeleteContent('confession', p.id);
 
       setMyPosts(prev => prev.filter(item => item.id !== p.id));
       // 公开列表缓存里还有这条，删掉它，下次进表白墙不再出现。
@@ -364,11 +346,9 @@ export default function LoveWall() {
       });
       // F2：删帖成功也清首页缓存，首页不再出现已删的投稿。
       invalidateHomeCache();
-      setNotice(mediaCleanupFailed
-        ? '投稿已删除，但部分附件文件暂未清理；帖子不会再显示。'
-        : '投稿已删除。');
-    } catch {
-      setNotice('删除失败：网络暂时不可用，请稍后重试。');
+      setNotice('投稿已进回收站，30 天内可恢复。');
+    } catch (e) {
+      setNotice('删除失败：' + (e instanceof Error ? e.message : '网络暂时不可用，请稍后重试。'));
     } finally {
       setDeletingPostId(null);
     }

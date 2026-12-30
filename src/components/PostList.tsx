@@ -20,6 +20,7 @@ import { moderationBlockMessage, hasPendingReport } from '../lib/moderation';
 import type { ProfileSummary as Profile } from '../types/profile';
 import type { FeedPost as Post, FeedComment as Cmt } from '../types/content';
 import { confirmDialog, alertDialog, promptDialog } from '../lib/dialog';
+import { trashDeleteContent } from '../lib/trash';
 import { toast } from 'sonner';
 import BlurImg from './fx/BlurImg';
 import PostMedia from './PostMedia';
@@ -676,29 +677,29 @@ export default function PostList({ section, searchQuery = '', embedded = false, 
   async function delPost(p: Post) {
     // fx4 310：碎纸动画进行中不并发第二个删除，避免两张卡同时碎纸互相打断。
     if (shreddingPostId !== null) return;
-    if (!(await confirmDialog(isFeed ? '删除这条动态？评论和点赞会一起删除。' : '删除这条日常？评论和点赞会一起删除。', { danger: true, confirmText: '确认删除' }))) return;
-    // H3：删除路径用目标行作者（p.author_id）而非 me 是刻意的——管理员删他人帖子时
-    // 也要能匹配到行，真正权限由 RLS 判定；不要改成 .eq('author_id', me)。
-    const { data, error } = await supabase.from('posts').delete()
-      .eq('id', p.id).eq('author_id', p.author_id).eq('section', section)
-      .select('id').maybeSingle();
+    if (!(await confirmDialog(isFeed ? '删除这条动态？会进回收站，30 天内可恢复。' : '删除这条日常？会进回收站，30 天内可恢复。', { danger: true, confirmText: '确认删除' }))) return;
+    // 工单 #55 第 16 批（548）：删动态走回收站 RPC（快照 + 软删），不再硬删；
+    // 评论/点赞/配图都留在库里，恢复时一并回来，所以这里不清理存储文件。
+    // 权限由后端 trash_delete_content 再校验一次（本人或管理员）。
+    let trashError: string | null = null;
+    try {
+      await trashDeleteContent('post', p.id);
+    } catch (e) {
+      trashError = e instanceof Error ? e.message : '删除失败。';
+    }
     // 删除失败：不播碎纸，卡片原样显示，走既有错误提示（不先删后报）。
-    if (error) { alertDialog('删除失败：' + error.message); return; }
-    if (!data) { alertDialog('删除未完成：内容不存在或当前账号没有权限。'); return; }
+    if (trashError) { alertDialog('删除失败：' + trashError); return; }
     // fx4 310 碎纸机：仅删除自己帖子时播碎纸（管理员删他人帖子走原即时路径）；
     // 动画不阻塞删除请求（请求已成功），期间帖子仍在列表里占位，
-    // 播完再走既有移除路径（配图清理 + 清缓存 + load 重拉）。
+    // 播完再走既有移除路径（清缓存 + load 重拉）。
     const shredding = p.author_id === me;
     if (shredding) {
       setShreddingPostId(p.id);
       await new Promise<void>(resolve => { window.setTimeout(resolve, shredWaitMs(!!reduce)); });
     }
-    const cleanupError = await removeOwnedMedia(p.image_url, p.author_id);
-    await removeOwnedMedia(thumbPathFor(p.image_url, '480'), p.author_id);
     invalidateFeedFirstPageCache(section);
     await load();
     if (shredding) setShreddingPostId(null);
-    if (cleanupError) alertDialog('内容已删除，但原配图清理失败：' + cleanupError);
   }
 
   async function reportPost(p: Post) {

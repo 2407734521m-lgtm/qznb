@@ -984,6 +984,409 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+## kong/kong — 开放 API（工单 #55 第 15 批，2026-12-31）
+
+- Repository: https://github.com/Kong/kong（2026-12-31 实查；OSS 核心确认为 Apache-2.0）
+- License: **Apache-2.0**。仓库根 `LICENSE` 原文即 Apache License 2.0 全文，见本节末尾；GitHub API 的 license 字段为 Apache-2.0。
+- 直接抄（按用户 2026-12-19 “直接照搬”口径与 2026-12-20 13:21 纠正“不要自己写代码、去抄”）：Kong 是 OpenResty/Nginx 网关 + Lua 插件，没法原样跑在本站 Supabase 架构上，按原样逐行移植成 SQL + Edge Function，只改必须适配本站的地方（表名、列名、RPC 名、Key 格式、权限范围集合）。
+- Ported verbatim from upstream（main 分支，2026-12-31 实查）：
+  - Consumer 模型：Kong 的 Consumer（消费者）+ key-auth credential（一行 = 一个 Key）→ `api_consumers`（name / purpose）+ `api_keys`（consumer_id / key_hash / key_prefix / scopes / per_minute_limit / expires_at / revoked_at）。
+  - key-auth：认 `X-API-Key` 头或 `apikey` 查询参数 → Edge Function `public-api` 的 Key 提取步骤同款（头优先、查询参数次之）。
+  - rate-limiting：per-consumer 限额、超限回 429 + `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset` 头 → `internal_verify_api_key` 按过去 1 分钟 `api_key_usage` 行数计数，超限回 429 + 同款三头 + `Retry-After`。
+  - 验签：`verify_api_key`（541）落成 `public-api` 的验签步骤 + POST /verify 路由（只验 Key，不读业务表）。
+- Local adaptations（只改必须适配处）：
+  - Key 存放收紧（按 539 规格原文）：Kong 默认明文存 Key，本批库里只存 SHA-256 hex；Key 格式 `cm_live_` + 24 字节随机 hex（48 hex 字符），前缀存前 12 字符；明文只在发放那一次返回。
+  - 权限范围（543）：先只开放只读类两项——`posts.read`（公开动态列表）、`members.stats`（成员统计），不开放写接口；scopes 子集约束 `scopes <@ array['posts.read', 'members.stats']`。
+  - 用量（544）：`api_key_usage` 一行 = 一次调用，成功、403、429 都记；按 Key、按天汇总，429 次数单列。
+  - 未移植：插件热加载、声明式配置（decK）、多工作区、OAuth2/JWT 插件；见后端契约 `docs/wo55-big15-openapi-contract.md` §9。
+- Local implementation: `supabase/migrations/20261231020000_wo55_big15_openapi_recycle.sql`（表、内部函数、RPC）、`scripts/test-openapi-recycle-sql.mjs`（PGlite 回归，9 组全过）、`docs/wo55-big15-openapi-contract.md`（后端契约）、`supabase/functions/public-api/index.ts`（开放 API Edge Function，verify_jwt=false）。
+
+
+                                 Apache License
+
+                           Version 2.0, January 2004
+
+                        http://www.apache.org/licenses/
+
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+
+   1. Definitions.
+
+
+       "License" shall mean the terms and conditions for use, reproduction,
+
+       and distribution as defined by Sections 1 through 9 of this document.
+
+
+       "Licensor" shall mean the copyright owner or entity authorized by
+
+       the copyright owner that is granting the License.
+
+
+       "Legal Entity" shall mean the union of the acting entity and all
+
+       other entities that control, are controlled by, or are under common
+
+       control with that entity. For the purposes of this definition,
+
+       "control" means (i) the power, direct or indirect, to cause the
+
+       direction or management of such entity, whether by contract or
+
+       otherwise, or (ii) ownership of fifty percent (50%) or more of the
+
+       outstanding shares, or (iii) beneficial ownership of such entity.
+
+
+       "You" (or "Your") shall mean an individual or Legal Entity
+
+       exercising permissions granted by this License.
+
+
+       "Source" form shall mean the preferred form for making modifications,
+
+       including but not limited to software source code, documentation
+
+       source, and configuration files.
+
+
+       "Object" form shall mean any form resulting from mechanical
+
+       transformation or translation of a Source form, including but
+
+       not limited to compiled object code, generated documentation,
+
+       and conversions to other media types.
+
+
+       "Work" shall mean the work of authorship, whether in Source or
+
+       Object form, made available under the License, as indicated by a
+
+       copyright notice that is included in or attached to the work
+
+       (an example is provided in the Appendix below).
+
+
+       "Derivative Works" shall mean any work, whether in Source or Object
+
+       form, that is based on (or derived from) the Work and for which the
+
+       editorial revisions, annotations, elaborations, or other modifications
+
+       represent, as a whole, an original work of authorship. For the purposes
+
+       of this License, Derivative Works shall not include works that remain
+
+       separable from, or merely link (or bind by name) to the interfaces of,
+
+       the Work and Derivative Works thereof.
+
+
+       "Contribution" shall mean any work of authorship, including
+
+       the original version of the Work and any modifications or additions
+
+       to that Work or Derivative Works thereof, that is intentionally
+
+       submitted to Licensor for inclusion in the Work by the copyright owner
+
+       or by an individual or Legal Entity authorized to submit on behalf of
+
+       the copyright owner. For the purposes of this definition, "submitted"
+
+       means any form of electronic, verbal, or written communication sent
+
+       to the Licensor or its representatives, including but not limited to
+
+       communication on electronic mailing lists, source code control systems,
+
+       and issue tracking systems that are managed by, or on behalf of, the
+
+       Licensor for the purpose of discussing and improving the Work, but
+
+       excluding communication that is conspicuously marked or otherwise
+
+       designated in writing by the copyright owner as "Not a Contribution."
+
+
+       "Contributor" shall mean Licensor and any individual or Legal Entity
+
+       on behalf of whom a Contribution has been received by Licensor and
+
+       subsequently incorporated within the Work.
+
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+
+       this License, each Contributor hereby grants to You a perpetual,
+
+       worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+
+       copyright license to reproduce, prepare Derivative Works of,
+
+       publicly display, publicly perform, sublicense, and distribute the
+
+       Work and such Derivative Works in Source or Object form.
+
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+
+       this License, each Contributor hereby grants to You a perpetual,
+
+       worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+
+       (except as stated in this section) patent license to make, have made,
+
+       use, offer to sell, sell, import, and otherwise transfer the Work,
+
+       where such license applies only to those patent claims licensable
+
+       by such Contributor that are necessarily infringed by their
+
+       Contribution(s) alone or by combination of their Contribution(s)
+
+       with the Work to which such Contribution(s) was submitted. If You
+
+       institute patent litigation against any entity (including a
+
+       cross-claim or counterclaim in a lawsuit) alleging that the Work
+
+       or a Contribution incorporated within the Work constitutes direct
+
+       or contributory patent infringement, then any patent licenses
+
+       granted to You under this License for that Work shall terminate
+
+       as of the date such litigation is filed.
+
+
+   4. Redistribution. You may reproduce and distribute copies of the
+
+       Work or Derivative Works thereof in any medium, with or without
+
+       modifications, and in Source or Object form, provided that You
+
+       meet the following conditions:
+
+
+       (a) You must give any other recipients of the Work or
+
+           Derivative Works a copy of this License; and
+
+
+       (b) You must cause any modified files to carry prominent notices
+
+           stating that You changed the files; and
+
+
+       (c) You must retain, in the Source form of any Derivative Works
+
+           that You distribute, all copyright, patent, trademark, and
+
+           attribution notices from the Source form of the Work,
+
+           excluding those notices that do not pertain to any part of
+
+           the Derivative Works; and
+
+
+       (d) If the Work includes a "NOTICE" text file as part of its
+
+           distribution, then any Derivative Works that You distribute must
+
+           include a readable copy of the attribution notices contained
+
+           within such NOTICE file, excluding those notices that do not
+
+           pertain to any part of the Derivative Works, in at least one
+
+           of the following places: within a NOTICE text file distributed
+
+           as part of the Derivative Works; within the Source form or
+
+           documentation, if provided along with the Derivative Works; or,
+
+           within a display generated by the Derivative Works, if and
+
+           wherever such third-party notices normally appear. The contents
+
+           of the NOTICE file are for informational purposes only and
+
+           do not modify the License. You may add Your own attribution
+
+           notices within Derivative Works that You distribute, alongside
+
+           or as an addendum to the NOTICE text from the Work, provided
+
+           that such additional attribution notices cannot be construed
+
+           as modifying the License.
+
+
+       You may add Your own copyright statement to Your modifications and
+
+       may provide additional or different license terms and conditions
+
+       for use, reproduction, or distribution of Your modifications, or
+
+       for any such Derivative Works as a whole, provided Your use,
+
+       reproduction, and distribution of the Work otherwise complies with
+
+       the conditions stated in this License.
+
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+
+       any Contribution intentionally submitted for inclusion in the Work
+
+       by You to the Licensor shall be under the terms and conditions of
+
+       this License, without any additional terms or conditions.
+
+       Notwithstanding the above, nothing herein shall supersede or modify
+
+       the terms of any separate license agreement you may have executed
+
+       with Licensor regarding such Contributions.
+
+
+   6. Trademarks. This License does not grant permission to use the trade
+
+       names, trademarks, service marks, or product names of the Licensor,
+
+       except as required for reasonable and customary use in describing the
+
+       origin of the Work and reproducing the content of the NOTICE file.
+
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+
+       agreed to in writing, Licensor provides the Work (and each
+
+       Contributor provides its Contributions) on an "AS IS" BASIS,
+
+       WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+
+       implied, including, without limitation, any warranties or conditions
+
+       of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+
+       PARTICULAR PURPOSE. You are solely responsible for determining the
+
+       appropriateness of using or redistributing the Work and assume any
+
+       risks associated with Your exercise of permissions under this License.
+
+
+   8. Limitation of Liability. In no event and under no legal theory,
+
+       whether in tort (including negligence), contract, or otherwise,
+
+       unless required by applicable law (such as deliberate and grossly
+
+       negligent acts) or agreed to in writing, shall any Contributor be
+
+       liable to You for damages, including any direct, indirect, special,
+
+       incidental, or consequential damages of any character arising as a
+
+       result of this License or out of the use or inability to use the
+
+       Work (including but not limited to damages for loss of goodwill,
+
+       work stoppage, computer failure or malfunction, or any and all
+
+       other commercial damages or losses), even if such Contributor
+
+       has been advised of the possibility of such damages.
+
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+
+       the Work or Derivative Works thereof, You may choose to offer,
+
+       and charge a fee for, acceptance of support, warranty, indemnity,
+
+       or other liability obligations and/or rights consistent with this
+
+       License. However, in accepting such obligations, You may act only
+
+       on Your own behalf and on Your sole responsibility, not on behalf
+
+       of any other Contributor, and only if You agree to indemnify,
+
+       defend, and hold each Contributor harmless for any liability
+
+       incurred by, or claims asserted against, such Contributor by reason
+
+       of your accepting any such warranty or additional liability.
+
+
+   END OF TERMS AND CONDITIONS
+
+
+   APPENDIX: How to apply the Apache License to your work.
+
+
+       To apply the Apache License to your work, attach the following
+
+       boilerplate notice, with the fields enclosed by brackets "[]"
+
+       replaced with your own identifying information. (Don't include
+
+       the brackets!)  The text should be enclosed in the appropriate
+
+       comment syntax for the file format. We also recommend that a
+
+       file or class name and description of purpose be included on the
+
+       same "printed page" as the copyright notice for easier
+
+       identification within third-party archives.
+
+
+   Copyright 2016-2026 Kong Inc.
+
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+
+   you may not use this file except in compliance with the License.
+
+   You may obtain a copy of the License at
+
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+
+   Unless required by applicable law or agreed to in writing, software
+
+   distributed under the License is distributed on an "AS IS" BASIS,
+
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+   See the License for the specific language governing permissions and
+
+   limitations under the License.
+
+## directus/directus — 回收站（工单 #55 第 16 批，2026-12-31）
+
+- Repository: https://github.com/directus/directus（2026-12-31 实查；自 v12.0.0（2026-06-10）起 MSCL-1.0-GPL）
+- License: **MSCL-1.0-GPL**（Monospace Sustainable Core License，source-available、非 OSI 开源、四周年后转 GPL-3.0）。清单记的 MSCL-1.0-GPL 与实查一致。MSCL 全文见 https://github.com/directus/directus/blob/main/LICENSE.md（本文件不全文转录 source-available 许可证；上游 LICENSE.md 即 MSCL 全文）。
+- 直接抄（按用户 2026-12-19 “直接照搬”口径与 2026-12-20 13:21 纠正“不要自己写代码、去抄”）：Directus 是 Node 服务 + 自有 schema，没法原样跑在本站 Supabase 架构上，按原样逐行移植成 SQL + Edge Function，只改必须适配本站的地方（表名、列名、RPC 名、集合）。
+- Ported verbatim from upstream（main 分支，2026-12-31 实查）：
+  - 修订快照模型：每次内容变动记一条快照（revision 行含 collection、item、data 快照），删改可按快照恢复 → `trash_items`（kind / original_table / original_id / deleted_by / snapshot jsonb / status / deleted_at / expires_at / restored_at / purged_at）；删 = 快照（`to_jsonb` 原行）+ 置 deleted_at，30 天后每日清理才真删行 + 清存储文件。
+  - 恢复：按快照恢复原行 → `restore_trash_item`（清原行 deleted_at，trash 行记 restored）；关联检查（原行没了 / 作者没了 / 照片的相册没了 → 明确报错）。
+  - 恢复只许本人或超管（554）；彻底删除与批量清空只许超管；列表 admin / 超管。
+- Local adaptations（只改必须适配处）：
+  - Directus 本身没有回收站页，本批的恢复 RPC / 每日清理 / 后台页签 / 成员端找回是清单 550~553 的本站实现；回收站类型集合（动态 / 表白 / 公告 / 照片）与 30 天保留期是本站适配层，数值只进迁移 / tick 脚本，不进代码。
+  - 同一条记录同时只能有一行活着的 trashed 行：部分唯一索引 `ti_one_live_trashed_idx (kind, original_id) where status='trashed'`（全量唯一约束会拦第二次恢复；PGlite 回归测试抓到后已修）。
+  - 未移植：修订历史页、字段级快照、Flow 自动化；见后端契约 `docs/wo55-big15-openapi-contract.md` §9。
+- Local implementation: `supabase/migrations/20261231020000_wo55_big15_openapi_recycle.sql`（表、RPC）、`scripts/test-openapi-recycle-sql.mjs`（PGlite 回归，9 组全过）、`docs/wo55-big15-openapi-contract.md`（后端契约）、`supabase/functions/trash-cleanup/index.ts`（每日清理 Edge Function，verify_jwt=true）。
+
 ## freescout-help-desk/freescout — 工单 SLA 与自动升级（工单 #55 第 17 批，2026-12-26）
 
 - Repository: https://github.com/freescout-help-desk/freescout（2026-12-26 实查；拼写 `freescout-helpdesk/freescout` 为 404）

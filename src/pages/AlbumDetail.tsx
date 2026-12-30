@@ -8,6 +8,7 @@ import { useAuth } from '../auth';
 import { useSignedUrl, useThumbSignedUrls, uploadMediaWithProgress, downscaleImage, makeThumbFile, uploadThumbBestEffort } from '../lib/media';
 import { withRetry } from '../lib/retry';
 import { confirmDialog, slideConfirmDialog, alertDialog } from '../lib/dialog';
+import { trashDeleteContent } from '../lib/trash';
 import FileUpload from '../components/fx3/FileUpload';
 import MultiStepLoader from '../components/fx3/MultiStepLoader';
 import HoverBorderGradient from '../components/fx3/HoverBorderGradient';
@@ -246,9 +247,9 @@ export default function AlbumDetail() {
       alertDialog('这张照片是相册封面，请先联系相册创建者更换封面，再删除这张照片。');
       return;
     }
-    // 177 复用已有 SlideToConfirm（经 slideConfirmDialog）：删照片会连存储文件一起移除，
+    // 177 复用已有 SlideToConfirm（经 slideConfirmDialog）：删照片进回收站，
     // 滑到底才执行，防误触；文案、取消路径、resolve 语义与 confirmDialog 完全一致。
-    if (!(await slideConfirmDialog('删除这张照片？文件也会从相册存储中移除。', { danger: true, confirmText: '确认删除' }))) return;
+    if (!(await slideConfirmDialog('删除这张照片？会进回收站，30 天内可恢复，文件暂保留。', { danger: true, confirmText: '确认删除' }))) return;
     try {
       if (album.cover_url === p.photo_url) {
         const nextCover = photos.find(photo => photo.id !== p.id)?.photo_url ?? null;
@@ -256,20 +257,12 @@ export default function AlbumDetail() {
           .eq('id', Number(id));
         if (coverError) throw new Error('无法先更新相册封面：' + coverError.message);
       }
-      if (p.photo_url && !p.photo_url.startsWith('http://') && !p.photo_url.startsWith('https://')) {
-        // F9：历史照片未必是 <uid>/ 前缀——以 uploaded_by 为准：uploaded_by === me 即本人照片，
-        // 直接放行；只有 uploaded_by 为空的历史行才走前缀校验。
-        if (!isAdmin && !p.uploaded_by && !p.photo_url.startsWith(`${me}/`)) throw new Error('无法确认这张照片属于当前账号，已停止删除。');
-        const { error: storageError } = await supabase.storage.from('media').remove([p.photo_url]);
-        if (storageError) throw new Error('照片文件清理失败：' + storageError.message);
-      }
-      let query = supabase.from('album_photos').delete().eq('id', p.id);
-      if (!isAdmin) query = query.eq('uploaded_by', me);
-      const { data, error } = await query.select('id').maybeSingle();
-      if (error) throw error;
-      if (!data) throw new Error('照片记录未删除，可能已不存在或当前账号没有权限。');
+      // 工单 #55 第 16 批（549）：删照片走回收站 RPC（快照 + 软删），不再硬删、
+      // 不清存储文件（恢复要它；封面已先切走，恢复后封面不自动切回）。
+      // 权限由后端 trash_delete_content 再校验一次（本人或管理员）。
+      await trashDeleteContent('photo', p.id);
       await load();
-      setManageNotice('照片和对应文件已删除。');
+      setManageNotice('照片已进回收站，30 天内可恢复。');
     } catch (error) {
       alertDialog('删除失败：' + (error instanceof Error ? error.message : '请稍后重试。'));
       await load();

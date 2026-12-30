@@ -1,5 +1,6 @@
 import { Component, ReactNode } from 'react';
 import { isChunkLoadError, tryMarkChunkReload } from '../lib/lazyWithRetry';
+import { reportClientError } from '../lib/perfMonitor';
 
 // 出错时显示报错信息，而不是黑屏
 export default class ErrorBoundary extends Component<{ children: ReactNode }, { err: string | null }> {
@@ -9,6 +10,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
   }
   componentDidCatch(e: any) {
     try { console.error('[boundary]', e); } catch {}
+    try { reportClientError(e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)); } catch { /* ignore */ }
     // 兜底：分块加载失败（旧部署的哈希分块已被删）走到这里时，导入处
     // 的重试已经用完还没恢复，整页硬刷新一次取新入口。60 秒内只自动
     // 刷新一次，刷新后仍失败就留下面的人工重试，不死循环。

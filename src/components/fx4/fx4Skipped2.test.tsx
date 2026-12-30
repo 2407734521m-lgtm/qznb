@@ -57,6 +57,21 @@ describe('267 CallChip 通话胶囊', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('error 态在没有 DOMMatrix 的环境也不抛错（锁文件 jsdom 31.0.1 没有它，CI 已复现）', () => {
+    const g = globalThis as { DOMMatrix?: unknown };
+    const saved = g.DOMMatrix;
+    // 故意删掉全局构造器，模拟 CI 的 jsdom
+    delete g.DOMMatrix;
+    try {
+      const onRetry = vi.fn();
+      render(<CallChip name="主站 App" argument="检查更新" status="error" onRetry={onRetry} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry 主站 App 检查更新' }));
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    } finally {
+      if (saved !== undefined) g.DOMMatrix = saved;
+    }
+  });
+
   it('done 态打勾', () => {
     const { container } = render(<CallChip name="主站 App" argument="检查更新" status="done" />);
     expect(container.querySelector('.call-chip[data-status="done"]')).toBeTruthy();

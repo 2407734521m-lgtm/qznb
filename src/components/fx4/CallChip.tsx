@@ -113,8 +113,27 @@ const CallChip: React.FC<CallChipProps> = ({
     } else if (s === 'done') {
       setFraction(1, !animate);
     } else if (s === 'error') {
+      // 适配本站：上游这里直接 new DOMMatrix(...) 读填充层当前 scaleX。
+      // 真机浏览器都有 DOMMatrix，但锁文件 jsdom 31.0.1（CI 的 npm ci 装的）
+      // 没有它，error 态一挂载就抛 ReferenceError（CI 已复现）。有 DOMMatrix
+      // 时走原路；没有时解析 matrix(a, …) 字符串；都拿不到就用 fraction 记的值。
+      // 行为不变：三种路都只是读当前填充进度。
       const fill = fillRef.current;
-      const live = fill ? new DOMMatrix(getComputedStyle(fill).transform).a : fraction.current;
+      let live = fraction.current;
+      if (fill) {
+        const transform = getComputedStyle(fill).transform;
+        const MatrixCtor = (globalThis as { DOMMatrix?: new (init?: string) => { a: number } }).DOMMatrix;
+        if (MatrixCtor) {
+          try {
+            live = new MatrixCtor(transform).a;
+          } catch {
+            live = fraction.current;
+          }
+        } else {
+          const parsed = Number.parseFloat(/matrix(?:3d)?\(\s*([^,]+)/.exec(transform ?? '')?.[1] ?? '');
+          if (Number.isFinite(parsed)) live = parsed;
+        }
+      }
       setFraction(Math.min(1, Math.max(0, live)), true);
       if (animate && shake > 0 && !reduceMotion() && rootRef.current) {
         shakeAnim.current = rootRef.current.animate(

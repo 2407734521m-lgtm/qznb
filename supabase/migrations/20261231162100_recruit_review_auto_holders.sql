@@ -204,6 +204,11 @@ revoke all on function public.admin_review_recruit_applications_batch(bigint[], 
 grant execute on function public.admin_review_recruit_applications_batch(bigint[], text, text) to authenticated;
 
 -- ---------- 3) 计数口径：返回按人名去重后的已占人数 ----------
+-- 注意：返回列由 approved_count 改名 occupied_count，CREATE OR REPLACE
+-- 改不了返回类型（2026-12-31 首次派发因此在 220 行报
+-- cannot change return type of existing function、整段回滚），
+-- 必须先 DROP 再 CREATE。本函数无其他依赖对象（pg_depend 查过为空）。
+drop function if exists public.recruit_position_counts();
 create or replace function public.recruit_position_counts()
 returns table(position_id bigint, occupied_count bigint)
 language sql stable security definer set search_path = '' as $$

@@ -1686,6 +1686,8 @@ function Shell() {
               <Route path="/jobs/status" element={<JobStatus />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
               <Route path="/explore" element={<Explore />} />
+              {/* 旧死链兜底：历史上已发出的 /discover 链接重定向到真实发现页 /explore */}
+              <Route path="/discover" element={<Navigate to="/explore" replace />} />
               {/* P1-6（2026-12-20 复核结论：不要改成外跳重定向）：这个空 div 是有意的锚点，
                   音乐页本身由 MusicBridge 的全屏 iframe（music.qianzhi.pw）渲染：
                   isMusicPage=true 时挂载/前置 iframe、握手 HELLO、续播会话；

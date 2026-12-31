@@ -188,6 +188,13 @@ await db.exec(`
     show_popup boolean not null default true,
     is_published boolean not null default true,
     published_at timestamptz, expires_at timestamptz,
+    -- 20261213170000（弹窗全样式）加的 5 列：夹具此前没有，回收站迁移
+    -- 20261231020000 的 public_app_announcements() / admin_list_app_announcements()
+    -- 选这 5 列，缺列时加载迁移报 42703（CI run 52917267022 实测）。
+    visual_style text not null default 'standard',
+    image_url text, action_url text,
+    action_label text not null default '查看详情',
+    starts_at timestamptz,
     created_by uuid references public.profiles(id) on delete set null,
     created_at timestamptz not null default now()
   );

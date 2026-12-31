@@ -100,6 +100,18 @@
 .rj-icon-btn:active { transform: scale(.96); }
 .rj-icon-btn:focus-visible { outline: 2px solid #4776b8; outline-offset: 2px; }
 .rj-icon-btn--on { color: #a96f19; border-color: #f0dfae; background: #fdf6e7; }
+/* 危险操作按钮（辞职）：红色描边白底，点按有回缩反馈。 */
+.rj-danger-btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 10px 16px; font: inherit; font-size: 13px;
+  font-weight: 600; color: #c44747; background: #ffffff; border: 1px solid #eec9c9; border-radius: 999px; cursor: pointer;
+  white-space: nowrap; box-sizing: border-box;
+}
+.rj-danger-btn:hover { background: #fbeeee; border-color: #e3b3b3; }
+.rj-danger-btn:active { transform: scale(.96); }
+.rj-danger-btn:focus-visible { outline: 2px solid #c44747; outline-offset: 2px; }
+.rj-danger-btn:disabled { opacity: .55; cursor: default; transform: none; }
+/* 弹窗底部按钮行：取消在左、确认在右。 */
+.rj-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .rj-fav-toggle { display: inline-flex; align-items: center; gap: 6px; }
 .rj-fav-toggle--on { color: #a96f19; border-color: #f0dfae; background: #fdf6e7; }
 .rj-toast {

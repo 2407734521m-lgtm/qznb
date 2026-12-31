@@ -1079,3 +1079,48 @@ export async function updateApplicantAvatar(
     avatarUrl: (data.avatar_url as string | null) ?? null,
   };
 }
+
+// ---------- 本人辞职 ----------
+// 个人中心里辞去已担任的职位：本人自愿、立即生效，不用管理员审批。
+// 服务端 recruit-resign 凭会话 token 验身份，核对该邮箱在该职位下确有
+// 已通过申请（没有就拒绝），名字在 holder_names 里就一并移除，已通过
+// 申请改成“已离职”（留档不删），名额随即空出；同时往 admin_audit_logs 记一条。
+
+export interface ResignPositionResult {
+  positionId: number;
+  positionTitle: string;
+  name: string;
+  removedFromHolders: boolean;
+}
+
+/** 本人辞职：调 recruit-resign，成功返回辞去的职位。 */
+export async function resignPosition(input: {
+  sessionToken: string;
+  positionId: number;
+}): Promise<ResignPositionResult> {
+  const { data, error } = await supabase.functions.invoke('recruit-resign', {
+    body: { session_token: input.sessionToken, position_id: input.positionId },
+  });
+  if (error) throw new Error(error.message);
+  if (!data || data.ok !== true) {
+    throw new Error(
+      typeof (data as { reason?: unknown })?.reason === 'string' && (data as { reason: string }).reason
+        ? (data as { reason: string }).reason
+        : '辞职失败，请稍后重试。',
+    );
+  }
+  return {
+    positionId: data.position_id as number,
+    positionTitle: data.position_title as string,
+    name: (data.name as string) ?? '',
+    removedFromHolders: (data.removed_from_holders as boolean) ?? false,
+  };
+}
+
+export function describeResignError(message: string): string {
+  if (!message) return '辞职失败，请稍后重试。';
+  if (message.includes('not holding this position')) return '你没有担任这个职位。';
+  if (message.includes('position not found')) return '这个职位找不到了。';
+  if (message.includes('bad position')) return '职位不对，请刷新页面重试。';
+  return message;
+}

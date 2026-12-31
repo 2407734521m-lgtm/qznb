@@ -2068,7 +2068,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 
 ## 2027 跨年 — 8 个 GitHub 项目（原样照搬，public/new-year/，2026-12-31）
 
-- 落地方式：8 个项目原样照搬进 `public/new-year/<序号>-<简称>/`，只改存放路径，倒计时目标时间与代码一字未改；本站自写的新年总览页 `public/new-year/index.html`（倒计时到 2027-01-01 00:00 北京时间）只做链接与来源说明，不含任何上游代码。总览页与 8 个效果页都是静态页，不经过 React 路由、登录与维护页拦截；网页版 only，软件版不上。
+- 落地方式：8 个项目原样照搬进 `public/new-year/<序号>-<简称>/`，只改存放路径，倒计时目标时间与代码一字未改；总览页 `public/new-year/index.html` 是 03 号 wuenzo179-dev/nye-2027 的 `index.html` 原样复件（sha256 与上游一致，见下条），本站没有自写总览页——2026-12-31 用户指自写总览页丑、令直接抄代码后改成这样。总览页与 8 个效果页都是静态页，不经过 React 路由、登录与维护页拦截；网页版 only，软件版不上。8 个效果的入口：总览页即 03 号页；其余 7 个在 `public/new-year/01-liumingming/`、`02-shijin/`、`04-mashukui/`、`05-xy2027/`、`06-fireworks-wish/`、`07-magicnum/`、`08-morningstar/`。
 - 逐项（核对时间 2026-12-31 17:08，克隆自各仓库 main 分支）：
   1. `01-liumingming/` — https://github.com/liumingming66/2027-new-year-effect — MIT（LICENSE 已随文件带入，Copyright (c) 2026 liumingming66）。抄入 `index.html`。原页面引用的 `Alan Walker-Faded.mp3` 原仓库里没有，未带入；另一处酷狗直链保留原样。
   2. `02-shijin/` — https://github.com/shijin-a/wish-newyear-2027 — **无 LICENSE 文件**（仓库根目录没有，按用户口径照抄并标明）。抄入 `index.html`。原页面引用的 `assets/audio/bgm.mp3` 原仓库里没有，未带入。

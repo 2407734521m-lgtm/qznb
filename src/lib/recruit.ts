@@ -205,8 +205,8 @@ export interface SubmitApplicationResult {
   verifyExpiresAt?: string;
 }
 
-/** 招聘邮箱验证码的用途：apply 应聘提交 / position_request 申请新增岗位 / pin_reset 重设专属代码。 */
-export type RecruitVerifyPurpose = 'apply' | 'position_request' | 'pin_reset';
+/** 招聘邮箱验证码的用途：apply 应聘提交 / position_request 申请新增岗位 / pin_reset 重设专属代码 / register 注册应聘者账号。 */
+export type RecruitVerifyPurpose = 'apply' | 'position_request' | 'pin_reset' | 'register';
 
 /**
  * 请求招聘邮箱验证码（6 位）：走 recruit-verify 发码。服务端不透露发送成败，
@@ -408,6 +408,32 @@ export function describeCloseAtError(message: string): string {
   if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('forbidden')) return '需要超级管理员权限。';
   return '保存关闭时间失败，请稍后重试。';
+}
+
+/**
+ * 注册时验码：消费 register 用途的 6 位码，成功返回免码 token（30 天有效）。
+ * recruit-verify 验码失败时回 HTTP 400，前端按“验证码错误或已过期”提示
+ * （邮箱格式已在调用前用 QQ_EMAIL_RE 拦过，400 只剩错码/过期/超次三种情况）。
+ */
+export async function verifyRecruitRegisterCode(
+  qqEmail: string,
+  code: string,
+): Promise<{ verifyToken: string; verifyExpiresAt: string }> {
+  const { data, error } = await supabase.functions.invoke('recruit-verify', {
+    body: { action: 'verify_code', qqEmail, purpose: 'register', code },
+  });
+  if (error) throw new Error('验证码错误或已过期，请重新获取验证码。');
+  if (!data || data.ok !== true || typeof data.verify_token !== 'string') {
+    throw new Error(
+      typeof data?.error === 'string' && data.error
+        ? data.error
+        : '验证码错误或已过期，请重新获取验证码。',
+    );
+  }
+  return {
+    verifyToken: data.verify_token as string,
+    verifyExpiresAt: data.expires_at as string,
+  };
 }
 
 /** 请求招聘进度查询验证码。服务端不会透露该邮箱是否存在申请记录。 */

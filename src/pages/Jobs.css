@@ -1232,3 +1232,114 @@
   .rj-jobs-page .rj-cta::after,
   .rj-jobs-page .rj-request-btn::after { display: none; }
 }
+
+/* 招聘总揽页右上角账号按钮（/jobs）：顶栏左为 kicker、右为账号按钮；
+   未登录是图标 + “登录”药丸按钮，已登录是圆形头像；点开小菜单。
+   样式跟站内现有头部/按钮走（白底药丸、#252a31 主按钮色、#4776b8 焦点环）。 */
+.rj-jobs-hero-top {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.rj-jobs-hero-top .rj-hero-kicker { margin: 0; }
+.rj-jobs-account { position: relative; flex: none; }
+.rj-jobs-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #414951;
+  background: rgba(255, 255, 255, .78);
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(32, 36, 42, .05);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rj-jobs-account-btn:hover { background: rgba(255, 255, 255, .95); border-color: rgba(93, 168, 83, .42); }
+.rj-jobs-account-btn:active { transform: scale(.97); }
+.rj-jobs-account-btn:focus-visible { outline: 2px solid #4776b8; outline-offset: 2px; }
+.rj-jobs-account-btn--avatar {
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.rj-jobs-account-btn--avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rj-jobs-account-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: min(280px, calc(100vw - 32px));
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #e7eaee;
+  border-radius: 16px;
+  box-shadow: 0 12px 34px rgba(28, 39, 55, .16);
+  animation: rj-fade-rise .18s ease-out;
+}
+.rj-jobs-account-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid #e7eaee;
+}
+.rj-jobs-account-menu-head img { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.rj-jobs-account-menu-head > div { min-width: 0; }
+.rj-jobs-account-menu-head b { display: block; font-size: 14px; color: #20242a; }
+.rj-jobs-account-menu-head small { display: block; font-size: 12px; color: #737b86; word-break: break-all; }
+.rj-jobs-account-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: #20242a;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.rj-jobs-account-menu-item:hover { background: #f6f7f8; }
+.rj-jobs-account-menu-item:focus-visible { outline: 2px solid #4776b8; outline-offset: 2px; }
+.rj-jobs-account-menu-item--danger { color: #c44747; }
+
+/* 登录 / 注册页签（ApplicantAuthForm，/jobs 弹窗与 /jobs/status 共用）。 */
+.rj-auth-tabs { display: flex; gap: 8px; margin: 4px 0 16px; }
+.rj-auth-tab {
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #555d68;
+  background: #ffffff;
+  border: 1px solid #e7eaee;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.rj-auth-tab[aria-selected="true"] { color: #ffffff; background: #252a31; border-color: #252a31; }
+.rj-auth-tab:focus-visible { outline: 2px solid #4776b8; outline-offset: 2px; }
+.rj-auth > .rj-icon-btn { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .rj-jobs-account-menu { animation: none; }
+}

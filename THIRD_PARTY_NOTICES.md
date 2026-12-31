@@ -2065,3 +2065,18 @@ specific requirements.
 if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <http://www.gnu.org/licenses/>.
+
+## 2027 跨年 — 8 个 GitHub 项目（原样照搬，public/new-year/，2026-12-31）
+
+- 落地方式：8 个项目原样照搬进 `public/new-year/<序号>-<简称>/`，只改存放路径，倒计时目标时间与代码一字未改；本站自写的新年总览页 `public/new-year/index.html`（倒计时到 2027-01-01 00:00 北京时间）只做链接与来源说明，不含任何上游代码。总览页与 8 个效果页都是静态页，不经过 React 路由、登录与维护页拦截；网页版 only，软件版不上。
+- 逐项（核对时间 2026-12-31 17:08，克隆自各仓库 main 分支）：
+  1. `01-liumingming/` — https://github.com/liumingming66/2027-new-year-effect — MIT（LICENSE 已随文件带入，Copyright (c) 2026 liumingming66）。抄入 `index.html`。原页面引用的 `Alan Walker-Faded.mp3` 原仓库里没有，未带入；另一处酷狗直链保留原样。
+  2. `02-shijin/` — https://github.com/shijin-a/wish-newyear-2027 — **无 LICENSE 文件**（仓库根目录没有，按用户口径照抄并标明）。抄入 `index.html`。原页面引用的 `assets/audio/bgm.mp3` 原仓库里没有，未带入。
+  3. `03-wuenzo/` — https://github.com/wuenzo179-dev/nye-2027 — **无 LICENSE 文件**。抄入已构建的 `index.html`（自含全部代码与 WebAudio 合成音效，不依赖音频文件）；`src/` 是同一份源码的未构建版，未带入；`og.png` 只在 og:image 里指向原作者的 GitHub Pages 地址，未带入。
+  4. `04-mashukui/` — https://github.com/mashukui/happy-new-year-2027 — **无 LICENSE 文件**。抄入 `index.html`（WebAudio 合成音效，不依赖音频文件）；`docs/preview.jpg` 未带入。
+  5. `05-xy2027/` — https://github.com/xiaoniu666-hui/xy2027 — **无 LICENSE 文件**。抄入 `index.html`（WebAudio 合成音效，不依赖音频文件）；同目录 3.5MB 歌曲 mp3 未带入（页面本身不引用它）。双人同步走公共 MQTT（`wss://broker.emqx.io:8084/mqtt`），原页面自带“仅供演示，请勿发送敏感信息”提示，总览页同样写明。
+  6. `06-fireworks-wish/` — https://github.com/Yvsleyen00941/fireworks-wish — MIT（LICENSE 已随文件带入，Copyright (c) 2026 Yorben Vander Sleyen）。抄入 `index.html`、`fireworks.js`、`page.js`、`texts.js`、`ui.js`、`style.css`；`media/` 下的两张 webp 与 card.jpg 原页面未引用（只有一条注释提到 card.jpg 的占位），未带入。
+  7. `07-magicnum/` — https://github.com/wangyiyong/NewYearMagicNum — **无 LICENSE 文件**。抄入 `NewYearMagicNum.html` 并改名为 `index.html`（仅改名，内容一字未改）。手势识别走 MediaPipe CDN，需要摄像头权限。
+  8. `08-morningstar/` — https://github.com/Morningstar777-star/Happy-New-Year-2027 — MIT（LICENSE 已随文件带入，Copyright (c) 2026-2027 Yashraj Patil (Morningstar777-star)）。抄入 `index.html` 与 `favicon.svg`；`start.mp3` / `celebration.mp3`（共约 12MB）与 `docs/` 演示素材（约 13MB）未带入，打开后无声；其余 favicon png 未带入。
+- 校验：抄入的 14 个代码文件与 3 份 LICENSE 文件经 sha256 核对，与上游克隆件字节一致。
+- License: 3 个 MIT（见上），5 个无许可证文件（见上，不附上游许可全文）。

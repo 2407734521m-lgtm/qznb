@@ -33,7 +33,9 @@ function response(body: unknown, status = 200) {
 /**
  * 调 recruit-verify 验码。返回 'ok' / 'bad-code' / 'unavailable' 三种结果：
  * recruit-verify 没部署（404/5xx/网络失败）算 unavailable，直接拒绝、不落库；
- * 验码接口明确说不通过算 bad-code；只有 { ok: true } 才算通过。
+ * 验码接口明确说不通过算 bad-code：2xx 但 ok 不为 true，或 400（错码/过期/超次，
+ * recruit-verify 对错码明确回 400，且错码已在该接口内计 attempt_count）；
+ * 只有 { ok: true } 才算通过。
  */
 async function verifyCode(
   url: string,
@@ -60,14 +62,18 @@ async function verifyCode(
   } catch {
     return 'unavailable';
   }
-  if (!res.ok) return 'unavailable';
   let data: Record<string, unknown>;
   try {
     data = await res.json();
   } catch {
     return 'unavailable';
   }
-  return data && data.ok === true ? 'ok' : 'bad-code';
+  if (data && data.ok === true) return 'ok';
+  // 400（错码/过期/超次）与 2xx 但 ok 不为 true 都是验码不通过；
+  // 404/5xx 才是服务不可用。旧写法把任何非 2xx 都当 unavailable，
+  // 错码也被报成 503“服务尚未上线”，bad-code 分支不可达。
+  if (res.ok || res.status === 400) return 'bad-code';
+  return 'unavailable';
 }
 
 Deno.serve(async (req: Request) => {

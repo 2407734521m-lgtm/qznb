@@ -10,12 +10,16 @@ await db.exec(`create role anon; create role authenticated; create role service_
 create schema auth;
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select '00000000-0000-0000-0000-000000000000'::uuid $$;
-create function public.my_role() returns text language sql as $$ select coalesce(current_setting('app.test_role', true), '') $$;
+create function public.my_role() returns text language sql as $$ select case when current_setting('app.test_role', true) = 'NULL' then null else coalesce(current_setting('app.test_role', true), '') end $$;
+-- 上面 'NULL' 字面值模拟调用者无 profiles 行（my_role() 返回 NULL）。
 create table public.email_delivery_logs(id bigint generated always as identity primary key, category text, source text);`);
 for (const path of [
   'supabase/migrations/20261128140000_recruit_ruishi.sql',
   'supabase/migrations/20261128200000_recruit_position_holders.sql',
-  'supabase/migrations/20261231030000_recruit_quota_requests.sql',
+  'supabase/migrations/20261231060000_recruit_quota_requests.sql',
+  // 20261231150001：超管门控 NULL-不安全修复（无 profiles 行时 my_role()
+  // 返回 NULL，旧写法 `my_role() <> 'super_admin'` 的判断为 NULL、守卫被绕过）。
+  'supabase/migrations/20261231150001_recruit_quota_review_null_guard.sql',
 ]) {
   await db.exec(readFileSync(new URL(path, root), 'utf8'));
   console.log('PASS load ' + path);
@@ -131,6 +135,11 @@ check(
   (await db.query(`select * from public.admin_list_recruit_quota_requests('all')`)).rows.length === 0,
 );
 await expectError('review forbidden for non-admin', `select * from public.admin_review_recruit_quota_request(${reqId}, 'approved', '')`, 'forbidden');
+// NULL 角色（调用者无 profiles 行，my_role() 返回 NULL）同样被拦：
+// 20261231150001 之前守卫判断为 NULL、直接绕过，会把待审请求真批掉。
+await setRole('NULL');
+await expectError('review forbidden for null role', `select * from public.admin_review_recruit_quota_request(${reqId}, 'approved', '')`, 'forbidden');
+await setRole('');
 
 // 9. 超管通过：董事长名额 1 → 3（加了请求的 2 人），quota_before/after 记下来。
 await setRole('super_admin');

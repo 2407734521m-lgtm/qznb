@@ -27,7 +27,17 @@ const RECENT_STORAGE_KEY = 'qz-discover-recent-v1';
 type ViewMode = 'all' | 'saved' | 'recent';
 type DecisionHistory = { id: string; addedToSaved: boolean };
 
-const discoverCards: DiscoverSwipeCardData[] = [
+export const discoverCards: DiscoverSwipeCardData[] = [
+  {
+    // 2026-12-31 用户定：时光胶囊移到发现页第一张（原第 14 张）。
+    // 只动顺序：卡片内容、路由 /capsule、隐私口径（PR #779 已上生产）一行不动。
+    id: 'capsule',
+    to: '/capsule',
+    category: '日常',
+    title: '时光胶囊',
+    description: '把想留到以后再看的内容，交给未来的自己。',
+    photo: fatePhoto,
+  },
   {
     id: 'anonymous-questions',
     to: '/questions',
@@ -139,14 +149,6 @@ const discoverCards: DiscoverSwipeCardData[] = [
     title: '歌声墙',
     description: '分享歌曲与声音，让喜欢的音乐被更多人听见。',
     photo: musicPhoto,
-  },
-  {
-    id: 'capsule',
-    to: '/capsule',
-    category: '日常',
-    title: '时光胶囊',
-    description: '把想留到以后再看的内容，交给未来的自己。',
-    photo: fatePhoto,
   },
   {
     id: 'wishes',

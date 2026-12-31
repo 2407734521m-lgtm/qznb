@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // 瑞氏集团招聘：应聘提交入口（公开，申请人不用登录）。
 // 先做 QQ 头像校验：QQ 邮箱必须是真实的——拉 https://q1.qlogo.cn/g?b=qq&nk={QQ号}&s=100
@@ -67,6 +67,10 @@ async function readPhotoFile(
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const QQ_NUMBER_RE = /^\d{5,12}$/;
+const CODE_RE = /^\d{6}$/;
+const MAX_ATTEMPTS = 5;
+const APPLY_PURPOSE = 'apply';
+const VERIFY_FAILED = '验证码错误或已过期。';
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -78,6 +82,68 @@ function response(body: unknown, status = 200) {
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashCode(email: string, code: string, pepper: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${pepper}:${APPLY_PURPOSE}:${email}:${code}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function constantTimeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return mismatch === 0;
+}
+
+/**
+ * 原子消费应聘验证码：过期 / 超试 / 错码 / 已消费都返回 false。
+ * 与 recruit-verify 的 verify_code 同一套 CAS 做法（先按 code_hash + attempt_count
+ * 占位递增尝试次数，比对通过后再按 code_hash + 递增后的次数删行），同一码只能用一次。
+ */
+async function consumeCode(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  qqEmail: string,
+  code: string,
+  serviceKey: string,
+): Promise<boolean> {
+  const { data: challenge } = await admin
+    .from('recruit_apply_challenges')
+    .select('code_hash, expires_at, attempt_count')
+    .eq('qq_email', qqEmail)
+    .eq('purpose', APPLY_PURPOSE)
+    .maybeSingle();
+  if (
+    !challenge ||
+    Date.parse(challenge.expires_at) <= Date.now() ||
+    challenge.attempt_count >= MAX_ATTEMPTS
+  ) {
+    return false;
+  }
+  const nextAttempt = challenge.attempt_count + 1;
+  const { data: bumped } = await admin
+    .from('recruit_apply_challenges')
+    .update({ attempt_count: nextAttempt })
+    .eq('qq_email', qqEmail)
+    .eq('purpose', APPLY_PURPOSE)
+    .eq('code_hash', challenge.code_hash)
+    .eq('attempt_count', challenge.attempt_count)
+    .select('qq_email')
+    .maybeSingle();
+  if (!bumped) return false;
+  const suppliedHash = await hashCode(qqEmail, code, serviceKey);
+  if (!constantTimeEqual(challenge.code_hash, suppliedHash)) return false;
+  const { data: consumed } = await admin
+    .from('recruit_apply_challenges')
+    .delete()
+    .eq('qq_email', qqEmail)
+    .eq('purpose', APPLY_PURPOSE)
+    .eq('code_hash', challenge.code_hash)
+    .eq('attempt_count', nextAttempt)
+    .select('qq_email')
+    .maybeSingle();
+  return Boolean(consumed);
 }
 
 /** 查 QQ 有没有换过头像：yes 有头像 / no 还是默认头像 / unknown 腾讯那边拉不到。 */
@@ -130,6 +196,7 @@ Deno.serve(async (req: Request) => {
       phone: str('phone'),
       intro: str('intro'),
       experience: str('experience'),
+      code: str('code'),
     };
     const photo = form.get('photo');
     if (photo instanceof File) photoFile = photo;
@@ -152,6 +219,7 @@ Deno.serve(async (req: Request) => {
   const phone = typeof payload.phone === 'string' ? payload.phone.trim() : '';
   const intro = typeof payload.intro === 'string' ? payload.intro.trim() : '';
   const experience = typeof payload.experience === 'string' ? payload.experience.trim() : '';
+  const code = typeof payload.code === 'string' ? payload.code.trim() : '';
 
   if (!positionId || positionId <= 0) {
     return response({ ok: false, reason: '职位不正确。' }, 400);
@@ -168,6 +236,9 @@ Deno.serve(async (req: Request) => {
   }
   if (phone.length > 20 || intro.length > 2000 || experience.length > 2000) {
     return response({ ok: false, reason: '填写的内容太长了，请精简一下。' }, 400);
+  }
+  if (!CODE_RE.test(code)) {
+    return response({ ok: false, reason: VERIFY_FAILED }, 400);
   }
 
   const url = Deno.env.get('SUPABASE_URL');
@@ -197,6 +268,13 @@ Deno.serve(async (req: Request) => {
   const closeAt = closeRow?.value ? new Date(closeRow.value as string) : null;
   if (closeAt && !Number.isNaN(closeAt.getTime()) && Date.now() >= closeAt.getTime()) {
     return response({ ok: false, reason: 'recruit closed' }, 400);
+  }
+
+  // 先验邮箱验证码，再做头像校验：错码 / 过期 / 已消费直接返回失败，
+  // 不调 RPC、不写申请行。验证码由 recruit-verify 发，同一码只能用一次。
+  const verified = await consumeCode(admin, qqEmail, code, serviceKey);
+  if (!verified) {
+    return response({ ok: false, reason: VERIFY_FAILED }, 200);
   }
 
   const avatar = await checkAvatar(qqNumber);

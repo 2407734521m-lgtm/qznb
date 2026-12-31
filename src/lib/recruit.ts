@@ -169,6 +169,8 @@ export interface SubmitApplicationInput {
   phone: string;
   intro: string;
   experience: string;
+  /** 邮箱验证码（6 位）：先在 recruit-verify 里发码，提交时由服务端原子消费。 */
+  code: string;
   /** 入职照片（可选，已按头像流程压好图）；有它时走 multipart 提交。 */
   photo?: File | null;
   /** 入职照片的 128 小图（makeThumbFile 生成），与原图一起发给服务端。 */
@@ -185,8 +187,24 @@ export interface SubmitApplicationResult {
   photoPath?: string;
 }
 
+/** 招聘邮箱验证码的用途：apply 应聘提交 / position_request 申请新增岗位。 */
+export type RecruitVerifyPurpose = 'apply' | 'position_request';
+
 /**
- * 提交申请：走服务端 recruit-apply 函数，先校验 QQ 有没有头像。
+ * 请求招聘邮箱验证码（6 位）：走 recruit-verify 发码。服务端不透露发送成败，
+ * 限流（60 秒冷却、每小时每邮箱最多 5 次）也在服务端做，前端只展示倒计时。
+ */
+export async function requestRecruitVerifyCode(qqEmail: string, purpose: RecruitVerifyPurpose): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('recruit-verify', {
+    body: { action: 'request_code', qqEmail, purpose },
+  });
+  if (error) throw new Error(error.message);
+  if (!data || data.ok !== true) throw new Error('验证码暂时无法发送，请稍后重试。');
+}
+
+/**
+ * 提交申请：走服务端 recruit-apply 函数，先验邮箱验证码（错码/过期/已消费
+ * 直接拦下，不写申请行），再校验 QQ 有没有头像。
  * 没头像直接拒绝并返回原因；名额与重复投递校验仍在 submit_recruit_application RPC 里。
  * 带照片时走 multipart：原图 + 128 小图一起发，服务端按魔数再验一次类型与大小，
  * 存入 avatars 桶 recruit/<uuid>/…；审核通过后按 QQ 邮箱找站内账号、没头像时设为头像。
@@ -201,6 +219,7 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         form.append('phone', input.phone);
         form.append('intro', input.intro);
         form.append('experience', input.experience);
+        form.append('code', input.code);
         form.append('photo', input.photo as File);
         if (input.photoThumb) form.append('photoThumb', input.photoThumb);
         return form;
@@ -212,6 +231,7 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         phone: input.phone,
         intro: input.intro,
         experience: input.experience,
+        code: input.code,
       };
   const { data, error } = await supabase.functions.invoke('recruit-apply', { body });
   if (error) throw new Error(error.message);
@@ -228,9 +248,10 @@ export function describeSubmitError(message: string): string {
   return '提交失败，请稍后重试。';
 }
 
-/** recruit-apply 返回的原因：RPC 原样错误走上面的映射，没头像那句中文直接显示。 */
+/** recruit-apply 返回的原因：RPC 原样错误走上面的映射，没头像那句中文与验证码错误直接显示。 */
 export function describeApplyResultError(reason: string): string {
   if (!reason) return '提交失败，请稍后重试。';
+  if (reason.includes('验证码错误或已过期')) return '验证码错误或已过期，请重新获取验证码。';
   if (
     reason.includes('position full') ||
     reason.includes('position closed') ||
@@ -478,23 +499,36 @@ export interface SubmitPositionRequestInput {
   salaryMax: number | null;
   description: string;
   qqEmail: string;
+  /** 邮箱验证码（6 位）：先在 recruit-verify 里发码，提交时由服务端原子消费。 */
+  code: string;
 }
 
-/** 游客申请新增岗位：同名岗位已在招、或同名申请还在待审，服务端直接拒绝。 */
+/**
+ * 游客申请新增岗位：走 recruit-position-request 薄函数，先验邮箱验证码
+ * 再调 submit_recruit_position_request RPC。同名岗位已在招、或同名申请还在
+ * 待审，服务端直接拒绝。直调 RPC 已收回 anon 授权，绕过验证码调不进来。
+ */
 export async function submitPositionRequest(input: SubmitPositionRequestInput): Promise<number> {
-  const { data, error } = await db.rpc('submit_recruit_position_request', {
-    p_title: input.title,
-    p_department: input.department,
-    p_salary_min: input.salaryMin,
-    p_salary_max: input.salaryMax,
-    p_description: input.description,
-    p_qq_email: input.qqEmail,
+  const { data, error } = await supabase.functions.invoke('recruit-position-request', {
+    body: {
+      title: input.title,
+      department: input.department,
+      salaryMin: input.salaryMin,
+      salaryMax: input.salaryMax,
+      description: input.description,
+      qqEmail: input.qqEmail,
+      code: input.code,
+    },
   });
   if (error) throw new Error(error.message);
-  return data as number;
+  if (!data || data.ok !== true) {
+    throw new Error(typeof data?.reason === 'string' && data.reason ? data.reason : '提交失败，请稍后重试。');
+  }
+  return data.id as number;
 }
 
 export function describePositionRequestError(message: string): string {
+  if (message.includes('验证码错误或已过期')) return '验证码错误或已过期，请重新获取验证码。';
   if (message.includes('position exists')) return '这个岗位已经在招聘了，不用再申请。';
   if (message.includes('already requested')) return '这个岗位已经有人申请过了，正在审核中，请耐心等一下。';
   if (message.includes('bad email')) return 'QQ 邮箱格式不对，请检查一下。';

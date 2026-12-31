@@ -82,6 +82,7 @@ const MeGrowth = lazyWithRetry(() => import('./pages/MeGrowth'));
 import ErrorBoundary from './components/ErrorBoundary';
 const Board = lazyWithRetry(() => import('./pages/Board'));
 const Jobs = lazyWithRetry(() => import('./pages/Jobs'));
+const JobAccount = lazyWithRetry(() => import('./pages/JobAccount'));
 const JobDetail = lazyWithRetry(() => import('./pages/JobDetail'));
 const JobStatus = lazyWithRetry(() => import('./pages/JobStatus'));
 const HotSnippets = lazyWithRetry(() => import('./pages/HotSnippets'));
@@ -1402,6 +1403,7 @@ function Shell() {
       <div style={{ minHeight: '100dvh', background: '#ffffff' }}>
         <Routes>
           <Route path="/jobs" element={<Jobs />} />
+          <Route path="/jobs/account" element={<JobAccount />} />
           <Route path="/jobs/status" element={<JobStatus />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
           <Route path="*" element={<Navigate to="/jobs" replace />} />
@@ -1683,6 +1685,7 @@ function Shell() {
               <Route path="/auth/authorize" element={<AuthAuthorize />} />
               <Route path="/auth/qr-approve" element={<QrApprove />} />
               <Route path="/jobs" element={<Jobs />} />
+              <Route path="/jobs/account" element={<JobAccount />} />
               <Route path="/jobs/status" element={<JobStatus />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
               <Route path="/explore" element={<Explore />} />

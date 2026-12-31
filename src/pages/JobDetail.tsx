@@ -15,7 +15,7 @@ import {
   isFavoritePositionId,
   isPositionFull,
   isRecruitClosed,
-  positionOccupied,
+  positionRemaining,
   qqAvatarUrl,
   requestRecruitQuotaCode,
   salaryText,
@@ -198,7 +198,7 @@ export default function JobDetail() {
   const { id } = useParams();
   const positionId = Number(id);
   const [position, setPosition] = useState<RecruitPosition | null>(null);
-  const [filled, setFilled] = useState(0);
+  const [occupied, setOccupied] = useState(0);
   const [closeAt, setCloseAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -247,7 +247,7 @@ export default function JobDetail() {
           setNotFound(true);
         } else {
           setPosition(pos);
-          setFilled(counts[pos.id] ?? 0);
+          setOccupied(counts[pos.id] ?? 0);
           setCloseAt(close);
           setFav(isFavoritePositionId(pos.id));
         }
@@ -266,8 +266,7 @@ export default function JobDetail() {
   const isFilled = holders.length > 0;
   // 新增视觉样式仅应用于普通岗位详情页。
   const isStandardPosition = position != null && !/(男优|女优)/.test(position.title);
-  const occupied = positionOccupied(filled, holders);
-  const full = position != null && isPositionFull(position.quota, filled, holders);
+  const full = position != null && isPositionFull(position.quota, occupied);
   const closed = isRecruitClosed(closeAt);
 
   function onShowAvatar() {
@@ -535,7 +534,7 @@ export default function JobDetail() {
             <form className="rj-form" onSubmit={onSubmit}>
               <h2>应聘这个职位</h2>
               <p>带 * 的是必填项。提交后请留意 QQ 邮箱，审核结果会发到你的邮箱。</p>
-              {isFilled ? <p>已有任职人员：{holders.join('、')}，还剩 {position.quota - occupied} 个名额。</p> : null}
+              {isFilled ? <p>已有任职人员：{holders.join('、')}，还剩 {positionRemaining(position.quota, occupied)} 个名额。</p> : null}
               {formError ? <div className="rj-error" role="alert">{formError}</div> : null}
               <div className="rj-field">
                 <label htmlFor="rj-name">姓名 <span>*</span></label>

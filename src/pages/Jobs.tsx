@@ -21,7 +21,6 @@ import {
   listOpenPositions,
   loadFavoritePositionIds,
   parseSalaryRange,
-  positionOccupied,
   requestRecruitVerifyCode,
   salaryText,
   saveVerifiedRecruitToken,
@@ -372,30 +371,30 @@ export default function Jobs() {
   const fullIds = useMemo(() => {
     const set = new Set<number>();
     for (const p of positions) {
-      if (isPositionFull(p.quota, counts[p.id] ?? 0, p.holder_names)) set.add(p.id);
+      if (isPositionFull(p.quota, counts[p.id] ?? 0)) set.add(p.id);
     }
     return set;
   }, [positions, counts]);
 
   const closed = isRecruitClosed(closeAt);
 
-  // 只统计仍有名额的职位（已通过申请数 + 任职人数 < 名额）。
+  // 只统计仍有名额的职位（已占 < 名额；已占是已通过与任职按人名去重后的人数）。
   const openCount = useMemo(
     () => closed ? 0 : positions.filter(p =>
-      !isPositionFull(p.quota, counts[p.id] ?? 0, p.holder_names)
+      !isPositionFull(p.quota, counts[p.id] ?? 0)
     ).length,
     [positions, counts, closed],
   );
   const openVisibleCount = useMemo(
     () => closed ? 0 : visible.filter(p =>
-      !isPositionFull(p.quota, counts[p.id] ?? 0, p.holder_names)
+      !isPositionFull(p.quota, counts[p.id] ?? 0)
     ).length,
     [visible, counts, closed],
   );
   const orderedVisible = useMemo(
     () => [...visible].sort((a, b) => {
-      const aAvailable = !closed && !isPositionFull(a.quota, counts[a.id] ?? 0, a.holder_names);
-      const bAvailable = !closed && !isPositionFull(b.quota, counts[b.id] ?? 0, b.holder_names);
+      const aAvailable = !closed && !isPositionFull(a.quota, counts[a.id] ?? 0);
+      const bAvailable = !closed && !isPositionFull(b.quota, counts[b.id] ?? 0);
       return Number(bAvailable) - Number(aAvailable);
     }),
     [visible, counts, closed],
@@ -530,7 +529,7 @@ export default function Jobs() {
             {orderedVisible.map((p, i) => {
               const holders = p.holder_names ?? [];
               const taken = holders.length > 0;
-              const occupied = positionOccupied(counts[p.id] ?? 0, holders);
+              const occupied = counts[p.id] ?? 0;
               const full = fullIds.has(p.id);
               const fav = favorites.includes(p.id);
               return (

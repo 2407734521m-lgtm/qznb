@@ -166,25 +166,23 @@ describe('parseHolderNames / formatHolderNames', () => {
   });
 });
 
-describe('名额计算（已通过申请数 + 任职人数）', () => {
-  it('已占 = 通过数 + 任职人数，剩余最小为 0', () => {
-    expect(positionOccupied(0, ['王瑞'])).toBe(1);
-    expect(positionOccupied(1, ['李柯', '严浩溢'])).toBe(3);
-    expect(positionOccupied(0, [])).toBe(0);
-    expect(positionOccupied(0, null)).toBe(0);
-    expect(positionRemaining(1, 0, ['王瑞'])).toBe(0);
-    expect(positionRemaining(2, 0, ['李柯', '严浩溢'])).toBe(0);
-    expect(positionRemaining(2, 0, ['李柯'])).toBe(1);
-    expect(positionRemaining(2, 1, ['李柯'])).toBe(0);
-    expect(positionRemaining(2, 0, [])).toBe(2);
+describe('名额计算（已占 = 去重后人数，同一人只算一次）', () => {
+  it('已占直接取去重后的人数，剩余最小为 0', () => {
+    // recruit_position_counts 回的就是已通过与任职按人名去重后的并集人数，
+    // 前端不再另加 holder_names（以前加法会把同一人算两次）。
+    expect(positionOccupied(0)).toBe(0);
+    expect(positionOccupied(1)).toBe(1);
+    expect(positionOccupied(2)).toBe(2);
+    expect(positionRemaining(1, 1)).toBe(0);
+    expect(positionRemaining(2, 2)).toBe(0);
+    expect(positionRemaining(2, 1)).toBe(1);
+    expect(positionRemaining(2, 0)).toBe(2);
   });
   it('已占 >= 名额算满', () => {
-    expect(isPositionFull(1, 0, ['王瑞'])).toBe(true);
-    expect(isPositionFull(2, 0, ['李柯', '严浩溢'])).toBe(true);
-    expect(isPositionFull(2, 0, ['李柯'])).toBe(false);
-    expect(isPositionFull(2, 1, ['李柯'])).toBe(true);
-    expect(isPositionFull(1, 1, [])).toBe(true);
-    expect(isPositionFull(1, 0, [])).toBe(false);
+    expect(isPositionFull(1, 1)).toBe(true);
+    expect(isPositionFull(2, 2)).toBe(true);
+    expect(isPositionFull(2, 1)).toBe(false);
+    expect(isPositionFull(1, 0)).toBe(false);
   });
 });
 

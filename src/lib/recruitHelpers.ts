@@ -198,9 +198,10 @@ export function formatHolderNames(names: string[] | null | undefined): string {
   return (names ?? []).join('、');
 }
 
-/** 已占名额 = 已通过申请数 + 任职人数。 */
-export function positionOccupied(approvedCount: number, holderNames: string[] | null | undefined): number {
-  return (approvedCount || 0) + (holderNames?.length ?? 0);
+/** 已占名额：直接取 recruit_position_counts 回的去重后人数
+ *（已通过申请与任职名单按人名去重，同一人只算一次）。 */
+export function positionOccupied(occupiedCount: number): number {
+  return occupiedCount || 0;
 }
 
 // ---------- 现任团队 ----------
@@ -215,13 +216,13 @@ export function buildTeamRoster(
 }
 
 /** 剩余名额 = 名额 − 已占，最小为 0。 */
-export function positionRemaining(quota: number, approvedCount: number, holderNames: string[] | null | undefined): number {
-  return Math.max(0, quota - positionOccupied(approvedCount, holderNames));
+export function positionRemaining(quota: number, occupiedCount: number): number {
+  return Math.max(0, quota - positionOccupied(occupiedCount));
 }
 
 /** 名额满了没有：已占 >= 名额。 */
-export function isPositionFull(quota: number, approvedCount: number, holderNames: string[] | null | undefined): boolean {
-  return positionOccupied(approvedCount, holderNames) >= quota;
+export function isPositionFull(quota: number, occupiedCount: number): boolean {
+  return positionOccupied(occupiedCount) >= quota;
 }
 
 // ---------- 入职照片 ----------

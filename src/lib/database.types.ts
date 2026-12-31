@@ -6218,7 +6218,7 @@ export type Database = {
       recruit_position_counts: {
         Args: Record<PropertyKey, never>
         Returns: {
-          approved_count: number
+          occupied_count: number
           position_id: number
         }[]
       }

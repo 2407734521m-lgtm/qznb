@@ -693,8 +693,18 @@ let postId, postTrashId;
 // 迁移（只给 album_photos 的作者本人路径放行，time_capsules / timelines /
 // wishes 的门控与 hidden_* 保护一字不动），断言进回收站 + 恢复都通。
 {
+  // DDL 必须以 owner（postgres）身份跑：到这里 role 已是 authenticated，
+  // 直接 db.exec 会报 permission denied for schema public。
+  async function asOwnerExec(sql) {
+    await db.query('reset role');
+    try {
+      await db.exec(sql);
+    } finally {
+      await db.query('set role authenticated');
+    }
+  }
   // 生产现版旧函数原文（2026-12-31 回读）：deleted_at 任何改动都 42501。
-  await db.exec(`
+  await asOwnerExec(`
     create or replace function public.guard_moderation_columns()
     returns trigger
     language plpgsql
@@ -751,7 +761,7 @@ let postId, postTrashId;
   );
   // (b) 加载修复迁移后，作者本人进回收站 + 恢复都通。
   const photoGuardMigration = 'supabase/migrations/20261231150002_guard_moderation_columns_photo_trash.sql';
-  await db.exec(readFileSync(new URL(photoGuardMigration, root), 'utf8'));
+  await asOwnerExec(readFileSync(new URL(photoGuardMigration, root), 'utf8'));
   console.log(`PASS ${photoGuardMigration}`);
   const trashed = await callJson("select public.trash_delete_content('photo', $1)", [String(photo.id)]);
   assert.equal(trashed.kind, 'photo', 'trash kind photo after guard fix');

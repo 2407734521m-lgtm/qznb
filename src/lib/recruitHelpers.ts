@@ -203,6 +203,17 @@ export function positionOccupied(approvedCount: number, holderNames: string[] | 
   return (approvedCount || 0) + (holderNames?.length ?? 0);
 }
 
+// ---------- 现任团队 ----------
+
+/** 现任团队名单：从已加载的职位 holder_names 实时拼。每个有任职人的职位按职位
+ *  顺序出 {role: 职位名，name: 任职人}，同一职位多人按 holder_names 顺序。
+ *  没人时返回空数组，页面把整个栏目隐藏；重新招人后自动出现。 */
+export function buildTeamRoster(
+  positions: { title: string; holder_names?: string[] | null }[],
+): { role: string; name: string }[] {
+  return positions.flatMap(p => (p.holder_names ?? []).map(name => ({ role: p.title, name })));
+}
+
 /** 剩余名额 = 名额 − 已占，最小为 0。 */
 export function positionRemaining(quota: number, approvedCount: number, holderNames: string[] | null | undefined): number {
   return Math.max(0, quota - positionOccupied(approvedCount, holderNames));

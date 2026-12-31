@@ -10,6 +10,7 @@ export {
   RECRUIT_REJECT_REASONS,
   applicationTimelineSteps,
   assertRejectReason,
+  buildTeamRoster,
   departmentColor,
   describeQuotaRequestError,
   formatCloseDeadline,
@@ -184,12 +185,11 @@ export interface SubmitApplicationInput {
   code?: string;
   /** 免码 token（功能 A）：已验证过的邮箱 30 天内可替代 code，二选一。 */
   verifyToken?: string;
-  /** 为别人聘请（代填）：打开后必填推荐人邮箱与名字。 */
+  /** 为别人聘请（代填）：打开后必填推荐人邮箱与名字。代填不用验证码、
+   * 不用 token，直接提交；候选人 QQ 邮箱选填（可为空）。 */
   isProxy?: boolean;
   recommenderEmail?: string;
   recommenderName?: string;
-  /** 本次验的是哪个邮箱：候选人邮箱，或代填时推荐人自己的邮箱。 */
-  verifyEmail?: string;
   /** 入职照片（可选，已按头像流程压好图）；有它时走 multipart 提交。 */
   photo?: File | null;
   /** 入职照片的 128 小图（makeThumbFile 生成），与原图一起发给服务端。 */
@@ -302,19 +302,22 @@ export async function checkRecruitVerifiedToken(qqEmail: string, verifyToken: st
  * 没头像直接拒绝并返回原因；名额与重复投递校验仍在 submit_recruit_application RPC 里。
  * 带照片时走 multipart：原图 + 128 小图一起发，服务端按魔数再验一次类型与大小，
  * 存入 avatars 桶 recruit/<uuid>/…；审核通过后按 QQ 邮箱找站内账号、没头像时设为头像。
- * 代填（isProxy）时带推荐人邮箱与名字，验的是候选人邮箱或推荐人邮箱
- * （verifyEmail 指明）；验码成功后服务端回的免码 token 在结果里返回。
+ * 代填（isProxy）时带推荐人邮箱与名字，不用验证码、不用 token，直接提交；
+ * 候选人 QQ 邮箱选填（可为空）。自己应聘验码成功后服务端回的免码 token
+ * 在结果里返回。
  */
 export async function submitApplicationChecked(input: SubmitApplicationInput): Promise<SubmitApplicationResult> {
-  const verifyFields: Record<string, unknown> = input.verifyToken
-    ? { verifyToken: input.verifyToken }
-    : { code: input.code ?? '' };
+  // 代填不用验证码、不用 token，不发 verify 字段；自己应聘才发二选一。
+  const verifyFields: Record<string, unknown> = input.isProxy
+    ? {}
+    : input.verifyToken
+      ? { verifyToken: input.verifyToken }
+      : { code: input.code ?? '' };
   const proxyFields: Record<string, unknown> = input.isProxy
     ? {
         isProxy: true,
         recommenderEmail: input.recommenderEmail ?? '',
         recommenderName: input.recommenderName ?? '',
-        verifyEmail: input.verifyEmail ?? '',
       }
     : {};
   const body: Record<string, unknown> | FormData = input.photo

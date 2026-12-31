@@ -11,6 +11,7 @@ import { toast } from 'sonner'; // 提示收口到全站 Sonner（第 3 批）
 import {
   RECRUIT_COMPANY,
   QQ_EMAIL_RE,
+  buildTeamRoster,
   departmentColor,
   describePositionRequestError,
   formatCloseDeadline,
@@ -32,23 +33,6 @@ import {
 } from '../lib/recruit';
 import { useVerifiedRecruitToken } from '../lib/useRecruitVerifiedToken';
 import './Jobs.css';
-
-// 现任团队名单：静态展示，用户 2026-11-28 提供的名单，顺序照用户给的来。
-// 与 11 个招聘职位无关，不参与名额与申请逻辑。
-const TEAM_ROSTER: { role: string; name: string }[] = [
-  { role: '董事长', name: '王瑞' },
-  { role: '总经理', name: '刘俊威' },
-  { role: '人事经理', name: '谢铭辛' },
-  { role: '财务经理', name: '陈泽洋' },
-  { role: '股东', name: '苟龙翔' },
-  { role: '主管', name: '何达' },
-  { role: '秘书', name: '何皓然' },
-  { role: '保安', name: '李柯' },
-  { role: '保安', name: '严浩溢' },
-  { role: '女优', name: '李炫宇' },
-  { role: '男优', name: '米乔睿' },
-  { role: '摄影师', name: '袁梓航' },
-];
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -331,6 +315,15 @@ export default function Jobs() {
     setDepartment('all');
     setFavOnly(false);
   }
+  // 现任团队：从页面已加载的职位 holder_names 实时拼，不再用静态名单。
+  // 每个有任职人的职位按职位顺序出 {role: 职位名，name: 任职人}，同一职位
+  // 多人按 holder_names 顺序。没人时整个栏目隐藏；重新招人后自动出现。
+  // 以库为准：静态名单里没有对应职位的那几个人（苟龙翔、何皓然、米乔睿、
+  // 袁梓航）只在被实际聘为某职位后才出现，不另建名单留住他们。
+  const teamRoster = useMemo(
+    () => buildTeamRoster(positions),
+    [positions],
+  );
   const [reqOpen, setReqOpen] = useState(false);
   // 职位卡光晕跟随（工单 #58，React Bits SpotlightCard 思路，站内 fx 已有组件）：
   // 一个绑定复用到全部卡片，rAF 节流直写 CSS 变量，不触发 React 重渲染。
@@ -613,23 +606,25 @@ export default function Jobs() {
         </>
       )}
 
-      <section className="rj-team" aria-label="现任团队">
-        <h2>现任团队</h2>
-        <p className="rj-team-sub">瑞氏集团的现任团队成员。</p>
-        <div className="rj-team-grid">
-          {TEAM_ROSTER.map((m, i) => (
-            <ScrollReveal key={`${m.role}-${m.name}`} delay={(i % 3) * 0.06} className="rj-team-reveal">
-              <div className="rj-team-card">
-                <span className="rj-team-avatar" aria-hidden="true">{m.name.slice(0, 1)}</span>
-                <span className="rj-team-info">
-                  <span className="rj-team-role">{m.role}</span>
-                  <span className="rj-team-name">{m.name}</span>
-                </span>
-              </div>
-            </ScrollReveal>
-          ))}
-        </div>
-      </section>
+      {teamRoster.length > 0 ? (
+        <section className="rj-team" aria-label="现任团队">
+          <h2>现任团队</h2>
+          <p className="rj-team-sub">瑞氏集团的现任团队成员。</p>
+          <div className="rj-team-grid">
+            {teamRoster.map((m, i) => (
+              <ScrollReveal key={`${m.role}-${m.name}`} delay={(i % 3) * 0.06} className="rj-team-reveal">
+                <div className="rj-team-card">
+                  <span className="rj-team-avatar" aria-hidden="true">{m.name.slice(0, 1)}</span>
+                  <span className="rj-team-info">
+                    <span className="rj-team-role">{m.role}</span>
+                    <span className="rj-team-name">{m.name}</span>
+                  </span>
+                </div>
+              </ScrollReveal>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {reqOpen ? <PositionRequestDialog onClose={() => setReqOpen(false)} /> : null}
     </div>
   );

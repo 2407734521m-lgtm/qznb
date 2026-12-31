@@ -133,13 +133,17 @@ await db.exec(`
     author_id uuid not null references public.profiles(id) on delete cascade,
     content text not null, image_url text, section text not null default 'feed',
     moderation_status text not null default 'visible',
+    hidden_reason text, hidden_at timestamptz, hidden_by uuid,
     deleted_at timestamptz, created_at timestamptz not null default now()
   );
   create table public.comments(
     id bigint generated always as identity primary key,
     post_id bigint not null references public.posts(id) on delete cascade,
     author_id uuid not null references public.profiles(id) on delete cascade,
-    content text not null, created_at timestamptz not null default now()
+    content text not null,
+    moderation_status text not null default 'visible',
+    hidden_reason text, hidden_at timestamptz, hidden_by uuid,
+    deleted_at timestamptz, created_at timestamptz not null default now()
   );
   create table public.post_likes(
     post_id bigint not null references public.posts(id) on delete cascade,
@@ -184,6 +188,13 @@ await db.exec(`
     show_popup boolean not null default true,
     is_published boolean not null default true,
     published_at timestamptz, expires_at timestamptz,
+    -- 20261213170000（弹窗全样式）加的 5 列：夹具此前没有，回收站迁移
+    -- 20261231020000 的 public_app_announcements() / admin_list_app_announcements()
+    -- 选这 5 列，缺列时加载迁移报 42703（CI run 52917267022 实测）。
+    visual_style text not null default 'standard',
+    image_url text, action_url text,
+    action_label text not null default '查看详情',
+    starts_at timestamptz,
     created_by uuid references public.profiles(id) on delete set null,
     created_at timestamptz not null default now()
   );
@@ -216,6 +227,13 @@ await db.exec(`
 const migration = 'supabase/migrations/20261231020000_wo55_big15_openapi_recycle.sql';
 await db.exec(readFileSync(new URL(migration, root), 'utf8'));
 console.log(`PASS ${migration}`);
+
+// 回收站与审核列触发器对账（20261231150000）：装上生产同款
+// guard_post_moderation_columns，否则本文件的 §5 在生产会报 42501
+//（夹具此前没装该触发器，回收站回归一直没覆盖到它）。
+const guardMigration = 'supabase/migrations/20261231150000_trash_guard_author_deleted_at.sql';
+await db.exec(readFileSync(new URL(guardMigration, root), 'utf8'));
+console.log(`PASS ${guardMigration}`);
 
 async function claimsFor(sub, sessionId) {
   const claims = sub
@@ -617,6 +635,54 @@ let postId, postTrashId;
   const purgedAgain = await callJson('select public.admin_purge_trash_item($1)', [trashed4.trash_id]);
   assert.equal(purgedAgain.purged, false, 'double purge returns purged=false');
   console.log('PASS trash post: snapshot + 30d expiry + p_sel hiding + restore perms + purge');
+}
+
+// ---- 5b. 20261231150000：guard_post_moderation_columns 与回收站对账 --------
+// 夹具此前没装该触发器：生产上 alice 自己删动态在 update deleted_at 时
+// 撞 42501（只装旧版触发器时 §5 的 trash 调用即失败）。
+// 新版触发器：审核四列仍只有管理员能改；deleted_at 只许作者本人进回收站，
+// 恢复只许当初删进回收站的那个人。
+{
+  const post = await asOwnerOne(
+    "insert into public.posts (author_id, content, section) values ($1, 'guard check', 'feed') returning id",
+    [aliceId],
+  );
+  // (a) 成员直连改自己动态的审核列 → 42501（保护未拆）。
+  await claimsFor(aliceId, aliceSession);
+  await expectCode(
+    "update public.posts set moderation_status = 'hidden' where id = $1",
+    [post.id], '42501', 'member cannot change own moderation_status',
+  );
+  await expectCode(
+    "update public.posts set hidden_reason = 'spam' where id = $1",
+    [post.id], '42501', 'member cannot change own hidden_reason',
+  );
+  // (b) 作者本人直连置 deleted_at（进回收站语义）放行；但没有回收站行时
+  // 直接清 deleted_at 会被拦（恢复只认 trash_items 里当初的删除人）。
+  await db.query('update public.posts set deleted_at = now() where id = $1', [post.id]);
+  const trashedDirect = await asOwnerOne('select deleted_at from public.posts where id = $1', [post.id]);
+  assert.ok(trashedDirect.deleted_at, 'author direct trash sets deleted_at');
+  await expectCode(
+    'update public.posts set deleted_at = null where id = $1',
+    [post.id], '42501', 'direct restore without trash row is blocked',
+  );
+  // 超管直连可清（把这条直连删的动态恢复，行留给后面用；走 asOwner 绕开
+  // RLS p_mod 的作者限制，触发器仍按超管放行）。
+  await claimsFor(superAdminId, superSession);
+  await asOwner('update public.posts set deleted_at = null where id = $1', [post.id]);
+
+  // (c) 管理员删进回收站后，作者直连恢复 → 42501；超管走函数恢复成功。
+  await claimsFor(adminId, adminSession);
+  const trashedByAdmin = await callJson("select public.trash_delete_content('post', $1)", [String(post.id)]);
+  await claimsFor(aliceId, aliceSession);
+  await expectCode(
+    'update public.posts set deleted_at = null where id = $1',
+    [post.id], '42501', 'author cannot directly restore admin-trashed post',
+  );
+  await claimsFor(superAdminId, superSession);
+  const restored = await callJson('select public.restore_trash_item($1)', [trashedByAdmin.trash_id]);
+  assert.equal(restored.restored, true, 'super_admin restores admin-trashed post');
+  console.log('PASS guard trigger: moderation columns admin-only, author trash/restore reconcile');
 }
 
 // ---- 6. 548：表白进回收站、公开列表过滤 --------------------------------------

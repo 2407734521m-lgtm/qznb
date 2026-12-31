@@ -72,16 +72,36 @@ describe('JobsAccountButton 未登录', () => {
     expect(getByRole('tab', { name: '注册账号' })).toBeTruthy();
   });
 
+  it('弹窗 portal 到 body，不在按钮容器里（不被带 transform / backdrop-filter 的祖先困住）', () => {
+    const { container, getByRole } = render(<JobsAccountButton />);
+    fireEvent.click(getByRole('button', { name: '登录' }));
+    expect(container.querySelector('.rj-modal-overlay')).toBeNull();
+    const overlay = document.querySelector('.rj-modal-overlay') as HTMLElement;
+    expect(overlay).toBeTruthy();
+    expect(overlay.parentElement).toBe(document.body);
+  });
+
+  it('弹窗打开锁住背后滚动，关闭后恢复', () => {
+    const { getByRole, queryByRole } = render(<JobsAccountButton />);
+    fireEvent.click(getByRole('button', { name: '登录' }));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.click(document.querySelector('.rj-modal-overlay') as HTMLElement);
+    expect(queryByRole('dialog', { name: '账号登录' })).toBeNull();
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('');
+  });
+
   it('弹窗里登录成功后关闭弹窗、显示头像（QQ 头像兜底）', async () => {
     loginApplicant.mockResolvedValue({ qqEmail: EMAIL, sessionToken: SESSION_TOKEN, expiresAt: FUTURE });
     getApplicantProfile.mockResolvedValue(PROFILE);
     const { container, getByRole, queryByRole } = render(<JobsAccountButton />);
     fireEvent.click(getByRole('button', { name: '登录' }));
-    const emailInput = container.querySelector('#rj-auth-login-email') as HTMLInputElement;
-    const pinInput = container.querySelector('#rj-auth-login-pin') as HTMLInputElement;
+    const emailInput = document.querySelector('#rj-auth-login-email') as HTMLInputElement;
+    const pinInput = document.querySelector('#rj-auth-login-pin') as HTMLInputElement;
     fireEvent.change(emailInput, { target: { value: EMAIL } });
     fireEvent.change(pinInput, { target: { value: '246810' } });
-    fireEvent.click(container.querySelector('.rj-auth .rj-submit') as HTMLButtonElement);
+    fireEvent.click(document.querySelector('.rj-auth .rj-submit') as HTMLButtonElement);
     await waitFor(() => {
       expect(queryByRole('dialog', { name: '账号登录' })).toBeNull();
     });

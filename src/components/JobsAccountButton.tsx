@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import ApplicantAuthForm from './ApplicantAuthForm';
+import { useScrollLock } from '../lib/useScrollLock';
 import {
   clearApplicantSession,
   getApplicantProfile,
@@ -29,6 +31,14 @@ function AccountIcon() {
  *   邮箱、我的申请（跳 /jobs/status）、换头像（跳 /jobs/status 的换头像区）、
  *   退出登录（清会话 token）。
  * 本设备存的会话未过期时打开页面直接恢复登录态；会话失效就清掉、回到未登录。
+ * 登录弹窗是真正的模态层（2026-12-31 用户真机反馈：弹窗没有层级，职位
+ * 卡片盖过它、背景还能上下滑）：
+ * - 弹窗 portal 到 document.body：按钮祖先链上有 backdrop-filter（按钮
+ *   自己与 stats 卡片都有），会把 position: fixed 的后代拽进自己的层叠
+ *   上下文、相对祖先定位；职位卡片又有 transform 动画各自成层，DOM 顺序
+ *   在后就盖过被困住的弹窗。portal 后只认视口（站内 FeedbackModal 同款）。
+ * - 打开时 useScrollLock 锁住背后页面滚动（html + body 一起锁，见
+ *   src/lib/useScrollLock），关闭时恢复；弹窗内容超长只滚弹窗内部。
  */
 export default function JobsAccountButton() {
   const navigate = useNavigate();
@@ -70,7 +80,8 @@ export default function JobsAccountButton() {
     };
   }, [menuOpen]);
 
-  // 登录弹窗：按 Esc 关闭。
+  // 登录弹窗：按 Esc 关闭；打开时锁住背后页面滚动（见文件头注释）。
+  useScrollLock(loginOpen);
   useEffect(() => {
     if (!loginOpen) return;
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setLoginOpen(false); }
@@ -105,7 +116,7 @@ export default function JobsAccountButton() {
         <button type="button" className="rj-jobs-account-btn" onClick={() => setLoginOpen(true)}>
           <AccountIcon />登录
         </button>
-        {loginOpen ? (
+        {loginOpen ? createPortal((
           <div className="rj-modal-overlay" role="dialog" aria-modal="true" aria-label="账号登录" onClick={() => setLoginOpen(false)}>
             <div className="rj-modal-card" onClick={e => e.stopPropagation()}>
               <div className="rj-modal-head">
@@ -116,7 +127,7 @@ export default function JobsAccountButton() {
               <ApplicantAuthForm onLoggedIn={handleLoggedIn} />
             </div>
           </div>
-        ) : null}
+        ), document.body) : null}
       </div>
     );
   }

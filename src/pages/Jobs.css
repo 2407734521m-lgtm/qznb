@@ -150,11 +150,11 @@
 .rj-request-btn:focus-visible { outline: 2px solid #4776b8; outline-offset: 2px; }
 .rj-request-hint { font-size: 13px; line-height: 1.5; color: #6b5a33; }
 .rj-modal-overlay {
-  position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center;
-  padding: 16px; background: rgba(4, 6, 12, .6);
+  position: fixed; inset: 0; z-index: 300; display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px; background: rgba(4, 6, 12, .6); overscroll-behavior: contain;
 }
 .rj-modal-card {
-  width: min(100%, 520px); max-height: calc(100dvh - 48px); overflow-y: auto;
+  width: min(100%, 520px); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain;
   padding: 20px 18px; background: #ffffff; border: 1px solid #e7eaee; border-radius: 20px;
   box-shadow: 0 12px 34px rgba(28, 39, 55, .18); box-sizing: border-box;
 }

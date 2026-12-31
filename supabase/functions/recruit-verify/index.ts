@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // 招聘邮箱验证码（应聘提交 / 申请新增岗位）：匿名游客在写库之前的邮箱验证。
 // 照抄 recruit-progress 那套：SHA-256 存哈希（pepper 为 service key）、常数时间
@@ -10,7 +10,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // 扩招由 recruit-quota 调本函数的 verify_code 复用），主键 (qq_email, purpose)，
 // 三种用途互不干扰；request_code 不查申请记录是否存在（应聘者此刻还没有申请）；
 // verify_code 只返回 { ok: true }，不返回任何业务数据——真正的写库由调用方
-// （recruit-apply / recruit-position-request）在验码通过后各自再做。
+// （recruit-apply / recruit-position-request）在验码通过后各自再做；
+// 但验码成功时对 apply / position_request 会额外签发一个免码 token
+// （verify_token，30 天有效），前端存到本设备，下次换职位不用再收码。
+// 另有 check 动作：{ qqEmail, verify_token } → { ok, valid }，供前端在
+// 提交前确认本设备存的 token 是否仍有效；quota_increase 不发 token。
+// pin_reset：应聘者账号忘记专属代码时发重设验证码（不发 token，重设由
+// recruit-applicant-auth 的 reset_pin 动作消费这枚码）。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -27,6 +33,10 @@ const SEND_COOLDOWN_MS = 60 * 1000;
 const SEND_WINDOW_MS = 60 * 60 * 1000;
 const MAX_SENDS_PER_WINDOW = 5;
 const MAX_ATTEMPTS = 5;
+// 免码 token：验码成功后签发，有效期 30 天、邮箱级（apply 与
+// position_request 通用；quota_increase 扩招仍只走验证码，不发 token）。
+const VERIFIED_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const VERIFIED_TOKEN_HEX_RE = /^[0-9a-f]{64}$/;
 
 const PURPOSES = {
   apply: { subject: '瑞氏集团招聘应聘验证码', what: '应聘申请' },
@@ -34,6 +44,9 @@ const PURPOSES = {
   // 扩招申请（满员职位加名额）复用同一张表与同一套限流：recruit-quota
   // 调本函数的 verify_code 验码，purpose='quota_increase'。
   quota_increase: { subject: '瑞氏集团扩招申请验证码', what: '扩招申请' },
+  // 应聘者账号忘记专属代码：发 6 位重设码（不发 token），由
+  // recruit-applicant-auth 的 reset_pin 动作消费。
+  pin_reset: { subject: '瑞氏集团应聘账号代码重设验证码', what: '专属代码重设' },
 } as const;
 type Purpose = keyof typeof PURPOSES;
 
@@ -75,6 +88,54 @@ function constantTimeEqual(left: string, right: string): boolean {
   return mismatch === 0;
 }
 
+// 免码 token：服务端随机 32 字节 hex，只存 SHA-256 哈希（pepper 为 service key），
+// 不存明文。验 token 时只比哈希 + 邮箱匹配 + 未过期；前端传来的“已验证”
+// 标志一律不信，后端每次都重验。
+function createVerifiedToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashVerifiedToken(email: string, token: string, pepper: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${pepper}:verified:${email}:${token}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function issueVerifiedToken(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  pepper: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const token = createVerifiedToken();
+  const tokenHash = await hashVerifiedToken(email, token, pepper);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS).toISOString();
+  await admin.from('recruit_verified_emails').upsert(
+    { qq_email: email, token_hash: tokenHash, verified_at: nowIso, expires_at: expiresAt },
+    { onConflict: 'qq_email' },
+  );
+  return { token, expiresAt };
+}
+
+async function isVerifiedTokenValid(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  token: string,
+  pepper: string,
+): Promise<boolean> {
+  if (!VERIFIED_TOKEN_HEX_RE.test(token)) return false;
+  const { data: row } = await admin
+    .from('recruit_verified_emails')
+    .select('token_hash, expires_at')
+    .eq('qq_email', email)
+    .maybeSingle();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return false;
+  const suppliedHash = await hashVerifiedToken(email, token, pepper);
+  return constantTimeEqual(row.token_hash, suppliedHash);
+}
+
 function genericRequestResponse() {
   return json({ ok: true });
 }
@@ -100,11 +161,20 @@ Deno.serve(async (req: Request) => {
   if (!EMAIL_RE.test(qqEmail) || qqEmail.length > 254 || !QQ_NUMBER_RE.test(qqNumber)) {
     return json({ error: 'QQ 邮箱格式不正确。' }, 400);
   }
+
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  // 免码 token 校验（check）：入参 { qqEmail, verify_token }，返回 token 是否
+  // 仍有效。token 是邮箱级的，不分用途，所以这里不需要 purpose。
+  if (action === 'check') {
+    const verifyToken = typeof payload.verify_token === 'string' ? payload.verify_token.trim() : '';
+    const valid = await isVerifiedTokenValid(admin, qqEmail, verifyToken, serviceKey);
+    return json({ ok: true, valid });
+  }
+
   const purpose = typeof payload.purpose === 'string' ? payload.purpose : '';
   if (!(purpose in PURPOSES)) return json({ error: '用途不正确。' }, 400);
   const purposeMeta = PURPOSES[purpose as Purpose];
-
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   if (action === 'request_code') {
     const now = new Date();
@@ -246,6 +316,12 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!consumed) return json({ error: '验证码错误或已过期。' }, 400);
 
+    // 验码成功：apply / position_request 签发免码 token（30 天），前端存到
+    // 本设备，下次换职位不用再收码；quota_increase 扩招仍只走验证码，不发 token。
+    if (purpose === 'apply' || purpose === 'position_request') {
+      const issued = await issueVerifiedToken(admin, qqEmail, serviceKey);
+      return json({ ok: true, verify_token: issued.token, expires_at: issued.expiresAt });
+    }
     return json({ ok: true });
   }
 

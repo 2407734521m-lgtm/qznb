@@ -1,12 +1,16 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-// 招聘：申请新增岗位（薄入口）。游客不用登录，但必须先过邮箱验证码：
+// 招聘：申请新增岗位（薄入口）。游客不用登录，但必须先过邮箱验证：
 // 先在 recruit_apply_challenges 里原子消费 purpose='position_request' 的
 // 6 位验证码（SHA-256 哈希、常数时间比对、10 分钟过期、最多试 5 次，
 // 与 recruit-verify 同一套做法），验码通过后才调 submit_recruit_position_request
 // RPC 写申请行。错码 / 过期 / 已消费直接返回失败，不调 RPC、不写申请行。
 // 该 RPC 自 20261231030000 迁移起只授 service_role，直调会被权限拦住，
 // 唯一入口就是本函数。前端只做输入与倒计时展示，不参与判断。
+// 免码 token：已验证过的邮箱 30 天内不用再收码——前端传 verify_token
+// 替代 code，服务端验 token 哈希 + 邮箱匹配 + 未过期，全部通过才放行；
+// token 无效/过期返回 400，让前端回落到收码流程。验码（code）成功时
+// 签发一个新 token 随成功结果返回，前端存到本设备。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -21,6 +25,10 @@ const CODE_RE = /^\d{6}$/;
 const MAX_ATTEMPTS = 5;
 const PURPOSE = 'position_request';
 const VERIFY_FAILED = '验证码错误或已过期。';
+const VERIFY_TOKEN_INVALID = 'verify_token_invalid';
+// 免码 token：验码成功后签发，有效期 30 天、邮箱级。
+const VERIFIED_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const VERIFIED_TOKEN_HEX_RE = /^[0-9a-f]{64}$/;
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -40,6 +48,53 @@ function constantTimeEqual(left: string, right: string): boolean {
   let mismatch = 0;
   for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
   return mismatch === 0;
+}
+
+// 免码 token（与 recruit-verify 同一套做法）：服务端随机 32 字节 hex，
+// 只存 SHA-256 哈希，不存明文；验 token 时只比哈希 + 邮箱匹配 + 未过期。
+function createVerifiedToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashVerifiedToken(email: string, token: string, pepper: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${pepper}:verified:${email}:${token}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function issueVerifiedToken(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  pepper: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const token = createVerifiedToken();
+  const tokenHash = await hashVerifiedToken(email, token, pepper);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS).toISOString();
+  await admin.from('recruit_verified_emails').upsert(
+    { qq_email: email, token_hash: tokenHash, verified_at: nowIso, expires_at: expiresAt },
+    { onConflict: 'qq_email' },
+  );
+  return { token, expiresAt };
+}
+
+async function isVerifiedTokenValid(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  token: string,
+  pepper: string,
+): Promise<boolean> {
+  if (!VERIFIED_TOKEN_HEX_RE.test(token)) return false;
+  const { data: row } = await admin
+    .from('recruit_verified_emails')
+    .select('token_hash, expires_at')
+    .eq('qq_email', email)
+    .maybeSingle();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return false;
+  const suppliedHash = await hashVerifiedToken(email, token, pepper);
+  return constantTimeEqual(row.token_hash, suppliedHash);
 }
 
 /**
@@ -111,6 +166,7 @@ Deno.serve(async (req: Request) => {
   const description = typeof payload.description === 'string' ? payload.description.trim() : '';
   const qqEmail = typeof payload.qqEmail === 'string' ? payload.qqEmail.trim().toLowerCase() : '';
   const code = typeof payload.code === 'string' ? payload.code.trim() : '';
+  const verifyToken = typeof payload.verify_token === 'string' ? payload.verify_token.trim() : '';
 
   if (!title || title.length > 30) {
     return response({ ok: false, reason: 'bad title' }, 400);
@@ -136,7 +192,8 @@ Deno.serve(async (req: Request) => {
   if (description.length > 2000) {
     return response({ ok: false, reason: 'bad text' }, 400);
   }
-  if (!CODE_RE.test(code)) {
+  // 验码二选一：6 位验证码，或已验证邮箱的免码 token；两个都没有直接拒绝。
+  if (!verifyToken && !CODE_RE.test(code)) {
     return response({ ok: false, reason: VERIFY_FAILED }, 400);
   }
 
@@ -147,9 +204,18 @@ Deno.serve(async (req: Request) => {
   }
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // 先验码：错码 / 过期 / 已消费直接返回失败，不调 RPC、不写申请行。
-  const verified = await consumeCode(admin, qqEmail, code, serviceKey);
-  if (!verified) return response({ ok: false, reason: VERIFY_FAILED }, 200);
+  // 先验证邮箱：免码 token（验哈希 + 邮箱匹配 + 未过期）或 6 位验证码
+  // （原子消费）。token 无效/过期返回 400，让前端回落到收码流程；
+  // 错码 / 过期 / 已消费直接返回失败，不调 RPC、不写申请行。
+  let issuedToken: { token: string; expiresAt: string } | null = null;
+  if (verifyToken) {
+    const tokenOk = await isVerifiedTokenValid(admin, qqEmail, verifyToken, serviceKey);
+    if (!tokenOk) return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
+  } else {
+    const verified = await consumeCode(admin, qqEmail, code, serviceKey);
+    if (!verified) return response({ ok: false, reason: VERIFY_FAILED }, 200);
+    issuedToken = await issueVerifiedToken(admin, qqEmail, serviceKey);
+  }
 
   const { data: requestId, error: rpcError } = await admin.rpc('submit_recruit_position_request', {
     p_title: title,
@@ -162,5 +228,9 @@ Deno.serve(async (req: Request) => {
   if (rpcError) {
     return response({ ok: false, reason: rpcError.message || '提交失败，请稍后重试。' }, 200);
   }
-  return response({ ok: true, id: requestId });
+  return response({
+    ok: true,
+    id: requestId,
+    ...(issuedToken ? { verify_token: issuedToken.token, verify_expires_at: issuedToken.expiresAt } : {}),
+  });
 });

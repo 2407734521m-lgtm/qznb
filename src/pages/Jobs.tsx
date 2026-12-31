@@ -23,11 +23,13 @@ import {
   positionOccupied,
   requestRecruitVerifyCode,
   salaryText,
+  saveVerifiedRecruitToken,
   sharePosition,
   submitPositionRequest,
   toggleFavoritePositionId,
   type RecruitPosition,
 } from '../lib/recruit';
+import { useVerifiedRecruitToken } from '../lib/useRecruitVerifiedToken';
 import './Jobs.css';
 
 // 现任团队名单：静态展示，用户 2026-11-28 提供的名单，顺序照用户给的来。
@@ -143,6 +145,8 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
   const [codeSent, setCodeSent] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [sendingCode, setSendingCode] = useState(false);
+  // 免码 token（功能 A）：本设备存的该邮箱 token 未过期时，跳过收码界面直接提交。
+  const { token: verifiedToken, clear: clearVerifiedToken } = useVerifiedRecruitToken(qqEmail.trim());
 
   // 重发倒计时：Login.tsx 同款写法，每秒减 1，到 0 才能重发。
   useEffect(() => {
@@ -196,23 +200,39 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
     if (parsed === null) { setFormError('薪资范围格式不对，例如 6000–9000。'); return; }
     const dept = department.trim();
     if (dept.length > 20) { setFormError('部门名称不对（20 字以内）。'); return; }
-    if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
-    if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
+    // 免码 token（功能 A）：本设备有该邮箱未过期的 token，直接提交不用收码；
+    // 没有才走 6 位验证码。服务端报 token 无效时清掉本地记录、回落收码流程。
+    const useToken = verifiedToken !== null;
+    if (!useToken) {
+      if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
+      if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
+    }
     setFormError('');
     setSubmitting(true);
     try {
-      await submitPositionRequest({
+      const result = await submitPositionRequest({
         title: trimmedTitle,
         department: dept === '' ? '综合' : dept,
         salaryMin: parsed.min,
         salaryMax: parsed.max,
         description: description.trim(),
         qqEmail: trimmedEmail,
-        code,
+        ...(useToken ? { verifyToken: verifiedToken } : { code }),
       });
+      // 验码成功后服务端签发的免码 token 存到本设备（30 天内换职位不用再收码）。
+      if (result.verifyToken && result.verifyExpiresAt) {
+        saveVerifiedRecruitToken({ qqEmail: trimmedEmail, verifyToken: result.verifyToken, expiresAt: result.verifyExpiresAt });
+      }
       setSubmitted(true);
     } catch (err) {
-      setFormError(describePositionRequestError(err instanceof Error ? err.message : ''));
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('verify_token_invalid')) {
+        clearVerifiedToken();
+        setCodeSent(false);
+        setCode('');
+        setResendIn(0);
+      }
+      setFormError(describePositionRequestError(message));
     } finally {
       setSubmitting(false);
     }
@@ -257,6 +277,14 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
                 <input id="rj-req-email" type="email" value={qqEmail} maxLength={254} onChange={e => onEmailChange(e.target.value)} placeholder="例如：123456@qq.com" autoComplete="email" />
                 <p className="rj-field-hint">审核通过后，这个岗位会直接出现在列表里；有问题时管理员会通过这个邮箱联系你。</p>
               </div>
+              {verifiedToken ? (
+                <div className="rj-field">
+                  <span className="rj-field-label">邮箱验证</span>
+                  <p className="rj-field-hint">该邮箱已验证，30 天内有效，可直接提交。</p>
+                  <p className="rj-field-hint">验证只认这台设备/浏览器，换设备、清浏览器数据后要重新验一次码，不然别人知道 QQ 邮箱就能冒充应聘。</p>
+                  <button type="button" className="rj-icon-btn" onClick={() => { clearVerifiedToken(); setCodeSent(false); setCode(''); setResendIn(0); }}>更换邮箱</button>
+                </div>
+              ) : (
               <div className="rj-field">
                 <label htmlFor="rj-req-code">邮箱验证码 <span>*</span></label>
                 {!codeSent ? (
@@ -273,6 +301,7 @@ function PositionRequestDialog({ onClose }: { onClose: () => void }) {
                   </>
                 )}
               </div>
+              )}
               <button className="rj-submit" type="submit" disabled={submitting}>
                 {submitting ? '正在提交…' : '提交申请'}
               </button>

@@ -20,13 +20,18 @@ import {
   requestRecruitQuotaCode,
   requestRecruitVerifyCode,
   salaryText,
+  saveVerifiedRecruitToken,
+  setApplicantPin,
   sharePosition,
   submitApplicationChecked,
   submitQuotaRequestChecked,
   toggleFavoritePositionId,
   validateRecruitPhotoFile,
+  validateRecruitPin,
+  describeApplicantAuthError,
   type RecruitPosition,
 } from '../lib/recruit';
+import { useVerifiedRecruitToken } from '../lib/useRecruitVerifiedToken';
 import { downscaleImage, makeThumbFile } from '../lib/media';
 import './Jobs.css';
 
@@ -221,6 +226,22 @@ export default function JobDetail() {
   const [codeSent, setCodeSent] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [sendingCode, setSendingCode] = useState(false);
+  // 为别人聘请（代填）：打开后多填推荐人 QQ 邮箱 + 名字；验码对象可切换——
+  // 候选人收码（推荐），或候选人弄不了邮箱时验推荐人自己的邮箱。
+  const [isProxy, setIsProxy] = useState(false);
+  const [recommenderEmail, setRecommenderEmail] = useState('');
+  const [recommenderName, setRecommenderName] = useState('');
+  const [verifyTarget, setVerifyTarget] = useState<'candidate' | 'recommender'>('candidate');
+  // 本次验的是哪个邮箱：代填且选“验我的邮箱”时是推荐人邮箱，其余是候选人邮箱。
+  const verifyEmail = isProxy && verifyTarget === 'recommender' ? recommenderEmail.trim() : qqEmail.trim();
+  // 免码 token（功能 A）：本设备存的该邮箱 token 未过期时，跳过收码界面直接提交。
+  const { token: verifiedToken, clear: clearVerifiedToken } = useVerifiedRecruitToken(verifyEmail);
+  // 专属代码弹窗（功能 C）：提交成功后弹一次，凭本次验码签发的 token 设代码。
+  const [pinPopupOpen, setPinPopupOpen] = useState(false);
+  const [pinToken, setPinToken] = useState('');
+  const [pinValue, setPinValue] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
 
   // 重发倒计时：Login.tsx 同款写法，每秒减 1，到 0 才能重发。
   useEffect(() => {
@@ -273,13 +294,17 @@ export default function JobDetail() {
   const closed = isRecruitClosed(closeAt);
 
   async function onSendCode() {
-    const trimmedEmail = qqEmail.trim();
-    if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
+    // 码发到本次验码对象邮箱：候选人邮箱，或代填时推荐人自己的邮箱。
+    const targetEmail = verifyEmail;
+    if (!QQ_EMAIL_RE.test(targetEmail)) {
+      setFormError(isProxy && verifyTarget === 'recommender' ? '推荐人 QQ 邮箱格式不对，请检查一下。' : 'QQ 邮箱格式不对，请检查一下。');
+      return;
+    }
     if (sendingCode || resendIn > 0) return;
     setFormError('');
     setSendingCode(true);
     try {
-      await requestRecruitVerifyCode(trimmedEmail, 'apply');
+      await requestRecruitVerifyCode(targetEmail, 'apply');
       setCodeSent(true);
       setCode('');
       setResendIn(60);
@@ -290,13 +315,55 @@ export default function JobDetail() {
     }
   }
 
+  function resetCodeState() {
+    setCodeSent(false);
+    setCode('');
+    setResendIn(0);
+  }
+
   function onEmailChange(value: string) {
     setQqEmail(value);
     // 邮箱改了，之前那封码就作废了：收回码框，让用户按新邮箱重发。
-    if (codeSent) {
-      setCodeSent(false);
-      setCode('');
-      setResendIn(0);
+    if (codeSent) resetCodeState();
+  }
+
+  function onVerifyTargetChange(target: 'candidate' | 'recommender') {
+    setVerifyTarget(target);
+    // 验码对象换了，之前那封码是发给另一个邮箱的，作废重发。
+    if (codeSent) resetCodeState();
+  }
+
+  function onRecommenderEmailChange(value: string) {
+    setRecommenderEmail(value);
+    if (verifyTarget === 'recommender' && codeSent) resetCodeState();
+  }
+
+  function onToggleProxy(checked: boolean) {
+    setIsProxy(checked);
+    if (!checked) setVerifyTarget('candidate');
+    // 代填开关切换不影响已发的码：验码对象没变（候选人邮箱），码仍然有效。
+  }
+
+  /** “更换邮箱”：清掉本设备存的该邮箱免码 token，回落到收码流程。 */
+  function onChangeVerifiedEmail() {
+    clearVerifiedToken();
+    resetCodeState();
+  }
+
+  async function onSavePin() {
+    const problem = validateRecruitPin(pinValue.trim());
+    if (problem) { setPinError(problem); return; }
+    if (!pinToken) { setPinError('验证已过期，请重新获取验证码。'); return; }
+    setPinError('');
+    setPinSaving(true);
+    try {
+      await setApplicantPin({ qqEmail: qqEmail.trim(), pin: pinValue.trim(), verifyToken: pinToken });
+      setPinPopupOpen(false);
+      toast.success('专属代码已保存，以后用 QQ 邮箱 + 代码登录就能查看申请进度。');
+    } catch (err) {
+      setPinError(describeApplicantAuthError(err instanceof Error ? err.message : ''));
+    } finally {
+      setPinSaving(false);
     }
   }
 
@@ -323,8 +390,20 @@ export default function JobDetail() {
     const trimmedEmail = qqEmail.trim();
     if (!trimmedName) { setFormError('请填写姓名。'); return; }
     if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
-    if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
-    if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
+    const trimmedRecommenderEmail = recommenderEmail.trim();
+    const trimmedRecommenderName = recommenderName.trim();
+    if (isProxy) {
+      if (!QQ_EMAIL_RE.test(trimmedRecommenderEmail)) { setFormError('推荐人 QQ 邮箱格式不对，请检查一下。'); return; }
+      if (!trimmedRecommenderName) { setFormError('请填写推荐人姓名。'); return; }
+      if (trimmedRecommenderEmail === trimmedEmail) { setFormError('推荐人邮箱不能和候选人邮箱相同。'); return; }
+    }
+    // 免码 token（功能 A）：本设备有该邮箱未过期的 token，直接提交不用收码；
+    // 没有才走 6 位验证码。服务端报 token 无效时清掉本地记录、回落收码流程。
+    const useToken = verifiedToken !== null;
+    if (!useToken) {
+      if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
+      if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
+    }
     setFormError('');
     setSubmitting(true);
     try {
@@ -349,18 +428,49 @@ export default function JobDetail() {
         phone: phone.trim(),
         intro: intro.trim(),
         experience: experience.trim(),
-        code,
+        ...(useToken ? { verifyToken: verifiedToken } : { code }),
+        ...(isProxy
+          ? {
+              isProxy: true,
+              recommenderEmail: trimmedRecommenderEmail,
+              recommenderName: trimmedRecommenderName,
+              verifyEmail,
+            }
+          : {}),
         photo,
         photoThumb,
       });
       if (result.ok) {
+        // 验码成功后服务端签发的免码 token 存到本设备（30 天内换职位不用再收码）；
+        // 走 token 提交时服务端不发新 token，沿用本设备已有的那枚。
+        const issuedToken = result.verifyToken ?? (useToken ? verifiedToken : null);
+        const issuedExpiresAt = result.verifyExpiresAt;
+        if (issuedToken && issuedExpiresAt) {
+          saveVerifiedRecruitToken({ qqEmail: verifyEmail, verifyToken: issuedToken, expiresAt: issuedExpiresAt });
+        }
         setConfirmationSent(result.confirmationEmailSent === true);
         setSubmitted(true);
+        // 专属代码弹窗（功能 C）：凭本次验码的 token 设代码，可跳过。
+        if (issuedToken) {
+          setPinToken(issuedToken);
+          setPinValue('');
+          setPinError('');
+          setPinPopupOpen(true);
+        }
       } else {
+        if (result.reason === 'verify_token_invalid') {
+          clearVerifiedToken();
+          resetCodeState();
+        }
         setFormError(describeApplyResultError(result.reason ?? ''));
       }
     } catch (err) {
-      setFormError(describeApplyResultError(err instanceof Error ? err.message : ''));
+      const message = err instanceof Error ? err.message : '';
+      if (message.includes('verify_token_invalid')) {
+        clearVerifiedToken();
+        resetCodeState();
+      }
+      setFormError(describeApplyResultError(message));
     } finally {
       setSubmitting(false);
     }
@@ -518,6 +628,48 @@ export default function JobDetail() {
                 <p className="rj-field-hint">请使用已设置头像的 QQ 邮箱；没有头像的 QQ 邮箱会被系统自动拒绝。审核通过后，录用通知会发到这个邮箱，请务必填写正确。</p>
               </div>
               <div className="rj-field">
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={isProxy} onChange={e => onToggleProxy(e.target.checked)} />
+                  我是帮别人应聘
+                </label>
+                {isProxy ? <p className="rj-field-hint">帮别人应聘时，验证码会发到候选人邮箱，拿到他给你的 6 位码才能提交；候选人弄不了邮箱时，也可以验你自己的邮箱。</p> : null}
+              </div>
+              {isProxy ? (
+                <>
+                  <div className="rj-field">
+                    <label htmlFor="rj-recommender-email">推荐人 QQ 邮箱 <span>*</span></label>
+                    <input id="rj-recommender-email" type="email" value={recommenderEmail} maxLength={254} onChange={e => onRecommenderEmailChange(e.target.value)} placeholder="例如：123456@qq.com" autoComplete="email" />
+                    <p className="rj-field-hint">推荐人就是你。24 小时内最多帮别人应聘 3 次。</p>
+                  </div>
+                  <div className="rj-field">
+                    <label htmlFor="rj-recommender-name">推荐人姓名 <span>*</span></label>
+                    <input id="rj-recommender-name" value={recommenderName} maxLength={20} onChange={e => setRecommenderName(e.target.value)} placeholder="你的姓名" autoComplete="name" />
+                  </div>
+                  <div className="rj-field">
+                    <span className="rj-field-label">验证码发到哪里</span>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                      <input type="radio" name="rj-verify-target" checked={verifyTarget === 'candidate'} onChange={() => onVerifyTargetChange('candidate')} />
+                      候选人收码（推荐）
+                    </label>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                      <input type="radio" name="rj-verify-target" checked={verifyTarget === 'recommender'} onChange={() => onVerifyTargetChange('recommender')} />
+                      候选人弄不了邮箱，验我的邮箱
+                    </label>
+                    {verifyTarget === 'candidate'
+                      ? <p className="rj-field-hint">验证码会发到候选人邮箱，拿到他给你的 6 位码才能提交。</p>
+                      : <p className="rj-field-hint">候选人邮箱未经验证，通过前管理员会跟候选人本人确认。</p>}
+                  </div>
+                </>
+              ) : null}
+              {verifiedToken ? (
+                <div className="rj-field">
+                  <span className="rj-field-label">邮箱验证</span>
+                  <p className="rj-field-hint">该邮箱已验证，30 天内有效，可直接提交。</p>
+                  <p className="rj-field-hint">验证只认这台设备/浏览器，换设备、清浏览器数据后要重新验一次码，不然别人知道 QQ 邮箱就能冒充应聘。</p>
+                  <button type="button" className="rj-icon-btn" onClick={onChangeVerifiedEmail}>更换邮箱</button>
+                </div>
+              ) : (
+              <div className="rj-field">
                 <label htmlFor="rj-code">邮箱验证码 <span>*</span></label>
                 {!codeSent ? (
                   <button type="button" className="rj-icon-btn" onClick={() => void onSendCode()} disabled={sendingCode || resendIn > 0}>
@@ -526,13 +678,14 @@ export default function JobDetail() {
                 ) : (
                   <>
                     <CodeInput value={code} onChange={setCode} length={6} />
-                    <p className="rj-field-hint">验证码已发送到 {qqEmail.trim()}，10 分钟内有效，最多可尝试 5 次。</p>
+                    <p className="rj-field-hint">验证码已发送到 {verifyEmail}，10 分钟内有效，最多可尝试 5 次。</p>
                     <button type="button" className="tg-code-resend" disabled={sendingCode || resendIn > 0} onClick={() => void onSendCode()}>
                       {resendIn > 0 ? `重新发送验证码（${resendIn}s）` : '重新发送验证码'}
                     </button>
                   </>
                 )}
               </div>
+              )}
               <div className="rj-field">
                 <label htmlFor="rj-phone">手机号</label>
                 <input id="rj-phone" type="tel" value={phone} maxLength={20} onChange={e => setPhone(e.target.value)} placeholder="方便联系你的电话" autoComplete="tel" />
@@ -572,6 +725,38 @@ export default function JobDetail() {
           )}
         </>
       )}
+      {pinPopupOpen ? (
+        <div className="rj-modal-overlay" role="dialog" aria-modal="true" aria-label="设置专属代码" onClick={() => setPinPopupOpen(false)}>
+          <div className="rj-modal-card" onClick={e => e.stopPropagation()}>
+            <div className="rj-modal-head">
+              <h2>给你的账号想一个专属代码</h2>
+              <button type="button" className="rj-modal-close" aria-label="关闭" onClick={() => setPinPopupOpen(false)}>×</button>
+            </div>
+            <p>以后用 QQ 邮箱 + 这个代码就能登录，在“查询申请进度”里看自己的申请、换头像。别用 123456、生日这类好猜的。</p>
+            <div className="rj-field">
+              <label htmlFor="rj-pin">专属代码</label>
+              <input
+                id="rj-pin"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pinValue}
+                maxLength={12}
+                onChange={e => setPinValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
+                placeholder="6 到 12 位纯数字"
+              />
+              <p className="rj-field-hint">6 到 12 位纯数字，不能是全相同的数字、连续的数字，也不能是 123456、111111 这类常见弱码。</p>
+            </div>
+            {pinError ? <div className="rj-error" role="alert">{pinError}</div> : null}
+            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+              <button type="button" className="rj-icon-btn" onClick={() => setPinPopupOpen(false)}>以后再说</button>
+              <button type="button" className="rj-submit" style={{ flex: 1 }} onClick={() => void onSavePin()} disabled={pinSaving}>
+                {pinSaving ? '正在保存…' : '保存代码'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

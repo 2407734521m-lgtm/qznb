@@ -8,6 +8,16 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // 服务端验魔数与大小后存入 avatars 桶 recruit/<uuid>/…，审核通过时由
 // sync_recruit_photo_avatar 按 QQ 邮箱找站内账号、没头像时设为头像。
 // 照片只是补充，不能代替 QQ 头像校验：没 QQ 头像仍按原规则自动拒绝，不存照片。
+// 免码 token：已验证过的邮箱 30 天内不用再收码——前端传 verify_token
+// 替代 code，服务端验 token 哈希 + 邮箱匹配 + 未过期，全部通过才放行；
+// token 无效/过期返回 400，让前端回落到收码流程。验码（code）成功时
+// 签发一个新 token 随成功结果返回，前端存到本设备。
+// 为别人聘请（代填）：is_proxy 时验码二选一——候选人邮箱收码（推荐），
+// 或推荐人验自己的 QQ 邮箱（候选人邮箱只记录、不验证）；两种情况都要
+// 在记录里标清候选人邮箱是否已验证（candidate_email_verified）。
+// 代填提交成功后给候选人发一封通知邮件（仅 is_proxy 时发），发前先查
+// recruit_email_unsubscribes，已退订的跳过不发；退订链接由
+// recruit-unsubscribe 函数校验（token 7 天有效）。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -71,6 +81,15 @@ const CODE_RE = /^\d{6}$/;
 const MAX_ATTEMPTS = 5;
 const APPLY_PURPOSE = 'apply';
 const VERIFY_FAILED = '验证码错误或已过期。';
+const VERIFY_TOKEN_INVALID = 'verify_token_invalid';
+// 免码 token：验码成功后签发，有效期 30 天、邮箱级。
+const VERIFIED_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const VERIFIED_TOKEN_HEX_RE = /^[0-9a-f]{64}$/;
+// 代填限流：同一推荐人 24 小时内最多代填 3 次。
+const PROXY_RATE_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const PROXY_RATE_LIMIT_MAX = 3;
+// 代填通知退订 token：有效期 7 天。
+const UNSUBSCRIBE_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -95,6 +114,53 @@ function constantTimeEqual(left: string, right: string): boolean {
   let mismatch = 0;
   for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
   return mismatch === 0;
+}
+
+// 免码 token（与 recruit-verify 同一套做法）：服务端随机 32 字节 hex，
+// 只存 SHA-256 哈希，不存明文；验 token 时只比哈希 + 邮箱匹配 + 未过期。
+function createVerifiedToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashVerifiedToken(email: string, token: string, pepper: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${pepper}:verified:${email}:${token}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function issueVerifiedToken(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  pepper: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const token = createVerifiedToken();
+  const tokenHash = await hashVerifiedToken(email, token, pepper);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS).toISOString();
+  await admin.from('recruit_verified_emails').upsert(
+    { qq_email: email, token_hash: tokenHash, verified_at: nowIso, expires_at: expiresAt },
+    { onConflict: 'qq_email' },
+  );
+  return { token, expiresAt };
+}
+
+async function isVerifiedTokenValid(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  email: string,
+  token: string,
+  pepper: string,
+): Promise<boolean> {
+  if (!VERIFIED_TOKEN_HEX_RE.test(token)) return false;
+  const { data: row } = await admin
+    .from('recruit_verified_emails')
+    .select('token_hash, expires_at')
+    .eq('qq_email', email)
+    .maybeSingle();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return false;
+  const suppliedHash = await hashVerifiedToken(email, token, pepper);
+  return constantTimeEqual(row.token_hash, suppliedHash);
 }
 
 /**
@@ -164,6 +230,94 @@ async function checkAvatar(qq: string): Promise<'yes' | 'no' | 'unknown'> {
   }
 }
 
+/** 北京时间（函数跑在 UTC 服务器上，直接取本地小时会差 8 小时）。 */
+function formatBeijingTime(d: Date): string {
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    hourCycle: 'h23',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('year')}年${get('month')}月${get('day')}日 ${get('hour')}:${get('minute')}`;
+}
+
+async function hashUnsubscribeToken(email: string, token: string, pepper: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${pepper}:unsubscribe:${email}:${token}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * 代填通知（仅 is_proxy 时调）：给候选人发一封“有人帮你应聘”的邮件，
+ * 写清是谁（推荐人名字+邮箱）、哪个职位、提交时间，正在等管理员审核。
+ * 发前先查 recruit_email_unsubscribes，已退订的跳过不发。
+ * 退订 token 只存 SHA-256 哈希，有效期 7 天；链接由 recruit-unsubscribe
+ * 函数校验后置 unsubscribed_at。退订只停这类通知，录用/驳回的结果
+ * 通知照常发。发信走现成的 email-dispatch（recruit_notice / recruit-notify）。
+ */
+async function sendProxyNotice(
+  admin: SupabaseClient<any, 'public', 'public', any, any>,
+  url: string,
+  serviceKey: string,
+  input: {
+    applicationId: number;
+    qqEmail: string;
+    name: string;
+    positionTitle: string;
+    recommenderEmail: string;
+    recommenderName: string;
+  },
+): Promise<void> {
+  const { data: unsub } = await admin
+    .from('recruit_email_unsubscribes')
+    .select('unsubscribed_at')
+    .eq('qq_email', input.qqEmail)
+    .maybeSingle();
+  if (unsub?.unsubscribed_at) return;
+
+  const token = crypto.randomUUID();
+  const tokenHash = await hashUnsubscribeToken(input.qqEmail, token, serviceKey);
+  const tokenExpiresAt = new Date(Date.now() + UNSUBSCRIBE_TOKEN_TTL_MS).toISOString();
+  await admin.from('recruit_email_unsubscribes').upsert(
+    {
+      qq_email: input.qqEmail,
+      token_hash: tokenHash,
+      token_expires_at: tokenExpiresAt,
+      unsubscribed_at: null,
+    },
+    { onConflict: 'qq_email' },
+  );
+  const unsubscribeUrl =
+    `${url}/functions/v1/recruit-unsubscribe?email=${encodeURIComponent(input.qqEmail)}&token=${encodeURIComponent(token)}`;
+  const submittedAt = formatBeijingTime(new Date());
+  await fetch(`${url}/functions/v1/email-dispatch`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${serviceKey}`,
+      apikey: serviceKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      to: input.qqEmail,
+      subject: `有人帮你应聘了「${input.positionTitle}」`,
+      text:
+        `${input.name} 您好：\n\n${input.recommenderName}（${input.recommenderEmail}）在 ${submittedAt}（北京时间）帮你应聘了${COMPANY}「${input.positionTitle}」一职，正在等待管理员审核。\n\n` +
+        `如果你不认识这个人、或者不是你让他帮你报名的，请联系管理员核实；审核通过前，管理员会跟你本人确认。\n\n` +
+        `审核结果会发到这个 QQ 邮箱。\n\n` +
+        `不想再收到“有人帮你应聘”这类通知？点这里退订：${unsubscribeUrl}\n` +
+        `退订后只停这类通知，录用、驳回的结果通知还会照常发到这个邮箱。\n\n${COMPANY} 人事部`,
+      category: 'recruit_notice',
+      source: 'recruit-notify',
+      eventKey: `recruit:proxy-notify:${input.applicationId}`,
+    }),
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return response({ error: 'Method not allowed' }, 405);
@@ -197,6 +351,11 @@ Deno.serve(async (req: Request) => {
       intro: str('intro'),
       experience: str('experience'),
       code: str('code'),
+      verifyToken: str('verifyToken'),
+      isProxy: str('isProxy') === 'true',
+      recommenderEmail: str('recommenderEmail'),
+      recommenderName: str('recommenderName'),
+      verifyEmail: str('verifyEmail'),
     };
     const photo = form.get('photo');
     if (photo instanceof File) photoFile = photo;
@@ -220,6 +379,13 @@ Deno.serve(async (req: Request) => {
   const intro = typeof payload.intro === 'string' ? payload.intro.trim() : '';
   const experience = typeof payload.experience === 'string' ? payload.experience.trim() : '';
   const code = typeof payload.code === 'string' ? payload.code.trim() : '';
+  const verifyToken = typeof payload.verifyToken === 'string' ? payload.verifyToken.trim() : '';
+  const isProxy = payload.isProxy === true || payload.isProxy === 'true';
+  const recommenderEmail =
+    typeof payload.recommenderEmail === 'string' ? payload.recommenderEmail.trim().toLowerCase() : '';
+  const recommenderName = typeof payload.recommenderName === 'string' ? payload.recommenderName.trim() : '';
+  const verifyEmail =
+    typeof payload.verifyEmail === 'string' ? payload.verifyEmail.trim().toLowerCase() : '';
 
   if (!positionId || positionId <= 0) {
     return response({ ok: false, reason: '职位不正确。' }, 400);
@@ -237,7 +403,30 @@ Deno.serve(async (req: Request) => {
   if (phone.length > 20 || intro.length > 2000 || experience.length > 2000) {
     return response({ ok: false, reason: '填写的内容太长了，请精简一下。' }, 400);
   }
-  if (!CODE_RE.test(code)) {
+  // 代填：推荐人邮箱与名字必填；推荐人不能是候选人本人；验码对象只能是
+  // 候选人邮箱或推荐人邮箱二选一（候选人收码，或推荐人验自己的邮箱）。
+  let verifiedEmail = qqEmail;
+  if (isProxy) {
+    if (
+      !EMAIL_RE.test(recommenderEmail) ||
+      recommenderEmail.length > 254 ||
+      !QQ_NUMBER_RE.test(recommenderEmail.split('@')[0])
+    ) {
+      return response({ ok: false, reason: '推荐人 QQ 邮箱格式不对，请检查一下。' }, 400);
+    }
+    if (!recommenderName || recommenderName.length > 20) {
+      return response({ ok: false, reason: '请填写推荐人姓名（20 字以内）。' }, 400);
+    }
+    if (recommenderEmail === qqEmail) {
+      return response({ ok: false, reason: 'proxy same email' }, 400);
+    }
+    if (verifyEmail !== qqEmail && verifyEmail !== recommenderEmail) {
+      return response({ ok: false, reason: 'bad verify email' }, 400);
+    }
+    verifiedEmail = verifyEmail;
+  }
+  // 验码二选一：免码 token，或 6 位验证码；两个都没有直接拒绝。
+  if (!verifyToken && !CODE_RE.test(code)) {
     return response({ ok: false, reason: VERIFY_FAILED }, 400);
   }
 
@@ -270,11 +459,38 @@ Deno.serve(async (req: Request) => {
     return response({ ok: false, reason: 'recruit closed' }, 400);
   }
 
-  // 先验邮箱验证码，再做头像校验：错码 / 过期 / 已消费直接返回失败，
-  // 不调 RPC、不写申请行。验证码由 recruit-verify 发，同一码只能用一次。
-  const verified = await consumeCode(admin, qqEmail, code, serviceKey);
-  if (!verified) {
-    return response({ ok: false, reason: VERIFY_FAILED }, 200);
+  // 代填限流：同一推荐人 24 小时内最多代填 3 次。放验码前面，别白白烧掉一封码。
+  if (isProxy) {
+    const windowStart = new Date(Date.now() - PROXY_RATE_LIMIT_WINDOW_MS).toISOString();
+    const { data: recentProxy } = await admin
+      .from('recruit_applications')
+      .select('id')
+      .eq('is_proxy', true)
+      .eq('recommender_email', recommenderEmail)
+      .gte('created_at', windowStart)
+      .limit(PROXY_RATE_LIMIT_MAX);
+    if ((recentProxy?.length ?? 0) >= PROXY_RATE_LIMIT_MAX) {
+      return response({ ok: false, reason: 'proxy limit' }, 200);
+    }
+  }
+
+  // 先验证邮箱，再做头像校验：免码 token（验哈希 + 邮箱匹配 + 未过期）
+  // 或 6 位验证码（原子消费，同一码只能用一次）。失败直接返回，
+  // 不调 RPC、不写申请行；token 无效/过期返回 400，让前端回落收码流程。
+  // candidate_email_verified：验的是候选人邮箱为 true，验的是推荐人邮箱为 false。
+  const candidateEmailVerified = verifiedEmail === qqEmail;
+  let issuedToken: { token: string; expiresAt: string } | null = null;
+  if (verifyToken) {
+    const tokenOk = await isVerifiedTokenValid(admin, verifiedEmail, verifyToken, serviceKey);
+    if (!tokenOk) {
+      return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
+    }
+  } else {
+    const verified = await consumeCode(admin, verifiedEmail, code, serviceKey);
+    if (!verified) {
+      return response({ ok: false, reason: VERIFY_FAILED }, 200);
+    }
+    issuedToken = await issueVerifiedToken(admin, verifiedEmail, serviceKey);
   }
 
   const avatar = await checkAvatar(qqNumber);
@@ -302,6 +518,10 @@ Deno.serve(async (req: Request) => {
         experience,
         status: 'rejected',
         admin_note: AUTO_REJECT_NOTE,
+        is_proxy: isProxy,
+        recommender_email: isProxy ? recommenderEmail : null,
+        recommender_name: isProxy ? recommenderName : null,
+        candidate_email_verified: candidateEmailVerified,
       });
       if (insertError) {
         return response({ ok: false, reason: '提交失败，请稍后重试。' }, 500);
@@ -375,6 +595,24 @@ Deno.serve(async (req: Request) => {
       .eq('id', applicationId);
   }
 
+  // 代填字段落库：submit_recruit_application RPC 不收这几个字段，
+  // 由本函数在 RPC 成功后直接补写（与上头像校验备注同一写法）。
+  // candidate_email_verified：自己应聘恒为 true（验的就是候选人邮箱）；
+  // 代填时验候选人为 true、验推荐人为 false。
+  await admin
+    .from('recruit_applications')
+    .update({
+      ...(isProxy
+        ? {
+            is_proxy: true,
+            recommender_email: recommenderEmail,
+            recommender_name: recommenderName,
+          }
+        : {}),
+      candidate_email_verified: candidateEmailVerified,
+    })
+    .eq('id', applicationId);
+
   // 提交成功：给应聘者发一封“已收到申请”的确认信（走已有的 email-dispatch，
   // 类别 recruit_notice / 来源 recruit-notify 已在白名单里，不用另加类别）。
   // 事件 key 带申请 id，重复调用不会重复发信。发信失败也不影响提交结果。
@@ -404,5 +642,30 @@ Deno.serve(async (req: Request) => {
   } catch {
     confirmationEmailSent = false;
   }
-  return response({ ok: true, id: applicationId, avatarCheck: avatar, confirmationEmailSent, photoPath });
+
+  // 代填通知（仅 is_proxy 时发）：给候选人发一封“有人帮你应聘”的邮件。
+  // 发信失败不影响提交结果（申请已经收到，管理员审核是兜底）。
+  if (isProxy) {
+    try {
+      await sendProxyNotice(admin, url, serviceKey, {
+        applicationId,
+        qqEmail,
+        name,
+        positionTitle: position.title,
+        recommenderEmail,
+        recommenderName,
+      });
+    } catch {
+      // 通知发不出去也不影响提交结果。
+    }
+  }
+
+  return response({
+    ok: true,
+    id: applicationId,
+    avatarCheck: avatar,
+    confirmationEmailSent,
+    photoPath,
+    ...(issuedToken ? { verify_token: issuedToken.token, verify_expires_at: issuedToken.expiresAt } : {}),
+  });
 });

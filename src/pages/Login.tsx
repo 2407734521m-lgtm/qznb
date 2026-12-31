@@ -25,6 +25,7 @@ import { isPasswordLongEnough, isPhoneNumber, isQQEmail } from '../lib/validate'
 import Stepper from '../components/fx3/Stepper';
 import { forgotStep, registrationStep } from '../components/fx3/fx3Helpers';
 import ElasticSlider from '../components/fx/ElasticSlider';
+import QrLoginPanel from '../components/QrLoginPanel';
 
 const BG_KEY = 'ca_login_bg_v2';
 const DEFAULT_BG = '';
@@ -59,6 +60,7 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
   // 登录页不展示站点副标题（默认「Our Class · Our Story」是班级元素，用户不要）。
   const reduce = useReducedMotion();
   const [mode, setMode] = useState<'login' | 'reg' | 'forgot'>('login');
+  const [showQrLogin, setShowQrLogin] = useState(false); // 右卡「扫码登录」面板开关
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
   // 隐私政策框打开时锁住背后页面滚动。
@@ -733,7 +735,10 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
           </div>
           </section>
           {onGuestLogin && (
-            <section className="starfind-card starfind-card-guest" aria-label="游客登录">
+            <section className="starfind-card starfind-card-guest" aria-label={showQrLogin ? '扫码登录' : '游客登录'}>
+              {showQrLogin ? (
+                <QrLoginPanel onClose={() => setShowQrLogin(false)} />
+              ) : (
               <div className="starfind-guest">
                 <div>
                   <h2>游客登录</h2>
@@ -743,11 +748,13 @@ export default function Login({ siteTitle, siteSubtitle, onGuestLogin }: { siteT
                   <p className="starfind-guest-note">仅浏览：可以看看帖子，发帖、评论与私信需要登录。</p>
                 </div>
                 <div className="starfind-methods">
-                  {/* 扩展口：以后加扫码登录，在这里再加一个方法块即可，不用改卡片版式。
-                      这批不画二维码、不做扫码功能（站里没有扫码登录，不做假功能）。 */}
+                  {/* 扩展口已接上扫码登录（2026-12-31）：二维码是真的，编的是本站
+                      确认页地址，扫码后由用户本人在手机上确认授权；不是装饰图。 */}
                   <button type="button" className="starfind-btn-guest" onClick={onGuestLogin}>游客登录（仅浏览）</button>
+                  <button type="button" className="starfind-btn-guest" onClick={() => setShowQrLogin(true)}>扫码登录</button>
                 </div>
               </div>
+              )}
             </section>
           )}
           </div>

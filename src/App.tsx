@@ -48,6 +48,7 @@ import { decideWebSync, fetchLocalWebBuild, fetchRemoteWebVersion, getSyncBridge
 import bgUrl from './assets/bg.jpg';
 const Login = lazyWithRetry(() => import('./pages/Login'));
 const AuthAuthorize = lazyWithRetry(() => import('./pages/AuthAuthorize'));
+const QrApprove = lazyWithRetry(() => import('./pages/QrApprove'));
 import GuestNicknameDialog from './components/GuestNicknameDialog';
 const GuestBrowse = lazyWithRetry(() => import('./pages/GuestBrowse'));
 const Member = lazyWithRetry(() => import('./pages/Member'));
@@ -698,6 +699,7 @@ function Shell() {
   // 招聘页对外公开：未登录游客也能打开 /jobs 看职位、应聘、查进度。
   const isJobsPage = loc.pathname === '/jobs' || loc.pathname.startsWith('/jobs/');
   const isAuthAuthorizePage = loc.pathname === '/auth/authorize';
+  const isQrApprovePage = loc.pathname === '/auth/qr-approve';
   // 维护订阅确认/退订落地页：维护模式下也要能打开，不经过登录页与维护页拦截。
   const isMaintenanceLinkPage = loc.pathname === '/maintenance/confirm' || loc.pathname === '/maintenance/unsubscribe';
   // wo55-418/420：一键下线落地页（邮件里的链接）：不论是否登录、维护是否开启都直接渲染。
@@ -1423,6 +1425,21 @@ function Shell() {
       </div>
     );
   }
+  // 扫码登录确认页：和 /auth/authorize 一样，未登录也直接渲染（页内内嵌
+  // 本站登录），维护模式下也要能打开，否则手机扫码后会被维护页拦住，
+  // 整个扫码流程在维护期间就断了。
+  if (!session && isQrApprovePage) {
+    if (siteConfigLoading) return <DelayedPageSkeleton />;
+    if (maintenanceActive && !maintenanceAccess) return <MaintenanceScreen title={siteConfig.maintenance_title || ''} msg={siteConfig.maintenance_msg || ''} allowCode={siteConfig?.maintenance_access_codes_enabled === true} hasSession={false} onLogout={logout} onAccessGranted={() => setMaintenanceAccess(true)} />;
+    return (
+      <div style={{ minHeight: '100dvh', background: '#ffffff' }}>
+        <Routes>
+          <Route path="/auth/qr-approve" element={<QrApprove />} />
+          <Route path="*" element={<Navigate to="/auth/qr-approve" replace />} />
+        </Routes>
+      </div>
+    );
+  }
   // 从重置密码邮件回来：优先显示设置新密码页。
   if (pwReset) return (<><div className="glow" /><ResetPassword onDone={() => {
     setPwReset(false);
@@ -1664,6 +1681,7 @@ function Shell() {
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/board" element={<Board />} />
               <Route path="/auth/authorize" element={<AuthAuthorize />} />
+              <Route path="/auth/qr-approve" element={<QrApprove />} />
               <Route path="/jobs" element={<Jobs />} />
               <Route path="/jobs/status" element={<JobStatus />} />
               <Route path="/jobs/:id" element={<JobDetail />} />

@@ -685,6 +685,96 @@ let postId, postTrashId;
   console.log('PASS guard trigger: moderation columns admin-only, author trash/restore reconcile');
 }
 
+// ---- 5c. 20261231150002：guard_moderation_columns（照片）与回收站对账 -------
+// 生产实测（2026-12-31）：成员删自己照片在 update album_photos deleted_at 时
+// 撞 guard_moderation_columns 的兜底分支报 42501（posts 走的是另一个触发器，
+// 20261231150000 已修；照片走这个通用触发器，夹具此前没装它，§8 离线一直通过）。
+// 先按生产现版原样装上旧函数 + album_photos 触发器，复现 42501；再加载修复
+// 迁移（只给 album_photos 的作者本人路径放行，time_capsules / timelines /
+// wishes 的门控与 hidden_* 保护一字不动），断言进回收站 + 恢复都通。
+{
+  // 生产现版旧函数原文（2026-12-31 回读）：deleted_at 任何改动都 42501。
+  await db.exec(`
+    create or replace function public.guard_moderation_columns()
+    returns trigger
+    language plpgsql
+    security definer
+    set search_path = ''
+    as $function$
+    begin
+      if auth.uid() is null then
+        return new;
+      end if;
+      if coalesce(public.my_role(), '') in ('admin', 'super_admin') then
+        return new;
+      end if;
+      if tg_op = 'INSERT' then
+        new.hidden_at := null;
+        new.hidden_reason := null;
+        new.hidden_by := null;
+        new.deleted_at := null;
+        return new;
+      end if;
+      if new.hidden_at is distinct from old.hidden_at
+         or new.hidden_reason is distinct from old.hidden_reason
+         or new.hidden_by is distinct from old.hidden_by then
+        raise exception 'moderation columns are admin-only' using errcode = '42501';
+      end if;
+      if tg_table_name = 'time_capsules' then
+        if old.hidden_at is not null and new.deleted_at is distinct from old.deleted_at then
+          raise exception 'moderated capsule cannot be restored by author' using errcode = '42501';
+        end if;
+      elsif new.deleted_at is distinct from old.deleted_at then
+        raise exception 'moderation columns are admin-only' using errcode = '42501';
+      end if;
+      return new;
+    end;
+    $function$;
+    drop trigger if exists guard_moderation_columns on public.album_photos;
+    create trigger guard_moderation_columns
+      before insert or update on public.album_photos
+      for each row execute function public.guard_moderation_columns();
+  `);
+  const album = await asOwnerOne(
+    "insert into public.albums (title, created_by) values ('guard photo', $1) returning id",
+    [aliceId],
+  );
+  const photo = await asOwnerOne(
+    "insert into public.album_photos (album_id, photo_url, uploaded_by) values ($1, 'alice/guard.jpg', $2) returning id",
+    [album.id, aliceId],
+  );
+  // (a) 旧触发器下，作者本人删自己照片进回收站 → 42501（生产 bug 复现）。
+  await claimsFor(aliceId, aliceSession);
+  await expectCode(
+    "select public.trash_delete_content('photo', $1)",
+    [String(photo.id)], '42501', 'member photo trash blocked by old guard',
+  );
+  // (b) 加载修复迁移后，作者本人进回收站 + 恢复都通。
+  const photoGuardMigration = 'supabase/migrations/20261231150002_guard_moderation_columns_photo_trash.sql';
+  await db.exec(readFileSync(new URL(photoGuardMigration, root), 'utf8'));
+  console.log(`PASS ${photoGuardMigration}`);
+  const trashed = await callJson("select public.trash_delete_content('photo', $1)", [String(photo.id)]);
+  assert.equal(trashed.kind, 'photo', 'trash kind photo after guard fix');
+  const restored = await callJson('select public.restore_trash_item($1)', [trashed.trash_id]);
+  assert.equal(restored.restored, true, 'owner restores photo after guard fix');
+  // (c) hidden_* 仍只有管理员能改；管理员删后作者直连恢复 → 42501。
+  await expectCode(
+    "update public.album_photos set hidden_reason = 'spam' where id = $1",
+    [photo.id], '42501', 'member cannot change photo hidden_reason',
+  );
+  await claimsFor(superAdminId, superSession);
+  const trashedByAdmin = await callJson("select public.trash_delete_content('photo', $1)", [String(photo.id)]);
+  await claimsFor(aliceId, aliceSession);
+  await expectCode(
+    'update public.album_photos set deleted_at = null where id = $1',
+    [photo.id], '42501', 'author cannot directly restore admin-trashed photo',
+  );
+  await claimsFor(superAdminId, superSession);
+  const restored2 = await callJson('select public.restore_trash_item($1)', [trashedByAdmin.trash_id]);
+  assert.equal(restored2.restored, true, 'super_admin restores admin-trashed photo');
+  console.log('PASS guard moderation columns: photo trash/restore reconcile, hidden columns still admin-only');
+}
+
 // ---- 6. 548：表白进回收站、公开列表过滤 --------------------------------------
 {
   const inserted = await asOwnerOne(

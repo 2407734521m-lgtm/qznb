@@ -14,19 +14,14 @@ vi.mock('../supabase', () => ({
 import {
   checkRecruitVerifiedToken,
   clearVerifiedRecruitToken,
-  describeApplicantAuthError,
   describeApplyResultError,
   describePositionRequestError,
-  getApplicantProfile,
   loadVerifiedRecruitToken,
-  loginApplicant,
   qqAvatarUrl,
   requestRecruitVerifyCode,
   saveVerifiedRecruitToken,
-  setApplicantPin,
   submitApplicationChecked,
   submitPositionRequest,
-  validateRecruitPin,
 } from '../recruit';
 
 beforeEach(() => {
@@ -154,7 +149,7 @@ describe('免码 token（功能 A）', () => {
   });
 });
 
-describe('submitApplicationChecked（免码 token + 代填）', () => {
+describe('submitApplicationChecked（头像确认，不再验码）', () => {
   const base = {
     positionId: 1,
     name: '小明',
@@ -164,13 +159,14 @@ describe('submitApplicationChecked（免码 token + 代填）', () => {
     experience: '',
   };
 
-  it('有 verifyToken 时不传 code，只传 verifyToken', async () => {
+  it('自己应聘不传任何验证字段（code / verifyToken 都没有）', async () => {
     invokeMock.mockResolvedValue({ data: { ok: true, id: 3 }, error: null });
-    const result = await submitApplicationChecked({ ...base, verifyToken: 't'.repeat(64) });
+    const result = await submitApplicationChecked({ ...base });
     expect(result.ok).toBe(true);
     const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
-    expect(body.verifyToken).toBe('t'.repeat(64));
     expect(body.code).toBeUndefined();
+    expect(body.verifyToken).toBeUndefined();
+    expect(body.verifyEmail).toBeUndefined();
   });
 
   it('代填时带上推荐人字段，不传 code、verifyToken 与 verifyEmail', async () => {
@@ -206,16 +202,6 @@ describe('submitApplicationChecked（免码 token + 代填）', () => {
     expect(body.qqEmail).toBe('');
     expect(body.code).toBeUndefined();
   });
-
-  it('服务端回的 snake_case token 转成驼峰', async () => {
-    invokeMock.mockResolvedValue({
-      data: { ok: true, id: 5, verify_token: 'tok', verify_expires_at: '2030-01-01T00:00:00Z' },
-      error: null,
-    });
-    const result = await submitApplicationChecked({ ...base, code: '123456' });
-    expect(result.verifyToken).toBe('tok');
-    expect(result.verifyExpiresAt).toBe('2030-01-01T00:00:00Z');
-  });
 });
 
 describe('submitPositionRequest（免码 token）', () => {
@@ -243,89 +229,8 @@ describe('submitPositionRequest（免码 token）', () => {
   });
 });
 
-describe('validateRecruitPin（专属代码）', () => {
-  it('6 到 12 位纯数字通过', () => {
-    expect(validateRecruitPin('482916')).toBeNull();
-    expect(validateRecruitPin('482916374829')).toBeNull();
-  });
-
-  it('非数字、太短、太长都拦', () => {
-    expect(validateRecruitPin('12345')).toBe('代码只能是 6 到 12 位纯数字。');
-    expect(validateRecruitPin('1234567890123')).toBe('代码只能是 6 到 12 位纯数字。');
-    expect(validateRecruitPin('12345a')).toBe('代码只能是 6 到 12 位纯数字。');
-  });
-
-  it('全相同、连续递增递减、黑名单弱码都拦', () => {
-    expect(validateRecruitPin('111111')).toBe('代码不能是全相同的数字，例如 111111。');
-    expect(validateRecruitPin('123456')).toBe('这个代码太常见了，换一个不好猜的。');
-    expect(validateRecruitPin('234567')).toBe('代码不能是连续的数字，例如 123456、654321。');
-    expect(validateRecruitPin('654321')).toBe('代码不能是连续的数字，例如 123456、654321。');
-    expect(validateRecruitPin('888888')).toBe('代码不能是全相同的数字，例如 111111。');
-    expect(validateRecruitPin('123123')).toBe('这个代码太常见了，换一个不好猜的。');
-  });
-});
-
-describe('应聘者账号（功能 C）', () => {
-  it('qqAvatarUrl 用 QQ 号拼 qlogo 地址', () => {
+describe('qqAvatarUrl（头像确认用）', () => {
+  it('用 QQ 号拼 qlogo 地址', () => {
     expect(qqAvatarUrl('123456@qq.com')).toBe('https://q1.qlogo.cn/g?b=qq&nk=123456&s=100');
-  });
-
-  it('设专属代码调 recruit-applicant-auth set_pin', async () => {
-    invokeMock.mockResolvedValue({ data: { ok: true }, error: null });
-    await setApplicantPin({ qqEmail: '123456@qq.com', pin: '482916', verifyToken: 'tok' });
-    expect(invokeMock).toHaveBeenCalledWith('recruit-applicant-auth', {
-      body: { action: 'set_pin', qq_email: '123456@qq.com', pin: '482916', verify_token: 'tok' },
-    });
-  });
-
-  it('登录成功返回会话', async () => {
-    invokeMock.mockResolvedValue({
-      data: {
-        ok: true,
-        session_token: 's',
-        expires_at: '2030-01-01T00:00:00Z',
-        qq_email: '123456@qq.com',
-      },
-      error: null,
-    });
-    await expect(loginApplicant({ qqEmail: '123456@qq.com', pin: '482916' })).resolves.toEqual({
-      qqEmail: '123456@qq.com',
-      sessionToken: 's',
-      expiresAt: '2030-01-01T00:00:00Z',
-    });
-  });
-
-  it('登录失败把服务端原因原样抛出来', async () => {
-    invokeMock.mockResolvedValue({ data: { ok: false, reason: '邮箱或代码不正确。' }, error: null });
-    await expect(loginApplicant({ qqEmail: '123456@qq.com', pin: '000000' })).rejects.toThrow('邮箱或代码不正确。');
-  });
-
-  it('查档案映射字段', async () => {
-    invokeMock.mockResolvedValue({
-      data: {
-        ok: true,
-        qq_email: '123456@qq.com',
-        name: '小明',
-        avatar_path: null,
-        avatar_url: null,
-        applications: [],
-        current_positions: [],
-      },
-      error: null,
-    });
-    await expect(getApplicantProfile('s')).resolves.toEqual({
-      qqEmail: '123456@qq.com',
-      name: '小明',
-      avatarPath: null,
-      avatarUrl: null,
-      applications: [],
-      currentPositions: [],
-    });
-  });
-
-  it('报错文案映射', () => {
-    expect(describeApplicantAuthError('bad pin: 代码只能是 6 到 12 位纯数字。')).toBe('代码只能是 6 到 12 位纯数字。');
-    expect(describeApplicantAuthError('verify_token_invalid')).toBe('验证已过期，请重新获取验证码。');
-    expect(describeApplicantAuthError('pin already set')).toBe('你已经设过专属代码了，可以直接用邮箱和代码登录，忘记代码可以重设。');
   });
 });

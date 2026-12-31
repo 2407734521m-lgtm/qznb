@@ -261,34 +261,6 @@ export function describeQuotaRequestError(message: string): string {
   return message || '提交失败，请稍后重试。';
 }
 
-// ---------- 专属代码（功能 C） ----------
-
-/** 专属代码小黑名单：常见弱码（与 recruit-applicant-auth 后端同口径）。 */
-export const RECRUIT_PIN_BLACKLIST: readonly string[] = [
-  '123456', '111111', '000000', '123123', '666666', '888888',
-  '12345678', '87654321', '00000000', '11111111',
-  '123456789', '987654321', '112233', '123321', '520520', '1314520',
-];
-
-/**
- * 专属代码强度：纯数字 6–12 位；拒绝全相同、连续递增/递减、黑名单弱码。
- * 通过返回 null，不通过返回中文原因（后端 recruit-applicant-auth 用同一份规则再拦一遍）。
- */
-export function validateRecruitPin(pin: string): string | null {
-  if (!/^\d{6,12}$/.test(pin)) return '代码只能是 6 到 12 位纯数字。';
-  if (/^(\d)\1+$/.test(pin)) return '代码不能是全相同的数字，例如 111111。';
-  if (RECRUIT_PIN_BLACKLIST.includes(pin)) return '这个代码太常见了，换一个不好猜的。';
-  let ascending = true;
-  let descending = true;
-  for (let i = 1; i < pin.length; i++) {
-    const diff = pin.charCodeAt(i) - pin.charCodeAt(i - 1);
-    if (diff !== 1) ascending = false;
-    if (diff !== -1) descending = false;
-  }
-  if (ascending || descending) return '代码不能是连续的数字，例如 123456、654321。';
-  return null;
-}
-
 // ---------- 驳回理由（与审核中心批量驳回同口径：驳回必须填理由） ----------
 
 /** 批量驳回快捷理由：点一下填进理由框，可再改；服务端同样强制校验，绕过前端也拦得住。 */

@@ -1,25 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { NavLink } from 'react-router-dom';
-import ApplicantAuthForm from '../components/ApplicantAuthForm';
 import {
   QQ_EMAIL_RE,
   RECRUIT_COMPANY,
   STATUS_LABEL,
   applicationTimelineSteps,
-  clearApplicantSession,
-  describeApplicantAuthError,
   formatDate,
   formatDateTime,
-  getApplicantProfile,
-  loadApplicantSession,
   myApplications,
-  qqAvatarUrl,
   requestRecruitProgressCode,
-  saveApplicantSession,
-  updateApplicantAvatar,
-  validateRecruitPhotoFile,
-  type ApplicantProfile,
-  type ApplicantSession,
   type RecruitMyApplication,
 } from '../lib/recruit';
 import './Jobs.css';
@@ -39,148 +28,6 @@ function Timeline({ app }: { app: RecruitMyApplication }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-/**
- * 应聘者账号（功能 C）：QQ 邮箱 + 专属代码登录。
- * 未登录显示登录框 + “忘记代码”（走邮箱验证码重设）；登录后显示我的申请
- * 列表、现任职位、头像更换入口。本设备存的会话未过期时打开页面直接恢复。
- * 下面的验证码查询入口原样保留，两种方式都能查进度。
- */
-function AccountPanel() {
-  const [session, setSession] = useState<ApplicantSession | null>(() => loadApplicantSession());
-  const [profile, setProfile] = useState<ApplicantProfile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [avatarErr, setAvatarErr] = useState('');
-
-  // 恢复登录态：本设备存的会话未过期时直接拉档案；会话失效就清掉。
-  useEffect(() => {
-    const saved = loadApplicantSession();
-    if (!saved) return;
-    setSession(saved);
-    setProfileLoading(true);
-    getApplicantProfile(saved.sessionToken)
-      .then(setProfile)
-      .catch(() => {
-        clearApplicantSession();
-        setSession(null);
-        setProfile(null);
-      })
-      .finally(() => setProfileLoading(false));
-    // 只在打开页面时恢复一次。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 登录 / 注册成功后进登录态：拉档案显示申请、现任职位与头像。
-  function handleLoggedIn(next: ApplicantSession) {
-    setSession(next);
-    setProfileLoading(true);
-    getApplicantProfile(next.sessionToken)
-      .then(setProfile)
-      .catch(() => {
-        clearApplicantSession();
-        setSession(null);
-        setProfile(null);
-      })
-      .finally(() => setProfileLoading(false));
-  }
-
-  function onLogout() {
-    clearApplicantSession();
-    setSession(null);
-    setProfile(null);
-  }
-
-  async function onPickAvatar(f?: File) {
-    if (!f || !session) return;
-    const problem = validateRecruitPhotoFile(f);
-    if (problem) { setAvatarErr(problem); return; }
-    setAvatarErr('');
-    setAvatarBusy(true);
-    try {
-      const result = await updateApplicantAvatar(session.sessionToken, f);
-      setProfile(p => (p ? { ...p, avatarPath: result.avatarPath, avatarUrl: result.avatarUrl } : p));
-    } catch (err) {
-      setAvatarErr(describeApplicantAuthError(err instanceof Error ? err.message : ''));
-    } finally {
-      setAvatarBusy(false);
-    }
-  }
-
-  if (session) {
-    const avatarSrc = profile?.avatarUrl ?? qqAvatarUrl(session.qqEmail);
-    return (
-      <section className="rj-status-results" aria-live="polite">
-        <div className="rj-status-results-head">
-          <div>
-            <h2>我的账号</h2>
-            <p>{profile?.name ? `${profile.name} · ` : ''}{session.qqEmail}</p>
-          </div>
-          <button type="button" className="rj-icon-btn" onClick={onLogout}>退出登录</button>
-        </div>
-        {profileLoading && !profile ? <div className="rj-empty">正在加载档案…</div> : null}
-        {profile ? (
-          <>
-            <div className="rj-status-card">
-              <div className="rj-status-head">
-                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <img src={avatarSrc} alt="我的头像" width={56} height={56} style={{ borderRadius: '50%', objectFit: 'cover' }} />
-                  <div>
-                    <span className="rj-status-card-kicker">头像</span>
-                    <b>{profile.name || '应聘者'}</b>
-                  </div>
-                </div>
-                <label className="rj-photo-pick" htmlFor="rj-avatar">
-                  {avatarBusy ? '正在更换…' : '更换头像'}
-                  <input
-                    id="rj-avatar"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={avatarBusy}
-                    onChange={e => { void onPickAvatar(e.target.files?.[0]); e.target.value = ''; }}
-                  />
-                </label>
-              </div>
-              {profile.currentPositions.length > 0
-                ? <p className="rj-status-hint">现任职位：{profile.currentPositions.join('、')}</p>
-                : null}
-              {avatarErr ? <div className="rj-error" role="alert">{avatarErr}</div> : null}
-              <p className="rj-field-hint">没上传头像时显示 QQ 头像；上传后优先显示上传的头像。</p>
-            </div>
-            {profile.applications.length === 0 ? (
-              <div className="rj-empty rj-status-empty">
-                <strong>暂时没有申请记录</strong>
-                <span>这个邮箱还没有提交过应聘申请。</span>
-              </div>
-            ) : (
-              profile.applications.map(app => (
-                <div className="rj-status-card" key={app.id}>
-                  <div className="rj-status-head">
-                    <div>
-                      <span className="rj-status-card-kicker">应聘职位</span>
-                      <b>{app.position_title}</b>
-                    </div>
-                    <span className={`rj-badge rj-badge--${app.status}`}>{STATUS_LABEL[app.status]}</span>
-                  </div>
-                  <Timeline app={{ ...app, photo_path: '', reviewed_at: null, admin_note: '', interview_at: null, interview_note: '' }} />
-                </div>
-              ))
-            )}
-          </>
-        ) : null}
-      </section>
-    );
-  }
-
-  // 未登录：登录 / 注册共用表单（与 /jobs 右上角账号按钮的登录弹窗同一份实现）。
-  return (
-    <section className="rj-form" aria-label="账号登录">
-      <h2>账号登录</h2>
-      <p>应聘时设过专属代码？用 QQ 邮箱 + 代码登录，就能看自己的申请、换头像。没账号先注册一个。</p>
-      <ApplicantAuthForm onLoggedIn={handleLoggedIn} />
-    </section>
   );
 }
 
@@ -244,8 +91,6 @@ export default function JobStatus() {
           <NavLink to="/jobs/status" aria-current="page">查询申请进度</NavLink>
         </nav>
       </header>
-
-      <AccountPanel />
 
       <form className="rj-form rj-status-search" onSubmit={onSearch}>
         {err ? <div className="rj-error" role="alert">{err}</div> : null}

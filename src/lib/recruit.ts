@@ -28,7 +28,6 @@ export {
   positionRemaining,
   toggleFavoritePositionId,
   validateRecruitPhotoFile,
-  validateRecruitPin,
 } from './recruitHelpers';
 export type { ParsedSalaryRange, TimelineApplicationInput, TimelineStep } from './recruitHelpers';
 
@@ -82,7 +81,8 @@ export interface RecruitApplication {
   is_proxy?: boolean;
   recommender_email?: string | null;
   recommender_name?: string | null;
-  /** 候选人邮箱是否已验证：候选人收码为 true，推荐人代验为 false。 */
+  /** 候选人邮箱是否已验证：邮箱验证码已取消，应聘不再验证邮箱，恒为 false
+   *（头像确认只确认 QQ 头像、不是邮箱归属证明）。 */
   candidate_email_verified?: boolean;
 }
 
@@ -181,12 +181,10 @@ export interface SubmitApplicationInput {
   phone: string;
   intro: string;
   experience: string;
-  /** 邮箱验证码（6 位）：先在 recruit-verify 里发码，提交时由服务端原子消费。 */
-  code?: string;
-  /** 免码 token（功能 A）：已验证过的邮箱 30 天内可替代 code，二选一。 */
-  verifyToken?: string;
-  /** 为别人聘请（代填）：打开后必填推荐人邮箱与名字。代填不用验证码、
-   * 不用 token，直接提交；候选人 QQ 邮箱选填（可为空）。 */
+  /**
+   * 为别人聘请（代填）：打开后必填推荐人邮箱与名字。
+   * 代填不用验证码、不用 token，直接提交；候选人 QQ 邮箱选填（可为空）。
+   */
   isProxy?: boolean;
   recommenderEmail?: string;
   recommenderName?: string;
@@ -204,9 +202,6 @@ export interface SubmitApplicationResult {
   confirmationEmailSent?: boolean;
   /** 服务端存好的入职照片路径，没传照片时为空字符串。 */
   photoPath?: string;
-  /** 本次验码成功后签发的免码 token（30 天有效），前端存到本设备。 */
-  verifyToken?: string;
-  verifyExpiresAt?: string;
 }
 
 /** 招聘邮箱验证码的用途：apply 应聘提交 / position_request 申请新增岗位 / pin_reset 重设专属代码 / register 注册应聘者账号。 */
@@ -297,22 +292,16 @@ export async function checkRecruitVerifiedToken(qqEmail: string, verifyToken: st
 }
 
 /**
- * 提交申请：走服务端 recruit-apply 函数，先验证邮箱（免码 token 或 6 位
- * 验证码，错码/过期/已消费直接拦下，不写申请行），再校验 QQ 有没有头像。
- * 没头像直接拒绝并返回原因；名额与重复投递校验仍在 submit_recruit_application RPC 里。
+ * 提交申请：走服务端 recruit-apply 函数，先校验 QQ 有没有头像
+ * （没头像直接拒绝并返回原因），再走名额与重复投递校验
+ * （submit_recruit_application RPC）。应聘不再收邮箱验证码：
+ * 前端是“查看头像 → 这是你吗？”确认，后端 QQ 头像检查才是 enforcement。
  * 带照片时走 multipart：原图 + 128 小图一起发，服务端按魔数再验一次类型与大小，
  * 存入 avatars 桶 recruit/<uuid>/…；审核通过后按 QQ 邮箱找站内账号、没头像时设为头像。
  * 代填（isProxy）时带推荐人邮箱与名字，不用验证码、不用 token，直接提交；
- * 候选人 QQ 邮箱选填（可为空）。自己应聘验码成功后服务端回的免码 token
- * 在结果里返回。
+ * 候选人 QQ 邮箱选填（可为空）。
  */
 export async function submitApplicationChecked(input: SubmitApplicationInput): Promise<SubmitApplicationResult> {
-  // 代填不用验证码、不用 token，不发 verify 字段；自己应聘才发二选一。
-  const verifyFields: Record<string, unknown> = input.isProxy
-    ? {}
-    : input.verifyToken
-      ? { verifyToken: input.verifyToken }
-      : { code: input.code ?? '' };
   const proxyFields: Record<string, unknown> = input.isProxy
     ? {
         isProxy: true,
@@ -329,7 +318,7 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         form.append('phone', input.phone);
         form.append('intro', input.intro);
         form.append('experience', input.experience);
-        for (const [key, value] of Object.entries({ ...verifyFields, ...proxyFields })) {
+        for (const [key, value] of Object.entries(proxyFields)) {
           form.append(key, String(value));
         }
         form.append('photo', input.photo as File);
@@ -343,22 +332,11 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         phone: input.phone,
         intro: input.intro,
         experience: input.experience,
-        ...verifyFields,
         ...proxyFields,
       };
   const { data, error } = await supabase.functions.invoke('recruit-apply', { body });
   if (error) throw new Error(error.message);
-  const result = data as SubmitApplicationResult;
-  if (result && typeof result === 'object') {
-    // 服务端字段是 snake_case，转成前端驼峰。
-    if (typeof (result as unknown as { verify_token?: unknown }).verify_token === 'string') {
-      result.verifyToken = (result as unknown as { verify_token: string }).verify_token;
-    }
-    if (typeof (result as unknown as { verify_expires_at?: unknown }).verify_expires_at === 'string') {
-      result.verifyExpiresAt = (result as unknown as { verify_expires_at: string }).verify_expires_at;
-    }
-  }
-  return result;
+  return data as SubmitApplicationResult;
 }
 
 export function describeSubmitError(message: string): string {
@@ -928,212 +906,9 @@ export async function sharePosition(
   }
 }
 
-// ---------- 应聘者账号（功能 C） ----------
-// QQ 邮箱 + 专属代码登录：会话 token 存本设备 localStorage（30 天有效），
-// 每次查档案、换头像服务端都重验会话，前端不藏权限。头像默认 QQ 头像地址，
-// avatar_path 有值时服务端给 1 小时有效的签名链接（avatars 桶是私有的）。
-
-/** QQ 头像地址：应聘时已验过这个 QQ 换过头像，没上传头像时就用它。 */
+// QQ 头像地址（应聘头像确认用）：q1.qlogo.cn 拉取，s=100。
+/** QQ 头像地址：应聘头像确认时显示的头像；没上传头像时就用它。 */
 export function qqAvatarUrl(qqEmail: string): string {
   const qq = qqEmail.trim().split('@')[0];
   return `https://q1.qlogo.cn/g?b=qq&nk=${encodeURIComponent(qq)}&s=100`;
-}
-
-export interface ApplicantSession {
-  qqEmail: string;
-  sessionToken: string;
-  expiresAt: string;
-}
-
-const APPLICANT_SESSION_STORAGE_KEY = 'qz_recruit_session';
-
-/** 读本设备存的应聘者登录会话：过期按没有处理。 */
-export function loadApplicantSession(): ApplicantSession | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(APPLICANT_SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ApplicantSession>;
-    if (typeof parsed.qqEmail !== 'string' || typeof parsed.sessionToken !== 'string') return null;
-    if (!parsed.expiresAt || Date.parse(parsed.expiresAt) <= Date.now()) return null;
-    return { qqEmail: parsed.qqEmail, sessionToken: parsed.sessionToken, expiresAt: parsed.expiresAt };
-  } catch {
-    return null;
-  }
-}
-
-/** 存应聘者登录会话到本设备。 */
-export function saveApplicantSession(session: ApplicantSession): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(APPLICANT_SESSION_STORAGE_KEY, JSON.stringify(session));
-  } catch {
-    // 存不进也不拦登录：刷新后重新登录。
-  }
-}
-
-/** 清掉本设备存的应聘者登录会话（退出登录）。 */
-export function clearApplicantSession(): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.removeItem(APPLICANT_SESSION_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-export interface ApplicantProfileApplication {
-  id: number;
-  position_id: number;
-  position_title: string;
-  status: 'pending' | 'approved' | 'rejected' | 'dismissed';
-  created_at: string;
-}
-
-export interface ApplicantProfile {
-  qqEmail: string;
-  name: string;
-  avatarPath: string | null;
-  avatarUrl: string | null;
-  applications: ApplicantProfileApplication[];
-  currentPositions: string[];
-}
-
-/** recruit-applicant-auth 返回的错误串映射成中文，服务端原样中文直接显示。 */
-export function describeApplicantAuthError(message: string): string {
-  if (!message) return '操作失败，请稍后重试。';
-  if (message.startsWith('bad pin: ')) return message.slice('bad pin: '.length);
-  if (message.includes('verify_token_invalid')) return '验证已过期，请重新获取验证码。';
-  if (message.includes('pin already set')) return '你已经设过专属代码了，可以直接用邮箱和代码登录，忘记代码可以重设。';
-  return message;
-}
-
-async function invokeApplicantAuth(body: Record<string, unknown> | FormData): Promise<Record<string, unknown>> {
-  const { data, error } = await supabase.functions.invoke('recruit-applicant-auth', { body });
-  if (error) throw new Error(error.message);
-  return (data ?? {}) as Record<string, unknown>;
-}
-
-/** 提交聘请成功后设专属代码：凭功能 A 的免码 token 验身份。 */
-export async function setApplicantPin(input: { qqEmail: string; pin: string; verifyToken: string }): Promise<void> {
-  const data = await invokeApplicantAuth({
-    action: 'set_pin',
-    qq_email: input.qqEmail,
-    pin: input.pin,
-    verify_token: input.verifyToken,
-  });
-  if (data.ok !== true) {
-    throw new Error(typeof data.reason === 'string' && data.reason ? data.reason : '设置失败，请稍后重试。');
-  }
-}
-
-/** QQ 邮箱 + 专属代码登录，成功返回会话（30 天有效）。 */
-export async function loginApplicant(input: { qqEmail: string; pin: string }): Promise<ApplicantSession> {
-  const data = await invokeApplicantAuth({ action: 'login', qq_email: input.qqEmail, pin: input.pin });
-  if (data.ok !== true) {
-    throw new Error(typeof data.reason === 'string' && data.reason ? data.reason : '邮箱或代码不正确。');
-  }
-  return {
-    qqEmail: data.qq_email as string,
-    sessionToken: data.session_token as string,
-    expiresAt: data.expires_at as string,
-  };
-}
-
-/** 忘记专属代码：往 QQ 邮箱发 6 位重设验证码（purpose pin_reset）。 */
-export async function requestApplicantPinResetCode(qqEmail: string): Promise<void> {
-  await requestRecruitVerifyCode(qqEmail, 'pin_reset');
-}
-
-/** 忘记代码时走验证码重设：先验代码强度再消费码，未设过代码的也能用这条设代码。 */
-export async function resetApplicantPin(input: { qqEmail: string; code: string; pin: string }): Promise<void> {
-  const data = await invokeApplicantAuth({
-    action: 'reset_pin',
-    qq_email: input.qqEmail,
-    code: input.code,
-    pin: input.pin,
-  });
-  if (data.ok !== true) {
-    throw new Error(typeof data.reason === 'string' && data.reason ? data.reason : '重设失败，请稍后重试。');
-  }
-}
-
-/** 查我的档案：申请列表、现任职位、头像（服务端重验会话）。 */
-export async function getApplicantProfile(sessionToken: string): Promise<ApplicantProfile> {
-  const data = await invokeApplicantAuth({ action: 'profile', session_token: sessionToken });
-  if (data.ok !== true) {
-    throw new Error(typeof data.reason === 'string' && data.reason ? data.reason : '登录已过期，请重新登录。');
-  }
-  return {
-    qqEmail: data.qq_email as string,
-    name: (data.name as string) ?? '',
-    avatarPath: (data.avatar_path as string | null) ?? null,
-    avatarUrl: (data.avatar_url as string | null) ?? null,
-    applications: (data.applications as ApplicantProfileApplication[]) ?? [],
-    currentPositions: (data.current_positions as string[]) ?? [],
-  };
-}
-
-/** 换头像：JPG/PNG/WebP ≤2MB（前端先按入职照片口径拦一遍，服务端按魔数再验）。 */
-export async function updateApplicantAvatar(
-  sessionToken: string,
-  photo: File,
-): Promise<{ avatarPath: string; avatarUrl: string | null }> {
-  const form = new FormData();
-  form.append('action', 'update_avatar');
-  form.append('session_token', sessionToken);
-  form.append('photo', photo);
-  const data = await invokeApplicantAuth(form);
-  if (data.ok !== true) {
-    throw new Error(typeof data.reason === 'string' && data.reason ? data.reason : '头像更换失败，请稍后重试。');
-  }
-  return {
-    avatarPath: data.avatar_path as string,
-    avatarUrl: (data.avatar_url as string | null) ?? null,
-  };
-}
-
-// ---------- 本人辞职 ----------
-// 个人中心里辞去已担任的职位：本人自愿、立即生效，不用管理员审批。
-// 服务端 recruit-resign 凭会话 token 验身份，核对该邮箱在该职位下确有
-// 已通过申请（没有就拒绝），名字在 holder_names 里就一并移除，已通过
-// 申请改成“已离职”（留档不删），名额随即空出；同时往 admin_audit_logs 记一条。
-
-export interface ResignPositionResult {
-  positionId: number;
-  positionTitle: string;
-  name: string;
-  removedFromHolders: boolean;
-}
-
-/** 本人辞职：调 recruit-resign，成功返回辞去的职位。 */
-export async function resignPosition(input: {
-  sessionToken: string;
-  positionId: number;
-}): Promise<ResignPositionResult> {
-  const { data, error } = await supabase.functions.invoke('recruit-resign', {
-    body: { session_token: input.sessionToken, position_id: input.positionId },
-  });
-  if (error) throw new Error(error.message);
-  if (!data || data.ok !== true) {
-    throw new Error(
-      typeof (data as { reason?: unknown })?.reason === 'string' && (data as { reason: string }).reason
-        ? (data as { reason: string }).reason
-        : '辞职失败，请稍后重试。',
-    );
-  }
-  return {
-    positionId: data.position_id as number,
-    positionTitle: data.position_title as string,
-    name: (data.name as string) ?? '',
-    removedFromHolders: (data.removed_from_holders as boolean) ?? false,
-  };
-}
-
-export function describeResignError(message: string): string {
-  if (!message) return '辞职失败，请稍后重试。';
-  if (message.includes('not holding this position')) return '你没有担任这个职位。';
-  if (message.includes('position not found')) return '这个职位找不到了。';
-  if (message.includes('bad position')) return '职位不对，请刷新页面重试。';
-  return message;
 }

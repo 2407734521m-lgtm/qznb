@@ -16,10 +16,10 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // （verify_token，30 天有效），前端存到本设备，下次换职位不用再收码。
 // 另有 check 动作：{ qqEmail, verify_token } → { ok, valid }，供前端在
 // 提交前确认本设备存的 token 是否仍有效；quota_increase 不发 token。
-// pin_reset：应聘者账号忘记专属代码时发重设验证码（不发 token，重设由
-// recruit-applicant-auth 的 reset_pin 动作消费这枚码）。
-// register：应聘者账号注册时发 6 位验证码（验码成功签发免码 token，注册完
-// 直接去应聘不用再收码）；设码走 recruit-applicant-auth 的 set_pin。
+// pin_reset：原应聘者账号忘记专属代码时发重设验证码。账号系统已删
+// （2026-12-31），此用途不再有入口；函数代码不动。
+// register：原应聘者账号注册时发 6 位验证码。账号系统已删（2026-12-31），
+// 此用途随注册入口一起失效；函数代码不动，不改表约束。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -47,11 +47,11 @@ const PURPOSES = {
   // 扩招申请（满员职位加名额）复用同一张表与同一套限流：recruit-quota
   // 调本函数的 verify_code 验码，purpose='quota_increase'。
   quota_increase: { subject: '瑞氏集团扩招申请验证码', what: '扩招申请' },
-  // 应聘者账号忘记专属代码：发 6 位重设码（不发 token），由
-  // recruit-applicant-auth 的 reset_pin 动作消费。
+  // 原应聘者账号忘记专属代码：发 6 位重设码。账号系统已删（2026-12-31），
+  // 此用途不再有入口；代码不动。
   pin_reset: { subject: '瑞氏集团应聘账号代码重设验证码', what: '专属代码重设' },
-  // 应聘者账号注册：发 6 位注册码，验码成功签发免码 token（30 天），
-  // 设码走 recruit-applicant-auth 的 set_pin，注册完直接去应聘不用再收码。
+  // 原应聘者账号注册：发 6 位注册码。账号系统已删（2026-12-31），
+  // 此用途随注册入口一起失效；代码不动，不改表约束。
   register: { subject: '瑞氏集团应聘账号注册验证码', what: '应聘账号注册' },
 } as const;
 type Purpose = keyof typeof PURPOSES;

@@ -5,7 +5,7 @@ import { useScrollLock } from '../lib/useScrollLock';
 type RequestRow = {
   id: string;
   request_date: string;
-  status: 'selected' | 'pending' | 'not_found' | 'completed' | 'closed';
+  status: 'selected' | 'pending' | 'pending_confirm' | 'not_found' | 'completed' | 'closed' | 'expired';
   created_at: string;
   request_type: string;
   // 处理备注随迁移上线（my_authorized_request_queue 回该列），迁移前为 undefined。
@@ -55,9 +55,12 @@ export default function KaiboxDialog({ onClose }: { onClose: () => void }) {
   const statusText: Record<string, string> = {
     selected: '今日优先处理中',
     pending: '候选队列中',
+    // 开盒新流程（与后台队列一致）：披露须经第二位管理员复核，申请仅当日有效。
+    pending_confirm: '待第二位管理员复核',
     not_found: '本次未找到，已通知你',
     completed: '已完成',
     closed: '今日名额已用完',
+    expired: '已过期，未在当日处理',
   };
 
   return (
@@ -76,6 +79,7 @@ export default function KaiboxDialog({ onClose }: { onClose: () => void }) {
               <p>二、填写申请说明：描述希望核验的资料范围和用途。请勿填写他人的身份证号码、手机号、住址、账号密码等敏感信息。</p>
               <p>三、提交后按时间顺序排队。每日最多处理一项成功申请；如当前申请无法完成，会通知申请人并自动递补下一位候选人。</p>
               <p>四、仅处理本人数据、明确授权的数据或合法公开资料。申请人需确保授权真实有效。</p>
+              <p>五、申请仅当日有效，过期不再处理；涉及资料披露时，处理人须填写理由并经第二位管理员复核后才正式完成。</p>
             </div>
           </details>
         </div>

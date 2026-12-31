@@ -917,6 +917,8 @@ export type Database = {
       }
       authorized_request_queue: {
         Row: {
+          confirmed_at: string | null
+          confirmed_by: string | null
           consent_confirmed_at: string
           contact: string | null
           created_at: string
@@ -926,11 +928,15 @@ export type Database = {
           request_date: string
           request_type: string
           resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           consent_confirmed_at?: string
           contact?: string | null
           created_at?: string
@@ -940,10 +946,14 @@ export type Database = {
           request_date?: string
           request_type: string
           resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
           status?: string
           updated_at?: string
         }
         Update: {
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           consent_confirmed_at?: string
           contact?: string | null
           created_at?: string
@@ -953,6 +963,8 @@ export type Database = {
           request_date?: string
           request_type?: string
           resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
           status?: string
           updated_at?: string
         }
@@ -4528,6 +4540,14 @@ export type Database = {
         }[]
       }
       admin_client_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_confirm_authorized_request: {
+        Args: {
+          p_confirm: boolean
+          p_note?: string | null
+          p_request_id: string
+        }
+        Returns: Json
+      }
       admin_create_app_announcement: {
         Args: {
           p_action_label?: string
@@ -4901,7 +4921,12 @@ export type Database = {
         Returns: Json
       }
       admin_list_room_messages: {
-        Args: { p_before_id?: number; p_limit?: number; p_room_id: number }
+        Args: {
+          p_before_id?: number
+          p_limit?: number
+          p_room_id: number
+          p_sender_id?: string
+        }
         Returns: Json
       }
       admin_list_rooms: {

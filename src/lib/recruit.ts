@@ -1,12 +1,15 @@
 import { supabase } from './supabase';
 import { PERMISSION_ERROR_MESSAGE, isPermissionErrorMessage } from './errorMessage';
+import { assertRejectReason } from './recruitHelpers';
 
 // 纯函数（日期、收藏、时间线、部门配色）放在 recruitHelpers 里，不依赖 supabase，
 // 这样 node 单测环境也能跑；这里 re-export，页面照旧从本文件引用。
 export {
   RECRUIT_PHOTO_MAX_BYTES,
   RECRUIT_PHOTO_TYPES,
+  RECRUIT_REJECT_REASONS,
   applicationTimelineSteps,
+  assertRejectReason,
   departmentColor,
   describeQuotaRequestError,
   formatCloseDeadline,
@@ -15,6 +18,7 @@ export {
   isFavoritePositionId,
   isPositionFull,
   isRecruitClosed,
+  isRejectReasonValid,
   isValidQuotaIncreaseCount,
   loadFavoritePositionIds,
   parseHolderNames,
@@ -543,6 +547,8 @@ export async function adminReviewApplication(
   interviewAt: string | null = null,
   interviewNote = '',
 ): Promise<ReviewResult> {
+  // 驳回理由必填：先在前端拦一道，服务端 RPC 同样校验（绕过前端也拦得住）。
+  assertRejectReason(status, note);
   const { data, error } = await db.rpc('admin_review_recruit_application', {
     p_id: id,
     p_status: status,
@@ -568,6 +574,8 @@ export async function adminReviewApplicationsBatch(
   status: 'approved' | 'rejected',
   note: string,
 ): Promise<BatchReviewResult> {
+  // 批量驳回理由必填：先在前端拦一道，服务端 RPC 在动任何一行之前同样校验。
+  assertRejectReason(status, note);
   const { data, error } = await db.rpc('admin_review_recruit_applications_batch', {
     p_ids: ids,
     p_status: status,
@@ -580,6 +588,8 @@ export async function adminReviewApplicationsBatch(
 export function describeBatchReviewError(message: string): string {
   if (isPermissionErrorMessage(message)) return PERMISSION_ERROR_MESSAGE;
   if (message.includes('forbidden')) return '需要超级管理员权限。';
+  if (message.includes('reject reason required')) return '驳回须填写理由，请先填写统一驳回理由。';
+  if (message.includes('reject reason too long')) return '驳回理由过长，请控制在 500 字以内。';
   if (message.includes('bad ids')) return '请选择要审核的申请。';
   if (message.includes('bad status')) return '审核状态不正确。';
   return '批量审核失败，请稍后重试。';

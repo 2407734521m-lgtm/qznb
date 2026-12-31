@@ -52,3 +52,83 @@
 .qz-music-connect-title { font-size: 15px; font-weight: 700; }
 .qz-music-connect-copy { margin-top: 7px; color: #777b84; font-size: 12px; line-height: 1.6; }
 .qz-music-connect a { display: inline-block; margin-top: 13px; color: #20242b; font-size: 12px; font-weight: 700; }
+
+/* 迷你播放条：灵动岛撤掉后，全屏播放器（MusicFullscreenPlayer）的唯一入口。
+   位置在 Dock 正上方（Dock 高 56px、下沿 16px，留 12px 间隙），有曲目会话、
+   且不在音乐页时才出现；点整条打开全屏，点播放键只切播放/暂停。 */
+.qz-mini-player {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 60;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(0,0,0,.08);
+  background: rgba(255,255,255,.92);
+  box-shadow: 0 8px 28px rgba(0,0,0,.14);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  cursor: pointer;
+}
+
+.qz-mini-player-cover {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #eef0f3;
+}
+
+.qz-mini-player-cover--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #5b7ba8;
+  font-size: 17px;
+}
+
+.qz-mini-player-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qz-mini-player-title,
+.qz-mini-player-artist {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qz-mini-player-title { color: #202126; font-size: 13px; font-weight: 700; }
+.qz-mini-player-artist { color: #777b84; font-size: 11px; }
+
+.qz-mini-player-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #20242b;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.qz-mini-player-expand {
+  flex: none;
+  color: #8a8f98;
+  font-size: 15px;
+  line-height: 1;
+}

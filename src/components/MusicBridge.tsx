@@ -13,6 +13,7 @@ import {
   type MusicResumeSession,
 } from '../lib/musicResumeSession';
 import './MusicBridge.css';
+import MusicFullscreenPlayer from './MusicFullscreenPlayer';
 
 const MUSIC_URL = 'https://music.qianzhi.pw';
 const MUSIC_ORIGIN = 'https://music.qianzhi.pw';
@@ -130,11 +131,24 @@ export function isEndedTrackPush(
 }
 
 /**
+ * 迷你播放条是否出现：有正在播（或刚暂停、会话未清）的曲目、在音乐页之外、
+ * 且全屏播放器没打开时出现。点它打开全屏播放器（MusicFullscreenPlayer，
+ * 灵动岛撤掉后一度没有入口，2026-12-31 接回）。
+ */
+export function shouldShowMiniPlayer(
+  track: MusicTrack | null,
+  isMusicPage: boolean,
+  fullPlayerOpen: boolean,
+): boolean {
+  return track !== null && !isMusicPage && !fullPlayerOpen;
+}
+
+/**
  * The music station bridge: mounts the music.qianzhi.pw iframe once the user
  * has opened the music page in this visit, keeps the HELLO handshake alive
  * while a session is live, and restores the playback position after a reload
- * or an iframe reset. It renders no pill or player of its own — playback is
- * controlled on the music page itself.
+ * or an iframe reset. Outside the music page it shows a mini player bar
+ * above the Dock; tapping it opens the fullscreen player.
  */
 function MusicBridge() {
   const location = useLocation();
@@ -148,6 +162,8 @@ function MusicBridge() {
   const [connected, setConnected] = useState(false);
   const [musicImmersive, setMusicImmersive] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
+  // 全屏播放器是否打开：灵动岛撤掉后唯一的入口是下方 Dock 上方的迷你条。
+  const [fullPlayerOpen, setFullPlayerOpen] = useState(false);
   // A playback session saved before a reload or an iframe reset. It is only
   // a bookmark for the next visit to the music page: the stored position is
   // what the resume arm seeks back to once the bridge is live again.
@@ -463,6 +479,17 @@ function MusicBridge() {
     }, MUSIC_ORIGIN);
   };
 
+  // 全屏播放器只接受 toggle/previous/next/seek 四条命令（volume/mute 不进它）。
+  const sendPlayerCommand = (
+    command: 'toggle' | 'previous' | 'next' | 'seek',
+    value?: number,
+  ) => postMusicCommand(command, value);
+
+  // 曲目没了（会话结束）或进了音乐页，全屏播放器自动收起，不留空壳。
+  useEffect(() => {
+    if (fullPlayerOpen && (track === null || isMusicPage)) setFullPlayerOpen(false);
+  }, [fullPlayerOpen, track, isMusicPage]);
+
   return (
     <>
       {shouldMountFrame && (
@@ -537,6 +564,55 @@ function MusicBridge() {
             </>
           )}
         </motion.div>
+      )}
+      {shouldShowMiniPlayer(track, isMusicPage, fullPlayerOpen) && track && (
+        <div
+          className="qz-mini-player"
+          role="button"
+          tabIndex={0}
+          aria-label={`打开全屏播放器：${track.title} - ${track.artist}`}
+          onClick={() => setFullPlayerOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setFullPlayerOpen(true);
+            }
+          }}
+        >
+          {track.coverUrl ? (
+            <img className="qz-mini-player-cover" src={track.coverUrl} alt="" />
+          ) : (
+            <span className="qz-mini-player-cover qz-mini-player-cover--empty" aria-hidden="true">♪</span>
+          )}
+          <span className="qz-mini-player-meta">
+            <span className="qz-mini-player-title">{track.title}</span>
+            <span className="qz-mini-player-artist">{track.artist}</span>
+          </span>
+          <button
+            type="button"
+            className="qz-mini-player-btn"
+            aria-label={track.isPlaying ? '暂停' : '播放'}
+            onClick={(event) => {
+              event.stopPropagation();
+              postMusicCommand('toggle');
+            }}
+          >
+            {track.isPlaying ? '❚❚' : '▶'}
+          </button>
+          <span className="qz-mini-player-expand" aria-hidden="true">⌃</span>
+        </div>
+      )}
+      {fullPlayerOpen && track && (
+        <MusicFullscreenPlayer
+          track={track}
+          connected={connected}
+          sendCommand={sendPlayerCommand}
+          onMinimize={() => setFullPlayerOpen(false)}
+          onOpenMusic={() => {
+            setFullPlayerOpen(false);
+            navigate('/music');
+          }}
+        />
       )}
     </>
   );

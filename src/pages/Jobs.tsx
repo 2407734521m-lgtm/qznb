@@ -3,7 +3,6 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useReducedMotion } from 'framer-motion';
 import OptionSheet from '../components/OptionSheet';
 import CodeInput from '../components/CodeInput';
-import JobsAccountButton from '../components/JobsAccountButton';
 import ScrollReveal from '../components/fx/ScrollReveal';
 import SplitText from '../components/fx/SplitText';
 import { SpotlightLayer, useSpotlight } from '../components/fx/Spotlight';
@@ -420,7 +419,6 @@ export default function Jobs() {
       <header className="rj-hero rj-jobs-hero">
         <div className="rj-jobs-hero-top">
           <p className="rj-hero-kicker">{RECRUIT_COMPANY} · 招聘中心</p>
-          <JobsAccountButton />
         </div>
         <div className="rj-jobs-hero-main">
           <h1><SplitText text="指尖相触，心意相通——瑞氏集团，职等你来" /></h1>

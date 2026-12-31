@@ -19,14 +19,11 @@ import {
   qqAvatarUrl,
   requestRecruitQuotaCode,
   salaryText,
-  setApplicantPin,
   sharePosition,
   submitApplicationChecked,
   submitQuotaRequestChecked,
   toggleFavoritePositionId,
   validateRecruitPhotoFile,
-  validateRecruitPin,
-  describeApplicantAuthError,
   type RecruitPosition,
 } from '../lib/recruit';
 import { downscaleImage, makeThumbFile } from '../lib/media';
@@ -229,12 +226,6 @@ export default function JobDetail() {
   const [isProxy, setIsProxy] = useState(false);
   const [recommenderEmail, setRecommenderEmail] = useState('');
   const [recommenderName, setRecommenderName] = useState('');
-  // 专属代码弹窗（功能 C）：提交成功后弹一次，凭本次验码签发的 token 设代码。
-  const [pinPopupOpen, setPinPopupOpen] = useState(false);
-  const [pinToken, setPinToken] = useState('');
-  const [pinValue, setPinValue] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [pinSaving, setPinSaving] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -311,23 +302,6 @@ export default function JobDetail() {
 
   function onToggleProxy(checked: boolean) {
     setIsProxy(checked);
-  }
-
-  async function onSavePin() {
-    const problem = validateRecruitPin(pinValue.trim());
-    if (problem) { setPinError(problem); return; }
-    if (!pinToken) { setPinError('验证已过期，请重新获取验证码。'); return; }
-    setPinError('');
-    setPinSaving(true);
-    try {
-      await setApplicantPin({ qqEmail: qqEmail.trim(), pin: pinValue.trim(), verifyToken: pinToken });
-      setPinPopupOpen(false);
-      toast.success('专属代码已保存，以后用 QQ 邮箱 + 代码登录就能查看申请进度。');
-    } catch (err) {
-      setPinError(describeApplicantAuthError(err instanceof Error ? err.message : ''));
-    } finally {
-      setPinSaving(false);
-    }
   }
 
   function pickPhoto(f?: File) {
@@ -671,38 +645,6 @@ export default function JobDetail() {
           )}
         </>
       )}
-      {pinPopupOpen ? (
-        <div className="rj-modal-overlay" role="dialog" aria-modal="true" aria-label="设置专属代码" onClick={() => setPinPopupOpen(false)}>
-          <div className="rj-modal-card" onClick={e => e.stopPropagation()}>
-            <div className="rj-modal-head">
-              <h2>给你的账号想一个专属代码</h2>
-              <button type="button" className="rj-modal-close" aria-label="关闭" onClick={() => setPinPopupOpen(false)}>×</button>
-            </div>
-            <p>以后用 QQ 邮箱 + 这个代码就能登录，在“查询申请进度”里看自己的申请、换头像。别用 123456、生日这类好猜的。</p>
-            <div className="rj-field">
-              <label htmlFor="rj-pin">专属代码</label>
-              <input
-                id="rj-pin"
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pinValue}
-                maxLength={12}
-                onChange={e => setPinValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
-                placeholder="6 到 12 位纯数字"
-              />
-              <p className="rj-field-hint">6 到 12 位纯数字，不能是全相同的数字、连续的数字，也不能是 123456、111111 这类常见弱码。</p>
-            </div>
-            {pinError ? <div className="rj-error" role="alert">{pinError}</div> : null}
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="rj-icon-btn" onClick={() => setPinPopupOpen(false)}>以后再说</button>
-              <button type="button" className="rj-submit" style={{ flex: 1 }} onClick={() => void onSavePin()} disabled={pinSaving}>
-                {pinSaving ? '正在保存…' : '保存代码'}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

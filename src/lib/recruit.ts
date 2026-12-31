@@ -82,7 +82,8 @@ export interface RecruitApplication {
   is_proxy?: boolean;
   recommender_email?: string | null;
   recommender_name?: string | null;
-  /** 候选人邮箱是否已验证：候选人收码为 true，推荐人代验为 false。 */
+  /** 候选人邮箱是否已验证：邮箱验证码已取消，应聘不再验证邮箱，恒为 false
+   *（头像确认只确认 QQ 头像、不是邮箱归属证明）。 */
   candidate_email_verified?: boolean;
 }
 
@@ -181,12 +182,10 @@ export interface SubmitApplicationInput {
   phone: string;
   intro: string;
   experience: string;
-  /** 邮箱验证码（6 位）：先在 recruit-verify 里发码，提交时由服务端原子消费。 */
-  code?: string;
-  /** 免码 token（功能 A）：已验证过的邮箱 30 天内可替代 code，二选一。 */
-  verifyToken?: string;
-  /** 为别人聘请（代填）：打开后必填推荐人邮箱与名字。代填不用验证码、
-   * 不用 token，直接提交；候选人 QQ 邮箱选填（可为空）。 */
+  /**
+   * 为别人聘请（代填）：打开后必填推荐人邮箱与名字。
+   * 代填不用验证码、不用 token，直接提交；候选人 QQ 邮箱选填（可为空）。
+   */
   isProxy?: boolean;
   recommenderEmail?: string;
   recommenderName?: string;
@@ -204,9 +203,6 @@ export interface SubmitApplicationResult {
   confirmationEmailSent?: boolean;
   /** 服务端存好的入职照片路径，没传照片时为空字符串。 */
   photoPath?: string;
-  /** 本次验码成功后签发的免码 token（30 天有效），前端存到本设备。 */
-  verifyToken?: string;
-  verifyExpiresAt?: string;
 }
 
 /** 招聘邮箱验证码的用途：apply 应聘提交 / position_request 申请新增岗位 / pin_reset 重设专属代码 / register 注册应聘者账号。 */
@@ -297,22 +293,16 @@ export async function checkRecruitVerifiedToken(qqEmail: string, verifyToken: st
 }
 
 /**
- * 提交申请：走服务端 recruit-apply 函数，先验证邮箱（免码 token 或 6 位
- * 验证码，错码/过期/已消费直接拦下，不写申请行），再校验 QQ 有没有头像。
- * 没头像直接拒绝并返回原因；名额与重复投递校验仍在 submit_recruit_application RPC 里。
+ * 提交申请：走服务端 recruit-apply 函数，先校验 QQ 有没有头像
+ * （没头像直接拒绝并返回原因），再走名额与重复投递校验
+ * （submit_recruit_application RPC）。应聘不再收邮箱验证码：
+ * 前端是“查看头像 → 这是你吗？”确认，后端 QQ 头像检查才是 enforcement。
  * 带照片时走 multipart：原图 + 128 小图一起发，服务端按魔数再验一次类型与大小，
  * 存入 avatars 桶 recruit/<uuid>/…；审核通过后按 QQ 邮箱找站内账号、没头像时设为头像。
  * 代填（isProxy）时带推荐人邮箱与名字，不用验证码、不用 token，直接提交；
- * 候选人 QQ 邮箱选填（可为空）。自己应聘验码成功后服务端回的免码 token
- * 在结果里返回。
+ * 候选人 QQ 邮箱选填（可为空）。
  */
 export async function submitApplicationChecked(input: SubmitApplicationInput): Promise<SubmitApplicationResult> {
-  // 代填不用验证码、不用 token，不发 verify 字段；自己应聘才发二选一。
-  const verifyFields: Record<string, unknown> = input.isProxy
-    ? {}
-    : input.verifyToken
-      ? { verifyToken: input.verifyToken }
-      : { code: input.code ?? '' };
   const proxyFields: Record<string, unknown> = input.isProxy
     ? {
         isProxy: true,
@@ -329,7 +319,7 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         form.append('phone', input.phone);
         form.append('intro', input.intro);
         form.append('experience', input.experience);
-        for (const [key, value] of Object.entries({ ...verifyFields, ...proxyFields })) {
+        for (const [key, value] of Object.entries(proxyFields)) {
           form.append(key, String(value));
         }
         form.append('photo', input.photo as File);
@@ -343,22 +333,11 @@ export async function submitApplicationChecked(input: SubmitApplicationInput): P
         phone: input.phone,
         intro: input.intro,
         experience: input.experience,
-        ...verifyFields,
         ...proxyFields,
       };
   const { data, error } = await supabase.functions.invoke('recruit-apply', { body });
   if (error) throw new Error(error.message);
-  const result = data as SubmitApplicationResult;
-  if (result && typeof result === 'object') {
-    // 服务端字段是 snake_case，转成前端驼峰。
-    if (typeof (result as unknown as { verify_token?: unknown }).verify_token === 'string') {
-      result.verifyToken = (result as unknown as { verify_token: string }).verify_token;
-    }
-    if (typeof (result as unknown as { verify_expires_at?: unknown }).verify_expires_at === 'string') {
-      result.verifyExpiresAt = (result as unknown as { verify_expires_at: string }).verify_expires_at;
-    }
-  }
-  return result;
+  return data as SubmitApplicationResult;
 }
 
 export function describeSubmitError(message: string): string {

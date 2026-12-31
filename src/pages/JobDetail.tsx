@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner'; // 提示收口到全站 Sonner（第 3 批）
 import { Link, NavLink, useParams } from 'react-router-dom';
-import CodeInput from '../components/CodeInput';
 import OptionSheet from '../components/OptionSheet';
 import {
   RECRUIT_COMPANY,
@@ -17,10 +16,9 @@ import {
   isPositionFull,
   isRecruitClosed,
   positionOccupied,
+  qqAvatarUrl,
   requestRecruitQuotaCode,
-  requestRecruitVerifyCode,
   salaryText,
-  saveVerifiedRecruitToken,
   setApplicantPin,
   sharePosition,
   submitApplicationChecked,
@@ -31,7 +29,6 @@ import {
   describeApplicantAuthError,
   type RecruitPosition,
 } from '../lib/recruit';
-import { useVerifiedRecruitToken } from '../lib/useRecruitVerifiedToken';
 import { downscaleImage, makeThumbFile } from '../lib/media';
 import './Jobs.css';
 
@@ -220,34 +217,24 @@ export default function JobDetail() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [fav, setFav] = useState(false);
-  // 邮箱验证码（6 位，Telegram 码屏同款 6 格 + 重发倒计时）：先发码再提交，
-  // 服务端验码通过才写申请行，前端只做输入与倒计时展示。
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
-  const [sendingCode, setSendingCode] = useState(false);
+  // QQ 头像确认（2026-12-31 起替代邮箱验证码）：填 QQ 邮箱后点“查看头像”，
+  // 站里拉取 QQ 头像问“这是你吗？”，点“是，这是我”才能提交；点“不是”重新填。
+  // 后端 recruit-apply 的 QQ 头像检查才是 enforcement（没头像直接拒绝提交）。
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [avatarEmail, setAvatarEmail] = useState('');
+  const [avatarConfirmed, setAvatarConfirmed] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   // 为别人聘请（代填）：打开后多填推荐人 QQ 邮箱 + 名字；代填不用验证码，
   // 直接提交；候选人 QQ 邮箱选填（没有邮箱也可以提交）。
   const [isProxy, setIsProxy] = useState(false);
   const [recommenderEmail, setRecommenderEmail] = useState('');
   const [recommenderName, setRecommenderName] = useState('');
-  // 本次验的是哪个邮箱：自己应聘时是候选人邮箱（代填不验码，用不上）。
-  const verifyEmail = qqEmail.trim();
-  // 免码 token（功能 A）：本设备存的该邮箱 token 未过期时，跳过收码界面直接提交。
-  const { token: verifiedToken, clear: clearVerifiedToken } = useVerifiedRecruitToken(verifyEmail);
   // 专属代码弹窗（功能 C）：提交成功后弹一次，凭本次验码签发的 token 设代码。
   const [pinPopupOpen, setPinPopupOpen] = useState(false);
   const [pinToken, setPinToken] = useState('');
   const [pinValue, setPinValue] = useState('');
   const [pinError, setPinError] = useState('');
   const [pinSaving, setPinSaving] = useState(false);
-
-  // 重发倒计时：Login.tsx 同款写法，每秒减 1，到 0 才能重发。
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const t = setTimeout(() => setResendIn(v => v - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
 
   useEffect(() => {
     let alive = true;
@@ -292,38 +279,30 @@ export default function JobDetail() {
   const full = position != null && isPositionFull(position.quota, filled, holders);
   const closed = isRecruitClosed(closeAt);
 
-  async function onSendCode() {
-    // 码发到本次验码对象邮箱：候选人邮箱，或代填时推荐人自己的邮箱。
-    const targetEmail = verifyEmail;
+  function onShowAvatar() {
+    const targetEmail = qqEmail.trim();
     if (!QQ_EMAIL_RE.test(targetEmail)) {
       setFormError('QQ 邮箱格式不对，请检查一下。');
       return;
     }
-    if (sendingCode || resendIn > 0) return;
     setFormError('');
-    setSendingCode(true);
-    try {
-      await requestRecruitVerifyCode(targetEmail, 'apply');
-      setCodeSent(true);
-      setCode('');
-      setResendIn(60);
-    } catch {
-      setFormError('验证码暂时无法发送，请稍后重试。');
-    } finally {
-      setSendingCode(false);
-    }
+    setAvatarUrl(qqAvatarUrl(targetEmail));
+    setAvatarEmail(targetEmail);
+    setAvatarConfirmed(false);
+    setAvatarLoadFailed(false);
   }
 
-  function resetCodeState() {
-    setCodeSent(false);
-    setCode('');
-    setResendIn(0);
+  function resetAvatarState() {
+    setAvatarUrl('');
+    setAvatarEmail('');
+    setAvatarConfirmed(false);
+    setAvatarLoadFailed(false);
   }
 
   function onEmailChange(value: string) {
     setQqEmail(value);
-    // 邮箱改了，之前那封码就作废了：收回码框，让用户按新邮箱重发。
-    if (codeSent) resetCodeState();
+    // 邮箱改了，之前确认的头像就作废了：收回头像确认，让用户按新邮箱重新查看。
+    if (value.trim() !== avatarEmail) resetAvatarState();
   }
 
   function onRecommenderEmailChange(value: string) {
@@ -332,12 +311,6 @@ export default function JobDetail() {
 
   function onToggleProxy(checked: boolean) {
     setIsProxy(checked);
-  }
-
-  /** “更换邮箱”：清掉本设备存的该邮箱免码 token，回落到收码流程。 */
-  function onChangeVerifiedEmail() {
-    clearVerifiedToken();
-    resetCodeState();
   }
 
   async function onSavePin() {
@@ -390,13 +363,11 @@ export default function JobDetail() {
     } else if (!QQ_EMAIL_RE.test(trimmedEmail)) {
       setFormError('QQ 邮箱格式不对，请检查一下。'); return;
     }
-    // 免码 token（功能 A）：本设备有该邮箱未过期的 token，直接提交不用收码；
-    // 没有才走 6 位验证码。服务端报 token 无效时清掉本地记录、回落收码流程。
-    // 代填不用验证码，直接提交。
-    const useToken = !isProxy && verifiedToken !== null;
-    if (!isProxy && !useToken) {
-      if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
-      if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
+    // QQ 头像确认：自己应聘必须先点“查看头像”、确认头像是本人才能提交；
+    // 确认只认当前这个邮箱，改了邮箱要重新确认。代填不用确认，直接提交。
+    if (!isProxy && !(avatarConfirmed && avatarEmail === trimmedEmail)) {
+      setFormError('请先点“查看头像”，确认头像是你本人再提交。');
+      return;
     }
     setFormError('');
     setSubmitting(true);
@@ -422,7 +393,6 @@ export default function JobDetail() {
         phone: phone.trim(),
         intro: intro.trim(),
         experience: experience.trim(),
-        ...(isProxy ? {} : useToken ? { verifyToken: verifiedToken } : { code }),
         ...(isProxy
           ? {
               isProxy: true,
@@ -434,36 +404,13 @@ export default function JobDetail() {
         photoThumb,
       });
       if (result.ok) {
-        // 验码成功后服务端签发的免码 token 存到本设备（30 天内换职位不用再收码）；
-        // 走 token 提交时服务端不发新 token，沿用本设备已有的那枚。
-        // 代填不验码，没有 token，也不弹专属代码弹窗。
-        const issuedToken = isProxy ? null : (result.verifyToken ?? (useToken ? verifiedToken : null));
-        const issuedExpiresAt = result.verifyExpiresAt;
-        if (issuedToken && issuedExpiresAt) {
-          saveVerifiedRecruitToken({ qqEmail: verifyEmail, verifyToken: issuedToken, expiresAt: issuedExpiresAt });
-        }
         setConfirmationSent(result.confirmationEmailSent === true);
         setSubmitted(true);
-        // 专属代码弹窗（功能 C）：凭本次验码的 token 设代码，可跳过。
-        if (issuedToken) {
-          setPinToken(issuedToken);
-          setPinValue('');
-          setPinError('');
-          setPinPopupOpen(true);
-        }
       } else {
-        if (result.reason === 'verify_token_invalid') {
-          clearVerifiedToken();
-          resetCodeState();
-        }
         setFormError(describeApplyResultError(result.reason ?? ''));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
-      if (message.includes('verify_token_invalid')) {
-        clearVerifiedToken();
-        resetCodeState();
-      }
       setFormError(describeApplyResultError(message));
     } finally {
       setSubmitting(false);
@@ -647,30 +594,43 @@ export default function JobDetail() {
                   </div>
                 </>
               ) : null}
-              {isProxy ? null : verifiedToken ? (
+              {isProxy ? null : (
                 <div className="rj-field">
-                  <span className="rj-field-label">邮箱验证</span>
-                  <p className="rj-field-hint">该邮箱已验证，30 天内有效，可直接提交。</p>
-                  <p className="rj-field-hint">验证只认这台设备/浏览器，换设备、清浏览器数据后要重新验一次码，不然别人知道 QQ 邮箱就能冒充应聘。</p>
-                  <button type="button" className="rj-icon-btn" onClick={onChangeVerifiedEmail}>更换邮箱</button>
-                </div>
-              ) : (
-              <div className="rj-field">
-                <label htmlFor="rj-code">邮箱验证码 <span>*</span></label>
-                {!codeSent ? (
-                  <button type="button" className="rj-icon-btn" onClick={() => void onSendCode()} disabled={sendingCode || resendIn > 0}>
-                    {sendingCode ? '正在发送…' : '获取验证码'}
-                  </button>
-                ) : (
-                  <>
-                    <CodeInput value={code} onChange={setCode} length={6} />
-                    <p className="rj-field-hint">验证码已发送到 {verifyEmail}，10 分钟内有效，最多可尝试 5 次。</p>
-                    <button type="button" className="tg-code-resend" disabled={sendingCode || resendIn > 0} onClick={() => void onSendCode()}>
-                      {resendIn > 0 ? `重新发送验证码（${resendIn}s）` : '重新发送验证码'}
+                  <span className="rj-field-label">确认头像 <span>*</span></span>
+                  <p className="rj-field-hint">不用收验证码，确认头像是你本人就能提交。</p>
+                  {!avatarUrl ? (
+                    <button type="button" className="rj-icon-btn" onClick={onShowAvatar}>
+                      查看头像
                     </button>
-                  </>
-                )}
-              </div>
+                  ) : (
+                    <>
+                      <div className="rj-photo-picked">
+                        <img
+                          src={avatarUrl}
+                          alt="QQ 头像"
+                          onError={() => setAvatarLoadFailed(true)}
+                        />
+                        <span>这是你吗？</span>
+                      </div>
+                      {avatarLoadFailed ? (
+                        <>
+                          <p className="rj-field-hint">头像加载不出来，请检查 QQ 号是否正确，也可以重新填写邮箱再查看。</p>
+                          <button type="button" className="rj-icon-btn" onClick={onShowAvatar}>重新查看头像</button>
+                        </>
+                      ) : avatarConfirmed && avatarEmail === qqEmail.trim() ? (
+                        <>
+                          <p className="rj-field-hint">已确认是本人，可以提交了。</p>
+                          <button type="button" className="rj-icon-btn" onClick={resetAvatarState}>重新确认</button>
+                        </>
+                      ) : (
+                        <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                          <button type="button" className="rj-submit" style={{ flex: 1 }} onClick={() => setAvatarConfirmed(true)}>是，这是我</button>
+                          <button type="button" className="rj-icon-btn" onClick={resetAvatarState}>不是，重新填</button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
               <div className="rj-field">
                 <label htmlFor="rj-phone">手机号</label>

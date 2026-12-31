@@ -154,7 +154,7 @@ describe('免码 token（功能 A）', () => {
   });
 });
 
-describe('submitApplicationChecked（免码 token + 代填）', () => {
+describe('submitApplicationChecked（头像确认，不再验码）', () => {
   const base = {
     positionId: 1,
     name: '小明',
@@ -164,13 +164,14 @@ describe('submitApplicationChecked（免码 token + 代填）', () => {
     experience: '',
   };
 
-  it('有 verifyToken 时不传 code，只传 verifyToken', async () => {
+  it('自己应聘不传任何验证字段（code / verifyToken 都没有）', async () => {
     invokeMock.mockResolvedValue({ data: { ok: true, id: 3 }, error: null });
-    const result = await submitApplicationChecked({ ...base, verifyToken: 't'.repeat(64) });
+    const result = await submitApplicationChecked({ ...base });
     expect(result.ok).toBe(true);
     const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
-    expect(body.verifyToken).toBe('t'.repeat(64));
     expect(body.code).toBeUndefined();
+    expect(body.verifyToken).toBeUndefined();
+    expect(body.verifyEmail).toBeUndefined();
   });
 
   it('代填时带上推荐人字段，不传 code、verifyToken 与 verifyEmail', async () => {
@@ -205,16 +206,6 @@ describe('submitApplicationChecked（免码 token + 代填）', () => {
     const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
     expect(body.qqEmail).toBe('');
     expect(body.code).toBeUndefined();
-  });
-
-  it('服务端回的 snake_case token 转成驼峰', async () => {
-    invokeMock.mockResolvedValue({
-      data: { ok: true, id: 5, verify_token: 'tok', verify_expires_at: '2030-01-01T00:00:00Z' },
-      error: null,
-    });
-    const result = await submitApplicationChecked({ ...base, code: '123456' });
-    expect(result.verifyToken).toBe('tok');
-    expect(result.verifyExpiresAt).toBe('2030-01-01T00:00:00Z');
   });
 });
 

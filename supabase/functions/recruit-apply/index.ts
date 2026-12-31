@@ -8,10 +8,12 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // 服务端验魔数与大小后存入 avatars 桶 recruit/<uuid>/…，审核通过时由
 // sync_recruit_photo_avatar 按 QQ 邮箱找站内账号、没头像时设为头像。
 // 照片只是补充，不能代替 QQ 头像校验：没 QQ 头像仍按原规则自动拒绝，不存照片。
-// 免码 token：已验证过的邮箱 30 天内不用再收码——前端传 verify_token
-// 替代 code，服务端验 token 哈希 + 邮箱匹配 + 未过期，全部通过才放行；
-// token 无效/过期返回 400，让前端回落到收码流程。验码（code）成功时
-// 签发一个新 token 随成功结果返回，前端存到本设备。
+// 邮箱验证码已取消（2026-12-31）：应聘不再收码、不用免码 token。
+// 前端是“查看头像 → 这是你吗？”确认；服务端以 QQ 头像检查为关口
+// （没头像直接拒绝，见下 checkAvatar），前端确认只是给用户看的。
+// candidate_email_verified 恒为 false（头像确认只确认 QQ 头像、
+// 不是邮箱归属证明）。免码 token 表与 recruit-verify 函数不动：
+// 申请新职位 / 扩招、注册、重设代码还在用码。
 // 为别人聘请（代填）：is_proxy 时不用验证码、不用 token，直接提交；
 // 候选人 QQ 邮箱选填（没有邮箱也可以提交），推荐人邮箱与名字仍必填
 // （用于 24 小时 3 次限流与联系）。candidate_email_verified 对代填恒为
@@ -80,14 +82,6 @@ async function readPhotoFile(
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const QQ_NUMBER_RE = /^\d{5,12}$/;
-const CODE_RE = /^\d{6}$/;
-const MAX_ATTEMPTS = 5;
-const APPLY_PURPOSE = 'apply';
-const VERIFY_FAILED = '验证码错误或已过期。';
-const VERIFY_TOKEN_INVALID = 'verify_token_invalid';
-// 免码 token：验码成功后签发，有效期 30 天、邮箱级。
-const VERIFIED_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const VERIFIED_TOKEN_HEX_RE = /^[0-9a-f]{64}$/;
 // 代填限流：同一推荐人 24 小时内最多代填 3 次。
 const PROXY_RATE_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PROXY_RATE_LIMIT_MAX = 3;
@@ -104,115 +98,6 @@ function response(body: unknown, status = 200) {
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function hashCode(email: string, code: string, pepper: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`${pepper}:${APPLY_PURPOSE}:${email}:${code}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return mismatch === 0;
-}
-
-// 免码 token（与 recruit-verify 同一套做法）：服务端随机 32 字节 hex，
-// 只存 SHA-256 哈希，不存明文；验 token 时只比哈希 + 邮箱匹配 + 未过期。
-function createVerifiedToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-async function hashVerifiedToken(email: string, token: string, pepper: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`${pepper}:verified:${email}:${token}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-async function issueVerifiedToken(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  email: string,
-  pepper: string,
-): Promise<{ token: string; expiresAt: string }> {
-  const token = createVerifiedToken();
-  const tokenHash = await hashVerifiedToken(email, token, pepper);
-  const nowIso = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS).toISOString();
-  await admin.from('recruit_verified_emails').upsert(
-    { qq_email: email, token_hash: tokenHash, verified_at: nowIso, expires_at: expiresAt },
-    { onConflict: 'qq_email' },
-  );
-  return { token, expiresAt };
-}
-
-async function isVerifiedTokenValid(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  email: string,
-  token: string,
-  pepper: string,
-): Promise<boolean> {
-  if (!VERIFIED_TOKEN_HEX_RE.test(token)) return false;
-  const { data: row } = await admin
-    .from('recruit_verified_emails')
-    .select('token_hash, expires_at')
-    .eq('qq_email', email)
-    .maybeSingle();
-  if (!row || Date.parse(row.expires_at) <= Date.now()) return false;
-  const suppliedHash = await hashVerifiedToken(email, token, pepper);
-  return constantTimeEqual(row.token_hash, suppliedHash);
-}
-
-/**
- * 原子消费应聘验证码：过期 / 超试 / 错码 / 已消费都返回 false。
- * 与 recruit-verify 的 verify_code 同一套 CAS 做法（先按 code_hash + attempt_count
- * 占位递增尝试次数，比对通过后再按 code_hash + 递增后的次数删行），同一码只能用一次。
- */
-async function consumeCode(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  qqEmail: string,
-  code: string,
-  serviceKey: string,
-): Promise<boolean> {
-  const { data: challenge } = await admin
-    .from('recruit_apply_challenges')
-    .select('code_hash, expires_at, attempt_count')
-    .eq('qq_email', qqEmail)
-    .eq('purpose', APPLY_PURPOSE)
-    .maybeSingle();
-  if (
-    !challenge ||
-    Date.parse(challenge.expires_at) <= Date.now() ||
-    challenge.attempt_count >= MAX_ATTEMPTS
-  ) {
-    return false;
-  }
-  const nextAttempt = challenge.attempt_count + 1;
-  const { data: bumped } = await admin
-    .from('recruit_apply_challenges')
-    .update({ attempt_count: nextAttempt })
-    .eq('qq_email', qqEmail)
-    .eq('purpose', APPLY_PURPOSE)
-    .eq('code_hash', challenge.code_hash)
-    .eq('attempt_count', challenge.attempt_count)
-    .select('qq_email')
-    .maybeSingle();
-  if (!bumped) return false;
-  const suppliedHash = await hashCode(qqEmail, code, serviceKey);
-  if (!constantTimeEqual(challenge.code_hash, suppliedHash)) return false;
-  const { data: consumed } = await admin
-    .from('recruit_apply_challenges')
-    .delete()
-    .eq('qq_email', qqEmail)
-    .eq('purpose', APPLY_PURPOSE)
-    .eq('code_hash', challenge.code_hash)
-    .eq('attempt_count', nextAttempt)
-    .select('qq_email')
-    .maybeSingle();
-  return Boolean(consumed);
 }
 
 /** 查 QQ 有没有换过头像：yes 有头像 / no 还是默认头像 / unknown 腾讯那边拉不到。 */
@@ -353,8 +238,6 @@ Deno.serve(async (req: Request) => {
       phone: str('phone'),
       intro: str('intro'),
       experience: str('experience'),
-      code: str('code'),
-      verifyToken: str('verifyToken'),
       isProxy: str('isProxy') === 'true',
       recommenderEmail: str('recommenderEmail'),
       recommenderName: str('recommenderName'),
@@ -380,8 +263,6 @@ Deno.serve(async (req: Request) => {
   const phone = typeof payload.phone === 'string' ? payload.phone.trim() : '';
   const intro = typeof payload.intro === 'string' ? payload.intro.trim() : '';
   const experience = typeof payload.experience === 'string' ? payload.experience.trim() : '';
-  const code = typeof payload.code === 'string' ? payload.code.trim() : '';
-  const verifyToken = typeof payload.verifyToken === 'string' ? payload.verifyToken.trim() : '';
   const isProxy = payload.isProxy === true || payload.isProxy === 'true';
   const recommenderEmail =
     typeof payload.recommenderEmail === 'string' ? payload.recommenderEmail.trim().toLowerCase() : '';
@@ -423,10 +304,6 @@ Deno.serve(async (req: Request) => {
       return response({ ok: false, reason: 'proxy same email' }, 400);
     }
   }
-  // 自己应聘才验码：免码 token，或 6 位验证码；两个都没有直接拒绝。
-  if (!isProxy && !verifyToken && !CODE_RE.test(code)) {
-    return response({ ok: false, reason: VERIFY_FAILED }, 400);
-  }
 
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -457,7 +334,7 @@ Deno.serve(async (req: Request) => {
     return response({ ok: false, reason: 'recruit closed' }, 400);
   }
 
-  // 代填限流：同一推荐人 24 小时内最多代填 3 次。放验码前面，别白白烧掉一封码。
+  // 代填限流：同一推荐人 24 小时内最多代填 3 次。放前面，非法提交尽早拦下。
   if (isProxy) {
     const windowStart = new Date(Date.now() - PROXY_RATE_LIMIT_WINDOW_MS).toISOString();
     const { data: recentProxy } = await admin
@@ -472,27 +349,9 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 自己应聘才验证邮箱，再做头像校验：免码 token（验哈希 + 邮箱匹配 + 未过期）
-  // 或 6 位验证码（原子消费，同一码只能用一次）。失败直接返回，
-  // 不调 RPC、不写申请行；token 无效/过期返回 400，让前端回落收码流程。
-  // candidate_email_verified：自己应聘恒为 true（验的就是候选人邮箱）；
-  // 代填恒为 false（代填不用验证码）。
-  const candidateEmailVerified = !isProxy;
-  let issuedToken: { token: string; expiresAt: string } | null = null;
-  if (!isProxy) {
-    if (verifyToken) {
-      const tokenOk = await isVerifiedTokenValid(admin, qqEmail, verifyToken, serviceKey);
-      if (!tokenOk) {
-        return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
-      }
-    } else {
-      const verified = await consumeCode(admin, qqEmail, code, serviceKey);
-      if (!verified) {
-        return response({ ok: false, reason: VERIFY_FAILED }, 200);
-      }
-      issuedToken = await issueVerifiedToken(admin, qqEmail, serviceKey);
-    }
-  }
+  // candidate_email_verified 恒为 false：邮箱验证码已取消，应聘不再验证邮箱；
+  // 头像确认只确认 QQ 头像、不是邮箱归属证明。
+  const candidateEmailVerified = false;
 
   // QQ 头像校验：候选人没留邮箱时没有 QQ 号可验，跳过（留备注请人工核对）。
   const avatar = qqEmail === '' ? 'unknown' : await checkAvatar(qqNumber);
@@ -601,8 +460,6 @@ Deno.serve(async (req: Request) => {
 
   // 代填字段落库：submit_recruit_application RPC 不收这几个字段，
   // 由本函数在 RPC 成功后直接补写（与上头像校验备注同一写法）。
-  // candidate_email_verified：自己应聘恒为 true（验的就是候选人邮箱）；
-  // 代填恒为 false（代填不用验证码）。
   await admin
     .from('recruit_applications')
     .update({
@@ -671,6 +528,5 @@ Deno.serve(async (req: Request) => {
     avatarCheck: avatar,
     confirmationEmailSent,
     photoPath,
-    ...(issuedToken ? { verify_token: issuedToken.token, verify_expires_at: issuedToken.expiresAt } : {}),
   });
 });

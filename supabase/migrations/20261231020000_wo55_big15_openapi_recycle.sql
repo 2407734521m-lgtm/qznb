@@ -232,20 +232,26 @@ as $function$
   limit 100;
 $function$;
 
--- §2. 549：App 公告弹窗不再弹已进回收站的公告（20261108003905 版原文 + 一行）。
+-- §2. 549：App 公告弹窗不再弹已进回收站的公告（生产实况版原文 + 一行；旧版只返 4 列，生产现返 9 列，照旧版会报 42P13）。
 create or replace function public.public_app_announcements()
 returns table(
   id bigint,
   title text,
   body text,
-  created_at timestamptz
+  created_at timestamptz,
+  visual_style text,
+  image_url text,
+  action_url text,
+  action_label text,
+  starts_at timestamptz
 )
 language sql
 stable
 security definer
 set search_path = ''
 as $function$
-  select a.id, a.title, a.body, a.created_at
+  select a.id, a.title, a.body, a.created_at,
+         a.visual_style, a.image_url, a.action_url, a.action_label, a.starts_at
     from public.app_announcements a
    where auth.uid() is not null
      and exists (
@@ -260,6 +266,7 @@ as $function$
      and a.show_popup = true
      and a.deleted_at is null
      and (a.expires_at is null or a.expires_at > now())
+     and (a.starts_at is null or a.starts_at <= now())
      and not exists (
        select 1 from public.app_announcement_reads rd
         where rd.announcement_id = a.id and rd.profile_id = auth.uid()
@@ -268,7 +275,7 @@ as $function$
    limit 5;
 $function$;
 
--- §2. 549：后台公告列表不再列出已进回收站的公告（20261108003905 版原文 + 一行过滤）。
+-- §2. 549：后台公告列表不再列出已进回收站的公告（生产实况版原文 + 一行过滤；旧版只返 8 列，生产现返 13 列，照旧版会报 42P13）。
 create or replace function public.admin_list_app_announcements()
 returns table(
   id bigint,
@@ -278,7 +285,12 @@ returns table(
   is_published boolean,
   published_at timestamptz,
   expires_at timestamptz,
-  created_at timestamptz
+  created_at timestamptz,
+  visual_style text,
+  image_url text,
+  action_url text,
+  action_label text,
+  starts_at timestamptz
 )
 language plpgsql
 stable
@@ -292,7 +304,8 @@ begin
 
   return query
   select a.id, a.title, a.body, a.show_popup, a.is_published,
-         a.published_at, a.expires_at, a.created_at
+         a.published_at, a.expires_at, a.created_at,
+         a.visual_style, a.image_url, a.action_url, a.action_label, a.starts_at
     from public.app_announcements a
    where a.deleted_at is null
    order by a.created_at desc

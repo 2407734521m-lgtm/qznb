@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth';
@@ -14,15 +14,23 @@ import WarpBackground from '../components/fx/WarpBackground';
 import Stepper from '../components/fx3/Stepper';
 import StatefulButton, { useButtonStateMachine } from '../components/fx3/StatefulButton';
 import { capsuleCreateStep } from '../components/fx3/fx3Helpers';
-import SlidingNumber from '../components/fx4/SlidingNumber';
 import BorderTrail from '../components/fx4/BorderTrail';
-import { countdownDayHour, pickTrailCapsuleId } from '../components/fx4/fx4NumberHelpers';
+import { pickTrailCapsuleId } from '../components/fx4/fx4NumberHelpers';
 
 /** 时光胶囊：写给未来的信，到期才能看。
- *  呈现照参考视频的信封收件箱来做：信封叠成一摞、日期居中、右上角火漆印、
- *  自动滚动每 3.5 秒翻一封、点下面一封把它翻到最上面、点最上面一封开封阅读
- *  （背景模糊 + 信封口翻开 + 信纸滑出）、左滑或点删除进碎纸机（纸条飘落）再进回收站。
- *  碎纸机动画播完才写 deleted_at，写失败信不删；回收站里可恢复，彻底删除仍要确认。 */
+ *  呈现 2026-12-31 改版（用户说旧信封摞“有点丑”，点选 GitHub 两个项目照搬）：
+ *  来源 1：The-Red-Wood-Lab/Time-capsule-website（MIT，Copyright (c) 2024 The Red Wood Lab）——
+ *  封存卡片 + 星空 + 四格倒计时（天/时/分/秒，每秒刷新），照搬后改浅色（本站方向 A，不套深色）。
+ *  来源 2：HarryOhm33/TimeCapsule（anishk85/time-capsule README 指向的前端仓库，
+ *  无 LICENSE 文件，按用户口径可抄、此处标明无许可证）——仪表盘胶囊卡片网格：
+ *  锁定/解锁两态、标题、开启日期、能开时才出现“打开胶囊”按钮。
+ *  两处违反本站规矩的原代码已换掉：alert() 改站内提示、datetime-local 改站内 DateTimeField；
+ *  lucide 图标未装依赖，改用同款单色线性内联 SVG；emoji 一律去掉。
+ *  功能一点不少：建胶囊、列表只返元数据、开封走服务端 open_at 门控、已读跨设备记、
+ *  六个分类带计数、删除进碎纸机（动画播完才写 deleted_at）、回收站恢复/彻底删除、
+ *  hidden 提示 + 申诉、未到期绝不露标题内容、星空页眉。
+ *  只有信封摞本身被换掉：自动滚动、点下面一封翻到最上面、左滑删除都是摞的呈现，
+ *  网格一次全摆出来就不需要它们了，删除改点按钮进碎纸机。 */
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 // open_at 是日期（YYYY-MM-DD），按本地午夜算开启时刻，避免 UTC 午夜在 +8 时区差一天。
@@ -52,6 +60,28 @@ function countdown(openAt: string, now: number) {
   return days > 0 ? `还有 ${days} 天 ${hours} 小时开启` : `还有 ${hours} 小时开启`;
 }
 
+// 项目 2 的四格倒计时（天/时/分/秒），照搬其 updateRemainingTime 的算口径。
+function countdownGrid(openAt: string, now: number) {
+  const diff = parseLocalDate(openAt).getTime() - now;
+  if (diff <= 0) return null;
+  return {
+    days: Math.floor(diff / 864e5),
+    hours: Math.floor((diff % 864e5) / 36e5),
+    minutes: Math.floor((diff % 36e5) / 6e4),
+    seconds: Math.floor((diff % 6e4) / 1000),
+  };
+}
+
+// lucide Lock / LockOpen 的同款单色线性图标（站里没装 lucide-react，不引新依赖）。
+function LockIcon({ open = false }: { open?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ width: 28, height: 28 }}>
+      <rect x="4" y="10" width="16" height="10" rx="2.5" />
+      {open ? <path d="M8 10V7a4 4 0 0 1 7.8-1.3" /> : <path d="M8 10V7a4 4 0 0 1 8 0v3" />}
+    </svg>
+  );
+}
+
 export default function Capsule() {
   const me = useAuth().session!.user.id;
   const reduce = useReducedMotion();
@@ -68,18 +98,14 @@ export default function Capsule() {
   const [reading, setReading] = useState<any>(null);
   const [shakeId, setShakeId] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  // 信封摞的顺序：初始按开启日期，自动滚动 / 点下面一封都会改这个顺序，不改数据库。
+  // 网格的顺序：初始按开启日期，不改数据库。
   const [order, setOrder] = useState<number[]>([]);
-  // 视频里默认就是自动滚动：开着，每 3.5 秒翻一封；阅读时自动停。
-  const [autoScroll, setAutoScroll] = useState(true);
   // 未读记录保存在账号级 capsule_reads 表；跨设备同步，不再使用无账号归属的本机缓存。
   const [readIds, setReadIds] = useState<number[]>([]);
   const [filter, setFilter] = useState<'all' | 'inbox' | 'sent' | 'unread' | 'locked' | 'trash'>('all');
   const [page, setPage] = useState(0);
   const [trash, setTrash] = useState<any[]>([]);
   const [shredding, setShredding] = useState<any>(null);
-  const swipedRef = useRef(false);
-  const touchXRef = useRef(0);
 
   async function load() {
     // 主列表只显示未删除且当前账号有权读取的胶囊；回收站仅显示本人已删除记录。
@@ -115,17 +141,11 @@ export default function Capsule() {
   useEffect(() => { void load(); }, [me]);
   const idsKey = useMemo(() => list.map(c => c.id).join(','), [list]);
   useEffect(() => { setOrder(list.map(c => c.id)); }, [idsKey, list]);
-  // 倒计时按分钟刷新一次即可，不必每秒重渲染。
+  // 项目 2 的四格倒计时每秒刷新一次，列表不大，直接整页每秒刷新。
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  // 自动滚动：阅读、碎纸、回收站时都停下，免得信纸还没看完摞就翻走了。
-  useEffect(() => {
-    if (!autoScroll || reading || shredding || filter === 'trash' || order.length < 2 || reduce) return;
-    const t = setInterval(() => setOrder(o => (o.length < 2 ? o : [...o.slice(1), o[0]])), 3500);
-    return () => clearInterval(t);
-  }, [autoScroll, reading, shredding, filter, order.length, reduce]);
   // 碎纸机：动画播完（1.5 秒，减动效 0.4 秒）才真正写 deleted_at；写失败信不删、只报错。
   useEffect(() => {
     if (!shredding) return;
@@ -212,7 +232,6 @@ export default function Capsule() {
     if (filter === 'locked') return c.open_at > today;
     return true;
   });
-  const top = ordered[0];
   const readingPages = reading ? chunkContent(String(reading.content || '')) : [''];
   const safePage = Math.min(page, readingPages.length - 1);
   const counts = {
@@ -234,7 +253,8 @@ export default function Capsule() {
       <BackButton fallback="/explore" />
       {/* 效果第二轮批次4 P4：时空隧道垫页眉（星点层在标题之下） */}
       <div className="hero fx2-warp-host"><WarpBackground /><div className="fx2-warp-content"><h1>时光胶囊</h1><p>写 给 未 来 的 信</p></div></div>
-      <div className="card">
+      {/* 项目 2 的封存卡片：圆角大卡片 + 居中标题 */}
+      <div className="card capsule-create-card">
         <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>埋下新的胶囊</h3>
         {/* fx3 162 Stepper：创建表单是单页四段，步骤条按已填字段推进，只做进度呈现 */}
         <Stepper
@@ -284,97 +304,78 @@ export default function Capsule() {
               </button>
             ))}
           </div>
-          <div className="capsule-toolbar">
-            <label className="capsule-autoscroll">
-              <input type="checkbox" checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} />
-              自动滚动
-            </label>
-            <span className="capsule-hint">点下面一封翻到最上面，点最上面一封打开它；左滑一封或点删除进碎纸机</span>
-          </div>
-          <div className="capsule-stack">
+          {/* 项目 3 的仪表盘网格（浅色版）：锁定/解锁两态卡片；项目 2 的四格倒计时放在未开启卡片里 */}
+          <div className="capsule-dash-grid">
             {ordered.map((c, i) => {
               const opened = c.open_at <= today;
               const mine = c.author_id === me;
               const shaking = shakeId === c.id;
-              const isTop = i === 0;
               const hasTrail = c.id === trailCapsuleId;
-              // fx4 367：未开启胶囊倒计时数字逐位滑动；口径与 countdown() 一致，
-              // 已到期边缘情形（cd 为 null）回落原 countdown 文本。
-              const cd = opened ? null : countdownDayHour(parseLocalDate(c.open_at).getTime() - now);
+              const cd = opened ? null : countdownGrid(c.open_at, now);
               return (
-                <motion.div key={c.id} className="capsule-item" layout={!reduce}
-                  style={{ zIndex: ordered.length - i, marginLeft: Math.min(i * 6, 24), marginRight: Math.min(i * 6, 24) }}
-                  initial={reduce ? false : { opacity: 0, y: 18 }}
+                <motion.div key={c.id} className={`capsule-dash-card${hasTrail ? ' fx4-trail-host' : ''}`}
+                  role="button" tabIndex={0}
+                  initial={reduce ? false : { opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: DUR.slow, delay: Math.min(i, 8) * 0.05, ease: EASE }}>
+                  transition={{ duration: DUR.slow, delay: Math.min(i, 8) * 0.05, ease: EASE }}
+                  whileHover={reduce ? undefined : { y: -5 }}
+                  whileTap={reduce ? undefined : { scale: 0.98 }}>
                   <motion.div
-                    className={`capsule-envelope ${opened ? 'is-open' : 'is-sealed'}${hasTrail ? ' fx4-trail-host' : ''}`}
-                    role="button" tabIndex={0}
+                    className="capsule-dash-body"
                     animate={shaking && !reduce ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
                     transition={{ duration: 0.4, ease: 'easeInOut' }}
-                    whileTap={reduce ? undefined : { scale: 0.98 }}
-                    onTouchStart={e => { touchXRef.current = e.touches[0].clientX; }}
-                    onTouchEnd={e => {
-                      // 左滑超过 80 才进碎纸机；没滑够不删。不用 framer drag：弹性约束会把位移压到阈值以下，滑再远也触发不了。
-                      const dx = e.changedTouches[0].clientX - touchXRef.current;
-                      if (dx < -80 && mine) { swipedRef.current = true; setShredding(c); }
-                    }}
-                    onClick={() => {
-                      if (swipedRef.current) { swipedRef.current = false; return; }
-                      if (!isTop) { setOrder(o => [c.id, ...o.filter(x => x !== c.id)]); return; }
-                      if (opened) { void openCapsule(c); } else setShakeId(c.id);
-                    }}
+                    onClick={() => { if (opened) { void openCapsule(c); } else setShakeId(c.id); }}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.target as HTMLElement).click(); } }}
-                    aria-label={isTop
-                      ? (opened ? `打开胶囊：${c.title}` : `未开启的胶囊，${countdown(c.open_at, now)}`)
-                      : `把这封胶囊翻到最上面，开启日期 ${c.open_at}`}>
-                    <span className="capsule-flap" aria-hidden="true" />
-                    <span className="capsule-seal" aria-hidden="true">{opened ? '开' : '封'}</span>
-                    <span className="capsule-face">
-                      <span className="capsule-date">{fmtEnvelopeDate(c.open_at)}</span>
-                      {/* 未到期绝不露标题与内容，只显示“未开启的胶囊”，与原来一致 */}
-                      <span className="capsule-title">{opened ? c.title : '未开启的胶囊'}</span>
-                      <span className="capsule-meta">
-                        {opened ? '点开读信' : cd ? (
-                          <>
-                            还有{' '}
-                            {cd.days > 0 && <><SlidingNumber value={cd.days} /> 天 </>}
-                            <SlidingNumber value={cd.hours} /> 小时开启
-                          </>
-                        ) : countdown(c.open_at, now)} · {c.is_public ? '公开' : '私密'}
-                      </span>
-                      {c.hidden_at && (
-                        <span className="capsule-meta" style={{ fontWeight: 700, color: '#92400e' }}>
-                          已被管理员隐藏{c.hidden_reason ? `：${c.hidden_reason}` : ''}（只有你能看到）
-                        </span>
-                      )}
+                    aria-label={opened ? `打开胶囊：${c.title}` : `未开启的胶囊，${countdown(c.open_at, now)}`}>
+                    <span className={`capsule-dash-lock ${opened ? 'is-open' : 'is-sealed'}`} aria-hidden="true">
+                      <LockIcon open={opened} />
                     </span>
-                    {/* fx4 368：仅下一颗未开启胶囊带边框拖尾（一屏一处） */}
-                    {hasTrail && <BorderTrail />}
+                    {/* 未到期绝不露标题与内容，只显示“未开启的胶囊”，与原来一致 */}
+                    <span className="capsule-title">{opened ? c.title : '未开启的胶囊'}</span>
+                    <span className="capsule-meta">开启日期：{fmtEnvelopeDate(c.open_at)} · {c.is_public ? '公开' : '私密'}</span>
+                    {!opened && cd && (
+                      <span className="capsule-count-grid" aria-label={countdown(c.open_at, now)}>
+                        {([['days', cd.days, '天'], ['hours', cd.hours, '时'], ['minutes', cd.minutes, '分'], ['seconds', cd.seconds, '秒']] as const).map(([unit, value, label]) => (
+                          <span key={unit} className="capsule-count-cell">
+                            <span className="capsule-count-num">{value}</span>
+                            <span className="capsule-count-unit">{label}</span>
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                    {c.hidden_at && (
+                      <span className="capsule-meta" style={{ fontWeight: 700, color: '#92400e' }}>
+                        已被管理员隐藏{c.hidden_reason ? `：${c.hidden_reason}` : ''}（只有你能看到）
+                      </span>
+                    )}
+                    {opened && (
+                      <span className="capsule-dash-open">
+                        <button className="mini pri" onClick={e => { e.stopPropagation(); void openCapsule(c); }}>打开胶囊</button>
+                      </span>
+                    )}
                   </motion.div>
                   {mine && (
                     <div className="capsule-row">
-                      <span>{isTop ? '最上面这封是你的' : '你的胶囊'}</span>
+                      <span>你的胶囊</span>
                       {c.hidden_at && <AppealButton targetType="capsule" targetId={String(c.id)} />}
                       <button className="mini ghost" onClick={e => { e.stopPropagation(); setShredding(c); }}>删除</button>
                     </div>
                   )}
+                  {/* fx4 368：仅下一颗未开启胶囊带边框拖尾（一屏一处） */}
+                  {hasTrail && <BorderTrail />}
                 </motion.div>
               );
             })}
           </div>
           {filter === 'trash' && (
-            <div className="capsule-stack">
+            <div className="capsule-dash-grid">
               {trash.map(t => (
-                <div key={t.id} className="capsule-item">
-                  <div className="capsule-envelope is-sealed">
-                    <span className="capsule-flap" aria-hidden="true" />
-                    <span className="capsule-seal" aria-hidden="true">删</span>
-                    <span className="capsule-face">
-                      <span className="capsule-date">{fmtEnvelopeDate(t.open_at)}</span>
-                      <span className="capsule-title">{t.title}</span>
-                      <span className="capsule-meta">删除于 {new Date(t.deleted_at).toISOString().slice(0, 10)} · {t.is_public ? '公开' : '私密'}</span>
-                    </span>
+                <div key={t.id} className="capsule-dash-card">
+                  <div className="capsule-dash-body">
+                    <span className="capsule-dash-lock is-sealed" aria-hidden="true"><LockIcon /></span>
+                    <span className="capsule-date">{fmtEnvelopeDate(t.open_at)}</span>
+                    <span className="capsule-title">{t.title}</span>
+                    <span className="capsule-meta">删除于 {new Date(t.deleted_at).toISOString().slice(0, 10)} · {t.is_public ? '公开' : '私密'}</span>
                   </div>
                   <div className="capsule-row">
                     <span>{t.hidden_at ? '已被管理员删除，可申诉' : '你的胶囊，可恢复'}</span>
@@ -391,8 +392,8 @@ export default function Capsule() {
             </div>
           )}
           {ordered.length === 0 && filter !== 'trash' && <div className="center"><div className="card">这个分类下还没有胶囊</div></div>}
-          {top && filter !== 'trash' && (
-            <p className="capsule-count">共 {ordered.length} 封 · 最上面是 {fmtEnvelopeDate(top.open_at)} 的一封</p>
+          {ordered.length > 0 && filter !== 'trash' && (
+            <p className="capsule-count">共 {ordered.length} 封胶囊</p>
           )}
         </>
       )}

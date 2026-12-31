@@ -424,6 +424,41 @@ html[data-wallpaper-active] .kb2-topics section button {
 }
 .kb2-calendar .mc-error { color: #d70015 !important; }
 
+/* ---------- 时光胶囊 2026-12-31 改版：仪表盘网格（照搬 GitHub 项目 2 + 项目 3，浅色版） ---------- */
+.kb2-capsule .capsule-create-card { border-radius: 24px !important; padding: 24px !important; }
+.kb2-capsule .capsule-dash-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-top: 12px;
+}
+@media (min-width: 640px) { .kb2-capsule .capsule-dash-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1024px) { .kb2-capsule .capsule-dash-grid { grid-template-columns: repeat(3, 1fr); } }
+.kb2-capsule .capsule-dash-card {
+  background: var(--kb-card) !important;
+  border: 0 !important;
+  border-radius: var(--kb-radius) !important;
+  box-shadow: 0 0 0 0.5px var(--kb-line), var(--kb-shadow) !important;
+  color: var(--kb-ink) !important;
+  padding: 20px;
+  position: relative;
+}
+.kb2-capsule .capsule-dash-body { display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.kb2-capsule .capsule-dash-lock { color: var(--kb-muted); display: inline-flex; margin-bottom: 6px; }
+.kb2-capsule .capsule-dash-lock.is-open { color: var(--kb-accent-ink); }
+.kb2-capsule .capsule-count-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.kb2-capsule .capsule-count-cell {
+  background: var(--kb-fill) !important;
+  border-radius: 12px !important;
+  padding: 8px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.kb2-capsule .capsule-count-num { font-size: 20px; font-weight: 800; color: var(--kb-ink) !important; font-variant-numeric: tabular-nums; }
+.kb2-capsule .capsule-count-unit { font-size: 11px; color: var(--kb-muted) !important; }
+.kb2-capsule .capsule-dash-open { margin-top: 8px; }
+.kb2-capsule .capsule-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--kb-muted); }
+.kb2-capsule .capsule-row .mini { margin-left: auto; }
+
 /* ---------- 时光胶囊（信封造型保留，只统一规格） ---------- */
 .kb2-capsule .capsule-title { color: var(--kb-ink) !important; font-weight: 700 !important; }
 .kb2-capsule .capsule-meta,

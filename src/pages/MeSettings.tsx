@@ -22,6 +22,7 @@ import {
   detectCurrentApp,
   evaluateUpdate,
   fetchMusicDlVersion,
+  fetchMusicVersion,
   mergeRpcUpdate,
   parseAppDownloadsRpc,
   type AppDownloadId,
@@ -81,7 +82,7 @@ const GROUPS: { title: string; rows: SettingRow[] }[] = [
     { icon: 'chat', label: '聊天草稿', path: '/friends', searchTerms: '草稿 未发送 私聊' },
   ]},
   { title: '应用', rows: [
-    { icon: 'download', label: 'App 下载与更新', panel: 'apps', searchTerms: '下载 app 软件 安卓 apk 安装 更新 检查更新 版本 主站 管理版 音乐下载' },
+    { icon: 'download', label: 'App 下载与更新', panel: 'apps', searchTerms: '下载 app 软件 安卓 apk 安装 更新 检查更新 版本 主站 管理版 音乐下载 音乐 千栀音乐' },
     { icon: 'device', label: '存储与缓存', panel: 'storage', searchTerms: '缓存 存储 空间 清理 占用' },
     { icon: 'content', label: '我的数据导出', action: 'export', searchTerms: '导出 数据 下载 备份 我的资料' },
     { icon: 'help', label: '关于 Class Memory', panel: 'about', searchTerms: '关于 版本 检查更新 介绍' },
@@ -158,16 +159,18 @@ export default function MeSettings() {
 
   // 面板第一次展开时拉版本数据：主站/管理版走 public_app_downloads()
   // （site_settings 的 SELECT 策略只放行管理员会话与标题键，普通成员
-  // 直读不到 app_* 键），RPC 无数据时回退直读 + my_role；音乐下载拉
-  // 版本文件。任一路失败都回退固定下载地址，不让下载入口跟着挂掉。
+  // 直读不到 app_* 键），RPC 无数据时回退直读 + my_role；音乐下载与
+  // 千栀音乐拉各自的版本文件。任一路失败都回退固定下载地址，不让下载
+  // 入口跟着挂掉。
   useEffect(() => {
     if (expanded !== 'apps' || appLoadStartedRef.current) return;
     appLoadStartedRef.current = true;
     let live = true;
     void (async () => {
-      const [rpcResult, musicdl] = await Promise.all([
+      const [rpcResult, musicdl, music] = await Promise.all([
         supabase.rpc('public_app_downloads'),
         fetchMusicDlVersion().catch(() => null),
+        fetchMusicVersion().catch(() => null),
       ]);
       if (!live) return;
       const fromRpc = rpcResult.error ? null : parseAppDownloadsRpc(rpcResult.data);
@@ -190,11 +193,12 @@ export default function MeSettings() {
       setAppEntries(buildAppEntries({
         settings,
         musicdl,
+        music,
         current: currentApp,
         role,
         base: window.location.href,
       }));
-      if (loadFailed && !musicdl) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
+      if (loadFailed && !musicdl && !music) setAppLoadError('最新版本暂时没拉到，下面先给固定下载地址，稍后重开面板会再拉一次。');
       // F2：加载失败不锁死 appLoadStartedRef，重开面板可再拉一次；失败时
       // 各 App 的「检查更新」按钮仍是手动重试入口。
       if (loadFailed) appLoadStartedRef.current = false;
@@ -205,6 +209,7 @@ export default function MeSettings() {
       setAppEntries(buildAppEntries({
         settings: {},
         musicdl: null,
+        music: null,
         current: currentApp,
         role: '',
         base: window.location.href,
@@ -220,13 +225,13 @@ export default function MeSettings() {
   }
 
   // 手动检查更新：主站/管理版优先走既有更新通道 RPC（与自动更新框同一条），
-  // 音乐下载重拉版本文件；比对结论分已最新 / 有新版 / 强制更新三档。
+  // 音乐下载与千栀音乐重拉版本文件；比对结论分已最新 / 有新版 / 强制更新三档。
   async function checkAppUpdate(entry: AppEntry) {
     setAppCheck(entry.id, { status: 'checking' });
     try {
       let fresh = entry;
-      if (entry.id === 'musicdl') {
-        const version = await fetchMusicDlVersion();
+      if (entry.id === 'musicdl' || entry.id === 'music') {
+        const version = entry.id === 'musicdl' ? await fetchMusicDlVersion() : await fetchMusicVersion();
         if (version) fresh = { ...entry, latestName: version.versionName, latestCode: version.versionCode, apkUrl: version.apkUrl, notes: version.notes };
       } else {
         const { data, error } = await supabase.rpc(entry.id === 'admin' ? 'public_admin_app_update' : 'public_app_update');

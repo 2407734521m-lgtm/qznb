@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAppEntries,
   detectCurrentApp,
+  detectMusicApp,
   detectMusicDlApp,
   evaluateUpdate,
   mergeRpcUpdate,
   parseAppDownloadsRpc,
   parseMusicDlVersion,
+  parseMusicVersion,
   safeHttpsUrl,
 } from '../appDownloads';
 
@@ -16,6 +18,7 @@ const OLD_SHELL_UA = 'Mozilla/5.0 (Linux; Android 13; V2220A; wv) AppleWebKit/53
 const WECHAT_UA = 'Mozilla/5.0 (Linux; Android 14; V2220A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.40';
 const ADMIN_APP_UA = 'Mozilla/5.0 (Linux; Android 14; V2220A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 QianzhiAdmin/1.2 (3)';
 const MUSICDL_UA = 'Mozilla/5.0 (Linux; Android 14; V2220A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36 QianzhiMusicDL/1.2.2 (5)';
+const MUSIC_UA = 'Mozilla/5.0 (Linux; Android 14; V2220A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36 QianzhiMusic/1.0 (1)';
 
 describe('detectCurrentApp', () => {
   it('浏览器里打开认不出 App，全部走下载', () => {
@@ -35,6 +38,12 @@ describe('detectCurrentApp', () => {
     expect(detectCurrentApp(ADMIN_APP_UA)).toEqual({ id: 'admin', name: '1.2', code: 3 });
     expect(detectCurrentApp(MUSICDL_UA)).toEqual({ id: 'musicdl', name: '1.2.2', code: 5 });
     expect(detectMusicDlApp(ANDROID_WEB_UA)).toBeNull();
+  });
+
+  it('千栀音乐壳认 QianzhiMusic 标记，不被主站 1.0 兜底误认', () => {
+    expect(detectCurrentApp(MUSIC_UA)).toEqual({ id: 'music', name: '1.0', code: 1 });
+    expect(detectMusicApp(MUSIC_UA)).toEqual({ name: '1.0', code: 1 });
+    expect(detectMusicApp(ANDROID_WEB_UA)).toBeNull();
   });
 });
 
@@ -64,13 +73,15 @@ describe('buildAppEntries', () => {
     admin_app_min_code: '0',
   };
 
-  it('网页端：普通成员只看到主站与音乐下载，按钮走下载', () => {
-    const entries = buildAppEntries({ settings, musicdl: { versionName: '1.2.2', versionCode: 5, apkUrl: 'https://qianzhi.pw/app/qianzhi-musicdl.apk', notes: '' }, current: null, role: 'member' });
-    expect(entries.map(e => e.id)).toEqual(['main', 'musicdl']);
+  it('网页端：普通成员看到主站、音乐下载与千栀音乐，按钮走下载', () => {
+    const entries = buildAppEntries({ settings, musicdl: { versionName: '1.2.2', versionCode: 5, apkUrl: 'https://qianzhi.pw/app/qianzhi-musicdl.apk', notes: '' }, music: { versionName: '1.0', versionCode: 1, apkUrl: 'https://qianzhi.pw/app/qianzhi-music.apk', notes: '' }, current: null, role: 'member' });
+    expect(entries.map(e => e.id)).toEqual(['main', 'musicdl', 'music']);
     expect(entries[0].latestName).toBe('1.7');
     expect(entries[0].latestCode).toBe(12);
     expect(entries[0].isCurrent).toBe(false);
     expect(entries[1].latestCode).toBe(5);
+    expect(entries[2].latestCode).toBe(1);
+    expect(entries[2].apkUrl).toBe('https://qianzhi.pw/app/qianzhi-music.apk');
   });
 
   it('App 内：当前 App 标记 isCurrent 并带当前版本', () => {
@@ -83,9 +94,9 @@ describe('buildAppEntries', () => {
 
   it('管理员角色能看到管理版；配置缺失时回退固定下载地址', () => {
     const entries = buildAppEntries({ settings: {}, current: null, role: 'super_admin' });
-    expect(entries.map(e => e.id)).toEqual(['main', 'musicdl', 'admin']);
+    expect(entries.map(e => e.id)).toEqual(['main', 'musicdl', 'music', 'admin']);
     expect(entries[0].apkUrl).toBe('https://qianzhi.pw/app/qingchun-dangan.apk');
-    expect(entries[2].apkUrl).toBe('https://qianzhi.pw/app/qingchun-dangan-admin.apk');
+    expect(entries[3].apkUrl).toBe('https://qianzhi.pw/app/qingchun-dangan-admin.apk');
     expect(entries[0].latestCode).toBe(0);
   });
 
@@ -127,12 +138,19 @@ describe('parseAppDownloadsRpc', () => {
   });
 });
 
-describe('parseMusicDlVersion / mergeRpcUpdate', () => {
+describe('parseMusicDlVersion / parseMusicVersion / mergeRpcUpdate', () => {
   it('版本文件校验', () => {
     expect(parseMusicDlVersion({ versionName: '1.2.2', versionCode: 5, apkUrl: 'https://qianzhi.pw/app/qianzhi-musicdl.apk', notes: 'n' }))
       .toEqual({ versionName: '1.2.2', versionCode: 5, apkUrl: 'https://qianzhi.pw/app/qianzhi-musicdl.apk', notes: 'n' });
     expect(parseMusicDlVersion({ versionCode: '5', apkUrl: 'https://x' })).toBeNull();
     expect(parseMusicDlVersion(null)).toBeNull();
+  });
+
+  it('千栀音乐版本文件与音乐下载同款校验', () => {
+    expect(parseMusicVersion({ versionName: '1.0', versionCode: 1, apkUrl: 'https://qianzhi.pw/app/qianzhi-music.apk', notes: 'n' }))
+      .toEqual({ versionName: '1.0', versionCode: 1, apkUrl: 'https://qianzhi.pw/app/qianzhi-music.apk', notes: 'n' });
+    expect(parseMusicVersion({ versionCode: 1, apkUrl: 'http://qianzhi.pw/app/qianzhi-music.apk' })).toBeNull();
+    expect(parseMusicVersion(null)).toBeNull();
   });
 
   it('RPC 返回覆盖条目版本，空返回不改条目', () => {

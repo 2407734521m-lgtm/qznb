@@ -19,7 +19,7 @@
 import { detectInstalledAdminApp, detectInstalledApp, isBelowMinCode, isNewerAppCode } from './installedApp';
 import { isSiteAdmin } from './roles';
 
-export type AppDownloadId = 'main' | 'admin' | 'musicdl';
+export type AppDownloadId = 'main' | 'admin' | 'musicdl' | 'music';
 
 export interface CurrentApp {
   id: AppDownloadId;
@@ -53,12 +53,18 @@ export interface MusicDlVersion {
   notes: string;
 }
 
+/** 千栀音乐（音乐站壳）版本文件：与音乐下载同款四字段。 */
+export type MusicVersion = MusicDlVersion;
+
 export const MUSICDL_VERSION_URL = 'https://qianzhi.pw/app/musicdl-version.json';
+
+export const MUSIC_VERSION_URL = 'https://qianzhi.pw/app/music-version.json';
 
 export const FALLBACK_APK_URLS: Record<AppDownloadId, string> = {
   main: 'https://qianzhi.pw/app/qingchun-dangan.apk',
   admin: 'https://qianzhi.pw/app/qingchun-dangan-admin.apk',
   musicdl: 'https://qianzhi.pw/app/qianzhi-musicdl.apk',
+  music: 'https://qianzhi.pw/app/qianzhi-music.apk',
 };
 
 export const APP_SETTINGS_KEYS = [
@@ -77,6 +83,17 @@ export function detectMusicDlApp(ua: string): { name: string; code: number } | n
   return null;
 }
 
+/** 千栀音乐壳的 UA 标识：QianzhiMusic/版本名 (序号)，与壳源码一致。 */
+export function detectMusicApp(ua: string): { name: string; code: number } | null {
+  const m = ua.match(/QianzhiMusic\/([0-9.]+) \((\d+)\)/);
+  if (m) return { name: m[1], code: Number(m[2]) };
+  if (ua.includes('QianzhiMusic/')) {
+    const nameM = ua.match(/QianzhiMusic\/([0-9.]+)/);
+    return { name: nameM ? nameM[1] : '1.0', code: 1 };
+  }
+  return null;
+}
+
 /**
  * 认出当前在哪个 App 里打开本站；返回 null 表示在浏览器里，全部显示下载。
  * 管理版壳不带学生版标识，先认管理版再认学生版，避免误认。
@@ -88,6 +105,9 @@ export function detectCurrentApp(ua: string = navigator.userAgent): CurrentApp |
   // 否则会被学生版的 1.0 旧壳兜底误认成主站 App。
   const musicdl = detectMusicDlApp(ua);
   if (musicdl) return { id: 'musicdl', name: musicdl.name, code: musicdl.code };
+  // 千栀音乐壳同样带「; wv)」记号，先认专属标记再认主站兜底。
+  const music = detectMusicApp(ua);
+  if (music) return { id: 'music', name: music.name, code: music.code };
   const main = detectInstalledApp(ua);
   if (main) return { id: 'main', name: main.name, code: main.code };
   return null;
@@ -132,6 +152,19 @@ export async function fetchMusicDlVersion(fetchImpl: typeof fetch = fetch): Prom
   return parsed;
 }
 
+/** 千栀音乐版本文件：与音乐下载同款四字段、同一校验。 */
+export function parseMusicVersion(value: unknown): MusicVersion | null {
+  return parseMusicDlVersion(value);
+}
+
+export async function fetchMusicVersion(fetchImpl: typeof fetch = fetch): Promise<MusicVersion | null> {
+  const res = await fetchImpl(MUSIC_VERSION_URL, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`版本文件请求失败 (${res.status})`);
+  const parsed = parseMusicVersion(await res.json());
+  if (!parsed) throw new Error('版本文件格式不对');
+  return parsed;
+}
+
 function entryFromSettings(
   id: 'main' | 'admin',
   name: string,
@@ -165,6 +198,7 @@ function entryFromSettings(
 export function buildAppEntries(input: {
   settings?: Record<string, string>;
   musicdl?: MusicDlVersion | null;
+  music?: MusicVersion | null;
   current?: CurrentApp | null;
   role?: string;
   base?: string;
@@ -187,6 +221,20 @@ export function buildAppEntries(input: {
     isCurrent: current?.id === 'musicdl',
     currentName: current?.id === 'musicdl' ? current.name : '',
     currentCode: current?.id === 'musicdl' ? current.code : 0,
+  });
+  entries.push({
+    id: 'music',
+    name: '千栀音乐',
+    description: '音乐站 App，搜歌、播放、歌词、扫码登录都在里面。',
+    latestName: input.music?.versionName ?? '',
+    latestCode: input.music?.versionCode ?? 0,
+    apkUrl: input.music?.apkUrl || safeHttpsUrl(FALLBACK_APK_URLS.music),
+    notes: input.music?.notes ?? '',
+    force: false,
+    minCode: 0,
+    isCurrent: current?.id === 'music',
+    currentName: current?.id === 'music' ? current.name : '',
+    currentCode: current?.id === 'music' ? current.code : 0,
   });
   const isAdminRole = isSiteAdmin(input.role);
   if (isAdminRole || current?.id === 'admin') {

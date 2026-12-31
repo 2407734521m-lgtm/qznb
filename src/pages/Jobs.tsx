@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useReducedMotion } from 'framer-motion';
 import OptionSheet from '../components/OptionSheet';
 import CodeInput from '../components/CodeInput';
+import JobsAccountButton from '../components/JobsAccountButton';
 import ScrollReveal from '../components/fx/ScrollReveal';
 import SplitText from '../components/fx/SplitText';
 import { SpotlightLayer, useSpotlight } from '../components/fx/Spotlight';
@@ -424,8 +425,11 @@ export default function Jobs() {
   return (
     <div className="rj-page rj-jobs-page">
       <header className="rj-hero rj-jobs-hero">
-        <div className="rj-jobs-hero-main">
+        <div className="rj-jobs-hero-top">
           <p className="rj-hero-kicker">{RECRUIT_COMPANY} · 招聘中心</p>
+          <JobsAccountButton />
+        </div>
+        <div className="rj-jobs-hero-main">
           <h1><SplitText text="指尖相触，心意相通——瑞氏集团，职等你来" /></h1>
           <p className="rj-hero-sub">选一个适合你的职位，填好资料就能应聘。审核通过后，我们会发邮件到你的 QQ 邮箱通知你。</p>
         </div>

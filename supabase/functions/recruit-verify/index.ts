@@ -7,8 +7,9 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // （类别 recruit_notice / 来源 recruit-notify）。
 // 与 recruit-progress 的区别：码是 6 位（注册/登录码屏同款）；purpose 区分用途
 // （apply 应聘提交 / position_request 新增岗位申请 / quota_increase 扩招申请，
-// 扩招由 recruit-quota 调本函数的 verify_code 复用），主键 (qq_email, purpose)，
-// 三种用途互不干扰；request_code 不查申请记录是否存在（应聘者此刻还没有申请）；
+// 扩招由 recruit-quota 调本函数的 verify_code 复用；pin_reset 忘记专属代码重设；
+// register 应聘者账号注册），主键 (qq_email, purpose)，各用途互不干扰；
+// request_code 不查申请记录是否存在（应聘者此刻还没有申请）；
 // verify_code 只返回 { ok: true }，不返回任何业务数据——真正的写库由调用方
 // （recruit-apply / recruit-position-request）在验码通过后各自再做；
 // 但验码成功时对 apply / position_request 会额外签发一个免码 token
@@ -17,6 +18,8 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // 提交前确认本设备存的 token 是否仍有效；quota_increase 不发 token。
 // pin_reset：应聘者账号忘记专属代码时发重设验证码（不发 token，重设由
 // recruit-applicant-auth 的 reset_pin 动作消费这枚码）。
+// register：应聘者账号注册时发 6 位验证码（验码成功签发免码 token，注册完
+// 直接去应聘不用再收码）；设码走 recruit-applicant-auth 的 set_pin。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -47,6 +50,9 @@ const PURPOSES = {
   // 应聘者账号忘记专属代码：发 6 位重设码（不发 token），由
   // recruit-applicant-auth 的 reset_pin 动作消费。
   pin_reset: { subject: '瑞氏集团应聘账号代码重设验证码', what: '专属代码重设' },
+  // 应聘者账号注册：发 6 位注册码，验码成功签发免码 token（30 天），
+  // 设码走 recruit-applicant-auth 的 set_pin，注册完直接去应聘不用再收码。
+  register: { subject: '瑞氏集团应聘账号注册验证码', what: '应聘账号注册' },
 } as const;
 type Purpose = keyof typeof PURPOSES;
 
@@ -316,9 +322,10 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!consumed) return json({ error: '验证码错误或已过期。' }, 400);
 
-    // 验码成功：apply / position_request 签发免码 token（30 天），前端存到
-    // 本设备，下次换职位不用再收码；quota_increase 扩招仍只走验证码，不发 token。
-    if (purpose === 'apply' || purpose === 'position_request') {
+    // 验码成功：apply / position_request / register 签发免码 token（30 天），
+    // 前端存到本设备，下次换职位不用再收码；quota_increase 扩招仍只走验证码，
+    // 不发 token。
+    if (purpose === 'apply' || purpose === 'position_request' || purpose === 'register') {
       const issued = await issueVerifiedToken(admin, qqEmail, serviceKey);
       return json({ ok: true, verify_token: issued.token, expires_at: issued.expiresAt });
     }

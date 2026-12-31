@@ -7,12 +7,13 @@ import {
 } from './recruitHelpers';
 
 describe('扩招申请纯函数', () => {
-  it('已占名额 = 已通过申请数 + 任职人数，满员判断与线上口径一致', () => {
-    expect(positionOccupied(1, ['王瑞'])).toBe(2);
-    expect(isPositionFull(1, 0, ['王瑞'])).toBe(true);
-    expect(isPositionFull(2, 0, ['王瑞'])).toBe(false);
-    expect(isPositionFull(1, 1, [])).toBe(true);
-    expect(isPositionFull(2, 1, [])).toBe(false);
+  it('已占名额直接取去重后的人数，满员判断与线上口径一致', () => {
+    expect(positionOccupied(1)).toBe(1);
+    expect(positionOccupied(2)).toBe(2);
+    expect(isPositionFull(1, 1)).toBe(true);
+    expect(isPositionFull(2, 1)).toBe(false);
+    expect(isPositionFull(1, 0)).toBe(false);
+    expect(isPositionFull(2, 0)).toBe(false);
   });
 
   it('增加名额只能是 1 到 10 人', () => {

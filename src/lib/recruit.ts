@@ -152,13 +152,14 @@ export async function listOpenPositions(): Promise<RecruitPosition[]> {
   return (data ?? []) as RecruitPosition[];
 }
 
-/** 各职位已通过（已招）人数。 */
+/** 各职位已占名额：已通过申请与任职名单按人名去重后的并集人数
+ *（同一人既 approved 又在 holder_names 里只算一次）。 */
 export async function getPositionCounts(): Promise<Record<number, number>> {
   const { data, error } = await db.rpc('recruit_position_counts');
   if (error) throw new Error(error.message);
   const map: Record<number, number> = {};
-  for (const row of (data ?? []) as { position_id: number; approved_count: number }[]) {
-    map[row.position_id] = Number(row.approved_count || 0);
+  for (const row of (data ?? []) as { position_id: number; occupied_count: number }[]) {
+    map[row.position_id] = Number(row.occupied_count || 0);
   }
   return map;
 }

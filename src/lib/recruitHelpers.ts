@@ -277,3 +277,27 @@ export function validateRecruitPin(pin: string): string | null {
   if (ascending || descending) return '代码不能是连续的数字，例如 123456、654321。';
   return null;
 }
+
+// ---------- 驳回理由（与审核中心批量驳回同口径：驳回必须填理由） ----------
+
+/** 批量驳回快捷理由：点一下填进理由框，可再改；服务端同样强制校验，绕过前端也拦得住。 */
+export const RECRUIT_REJECT_REASONS = [
+  '资料不完整，请补充后重新申请',
+  '与岗位要求不符',
+  '联系方式无效，无法核实',
+  '岗位名额已满',
+  '申请信息与实际情况不符',
+] as const;
+
+/** 驳回理由是否有效：去空白后非空、且不超过 500 字（与服务端校验一致）。 */
+export function isRejectReasonValid(reason: string | null | undefined): boolean {
+  const trimmed = (reason ?? '').trim();
+  return trimmed.length > 0 && trimmed.length <= 500;
+}
+
+/** 驳回时校验理由：无效直接抛错，调用方在发 RPC 前调；通过不校验。 */
+export function assertRejectReason(status: 'approved' | 'rejected', reason: string | null | undefined): void {
+  if (status === 'rejected' && !isRejectReasonValid(reason)) {
+    throw new Error('驳回须填写理由，请先填写统一驳回理由。');
+  }
+}

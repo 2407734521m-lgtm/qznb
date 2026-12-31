@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applicationTimelineSteps,
+  assertRejectReason,
   departmentColor,
   formatCloseDeadline,
   formatDateTime,
@@ -8,11 +9,13 @@ import {
   isFavoritePositionId,
   isPositionFull,
   isRecruitClosed,
+  isRejectReasonValid,
   loadFavoritePositionIds,
   parseHolderNames,
   parseSalaryRange,
   positionOccupied,
   positionRemaining,
+  RECRUIT_REJECT_REASONS,
   toggleFavoritePositionId,
   validateRecruitPhotoFile,
 } from '../recruitHelpers';
@@ -224,5 +227,35 @@ describe('入职照片前端校验（与站内头像同一口径）', () => {
   it('超过 2MB 与空文件都拒绝', () => {
     expect(validateRecruitPhotoFile({ type: 'image/jpeg', size: 2 * 1024 * 1024 + 1 })).toMatch('2MB');
     expect(validateRecruitPhotoFile({ type: 'image/jpeg', size: 0 })).toMatch('空的');
+  });
+});
+
+describe('驳回理由（与审核中心批量驳回同口径：驳回必须填理由）', () => {
+  it('快捷理由非空、每条都在 500 字内', () => {
+    expect(RECRUIT_REJECT_REASONS.length).toBeGreaterThan(0);
+    for (const r of RECRUIT_REJECT_REASONS) {
+      expect(r.trim().length).toBeGreaterThan(0);
+      expect(r.length).toBeLessThanOrEqual(500);
+    }
+  });
+
+  it('空理由与空白理由无效，非空理由有效', () => {
+    expect(isRejectReasonValid('')).toBe(false);
+    expect(isRejectReasonValid('   ')).toBe(false);
+    expect(isRejectReasonValid(null)).toBe(false);
+    expect(isRejectReasonValid(undefined)).toBe(false);
+    expect(isRejectReasonValid('资料不完整')).toBe(true);
+  });
+
+  it('超过 500 字的理由无效', () => {
+    expect(isRejectReasonValid('理'.repeat(501))).toBe(false);
+    expect(isRejectReasonValid('理'.repeat(500))).toBe(true);
+  });
+
+  it('驳回时空理由抛错，通过时不校验', () => {
+    expect(() => assertRejectReason('rejected', '')).toThrow('驳回须填写理由');
+    expect(() => assertRejectReason('rejected', '   ')).toThrow('驳回须填写理由');
+    expect(() => assertRejectReason('rejected', '资料不完整')).not.toThrow();
+    expect(() => assertRejectReason('approved', '')).not.toThrow();
   });
 });

@@ -226,14 +226,13 @@ export default function JobDetail() {
   const [codeSent, setCodeSent] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [sendingCode, setSendingCode] = useState(false);
-  // 为别人聘请（代填）：打开后多填推荐人 QQ 邮箱 + 名字；验码对象可切换——
-  // 候选人收码（推荐），或候选人弄不了邮箱时验推荐人自己的邮箱。
+  // 为别人聘请（代填）：打开后多填推荐人 QQ 邮箱 + 名字；代填不用验证码，
+  // 直接提交；候选人 QQ 邮箱选填（没有邮箱也可以提交）。
   const [isProxy, setIsProxy] = useState(false);
   const [recommenderEmail, setRecommenderEmail] = useState('');
   const [recommenderName, setRecommenderName] = useState('');
-  const [verifyTarget, setVerifyTarget] = useState<'candidate' | 'recommender'>('candidate');
-  // 本次验的是哪个邮箱：代填且选“验我的邮箱”时是推荐人邮箱，其余是候选人邮箱。
-  const verifyEmail = isProxy && verifyTarget === 'recommender' ? recommenderEmail.trim() : qqEmail.trim();
+  // 本次验的是哪个邮箱：自己应聘时是候选人邮箱（代填不验码，用不上）。
+  const verifyEmail = qqEmail.trim();
   // 免码 token（功能 A）：本设备存的该邮箱 token 未过期时，跳过收码界面直接提交。
   const { token: verifiedToken, clear: clearVerifiedToken } = useVerifiedRecruitToken(verifyEmail);
   // 专属代码弹窗（功能 C）：提交成功后弹一次，凭本次验码签发的 token 设代码。
@@ -297,7 +296,7 @@ export default function JobDetail() {
     // 码发到本次验码对象邮箱：候选人邮箱，或代填时推荐人自己的邮箱。
     const targetEmail = verifyEmail;
     if (!QQ_EMAIL_RE.test(targetEmail)) {
-      setFormError(isProxy && verifyTarget === 'recommender' ? '推荐人 QQ 邮箱格式不对，请检查一下。' : 'QQ 邮箱格式不对，请检查一下。');
+      setFormError('QQ 邮箱格式不对，请检查一下。');
       return;
     }
     if (sendingCode || resendIn > 0) return;
@@ -327,21 +326,12 @@ export default function JobDetail() {
     if (codeSent) resetCodeState();
   }
 
-  function onVerifyTargetChange(target: 'candidate' | 'recommender') {
-    setVerifyTarget(target);
-    // 验码对象换了，之前那封码是发给另一个邮箱的，作废重发。
-    if (codeSent) resetCodeState();
-  }
-
   function onRecommenderEmailChange(value: string) {
     setRecommenderEmail(value);
-    if (verifyTarget === 'recommender' && codeSent) resetCodeState();
   }
 
   function onToggleProxy(checked: boolean) {
     setIsProxy(checked);
-    if (!checked) setVerifyTarget('candidate');
-    // 代填开关切换不影响已发的码：验码对象没变（候选人邮箱），码仍然有效。
   }
 
   /** “更换邮箱”：清掉本设备存的该邮箱免码 token，回落到收码流程。 */
@@ -389,18 +379,22 @@ export default function JobDetail() {
     const trimmedName = name.trim();
     const trimmedEmail = qqEmail.trim();
     if (!trimmedName) { setFormError('请填写姓名。'); return; }
-    if (!QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('QQ 邮箱格式不对，请检查一下。'); return; }
     const trimmedRecommenderEmail = recommenderEmail.trim();
     const trimmedRecommenderName = recommenderName.trim();
     if (isProxy) {
+      // 代填：候选人邮箱选填，填了才验格式；推荐人邮箱与名字必填。
+      if (trimmedEmail !== '' && !QQ_EMAIL_RE.test(trimmedEmail)) { setFormError('候选人 QQ 邮箱格式不对，请检查一下。'); return; }
       if (!QQ_EMAIL_RE.test(trimmedRecommenderEmail)) { setFormError('推荐人 QQ 邮箱格式不对，请检查一下。'); return; }
       if (!trimmedRecommenderName) { setFormError('请填写推荐人姓名。'); return; }
-      if (trimmedRecommenderEmail === trimmedEmail) { setFormError('推荐人邮箱不能和候选人邮箱相同。'); return; }
+      if (trimmedEmail !== '' && trimmedRecommenderEmail === trimmedEmail) { setFormError('推荐人邮箱不能和候选人邮箱相同。'); return; }
+    } else if (!QQ_EMAIL_RE.test(trimmedEmail)) {
+      setFormError('QQ 邮箱格式不对，请检查一下。'); return;
     }
     // 免码 token（功能 A）：本设备有该邮箱未过期的 token，直接提交不用收码；
     // 没有才走 6 位验证码。服务端报 token 无效时清掉本地记录、回落收码流程。
-    const useToken = verifiedToken !== null;
-    if (!useToken) {
+    // 代填不用验证码，直接提交。
+    const useToken = !isProxy && verifiedToken !== null;
+    if (!isProxy && !useToken) {
       if (!codeSent) { setFormError('请先点击“获取验证码”，把 QQ 邮箱里收到的 6 位验证码填进来。'); return; }
       if (!/^\d{6}$/.test(code)) { setFormError('请输入 6 位数字验证码。'); return; }
     }
@@ -428,13 +422,12 @@ export default function JobDetail() {
         phone: phone.trim(),
         intro: intro.trim(),
         experience: experience.trim(),
-        ...(useToken ? { verifyToken: verifiedToken } : { code }),
+        ...(isProxy ? {} : useToken ? { verifyToken: verifiedToken } : { code }),
         ...(isProxy
           ? {
               isProxy: true,
               recommenderEmail: trimmedRecommenderEmail,
               recommenderName: trimmedRecommenderName,
-              verifyEmail,
             }
           : {}),
         photo,
@@ -443,7 +436,8 @@ export default function JobDetail() {
       if (result.ok) {
         // 验码成功后服务端签发的免码 token 存到本设备（30 天内换职位不用再收码）；
         // 走 token 提交时服务端不发新 token，沿用本设备已有的那枚。
-        const issuedToken = result.verifyToken ?? (useToken ? verifiedToken : null);
+        // 代填不验码，没有 token，也不弹专属代码弹窗。
+        const issuedToken = isProxy ? null : (result.verifyToken ?? (useToken ? verifiedToken : null));
         const issuedExpiresAt = result.verifyExpiresAt;
         if (issuedToken && issuedExpiresAt) {
           saveVerifiedRecruitToken({ qqEmail: verifyEmail, verifyToken: issuedToken, expiresAt: issuedExpiresAt });
@@ -580,14 +574,18 @@ export default function JobDetail() {
           {submitted ? (
             <div className="rj-success" role="status" style={{ marginTop: 24 }}>
               <h2>已提交，待审核</h2>
-              <p>你的申请已经收到，正在等待审核。审核通过后，我们会发邮件到你的 QQ 邮箱（{qqEmail.trim()}）通知你。</p>
+              {isProxy ? (
+                <p>已帮 {name.trim()} 提交应聘「{position.title}」的申请，正在等待审核。{qqEmail.trim() ? `审核结果会发到候选人的 QQ 邮箱（${qqEmail.trim()}）通知。` : '候选人没有留 QQ 邮箱，审核结果不会发邮件；需要时管理员会通过推荐人联系。'}</p>
+              ) : (
+                <p>你的申请已经收到，正在等待审核。审核通过后，我们会发邮件到你的 QQ 邮箱（{qqEmail.trim()}）通知你。</p>
+              )}
               {photoPreview ? (
                 <p className="rj-photo-done">
                   <img src={photoPreview} alt="已提交的入职照片" />
                   <span>入职照片已随申请提交，审核通过后会设为你的头像。</span>
                 </p>
               ) : null}
-              {confirmationSent
+              {qqEmail.trim() === '' ? null : confirmationSent
                 ? <p>确认信已经发到你的 QQ 邮箱，请留意查收。</p>
                 : <p>确认信发送失败也没关系，申请已经收到，审核结果仍会发到你的 QQ 邮箱。</p>}
               <p><Link to="/jobs/status">查询申请进度 →</Link></p>
@@ -623,16 +621,18 @@ export default function JobDetail() {
                 <input id="rj-name" value={name} maxLength={20} onChange={e => setName(e.target.value)} placeholder="你的姓名" autoComplete="name" />
               </div>
               <div className="rj-field">
-                <label htmlFor="rj-email">QQ 邮箱 <span>*</span></label>
+                <label htmlFor="rj-email">{isProxy ? 'QQ 邮箱（选填）' : <>QQ 邮箱 <span>*</span></>}</label>
                 <input id="rj-email" type="email" value={qqEmail} maxLength={254} onChange={e => onEmailChange(e.target.value)} placeholder="例如：123456@qq.com" autoComplete="email" />
-                <p className="rj-field-hint">请使用已设置头像的 QQ 邮箱；没有头像的 QQ 邮箱会被系统自动拒绝。审核通过后，录用通知会发到这个邮箱，请务必填写正确。</p>
+                {isProxy
+                  ? <p className="rj-field-hint">选填，没有邮箱可以不填；填了邮箱，候选人会收到一封通知邮件（里面有退订链接）。</p>
+                  : <p className="rj-field-hint">请使用已设置头像的 QQ 邮箱；没有头像的 QQ 邮箱会被系统自动拒绝。审核通过后，录用通知会发到这个邮箱，请务必填写正确。</p>}
               </div>
               <div className="rj-field">
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
                   <input type="checkbox" checked={isProxy} onChange={e => onToggleProxy(e.target.checked)} />
                   我是帮别人应聘
                 </label>
-                {isProxy ? <p className="rj-field-hint">帮别人应聘时，验证码会发到候选人邮箱，拿到他给你的 6 位码才能提交；候选人弄不了邮箱时，也可以验你自己的邮箱。</p> : null}
+                {isProxy ? <p className="rj-field-hint">帮别人应聘不用验证码，直接提交就行；候选人有邮箱会收到通知邮件（里面有退订链接），没有邮箱也可以直接提交。</p> : null}
               </div>
               {isProxy ? (
                 <>
@@ -645,23 +645,9 @@ export default function JobDetail() {
                     <label htmlFor="rj-recommender-name">推荐人姓名 <span>*</span></label>
                     <input id="rj-recommender-name" value={recommenderName} maxLength={20} onChange={e => setRecommenderName(e.target.value)} placeholder="你的姓名" autoComplete="name" />
                   </div>
-                  <div className="rj-field">
-                    <span className="rj-field-label">验证码发到哪里</span>
-                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
-                      <input type="radio" name="rj-verify-target" checked={verifyTarget === 'candidate'} onChange={() => onVerifyTargetChange('candidate')} />
-                      候选人收码（推荐）
-                    </label>
-                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
-                      <input type="radio" name="rj-verify-target" checked={verifyTarget === 'recommender'} onChange={() => onVerifyTargetChange('recommender')} />
-                      候选人弄不了邮箱，验我的邮箱
-                    </label>
-                    {verifyTarget === 'candidate'
-                      ? <p className="rj-field-hint">验证码会发到候选人邮箱，拿到他给你的 6 位码才能提交。</p>
-                      : <p className="rj-field-hint">候选人邮箱未经验证，通过前管理员会跟候选人本人确认。</p>}
-                  </div>
                 </>
               ) : null}
-              {verifiedToken ? (
+              {isProxy ? null : verifiedToken ? (
                 <div className="rj-field">
                   <span className="rj-field-label">邮箱验证</span>
                   <p className="rj-field-hint">该邮箱已验证，30 天内有效，可直接提交。</p>

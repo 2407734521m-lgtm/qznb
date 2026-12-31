@@ -280,7 +280,7 @@
   .rj-team-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* 现任团队名单（招聘页静态展示，用户提供的名单；与招聘职位无关）。 */
+/* 现任团队名单（从已加载职位的 holder_names 实时拼，没人时栏目隐藏）。 */
 .rj-team { margin-top: 28px; padding-top: 20px; border-top: 1px solid #e7eaee; }
 .rj-team h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
 .rj-team-sub { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: #737b86; }

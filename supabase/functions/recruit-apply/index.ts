@@ -12,11 +12,12 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 // 替代 code，服务端验 token 哈希 + 邮箱匹配 + 未过期，全部通过才放行；
 // token 无效/过期返回 400，让前端回落到收码流程。验码（code）成功时
 // 签发一个新 token 随成功结果返回，前端存到本设备。
-// 为别人聘请（代填）：is_proxy 时验码二选一——候选人邮箱收码（推荐），
-// 或推荐人验自己的 QQ 邮箱（候选人邮箱只记录、不验证）；两种情况都要
-// 在记录里标清候选人邮箱是否已验证（candidate_email_verified）。
-// 代填提交成功后给候选人发一封通知邮件（仅 is_proxy 时发），发前先查
-// recruit_email_unsubscribes，已退订的跳过不发；退订链接由
+// 为别人聘请（代填）：is_proxy 时不用验证码、不用 token，直接提交；
+// 候选人 QQ 邮箱选填（没有邮箱也可以提交），推荐人邮箱与名字仍必填
+// （用于 24 小时 3 次限流与联系）。candidate_email_verified 对代填恒为
+// false；候选人没留邮箱时跳过 QQ 头像校验与确认信/通知邮件。
+// 代填提交成功后，有候选人邮箱时给候选人发一封通知邮件（仅 is_proxy 时
+// 发），发前先查 recruit_email_unsubscribes，已退订的跳过不发；退订链接由
 // recruit-unsubscribe 函数校验（token 7 天有效）。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
@@ -38,6 +39,8 @@ const AVATAR_URL = (qq: string) => `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`;
 
 const AUTO_REJECT_NOTE = '系统自动拒绝：该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱';
 const AVATAR_UNAVAILABLE_NOTE = '头像验证未完成（服务暂不可达），请人工核对';
+// 代填且候选人没留邮箱：没有 QQ 号可验头像，留备注请管理员人工核对身份。
+const NO_EMAIL_NOTE = '候选人没有留 QQ 邮箱，无法做 QQ 头像验证，请人工核对身份';
 
 // 入职照片：与站内头像同一口径（MyProfile  pickAvatar：JPG/PNG/WebP ≤ 2MB）。
 // 服务端按魔数验类型，不信任前端传的 MIME 与扩展名。
@@ -355,7 +358,6 @@ Deno.serve(async (req: Request) => {
       isProxy: str('isProxy') === 'true',
       recommenderEmail: str('recommenderEmail'),
       recommenderName: str('recommenderName'),
-      verifyEmail: str('verifyEmail'),
     };
     const photo = form.get('photo');
     if (photo instanceof File) photoFile = photo;
@@ -384,8 +386,6 @@ Deno.serve(async (req: Request) => {
   const recommenderEmail =
     typeof payload.recommenderEmail === 'string' ? payload.recommenderEmail.trim().toLowerCase() : '';
   const recommenderName = typeof payload.recommenderName === 'string' ? payload.recommenderName.trim() : '';
-  const verifyEmail =
-    typeof payload.verifyEmail === 'string' ? payload.verifyEmail.trim().toLowerCase() : '';
 
   if (!positionId || positionId <= 0) {
     return response({ ok: false, reason: '职位不正确。' }, 400);
@@ -393,19 +393,21 @@ Deno.serve(async (req: Request) => {
   if (!name || name.length > 20) {
     return response({ ok: false, reason: 'bad name' }, 400);
   }
-  if (!EMAIL_RE.test(qqEmail) || qqEmail.length > 254) {
-    return response({ ok: false, reason: 'bad email' }, 400);
+  // 候选人邮箱：自己应聘必填；代填时选填（没邮箱也能提交），填了才验格式。
+  if (!isProxy || qqEmail !== '') {
+    if (!EMAIL_RE.test(qqEmail) || qqEmail.length > 254) {
+      return response({ ok: false, reason: 'bad email' }, 400);
+    }
+    if (!QQ_NUMBER_RE.test(qqEmail.split('@')[0])) {
+      return response({ ok: false, reason: '请填写 QQ 邮箱（QQ 号@qq.com），例如：123456@qq.com。' }, 400);
+    }
   }
-  const qqNumber = qqEmail.split('@')[0];
-  if (!QQ_NUMBER_RE.test(qqNumber)) {
-    return response({ ok: false, reason: '请填写 QQ 邮箱（QQ 号@qq.com），例如：123456@qq.com。' }, 400);
-  }
+  const qqNumber = qqEmail === '' ? '' : qqEmail.split('@')[0];
   if (phone.length > 20 || intro.length > 2000 || experience.length > 2000) {
     return response({ ok: false, reason: '填写的内容太长了，请精简一下。' }, 400);
   }
-  // 代填：推荐人邮箱与名字必填；推荐人不能是候选人本人；验码对象只能是
-  // 候选人邮箱或推荐人邮箱二选一（候选人收码，或推荐人验自己的邮箱）。
-  let verifiedEmail = qqEmail;
+  // 代填：推荐人邮箱与名字必填；有候选人邮箱时推荐人不能是候选人本人。
+  // 代填不用验证码、不用 token，直接提交。
   if (isProxy) {
     if (
       !EMAIL_RE.test(recommenderEmail) ||
@@ -417,16 +419,12 @@ Deno.serve(async (req: Request) => {
     if (!recommenderName || recommenderName.length > 20) {
       return response({ ok: false, reason: '请填写推荐人姓名（20 字以内）。' }, 400);
     }
-    if (recommenderEmail === qqEmail) {
+    if (qqEmail !== '' && recommenderEmail === qqEmail) {
       return response({ ok: false, reason: 'proxy same email' }, 400);
     }
-    if (verifyEmail !== qqEmail && verifyEmail !== recommenderEmail) {
-      return response({ ok: false, reason: 'bad verify email' }, 400);
-    }
-    verifiedEmail = verifyEmail;
   }
-  // 验码二选一：免码 token，或 6 位验证码；两个都没有直接拒绝。
-  if (!verifyToken && !CODE_RE.test(code)) {
+  // 自己应聘才验码：免码 token，或 6 位验证码；两个都没有直接拒绝。
+  if (!isProxy && !verifyToken && !CODE_RE.test(code)) {
     return response({ ok: false, reason: VERIFY_FAILED }, 400);
   }
 
@@ -474,26 +472,30 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 先验证邮箱，再做头像校验：免码 token（验哈希 + 邮箱匹配 + 未过期）
+  // 自己应聘才验证邮箱，再做头像校验：免码 token（验哈希 + 邮箱匹配 + 未过期）
   // 或 6 位验证码（原子消费，同一码只能用一次）。失败直接返回，
   // 不调 RPC、不写申请行；token 无效/过期返回 400，让前端回落收码流程。
-  // candidate_email_verified：验的是候选人邮箱为 true，验的是推荐人邮箱为 false。
-  const candidateEmailVerified = verifiedEmail === qqEmail;
+  // candidate_email_verified：自己应聘恒为 true（验的就是候选人邮箱）；
+  // 代填恒为 false（代填不用验证码）。
+  const candidateEmailVerified = !isProxy;
   let issuedToken: { token: string; expiresAt: string } | null = null;
-  if (verifyToken) {
-    const tokenOk = await isVerifiedTokenValid(admin, verifiedEmail, verifyToken, serviceKey);
-    if (!tokenOk) {
-      return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
+  if (!isProxy) {
+    if (verifyToken) {
+      const tokenOk = await isVerifiedTokenValid(admin, qqEmail, verifyToken, serviceKey);
+      if (!tokenOk) {
+        return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
+      }
+    } else {
+      const verified = await consumeCode(admin, qqEmail, code, serviceKey);
+      if (!verified) {
+        return response({ ok: false, reason: VERIFY_FAILED }, 200);
+      }
+      issuedToken = await issueVerifiedToken(admin, qqEmail, serviceKey);
     }
-  } else {
-    const verified = await consumeCode(admin, verifiedEmail, code, serviceKey);
-    if (!verified) {
-      return response({ ok: false, reason: VERIFY_FAILED }, 200);
-    }
-    issuedToken = await issueVerifiedToken(admin, verifiedEmail, serviceKey);
   }
 
-  const avatar = await checkAvatar(qqNumber);
+  // QQ 头像校验：候选人没留邮箱时没有 QQ 号可验，跳过（留备注请人工核对）。
+  const avatar = qqEmail === '' ? 'unknown' : await checkAvatar(qqNumber);
 
   if (avatar === 'no') {
     // 没换过头像：大概率是假号。直接拒绝并写清原因，不重复写同一条。
@@ -588,17 +590,19 @@ Deno.serve(async (req: Request) => {
     }
     return response({ ok: false, reason: rpcError.message || '提交失败，请稍后重试。' }, 200);
   }
-  if (avatar === 'unknown') {
+  // 没留邮箱的代填：备注请人工核对身份；头像拉不到时备注请人工核对。
+  const avatarNote = qqEmail === '' ? NO_EMAIL_NOTE : avatar === 'unknown' ? AVATAR_UNAVAILABLE_NOTE : null;
+  if (avatarNote) {
     await admin
       .from('recruit_applications')
-      .update({ admin_note: AVATAR_UNAVAILABLE_NOTE })
+      .update({ admin_note: avatarNote })
       .eq('id', applicationId);
   }
 
   // 代填字段落库：submit_recruit_application RPC 不收这几个字段，
   // 由本函数在 RPC 成功后直接补写（与上头像校验备注同一写法）。
   // candidate_email_verified：自己应聘恒为 true（验的就是候选人邮箱）；
-  // 代填时验候选人为 true、验推荐人为 false。
+  // 代填恒为 false（代填不用验证码）。
   await admin
     .from('recruit_applications')
     .update({
@@ -616,8 +620,9 @@ Deno.serve(async (req: Request) => {
   // 提交成功：给应聘者发一封“已收到申请”的确认信（走已有的 email-dispatch，
   // 类别 recruit_notice / 来源 recruit-notify 已在白名单里，不用另加类别）。
   // 事件 key 带申请 id，重复调用不会重复发信。发信失败也不影响提交结果。
+  // 候选人没留邮箱时没有收件人，不发确认信。
   let confirmationEmailSent = false;
-  try {
+  if (qqEmail) try {
     const r = await fetch(`${url}/functions/v1/email-dispatch`, {
       method: 'POST',
       headers: {
@@ -643,9 +648,9 @@ Deno.serve(async (req: Request) => {
     confirmationEmailSent = false;
   }
 
-  // 代填通知（仅 is_proxy 时发）：给候选人发一封“有人帮你应聘”的邮件。
+  // 代填通知（仅 is_proxy 且有候选人邮箱时发）：给候选人发一封“有人帮你应聘”的邮件。
   // 发信失败不影响提交结果（申请已经收到，管理员审核是兜底）。
-  if (isProxy) {
+  if (isProxy && qqEmail) {
     try {
       await sendProxyNotice(admin, url, serviceKey, {
         applicationId,

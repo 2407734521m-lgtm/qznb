@@ -173,24 +173,38 @@ describe('submitApplicationChecked（免码 token + 代填）', () => {
     expect(body.code).toBeUndefined();
   });
 
-  it('代填时带上推荐人字段与验码对象邮箱', async () => {
+  it('代填时带上推荐人字段，不传 code、verifyToken 与 verifyEmail', async () => {
     invokeMock.mockResolvedValue({ data: { ok: true, id: 4 }, error: null });
     await submitApplicationChecked({
       ...base,
-      code: '123456',
       isProxy: true,
       recommenderEmail: '777777@qq.com',
       recommenderName: '小红',
-      verifyEmail: '777777@qq.com',
     });
     const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
     expect(body).toMatchObject({
       isProxy: true,
       recommenderEmail: '777777@qq.com',
       recommenderName: '小红',
-      verifyEmail: '777777@qq.com',
-      code: '123456',
     });
+    expect(body.code).toBeUndefined();
+    expect(body.verifyToken).toBeUndefined();
+    expect(body.verifyEmail).toBeUndefined();
+  });
+
+  it('代填且候选人没留邮箱时，qqEmail 为空也能提交', async () => {
+    invokeMock.mockResolvedValue({ data: { ok: true, id: 6 }, error: null });
+    const result = await submitApplicationChecked({
+      ...base,
+      qqEmail: '',
+      isProxy: true,
+      recommenderEmail: '777777@qq.com',
+      recommenderName: '小红',
+    });
+    expect(result.ok).toBe(true);
+    const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
+    expect(body.qqEmail).toBe('');
+    expect(body.code).toBeUndefined();
   });
 
   it('服务端回的 snake_case token 转成驼峰', async () => {

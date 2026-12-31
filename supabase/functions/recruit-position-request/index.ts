@@ -1,16 +1,13 @@
-import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-// 招聘：申请新增岗位（薄入口）。游客不用登录，但必须先过邮箱验证：
-// 先在 recruit_apply_challenges 里原子消费 purpose='position_request' 的
-// 6 位验证码（SHA-256 哈希、常数时间比对、10 分钟过期、最多试 5 次，
-// 与 recruit-verify 同一套做法），验码通过后才调 submit_recruit_position_request
-// RPC 写申请行。错码 / 过期 / 已消费直接返回失败，不调 RPC、不写申请行。
-// 该 RPC 自 20261231030000 迁移起只授 service_role，直调会被权限拦住，
-// 唯一入口就是本函数。前端只做输入与倒计时展示，不参与判断。
-// 免码 token：已验证过的邮箱 30 天内不用再收码——前端传 verify_token
-// 替代 code，服务端验 token 哈希 + 邮箱匹配 + 未过期，全部通过才放行；
-// token 无效/过期返回 400，让前端回落到收码流程。验码（code）成功时
-// 签发一个新 token 随成功结果返回，前端存到本设备。
+// 招聘：申请新增岗位（薄入口）。游客不用登录，但必须先过 QQ 头像检查：
+// 拉 https://q1.qlogo.cn/g?b=qq&nk={QQ号}&s=100 的头像算哈希，和腾讯默认头像比；
+// 一样就是没换过头像，大概率是假号，直接拒绝，不调 RPC、不写申请行。
+// 校验只在服务端做，前端不参与判断，防止绕过。
+// 邮箱验证码已取消（2026-12-31）：不再收码、不用免码 token，与应聘提交
+// （recruit-apply，2026-12-31 改头像确认）同一口径。前端是
+// “查看头像 → 这是你吗？”确认；服务端以 QQ 头像检查为关口。
+// 腾讯那边拉不到头像时放行（与 recruit-apply 同款）。
 // 注意：本函数是公开入口，部署时 verify_jwt 必须为 false（申请人没有登录态）。
 
 const corsHeaders = {
@@ -21,14 +18,15 @@ const corsHeaders = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const QQ_NUMBER_RE = /^\d{5,12}$/;
-const CODE_RE = /^\d{6}$/;
-const MAX_ATTEMPTS = 5;
-const PURPOSE = 'position_request';
-const VERIFY_FAILED = '验证码错误或已过期。';
-const VERIFY_TOKEN_INVALID = 'verify_token_invalid';
-// 免码 token：验码成功后签发，有效期 30 天、邮箱级。
-const VERIFIED_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const VERIFIED_TOKEN_HEX_RE = /^[0-9a-f]{64}$/;
+
+// 腾讯默认头像（未设置头像的 QQ 返回的同一张图），SHA-256，2026-11-28 实测。
+// 对应 md5 4700116072a9eba9330a81fbbe49b7d5，PNG 100x100，5894 字节。
+// Deno 的 Web Crypto 不支持 MD5，所以用 SHA-256 比对。
+// 与 recruit-apply 同一个常量，改一处时两处一起改。
+const DEFAULT_AVATAR_SHA256 =
+  '2d2cf213888d3bd322be7e5a819e248eebab9c48d482b9dcf1ea1d5db85ac4a3';
+const AVATAR_TIMEOUT_MS = 8000;
+const AVATAR_URL = (qq: string) => `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`;
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,113 +35,27 @@ function response(body: unknown, status = 200) {
   });
 }
 
-async function hashCode(email: string, code: string, pepper: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`${pepper}:${PURPOSE}:${email}:${code}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+async function sha256Hex(buf: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return mismatch === 0;
-}
-
-// 免码 token（与 recruit-verify 同一套做法）：服务端随机 32 字节 hex，
-// 只存 SHA-256 哈希，不存明文；验 token 时只比哈希 + 邮箱匹配 + 未过期。
-function createVerifiedToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-async function hashVerifiedToken(email: string, token: string, pepper: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`${pepper}:verified:${email}:${token}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-async function issueVerifiedToken(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  email: string,
-  pepper: string,
-): Promise<{ token: string; expiresAt: string }> {
-  const token = createVerifiedToken();
-  const tokenHash = await hashVerifiedToken(email, token, pepper);
-  const nowIso = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS).toISOString();
-  await admin.from('recruit_verified_emails').upsert(
-    { qq_email: email, token_hash: tokenHash, verified_at: nowIso, expires_at: expiresAt },
-    { onConflict: 'qq_email' },
-  );
-  return { token, expiresAt };
-}
-
-async function isVerifiedTokenValid(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  email: string,
-  token: string,
-  pepper: string,
-): Promise<boolean> {
-  if (!VERIFIED_TOKEN_HEX_RE.test(token)) return false;
-  const { data: row } = await admin
-    .from('recruit_verified_emails')
-    .select('token_hash, expires_at')
-    .eq('qq_email', email)
-    .maybeSingle();
-  if (!row || Date.parse(row.expires_at) <= Date.now()) return false;
-  const suppliedHash = await hashVerifiedToken(email, token, pepper);
-  return constantTimeEqual(row.token_hash, suppliedHash);
-}
-
-/**
- * 原子消费验证码：过期 / 超试 / 错码 / 已消费都返回 false。
- * 与 recruit-verify 的 verify_code 同一套 CAS 做法（先按 code_hash + attempt_count
- * 占位递增尝试次数，比对通过后再按 code_hash + 递增后的次数删行），同一码只能用一次。
- */
-async function consumeCode(
-  admin: SupabaseClient<any, 'public', 'public', any, any>,
-  qqEmail: string,
-  code: string,
-  serviceKey: string,
-): Promise<boolean> {
-  const { data: challenge } = await admin
-    .from('recruit_apply_challenges')
-    .select('code_hash, expires_at, attempt_count')
-    .eq('qq_email', qqEmail)
-    .eq('purpose', PURPOSE)
-    .maybeSingle();
-  if (
-    !challenge ||
-    Date.parse(challenge.expires_at) <= Date.now() ||
-    challenge.attempt_count >= MAX_ATTEMPTS
-  ) {
-    return false;
+/** 查 QQ 有没有换过头像：yes 有头像 / no 还是默认头像 / unknown 腾讯那边拉不到。 */
+async function checkAvatar(qq: string): Promise<'yes' | 'no' | 'unknown'> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AVATAR_TIMEOUT_MS);
+  try {
+    const res = await fetch(AVATAR_URL(qq), { signal: controller.signal });
+    if (!res.ok) return 'unknown';
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0) return 'unknown';
+    const hash = await sha256Hex(buf);
+    return hash === DEFAULT_AVATAR_SHA256 ? 'no' : 'yes';
+  } catch {
+    return 'unknown';
+  } finally {
+    clearTimeout(timer);
   }
-  const nextAttempt = challenge.attempt_count + 1;
-  const { data: bumped } = await admin
-    .from('recruit_apply_challenges')
-    .update({ attempt_count: nextAttempt })
-    .eq('qq_email', qqEmail)
-    .eq('purpose', PURPOSE)
-    .eq('code_hash', challenge.code_hash)
-    .eq('attempt_count', challenge.attempt_count)
-    .select('qq_email')
-    .maybeSingle();
-  if (!bumped) return false;
-  const suppliedHash = await hashCode(qqEmail, code, serviceKey);
-  if (!constantTimeEqual(challenge.code_hash, suppliedHash)) return false;
-  const { data: consumed } = await admin
-    .from('recruit_apply_challenges')
-    .delete()
-    .eq('qq_email', qqEmail)
-    .eq('purpose', PURPOSE)
-    .eq('code_hash', challenge.code_hash)
-    .eq('attempt_count', nextAttempt)
-    .select('qq_email')
-    .maybeSingle();
-  return Boolean(consumed);
 }
 
 Deno.serve(async (req: Request) => {
@@ -165,8 +77,6 @@ Deno.serve(async (req: Request) => {
     typeof payload.salaryMax === 'number' && Number.isInteger(payload.salaryMax) ? payload.salaryMax : null;
   const description = typeof payload.description === 'string' ? payload.description.trim() : '';
   const qqEmail = typeof payload.qqEmail === 'string' ? payload.qqEmail.trim().toLowerCase() : '';
-  const code = typeof payload.code === 'string' ? payload.code.trim() : '';
-  const verifyToken = typeof payload.verify_token === 'string' ? payload.verify_token.trim() : '';
 
   if (!title || title.length > 30) {
     return response({ ok: false, reason: 'bad title' }, 400);
@@ -192,9 +102,16 @@ Deno.serve(async (req: Request) => {
   if (description.length > 2000) {
     return response({ ok: false, reason: 'bad text' }, 400);
   }
-  // 验码二选一：6 位验证码，或已验证邮箱的免码 token；两个都没有直接拒绝。
-  if (!verifyToken && !CODE_RE.test(code)) {
-    return response({ ok: false, reason: VERIFY_FAILED }, 400);
+
+  // QQ 头像检查：没换过头像直接拒绝，不调 RPC、不写申请行；
+  // 腾讯那边拉不到时放行（与 recruit-apply 同款）。
+  const avatar = await checkAvatar(qqEmail.split('@')[0]);
+  if (avatar === 'no') {
+    return response({
+      ok: false,
+      avatarCheck: 'missing',
+      reason: '该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱，请更换已设置头像的 QQ 邮箱后重新申请。',
+    });
   }
 
   const url = Deno.env.get('SUPABASE_URL');
@@ -203,19 +120,6 @@ Deno.serve(async (req: Request) => {
     return response({ ok: false, reason: '服务暂时不可用，请稍后重试。' }, 500);
   }
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-
-  // 先验证邮箱：免码 token（验哈希 + 邮箱匹配 + 未过期）或 6 位验证码
-  // （原子消费）。token 无效/过期返回 400，让前端回落到收码流程；
-  // 错码 / 过期 / 已消费直接返回失败，不调 RPC、不写申请行。
-  let issuedToken: { token: string; expiresAt: string } | null = null;
-  if (verifyToken) {
-    const tokenOk = await isVerifiedTokenValid(admin, qqEmail, verifyToken, serviceKey);
-    if (!tokenOk) return response({ ok: false, reason: VERIFY_TOKEN_INVALID }, 400);
-  } else {
-    const verified = await consumeCode(admin, qqEmail, code, serviceKey);
-    if (!verified) return response({ ok: false, reason: VERIFY_FAILED }, 200);
-    issuedToken = await issueVerifiedToken(admin, qqEmail, serviceKey);
-  }
 
   const { data: requestId, error: rpcError } = await admin.rpc('submit_recruit_position_request', {
     p_title: title,
@@ -231,6 +135,6 @@ Deno.serve(async (req: Request) => {
   return response({
     ok: true,
     id: requestId,
-    ...(issuedToken ? { verify_token: issuedToken.token, verify_expires_at: issuedToken.expiresAt } : {}),
+    avatarCheck: avatar,
   });
 });

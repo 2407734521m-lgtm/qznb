@@ -37,14 +37,6 @@ describe('requestRecruitVerifyCode', () => {
     });
   });
 
-  it('新增岗位申请用 position_request 用途', async () => {
-    invokeMock.mockResolvedValue({ data: { ok: true }, error: null });
-    await requestRecruitVerifyCode('123456@qq.com', 'position_request');
-    expect(invokeMock).toHaveBeenCalledWith('recruit-verify', {
-      body: { action: 'request_code', qqEmail: '123456@qq.com', purpose: 'position_request' },
-    });
-  });
-
   it('服务端没回 ok 就抛错', async () => {
     invokeMock.mockResolvedValue({ data: { ok: false }, error: null });
     await expect(requestRecruitVerifyCode('123456@qq.com', 'apply')).rejects.toThrow('验证码暂时无法发送');
@@ -59,10 +51,9 @@ describe('submitPositionRequest', () => {
     salaryMax: 9000,
     description: '拍照片',
     qqEmail: '123456@qq.com',
-    code: '123456',
   };
 
-  it('走 recruit-position-request 薄函数，带上 6 位验证码，不再直调 RPC', async () => {
+  it('走 recruit-position-request 薄函数，不传任何验证字段，不再直调 RPC', async () => {
     invokeMock.mockResolvedValue({ data: { ok: true, id: 7 }, error: null });
     await expect(submitPositionRequest(input)).resolves.toEqual({ id: 7 });
     expect(invokeMock).toHaveBeenCalledWith('recruit-position-request', {
@@ -73,14 +64,16 @@ describe('submitPositionRequest', () => {
         salaryMax: 9000,
         description: '拍照片',
         qqEmail: '123456@qq.com',
-        code: '123456',
       },
     });
+    const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
+    expect(body.code).toBeUndefined();
+    expect(body.verify_token).toBeUndefined();
   });
 
-  it('服务端验码失败时把原因原样抛出来', async () => {
-    invokeMock.mockResolvedValue({ data: { ok: false, reason: '验证码错误或已过期。' }, error: null });
-    await expect(submitPositionRequest(input)).rejects.toThrow('验证码错误或已过期。');
+  it('服务端拒绝时把原因原样抛出来', async () => {
+    invokeMock.mockResolvedValue({ data: { ok: false, reason: '该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱，请更换已设置头像的 QQ 邮箱后重新申请。' }, error: null });
+    await expect(submitPositionRequest(input)).rejects.toThrow('该 QQ 邮箱未设置头像');
   });
 });
 
@@ -89,8 +82,8 @@ describe('验证码报错文案', () => {
     expect(describeApplyResultError('验证码错误或已过期。')).toBe('验证码错误或已过期，请重新获取验证码。');
   });
 
-  it('新增岗位：验证码错了提示重获验证码', () => {
-    expect(describePositionRequestError('验证码错误或已过期。')).toBe('验证码错误或已过期，请重新获取验证码。');
+  it('新增岗位：没头像提示换已设置头像的 QQ 邮箱', () => {
+    expect(describePositionRequestError('该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱，请更换已设置头像的 QQ 邮箱后重新申请。')).toBe('该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱，请更换已设置头像的 QQ 邮箱后重新申请。');
   });
 
   it('其他原因不受影响', () => {
@@ -100,7 +93,6 @@ describe('验证码报错文案', () => {
 
   it('免码 token 无效提示重新获取验证码', () => {
     expect(describeApplyResultError('verify_token_invalid')).toBe('验证已过期，请重新获取验证码。');
-    expect(describePositionRequestError('verify_token_invalid')).toBe('验证已过期，请重新获取验证码。');
   });
 
   it('代填限制文案', () => {
@@ -204,7 +196,7 @@ describe('submitApplicationChecked（头像确认，不再验码）', () => {
   });
 });
 
-describe('submitPositionRequest（免码 token）', () => {
+describe('submitPositionRequest（头像确认，不再验码）', () => {
   const input = {
     title: '摄影助理',
     department: '综合',
@@ -212,20 +204,14 @@ describe('submitPositionRequest（免码 token）', () => {
     salaryMax: 9000,
     description: '拍照片',
     qqEmail: '123456@qq.com',
-    code: '123456',
   };
 
-  it('有 verifyToken 时不传 code，返回 id 与签发的 token', async () => {
-    invokeMock.mockResolvedValue({
-      data: { ok: true, id: 9, verify_token: 'tok', verify_expires_at: '2030-01-01T00:00:00Z' },
-      error: null,
-    });
-    await expect(
-      submitPositionRequest({ ...input, code: undefined, verifyToken: 'tok' }),
-    ).resolves.toEqual({ id: 9, verifyToken: 'tok', verifyExpiresAt: '2030-01-01T00:00:00Z' });
+  it('不传 code / verifyToken，只返回 id', async () => {
+    invokeMock.mockResolvedValue({ data: { ok: true, id: 9 }, error: null });
+    await expect(submitPositionRequest(input)).resolves.toEqual({ id: 9 });
     const body = invokeMock.mock.calls[0][1].body as Record<string, unknown>;
-    expect(body.verify_token).toBe('tok');
     expect(body.code).toBeUndefined();
+    expect(body.verify_token).toBeUndefined();
   });
 });
 

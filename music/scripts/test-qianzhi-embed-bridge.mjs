@@ -37,12 +37,16 @@ assert.ok(parent.includes('Date.now() - lastSeen > 6500'));
 
 // No island identifiers may survive on the main site: no pill, no expanded
 // card, no island store, no spectrum feed for its equalizer bars.
+// NOTE: MusicFullscreenPlayer is deliberately NOT in this list any more:
+// the fullscreen player itself is not the island — it only lost its entry
+// when the island was removed, and the user decided on 2026-12-31 to give
+// it a new entry (the mini player bar above the Dock, PR #1256). The
+// island identifiers below must still stay gone.
 for (const gone of [
   'useIslandActions',
   'MusicIslandView',
   'createMusicIslandActivity',
   'QianzhiMusicIslandActivity',
-  'MusicFullscreenPlayer',
   'shouldShowMainIsland',
   'islandApi',
   'SPECTRUM',

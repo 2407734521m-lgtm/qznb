@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MUSIC_PAUSE_HIDE_DELAY_MS, MUSIC_QUEUE_END_GRACE_MS, isEndedTrackPush, isMusicTrackFinished, isSameMusicTrack, musicTrackIdentity } from './MusicBridge';
+import { MUSIC_PAUSE_HIDE_DELAY_MS, MUSIC_QUEUE_END_GRACE_MS, isEndedTrackPush, isMusicTrackFinished, isSameMusicTrack, musicTrackIdentity, shouldShowMiniPlayer } from './MusicBridge';
 
 const track = (overrides = {}) => ({
   title: 'Hello',
@@ -84,6 +84,18 @@ describe('isMusicTrackFinished', () => {
   it('needs a previous track and a known length', () => {
     expect(isMusicTrackFinished(null, track({ isPlaying: false, currentTime: 200 }))).toBe(false);
     expect(isMusicTrackFinished(track({ duration: 0 }), track({ duration: 0, isPlaying: false, currentTime: 0 }))).toBe(false);
+  });
+});
+
+describe('shouldShowMiniPlayer', () => {
+  it('shows above the Dock outside the music page while a track is live', () => {
+    expect(shouldShowMiniPlayer(track(), false, false)).toBe(true);
+  });
+
+  it('hides with no track, on the music page, or while the fullscreen player is open', () => {
+    expect(shouldShowMiniPlayer(null, false, false)).toBe(false);
+    expect(shouldShowMiniPlayer(track(), true, false)).toBe(false);
+    expect(shouldShowMiniPlayer(track(), false, true)).toBe(false);
   });
 });
 

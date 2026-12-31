@@ -640,23 +640,18 @@ export interface SubmitPositionRequestInput {
   salaryMax: number | null;
   description: string;
   qqEmail: string;
-  /** 邮箱验证码（6 位）：先在 recruit-verify 里发码，提交时由服务端原子消费。 */
-  code?: string;
-  /** 免码 token（功能 A）：已验证过的邮箱 30 天内可替代 code，二选一。 */
-  verifyToken?: string;
 }
 
 export interface SubmitPositionRequestResult {
   id: number;
-  /** 本次验码成功后签发的免码 token（30 天有效），前端存到本设备。 */
-  verifyToken?: string;
-  verifyExpiresAt?: string;
 }
 
 /**
- * 游客申请新增岗位：走 recruit-position-request 薄函数，先验邮箱验证码
- * 再调 submit_recruit_position_request RPC。同名岗位已在招、或同名申请还在
- * 待审，服务端直接拒绝。直调 RPC 已收回 anon 授权，绕过验证码调不进来。
+ * 游客申请新增岗位：走 recruit-position-request 薄函数，先做 QQ 头像检查
+ * （没头像直接拒绝）再调 submit_recruit_position_request RPC。同名岗位已在招、
+ * 或同名申请还在待审，服务端直接拒绝。直调 RPC 已收回 anon 授权，绕过薄函数调不进来。
+ * 邮箱验证码已取消（2026-12-31）：不再收码、不用免码 token，前端是
+ * “查看头像 → 这是你吗？”确认，服务端以 QQ 头像检查为关口。
  */
 export async function submitPositionRequest(input: SubmitPositionRequestInput): Promise<SubmitPositionRequestResult> {
   const { data, error } = await supabase.functions.invoke('recruit-position-request', {
@@ -667,25 +662,17 @@ export async function submitPositionRequest(input: SubmitPositionRequestInput): 
       salaryMax: input.salaryMax,
       description: input.description,
       qqEmail: input.qqEmail,
-      ...(input.verifyToken ? { verify_token: input.verifyToken } : { code: input.code ?? '' }),
     },
   });
   if (error) throw new Error(error.message);
   if (!data || data.ok !== true) {
     throw new Error(typeof data?.reason === 'string' && data.reason ? data.reason : '提交失败，请稍后重试。');
   }
-  return {
-    id: data.id as number,
-    ...(typeof data.verify_token === 'string' ? { verifyToken: data.verify_token as string } : {}),
-    ...(typeof data.verify_expires_at === 'string'
-      ? { verifyExpiresAt: data.verify_expires_at as string }
-      : {}),
-  };
+  return { id: data.id as number };
 }
 
 export function describePositionRequestError(message: string): string {
-  if (message.includes('verify_token_invalid')) return '验证已过期，请重新获取验证码。';
-  if (message.includes('验证码错误或已过期')) return '验证码错误或已过期，请重新获取验证码。';
+  if (message.includes('未设置头像')) return '该 QQ 邮箱未设置头像，无法验证为真实 QQ 邮箱，请更换已设置头像的 QQ 邮箱后重新申请。';
   if (message.includes('position exists')) return '这个岗位已经在招聘了，不用再申请。';
   if (message.includes('already requested')) return '这个岗位已经有人申请过了，正在审核中，请耐心等一下。';
   if (message.includes('bad email')) return 'QQ 邮箱格式不对，请检查一下。';

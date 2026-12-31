@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2027 跨年 · Class Memory</title>
+<meta name="description" content="Class Memory 2027 跨年：8 个 GitHub 跨年项目，烟花、倒计时、祝福，一页全开。">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #05060f; color: #eef2f7; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  a { color: inherit; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { text-align: center; padding: 12px 0 4px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: 4px; }
+  .sub { margin: 8px 0 0; color: #9aa7b8; font-size: 14px; letter-spacing: 2px; }
+  .count { text-align: center; margin: 24px auto 8px; }
+  .count .label { color: #9aa7b8; font-size: 13px; letter-spacing: 2px; }
+  .count .time { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 6px; letter-spacing: 2px; }
+  .count .time span { color: #ffd27a; }
+  .note { text-align: center; color: #9aa7b8; font-size: 13px; line-height: 1.7; margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } h1 { font-size: 28px; } .count .time { font-size: 32px; } }
+  .card { display: block; text-decoration: none; background: #0d1226; border: 1px solid #232a44; border-radius: 14px; padding: 16px; }
+  .card:hover { border-color: #ffd27a; }
+  .card .no { color: #ffd27a; font-size: 12px; letter-spacing: 2px; }
+  .card h2 { margin: 6px 0; font-size: 18px; }
+  .card p { margin: 0; color: #b9c2d0; font-size: 14px; line-height: 1.7; }
+  .card .meta { margin-top: 10px; font-size: 12px; color: #8b96a8; line-height: 1.7; }
+  .tag { display: inline-block; border: 1px solid #33405e; border-radius: 999px; padding: 1px 8px; margin-right: 6px; font-size: 12px; }
+  .tag.mit { color: #8fd6a0; border-color: #2c5a3a; }
+  .tag.none { color: #e8b4b4; border-color: #5a2c2c; }
+  .open { display: inline-block; margin-top: 12px; color: #ffd27a; font-size: 14px; }
+  footer { margin-top: 28px; color: #8b96a8; font-size: 12px; line-height: 1.9; border-top: 1px solid #1c2338; padding-top: 16px; }
+  footer a { color: #b9c2d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>2027 跨年</h1>
+    <p class="sub">Class Memory · 我们的班级</p>
+  </header>
+
+  <div class="count">
+    <div class="label">距离 2027 年 1 月 1 日 00:00（北京时间）还有</div>
+    <div class="time" id="countdown"><span>—</span></div>
+  </div>
+  <p class="note">下面 8 个效果都来自 GitHub，点开即用，一次只开一个，手机上更流畅。<br>零点一到，各页自己的烟花秀就会开始。</p>
+
+  <div class="grid">
+    <a class="card" href="./01-liumingming/">
+      <div class="no">01</div>
+      <h2>跨年烟花 · 数字雨 · 粒子倒计时</h2>
+      <p>烟花、数字雨、粒子拼字轮播：2026 落幕，2027 登场。</p>
+      <div class="meta"><span class="tag mit">MIT</span>liumingming66 / 2027-new-year-effect</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./02-shijin/">
+      <div class="no">02</div>
+      <h2>3D 粒子烟花 + 粒子文字</h2>
+      <p>10 秒粒子倒计时后拼出祝福语，3D 粒子烟花。</p>
+      <div class="meta"><span class="tag none">无许可证文件</span>shijin-a / wish-newyear-2027</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./03-wuenzo/">
+      <div class="no">03</div>
+      <h2>跨年烟花 · 16 种烟花 · 随机祝福</h2>
+      <p>北京时间倒计时，轻点夜空点燃烟花，领一份 2027 新年祝福，可下载祝福图。</p>
+      <div class="meta"><span class="tag none">无许可证文件</span>wuenzo179-dev / nye-2027</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./04-mashukui/">
+      <div class="no">04</div>
+      <h2>一笔，越过零点</h2>
+      <p>北京时间倒计时，轻触夜空点亮烟花，可写专属祝福、生成祝福海报分享。</p>
+      <div class="meta"><span class="tag none">无许可证文件</span>mashukui / happy-new-year-2027</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./05-xy2027/">
+      <div class="no">05</div>
+      <h2>双子跨年夜</h2>
+      <p>倒计时、烟花、许愿灯、双人同步：两个人，两块屏幕，同一场跨年。</p>
+      <div class="meta"><span class="tag none">无许可证文件</span>xiaoniu666-hui / xy2027</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./06-fireworks-wish/">
+      <div class="no">06</div>
+      <h2>烟花写字 · 跨年倒计时</h2>
+      <p>输一个名字，烟花在天上把它写出来，15 种语言，纯前端、无服务器。</p>
+      <div class="meta"><span class="tag mit">MIT</span>Yvsleyen00941 / fireworks-wish</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./07-magicnum/">
+      <div class="no">07</div>
+      <h2>跨年倒计时 · 手势抓红包</h2>
+      <p>上传照片 → 粒子倒计时 → 手势抓取红包，烟花、流星雨、极光。手势功能需要允许使用摄像头。</p>
+      <div class="meta"><span class="tag none">无许可证文件</span>wangyiyong / NewYearMagicNum</div>
+      <span class="open">打开 →</span>
+    </a>
+    <a class="card" href="./08-morningstar/">
+      <div class="no">08</div>
+      <h2>3D 宇宙跨年 · WebGL</h2>
+      <p>Three.js 隧道、极光倒计时、3D 烟花庆典。手机上最耗性能，卡了就换一个看。</p>
+      <div class="meta"><span class="tag mit">MIT</span>Morningstar777-star / Happy-New-Year-2027</div>
+      <span class="open">打开 →</span>
+    </a>
+  </div>
+
+  <footer>
+    <p>来源与许可证：每个效果的代码都按原项目原样照搬，只改了存放路径，倒计时目标时间未改（03、04 按北京时间 2027-01-01 00:00，02 是 10 秒演示倒计时）。各目录下附原仓库的 LICENSE 文件（有的话）；标“无许可证文件”的 5 个，原仓库根目录确实没有 LICENSE 文件。</p>
+    <p>未带入的文件：08 的两段 mp3（约 12MB）与演示图未带入，所以 08 打开后无声；05 的一首 3.5MB 歌曲文件未带入（页面本身不引用它）；01、02 引用的音频文件原仓库里就没有，打开后同样无声；06 的媒体图原页面未引用，未带入。其余效果完整。</p>
+    <p>05 的双人同步走公共 MQTT 通道传输，仅供演示，请勿发送敏感信息（原页面自带提示）。07 的手势识别走 MediaPipe CDN，需要摄像头权限，不授权也能看倒计时与烟花。</p>
+    <p><a href="https://qianzhi.pw/">回 Class Memory 首页</a> · 本页是静态页，不经过站内登录与维护页拦截。</p>
+  </footer>
+</div>
+<script>
+(function () {
+  var target = Date.parse('2027-01-01T00:00:00+08:00');
+  var el = document.getElementById('countdown');
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function tick() {
+    var left = target - Date.now();
+    if (left <= 0) { el.innerHTML = '<span>2027，新年快乐</span>'; return; }
+    var s = Math.floor(left / 1000);
+    var d = Math.floor(s / 86400); s -= d * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60); s -= m * 60;
+    el.innerHTML = '<span>' + d + '</span> 天 <span>' + pad(h) + '</span> : <span>' + pad(m) + '</span> : <span>' + pad(s) + '</span>';
+  }
+  tick();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

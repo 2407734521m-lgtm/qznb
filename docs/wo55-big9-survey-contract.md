@@ -174,3 +174,18 @@
 
 - 回滚：drop 本批 7 个 RPC + 3 个内部函数 + `survey_responses` 表 + `surveys` 表；不影响任何现有数据。
 - 未验项：前端页面与真实会话验证待下一任；Edge Function 定时 tick 已实测（见汇报），cron 按第 5 批同款每小时跑。
+
+## 附录 A：定向受众（工单 #72，2027-01-01，迁移 20270101160000）
+
+- `surveys.target_user_ids uuid[]`：null = 全体成员（老行为不变）；非空 = 只发给名单里的成员。名单 id 只存库里，不经任何成员 RPC 对外返回；`list_surveys` / `get_survey` 只返 `target_count`（0 = 全体），`admin_list_surveys` 才返 `target_user_ids`。
+- `create_survey` 新增 `p_target_user_ids uuid[] default null`（末位参数，老调用不用改）；`update_survey` 新增 `p_target_user_ids uuid[] default null` 与 `p_clear_target_user_ids boolean default false`（改回全体成员）。
+- 名单校验：空数组不合法（全体用 null）；最多 100 人；每个 id 须在 `public.profiles` 里存在，否则 `22023 target member not found`。
+- 改名单的安全规则：已有提交后只许加人、不许减人——被减掉的人若已提交报 `22023 target with responses cannot be removed`；旧名单为 null 时已有提交后不许再改名单（报 `22023 targets cannot be changed after responses`）；无提交时随便改；`p_clear_target_user_ids=true` 改回全体是加宽，任何时候都允许。
+- 可见性：名单外成员视同问卷不存在——`list_surveys` 不出、`get_survey` / `submit_survey_response` 报 `22023 survey not found`、`survey_results` 报 `42501 results not published`；管理员与创建人始终可见。已截止的定向问卷只向名单内成员公示结果。
+- 前端：列表与详情页在 `target_count > 0` 时显示“定向 · N 人”/“只发给 N 位成员”；定向不改变匿名口径与“每人限答一次”。
+
+## 附录 B：填答换 SurveyJS（工单 #72，2027-01-01）
+
+- 填答页改用 SurveyJS Form Library（surveyjs/survey-library，MIT，`survey-react-ui@3.6.0`）；问卷列表、结果公示仍是本站自写。来源与许可证见 `THIRD_PARTY_NOTICES.md`。
+- 本站问题 JSON → SurveyJS 模型 JSON：`src/lib/surveys.ts` 的 `toSurveyJsJson`（single→radiogroup、multiple→checkbox、text→comment、rating→rating、ranking→ranking；一题一页、跳转走 triggers、提交前预览已答的题）；答案转回：`surveyJsDataToAnswers`。
+- 跳转语义与旧向导同款：按 `jumps` 顺序命中第一条；多选/排序用 `contains`；`target='end'` 用 `complete` 触发器。提交时 `onCompleting` 里先补齐跳转跳过的题（后端要求全部题目必填，缺题时拦住提交并跳到第一道缺题），再调 `submit_survey_response`。

@@ -129,12 +129,6 @@
   color: #737b86;
 }
 
-.survey-badge--warn {
-  border-color: #e8d5ae;
-  background: #fdf6e3;
-  color: #a96f19;
-}
-
 .survey-empty {
   display: flex;
   flex-direction: column;
@@ -183,170 +177,6 @@
   outline-offset: 2px;
 }
 
-.survey-progress {
-  font-size: 12.5px;
-  color: #737b86;
-  margin: 0 0 8px;
-}
-
-.survey-q-prompt {
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.4;
-  margin: 0 0 4px;
-}
-
-.survey-q-type {
-  font-size: 12.5px;
-  color: #737b86;
-  margin: 0 0 16px;
-}
-
-.survey-hint {
-  font-size: 13px;
-  line-height: 1.6;
-  color: #555d68;
-  margin: 0 0 12px;
-}
-
-.survey-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.survey-opt {
-  min-height: 44px;
-  padding: 10px 16px;
-  border: 1px solid #d5dae0;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #20242a;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.survey-opt:hover {
-  background: #f6f7f8;
-}
-
-.survey-opt.is-selected {
-  border-color: #252a31;
-  background: #252a31;
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.survey-opt:focus-visible {
-  outline: 2px solid #4776b8;
-  outline-offset: 2px;
-}
-
-.survey-opt--num {
-  min-width: 64px;
-}
-
-/* 275 PeekRating 偷看评分：星行容器。上游 CSS 在触屏上给每颗星 44px 最小宽，
-   10 星（max 上限）会撑出 390px 屏；星多时才放宽，5 星默认尺寸不受影响。
-   行内点按用行宽换算星序（上游 indexAt），星体缩小仍能准确命中；键盘与
-   radiogroup 语义不受影响。 */
-.survey-rating {
-  display: flex;
-}
-
-@media (pointer: coarse) {
-  .survey-rating--wide .peek-rating__star {
-    min-width: 0;
-  }
-}
-
-.survey-text {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 96px;
-  padding: 12px;
-  border: 1px solid #d5dae0;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #20242a;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.6;
-  resize: vertical;
-}
-
-.survey-text:focus-visible {
-  outline: 2px solid #4776b8;
-  outline-offset: 2px;
-}
-
-.survey-count {
-  margin-top: 6px;
-  text-align: right;
-  font-size: 12px;
-  color: #737b86;
-}
-
-.survey-rank {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.survey-rank-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid #e7eaee;
-  border-radius: 8px;
-  background: #f6f7f8;
-}
-
-.survey-rank-num {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: #252a31;
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.survey-rank-label {
-  flex: 1;
-  font-size: 14px;
-}
-
-.survey-rank-btns {
-  display: flex;
-  gap: 4px;
-}
-
-.survey-rank-btns button {
-  width: 36px;
-  height: 36px;
-  border: 1px solid #d5dae0;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #20242a;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.survey-rank-btns button:disabled {
-  color: #b9c0c9;
-  cursor: default;
-}
-
 .survey-row {
   display: flex;
   justify-content: space-between;
@@ -391,19 +221,10 @@
   background: #3a414a;
 }
 
-.survey-btn--done {
-  border-color: #bcd8c6;
-  background: #eef7f0;
-  color: #23845b;
-}
-
-.survey-link {
-  border: none;
-  background: none;
-  padding: 4px 0;
-  color: #4776b8;
-  font-size: 13px;
-  cursor: pointer;
+/* 工单 #72：填答区改由 SurveyJS（surveyjs/survey-library，MIT）渲染，
+   本站只留容器定位；SurveyJS 自带主题样式，不在这里重写它的外观。 */
+.survey-fill {
+  margin-top: 4px;
 }
 
 .survey-error {
@@ -411,47 +232,6 @@
   color: #c44747;
   font-size: 13.5px;
   line-height: 1.5;
-}
-
-.survey-review-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.survey-review-item {
-  padding-top: 16px;
-  border-top: 1px solid #e7eaee;
-}
-
-.survey-review-item:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.survey-review-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.survey-review-head strong {
-  font-size: 14.5px;
-  line-height: 1.5;
-}
-
-.survey-review-answer {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #555d68;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .survey-results-total {
@@ -541,7 +321,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .survey-item,
-  .survey-opt,
   .survey-btn {
     transition: none;
   }

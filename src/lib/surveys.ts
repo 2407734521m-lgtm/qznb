@@ -2,6 +2,9 @@
 // 唯一依据是后端契约 docs/wo55-big9-survey-contract.md：RPC 名、参数名、
 // 返回值形状与错误码一律照契约写，不自拟。本文件只放纯逻辑（类型、跳转
 // 引擎、校验、错误文案），不碰网络，方便单测。
+// 唯一例外是 blockSubmitOnMissing 的入参类型：只 import type，不碰运行时。
+
+import type { Model } from 'survey-core';
 
 export type SurveyKind = 'survey' | 'vote';
 export type SurveyStatus = 'draft' | 'open' | 'closed';
@@ -257,6 +260,22 @@ export function firstMissingQuestion(
   return null;
 }
 
+/** 提交拦截（SurveyDetail 的 onCompleting 里用）：有缺题时返回第一道缺题。
+ * questionPerPage 下非当前题不可见，直接 validate 不会把错误显示在缺题上，
+ * 点提交看起来毫无反应——必须先 focusQuestion 跳过去再校验，错误才会
+ * 标在缺题上、页面才会跳过去。没有缺题返回 null，调用方继续提交。 */
+export function blockSubmitOnMissing(
+  model: Model,
+  questions: SurveyQuestion[],
+  answers: SurveyAnswers,
+): SurveyQuestion | null {
+  const missing = firstMissingQuestion(questions, answers);
+  if (!missing) return null;
+  model.focusQuestion(missing.id);
+  model.validate(true, true);
+  return missing;
+}
+
 /** 提交失败 22023 文案 → 中文提示（契约校验顺序与文案）。 */
 export function friendlySubmitError(message: string): string {
   if (message.includes('already submitted')) return '你已提交过';
@@ -280,9 +299,10 @@ export function friendlySubmitError(message: string): string {
 // SurveyJS 换装（工单 #72）：本站问题 JSON → SurveyJS Form Library
 //（surveyjs/survey-library，MIT）模型 JSON，再把填完的数据转回本站答案格式。
 // 题型对照：single→radiogroup、multiple→checkbox、text→comment、
-// rating→rating、ranking→ranking；jumps→triggers（skipTo / complete）。
-// 跳转语义与 findJumpTarget 同款：按 jumps 顺序命中第一条；多选/排序用
-// contains（答案数组里含该选项即命中）；target 'end' 用 complete 触发器。
+// rating→rating、ranking→ranking；jumps→triggers（skip / complete）。
+// 注意：SurveyJS 里跳题触发器的类型名是 'skip'（Serializer 注册名
+// skiptrigger），写成 'skipTo' 会被静默丢掉、下一页永远顺序走题——
+// 工单 #72 上线后实查翻车根因，回归单测直接跑真实 Model 防再犯。
 // ---------------------------------------------------------------------------
 
 export interface SurveyJsElement {
@@ -297,7 +317,7 @@ export interface SurveyJsElement {
 }
 
 export interface SurveyJsTrigger {
-  type: 'skipTo' | 'complete';
+  type: 'skip' | 'complete';
   expression: string;
   gotoName?: string;
 }
@@ -305,6 +325,7 @@ export interface SurveyJsTrigger {
 export interface SurveyJsJson {
   questionsOnPageMode: string;
   showPreviewBeforeComplete: string;
+  showProgressBar: string;
   elements: SurveyJsElement[];
   triggers: SurveyJsTrigger[];
 }
@@ -349,13 +370,14 @@ export function toSurveyJsJson(questions: SurveyQuestion[]): SurveyJsJson {
       if (jump.target === 'end') {
         triggers.push({ type: 'complete', expression });
       } else {
-        triggers.push({ type: 'skipTo', expression, gotoName: jump.target });
+        triggers.push({ type: 'skip', expression, gotoName: jump.target });
       }
     }
   }
   return {
     questionsOnPageMode: 'questionPerPage',
     showPreviewBeforeComplete: 'showAnsweredQuestions',
+    showProgressBar: 'top',
     elements,
     triggers,
   };

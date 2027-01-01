@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Model } from 'survey-core';
 import {
+  blockSubmitOnMissing,
   findJumpTarget,
   firstMissingQuestion,
   friendlySubmitError,
@@ -133,10 +135,11 @@ describe('survey error copy', () => {
 });
 
 describe('SurveyJS 换装（工单 #72）', () => {
-  it('五种题型一一对照，全部必填，一题一页，提交前预览已答的题', () => {
+  it('五种题型一一对照，全部必填，一题一页，提交前预览已答的题，顶部进度条', () => {
     const json = toSurveyJsJson(questions);
     expect(json.questionsOnPageMode).toBe('questionPerPage');
     expect(json.showPreviewBeforeComplete).toBe('showAnsweredQuestions');
+    expect(json.showProgressBar).toBe('top');
     expect(json.elements.map((e) => [e.name, e.type])).toEqual([
       ['q1', 'radiogroup'],
       ['q2', 'checkbox'],
@@ -153,7 +156,7 @@ describe('SurveyJS 换装（工单 #72）', () => {
 
   it('jumps 转成 triggers：命中跳题，end 用 complete', () => {
     const json = toSurveyJsJson(questions);
-    expect(json.triggers).toEqual([{ type: 'skipTo', expression: "{q1} = '红'", gotoName: 'q3' }]);
+    expect(json.triggers).toEqual([{ type: 'skip', expression: "{q1} = '红'", gotoName: 'q3' }]);
     const endJson = toSurveyJsJson([
       {
         id: 'q1',
@@ -179,7 +182,7 @@ describe('SurveyJS 换装（工单 #72）', () => {
       },
     ]);
     expect(json.triggers).toEqual([
-      { type: 'skipTo', expression: "{q2} contains '香蕉'", gotoName: 'q9' },
+      { type: 'skip', expression: "{q2} contains '香蕉'", gotoName: 'q9' },
     ]);
   });
 
@@ -240,5 +243,75 @@ describe('survey prompt on open (工单 #70)', () => {
   it('dismiss key 按问卷 id 分', () => {
     expect(surveyPromptDismissKey(1)).toBe('qz_survey_prompt_dismissed_1');
     expect(surveyPromptDismissKey(2)).not.toBe(surveyPromptDismissKey(1));
+  });
+});
+
+describe('SurveyJS 换装：真实 Model 回归（工单 #72 修补）', () => {
+  // 只断言 JSON 形状抓不住触发器类型名写错：'skipTo' 不是 SurveyJS 的
+  // 触发器类型，Serializer 会静默丢掉，下一页永远顺序走题——这就是
+  // #72 上线后实查“喜欢不跳第 5 题”的根因。以下直接跑真实 Model。
+  const jumpQuestions: SurveyQuestion[] = [
+    { id: 'q1', type: 'single', prompt: '喜欢吗', options: ['红', '蓝'], jumps: [{ answer: '红', target: 'q3' }] },
+    { id: 'q2', type: 'single', prompt: '第二题', options: ['甲', '乙'] },
+    { id: 'q3', type: 'single', prompt: '第三题', options: ['甲', '乙'] },
+  ];
+
+  function currentName(model: Model): string | undefined {
+    return (model as unknown as { currentSingleElement?: { name?: string } }).currentSingleElement?.name;
+  }
+
+  it('生成的 triggers 全是 SurveyJS 认的类型，skip 跳题真生效', () => {
+    const model = new Model(toSurveyJsJson(jumpQuestions));
+    expect(model.triggers.map((t) => t.getType())).toEqual(['skiptrigger']);
+    expect(currentName(model)).toBe('q1');
+    model.setValue('q1', '红');
+    model.nextPage();
+    expect(currentName(model)).toBe('q3');
+  });
+
+  it('不命中跳转时顺序走题', () => {
+    const model = new Model(toSurveyJsJson(jumpQuestions));
+    model.setValue('q1', '蓝');
+    model.nextPage();
+    expect(currentName(model)).toBe('q2');
+  });
+
+  it('complete 触发器 + 缺题拦截：跳到第一道缺题并标出必填错误', () => {
+    const endQuestions: SurveyQuestion[] = [
+      { id: 'q1', type: 'single', prompt: '结束吗', options: ['是', '否'], jumps: [{ answer: '是', target: 'end' }] },
+      { id: 'q2', type: 'single', prompt: '第二题', options: ['甲', '乙'] },
+    ];
+    const model = new Model(toSurveyJsJson(endQuestions));
+    model.onCompleting.add((sender, options) => {
+      const answers = surveyJsDataToAnswers(sender.data, endQuestions);
+      if (blockSubmitOnMissing(sender, endQuestions, answers)) {
+        options.allowComplete = false;
+      }
+    });
+    model.setValue('q1', '是');
+    model.tryComplete();
+    expect(model.state).not.toBe('completed');
+    expect(currentName(model)).toBe('q2');
+    expect(model.getQuestionByName('q2')?.errors.length).toBeGreaterThan(0);
+  });
+
+  it('缺题补完后能正常完成', () => {
+    const endQuestions: SurveyQuestion[] = [
+      { id: 'q1', type: 'single', prompt: '结束吗', options: ['是', '否'], jumps: [{ answer: '是', target: 'end' }] },
+      { id: 'q2', type: 'single', prompt: '第二题', options: ['甲', '乙'] },
+    ];
+    const model = new Model(toSurveyJsJson(endQuestions));
+    model.onCompleting.add((sender, options) => {
+      const answers = surveyJsDataToAnswers(sender.data, endQuestions);
+      if (blockSubmitOnMissing(sender, endQuestions, answers)) {
+        options.allowComplete = false;
+      }
+    });
+    model.setValue('q1', '是');
+    model.tryComplete();
+    expect(model.state).not.toBe('completed');
+    model.setValue('q2', '甲');
+    model.tryComplete();
+    expect(model.state).toBe('completed');
   });
 });

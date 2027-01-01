@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import BackButton from '../components/BackButton';
 import { useDelayedLoading } from '../components/fx/Skeleton';
 import {
-  firstMissingQuestion,
+  blockSubmitOnMissing,
   formatSurveyTime,
   friendlySubmitError,
   isNotLoggedInError,
@@ -28,8 +28,9 @@ type Tab = 'fill' | 'results';
 // ---------------------------------------------------------------------------
 // 填答：SurveyJS Form Library（surveyjs/survey-library，MIT）渲染。
 // 本站问题 JSON 经 toSurveyJsJson 转模型 JSON（一题一页、跳转走 triggers、
-// 提交前预览已答的题）；完成时在 onCompleting 里先补齐跳转跳过的题
-// （后端要求全部题目必填），再调 submit_survey_response 提交。
+// 顶部进度条、提交前预览已答的题）；完成时在 onCompleting 里先拦住
+// 跳转跳过的缺题（后端要求全部题目必填，跳到第一道缺题标出错误），
+// 缺题补完再调 submit_survey_response 提交。
 // ---------------------------------------------------------------------------
 
 function SurveyJsFill({
@@ -47,11 +48,9 @@ function SurveyJsFill({
     next.locale = 'zh-cn';
     next.onCompleting.add(async (sender, options) => {
       const answers = surveyJsDataToAnswers(sender.data, survey.questions);
-      const missing = firstMissingQuestion(survey.questions, answers);
-      if (missing) {
-        // 跳转跳过的题后端仍要求必填：拦住提交，标出第一道缺题并跳过去。
+      if (blockSubmitOnMissing(sender, survey.questions, answers)) {
+        // 跳转跳过的题后端仍要求必填：拦住提交，跳到第一道缺题并标出必填错误。
         options.allowComplete = false;
-        sender.validate(true, true);
         return;
       }
       const { error } = await (supabase as any).rpc('submit_survey_response', {

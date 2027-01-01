@@ -2066,6 +2066,36 @@ if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <http://www.gnu.org/licenses/>.
 
+## surveyjs/survey-library — 问卷调查填答（工单 #72，2027-01-01）
+
+- Repository: https://github.com/surveyjs/survey-library
+- Stars / license verified 2027-01-01 via GitHub: 4,960 stars, MIT License.
+- 用法：npm 安装 `survey-react-ui@3.6.0`（自带 `survey-core@3.6.0`），不是把上游源码抄进仓库。本站问题 JSON 经 `src/lib/surveys.ts` 的 `toSurveyJsJson` 转 SurveyJS 模型 JSON 渲染填答（一题一页、跳转走 triggers、提交前预览已答的题）；答案经 `surveyJsDataToAnswers` 转回本站格式调 `submit_survey_response` 提交；结果公示仍用本站自写的聚合视图（SurveyJS Dashboard 是付费产品，没用；Survey Creator 也是付费的，没用，题目仍由管理员在后台建）。
+- 本地改动：只改适配本站的部分——模型 JSON 由本站问题结构生成、界面语言设为简体中文、完成时在 `onCompleting` 里先补齐跳转跳过的题（后端要求全部题目必填）再提交；SurveyJS 自带主题样式原样用，没重写它的外观。
+- License: MIT (full text below)
+
+MIT License
+
+Copyright (c) 2015 Devsoft Baltic OÜ
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## 2027 跨年 — 8 个 GitHub 项目（原样照搬，public/new-year/，2026-12-31）
 
 - 落地方式：8 个项目原样照搬进 `public/new-year/<序号>-<简称>/`，只改存放路径，倒计时目标时间与代码一字未改；总览页 `public/new-year/index.html` 是 03 号 wuenzo179-dev/nye-2027 的 `index.html` 原样复件（sha256 与上游一致，见下条），本站没有自写总览页——2026-12-31 用户指自写总览页丑、令直接抄代码后改成这样。总览页与 8 个效果页都是静态页，不经过 React 路由、登录与维护页拦截；网页版 only，软件版不上。8 个效果的入口：总览页即 03 号页；其余 7 个在 `public/new-year/01-liumingming/`、`02-shijin/`、`04-mashukui/`、`05-xy2027/`、`06-fireworks-wish/`、`07-magicnum/`、`08-morningstar/`。

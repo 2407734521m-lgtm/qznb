@@ -8,7 +8,10 @@ import {
   isResultsNotPublishedError,
   nextQuestionId,
   pickSurveyPrompt,
+  surveyJsDataToAnswers,
   surveyPromptDismissKey,
+  surveyJsStringLiteral,
+  toSurveyJsJson,
   validateAnswerMessage,
   type SurveyQuestion,
   type SurveySummary,
@@ -129,6 +132,69 @@ describe('survey error copy', () => {
   });
 });
 
+describe('SurveyJS 换装（工单 #72）', () => {
+  it('五种题型一一对照，全部必填，一题一页，提交前预览已答的题', () => {
+    const json = toSurveyJsJson(questions);
+    expect(json.questionsOnPageMode).toBe('questionPerPage');
+    expect(json.showPreviewBeforeComplete).toBe('showAnsweredQuestions');
+    expect(json.elements.map((e) => [e.name, e.type])).toEqual([
+      ['q1', 'radiogroup'],
+      ['q2', 'checkbox'],
+      ['q3', 'comment'],
+      ['q4', 'rating'],
+      ['q5', 'ranking'],
+    ]);
+    expect(json.elements.every((e) => e.isRequired)).toBe(true);
+    expect(json.elements[2].maxLength).toBe(500);
+    expect(json.elements[3].rateMin).toBe(1);
+    expect(json.elements[3].rateMax).toBe(5);
+    expect(json.elements[0].choices).toEqual(['红', '蓝', '绿']);
+  });
+
+  it('jumps 转成 triggers：命中跳题，end 用 complete', () => {
+    const json = toSurveyJsJson(questions);
+    expect(json.triggers).toEqual([{ type: 'skipTo', expression: "{q1} = '红'", gotoName: 'q3' }]);
+    const endJson = toSurveyJsJson([
+      {
+        id: 'q1',
+        type: 'single',
+        prompt: '结束吗？',
+        options: ['是', '否'],
+        jumps: [{ answer: '是', target: 'end' }],
+      },
+    ]);
+    expect(endJson.triggers).toEqual([{ type: 'complete', expression: "{q1} = '是'" }]);
+  });
+
+  it('多选题跳转用 contains，选项里的单引号与反斜杠要转义', () => {
+    expect(surveyJsStringLiteral("it's")).toBe("'it\\'s'");
+    expect(surveyJsStringLiteral('a\\b')).toBe("'a\\\\b'");
+    const json = toSurveyJsJson([
+      {
+        id: 'q2',
+        type: 'multiple',
+        prompt: '选',
+        options: ['苹果', '香蕉'],
+        jumps: [{ answer: '香蕉', target: 'q9' }],
+      },
+    ]);
+    expect(json.triggers).toEqual([
+      { type: 'skipTo', expression: "{q2} contains '香蕉'", gotoName: 'q9' },
+    ]);
+  });
+
+  it('SurveyJS 的 data 转回本站答案：只取本站问题 id，类型不对的丢掉', () => {
+    expect(
+      surveyJsDataToAnswers(
+        { q1: '蓝', q2: ['苹果'], q3: '好', q4: 4, q5: ['甲', '乙', '丙'], extra: 'x' },
+        questions,
+      ),
+    ).toEqual({ q1: '蓝', q2: ['苹果'], q3: '好', q4: 4, q5: ['甲', '乙', '丙'] });
+    expect(surveyJsDataToAnswers({ q1: 3, q4: '4' }, questions)).toEqual({});
+    expect(surveyJsDataToAnswers({ q2: ['苹果', 9] }, questions)).toEqual({ q2: ['苹果'] });
+  });
+});
+
 describe('survey prompt on open (工单 #70)', () => {
   const summary = (over: Partial<SurveySummary>): SurveySummary => ({
     id: 1,
@@ -139,6 +205,7 @@ describe('survey prompt on open (工单 #70)', () => {
     status: 'open',
     ends_at: null,
     created_at: '2027-01-01T07:00:31.718188+00:00',
+    target_count: 0,
     response_count: 0,
     mine_submitted: false,
     ...over,

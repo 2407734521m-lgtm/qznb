@@ -128,6 +128,9 @@ console.log(`PASS ${migration}`);
 const adminListMigration = 'supabase/migrations/20261220140000_wo55_big9_admin_list_surveys.sql';
 await db.exec(readFileSync(new URL(adminListMigration, root), 'utf8'));
 console.log(`PASS ${adminListMigration}`);
+const targetMigration = 'supabase/migrations/20270101160000_wo72_survey_target_audience.sql';
+await db.exec(readFileSync(new URL(targetMigration, root), 'utf8'));
+console.log(`PASS ${targetMigration}`);
 
 async function claimsFor(sub, sessionId) {
   const claims = sub
@@ -463,5 +466,111 @@ row = await call('select public.close_expired_surveys() as n');
 assert.equal(row.n, 0, 'second tick closes nothing');
 await db.query('set role authenticated');
 console.log('PASS close_expired_surveys: service_role only, idempotent');
+
+// ---- 定向受众（工单 #72）：只发给某一个人或几个人 ------------------------------
+await claimsFor(adminId, adminSession);
+const ghostId = '77777777-7777-4777-8777-777777777777';
+await expectMessage(
+  `select public.create_survey($1, $2, $3::jsonb, $4, $5, $6, $7, $8::uuid[])`,
+  ['定向不存在的人', '', JSON.stringify(voteQuestions), 'vote', false, null, 'open', [ghostId]],
+  '22023', 'target member not found', 'unknown target rejected');
+await expectMessage(
+  `select public.create_survey($1, $2, $3::jsonb, $4, $5, $6, $7, $8::uuid[])`,
+  ['定向空名单', '', JSON.stringify(voteQuestions), 'vote', false, null, 'open', []],
+  '22023', 'target list must not be empty', 'empty target list rejected');
+const tooMany = Array.from({ length: 101 }, (_, i) =>
+  `88888888-8888-4888-8888-${String(i).padStart(12, '0')}`);
+await expectMessage(
+  `select public.create_survey($1, $2, $3::jsonb, $4, $5, $6, $7, $8::uuid[])`,
+  ['定向超限', '', JSON.stringify(voteQuestions), 'vote', false, null, 'open', tooMany],
+  '22023', 'target list must contain at most 100 members', 'more than 100 targets rejected');
+row = await call(
+  `select public.create_survey($1, $2, $3::jsonb, $4, $5, $6, $7, $8::uuid[]) as id`,
+  ['只给 Alice 和 Bob 的投票', '', JSON.stringify(voteQuestions), 'vote', false, null, 'open',
+   [aliceId, bobId, aliceId]]);
+const targetedId = Number(row.id);
+assert.ok(targetedId > 0, 'targeted survey id returned');
+
+// 名单外成员：列表看不到、详情报不存在、提交报不存在、结果不公示。
+await claimsFor(memberId, memberSession);
+row = await call('select public.list_surveys() as doc');
+assert.ok(!row.doc.surveys.some((s) => s.id === targetedId), 'targeted survey hidden from non-target member');
+await expectMessage('select public.get_survey($1)', [targetedId],
+  '22023', 'survey not found', 'targeted detail hidden from non-target member');
+await expectMessage(
+  'select public.submit_survey_response($1, $2::jsonb)',
+  [targetedId, JSON.stringify({ v1: '方案A' })],
+  '22023', 'survey not found', 'non-target member cannot submit');
+await expectMessage('select public.survey_results($1)', [targetedId],
+  '42501', 'results not published', 'non-target member cannot see results');
+// 老问卷不受影响：全体成员，target_count 为 0。
+assert.equal(
+  row.doc.surveys.find((s) => s.id === surveyId).target_count, 0, 'untargeted survey has target_count 0');
+
+// 名单内成员：看得到，只返人数不返名单 id；提交成功。
+await claimsFor(aliceId, aliceSession);
+row = await call('select public.list_surveys() as doc');
+const targetedRow = row.doc.surveys.find((s) => s.id === targetedId);
+assert.ok(targetedRow, 'targeted survey listed for target member');
+assert.equal(targetedRow.target_count, 2, 'duplicate target ids are deduped to 2');
+assert.ok(!JSON.stringify(row.doc).includes(aliceId), 'member list never exposes target ids');
+assert.ok(!JSON.stringify(row.doc).includes(bobId), 'member list never exposes target ids');
+row = await call('select public.get_survey($1) as doc', [targetedId]);
+assert.equal(row.doc.target_count, 2, 'detail returns target_count');
+assert.ok(!JSON.stringify(row.doc).includes(aliceId), 'detail never exposes target ids');
+row = await call(
+  'select public.submit_survey_response($1, $2::jsonb) as id',
+  [targetedId, JSON.stringify({ v1: '方案A' })]);
+assert.ok(Number(row.id) > 0, 'target member submits');
+await claimsFor(bobId, bobSession);
+row = await call(
+  'select public.submit_survey_response($1, $2::jsonb) as id',
+  [targetedId, JSON.stringify({ v1: '方案B' })]);
+assert.ok(Number(row.id) > 0, 'second target member submits');
+
+// 管理员列表返名单 id；已有提交后减人被拦，加人放行，无提交的人可减。
+await claimsFor(adminId, adminSession);
+row = await call('select public.admin_list_surveys() as doc');
+const adminTargeted = row.doc.surveys.find((s) => s.id === targetedId);
+assert.deepEqual(adminTargeted.target_user_ids.sort(), [aliceId, bobId].sort(), 'admin list returns target ids');
+assert.equal(adminTargeted.target_count, 2, 'admin list returns target_count');
+await expectMessage(
+  'select public.update_survey($1, null, null, null, null, null, null, false, null, $2::uuid[], false)',
+  [targetedId, [aliceId]],
+  '22023', 'target with responses cannot be removed', 'removing a submitted target is rejected');
+row = await call(
+  'select public.update_survey($1, null, null, null, null, null, null, false, null, $2::uuid[], false) as ok',
+  [targetedId, [aliceId, bobId, carolId]]);
+assert.equal(row.ok, true, 'adding a target after responses is allowed');
+row = await call(
+  'select public.update_survey($1, null, null, null, null, null, null, false, null, $2::uuid[], false) as ok',
+  [targetedId, [aliceId, bobId]]);
+assert.equal(row.ok, true, 'removing a target without responses is allowed');
+row = await call(
+  'select public.update_survey($1, null, null, null, null, null, null, false, null, null, true) as ok',
+  [targetedId]);
+assert.equal(row.ok, true, 'clearing targets back to all members is allowed');
+await claimsFor(memberId, memberSession);
+row = await call('select public.list_surveys() as doc');
+assert.ok(row.doc.surveys.some((s) => s.id === targetedId), 'cleared survey visible to all members again');
+console.log('PASS targeted surveys: hidden from non-targets, add-only after responses, admin sees ids');
+
+// ---- 定向问卷截止后：只向名单内成员公示结果 -------------------------------------
+await claimsFor(adminId, adminSession);
+row = await call(
+  `select public.create_survey($1, $2, $3::jsonb, $4, $5, $6, $7, $8::uuid[]) as id`,
+  ['只给 Alice 的问卷', '', JSON.stringify(voteQuestions), 'vote', false, null, 'open', [aliceId]]);
+const targetedClosedId = Number(row.id);
+row = await call(
+  'select public.update_survey($1, null, null, null, null, null, null, false, $2) as ok',
+  [targetedClosedId, 'closed']);
+assert.equal(row.ok, true, 'targeted survey closed');
+await claimsFor(memberId, memberSession);
+await expectMessage('select public.survey_results($1)', [targetedClosedId],
+  '42501', 'results not published', 'closed targeted results hidden from non-target member');
+await claimsFor(aliceId, aliceSession);
+row = await call('select public.survey_results($1) as doc', [targetedClosedId]);
+assert.equal(row.doc.total_responses, 0, 'target member sees closed targeted results');
+console.log('PASS closed targeted survey results are public only to targets');
 
 console.log('ALL SURVEY TESTS PASSED');

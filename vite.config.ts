@@ -58,6 +58,9 @@ export default defineConfig({
           if (/node_modules\/(react-router|react-router-dom)\//.test(id)) return 'react-vendor';
           if (/node_modules\/(react-dom|react)\//.test(id)) return 'react-vendor';
           if (/node_modules\/@supabase\//.test(id)) return 'supabase';
+          // 工单 #72：SurveyJS 很重（约 2.4MB 进问卷详情页分块），单独成包：
+          // 只在打开问卷详情页时加载，文件名带 hash，改版后老用户只重下这个包。
+          if (/node_modules\/(survey-core|survey-react-ui)\//.test(id)) return 'surveyjs';
           if (/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';
           if (/node_modules\/(liquid-glass-react|simple-liquid-glass)\//.test(id)) return 'glass';
           return undefined;

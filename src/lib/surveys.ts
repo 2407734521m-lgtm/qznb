@@ -35,6 +35,8 @@ export interface SurveySummary {
   status: SurveyStatus;
   ends_at: string | null;
   created_at: string;
+  /** 定向人数：0 = 全体成员；>0 = 只发给这么多位成员（名单 id 不对外返回）。 */
+  target_count: number;
   response_count: number;
   mine_submitted: boolean;
 }
@@ -272,6 +274,117 @@ export function friendlySubmitError(message: string): string {
   if (message.includes('invalid ranking answer')) return '有排序题答案无效';
   if (message.includes('survey id is required')) return '这份问卷不存在或已撤回';
   return message ? `提交失败：${message}` : '提交失败，请稍后重试';
+}
+
+// ---------------------------------------------------------------------------
+// SurveyJS 换装（工单 #72）：本站问题 JSON → SurveyJS Form Library
+//（surveyjs/survey-library，MIT）模型 JSON，再把填完的数据转回本站答案格式。
+// 题型对照：single→radiogroup、multiple→checkbox、text→comment、
+// rating→rating、ranking→ranking；jumps→triggers（skipTo / complete）。
+// 跳转语义与 findJumpTarget 同款：按 jumps 顺序命中第一条；多选/排序用
+// contains（答案数组里含该选项即命中）；target 'end' 用 complete 触发器。
+// ---------------------------------------------------------------------------
+
+export interface SurveyJsElement {
+  type: string;
+  name: string;
+  title: string;
+  isRequired: boolean;
+  choices?: string[];
+  maxLength?: number;
+  rateMin?: number;
+  rateMax?: number;
+}
+
+export interface SurveyJsTrigger {
+  type: 'skipTo' | 'complete';
+  expression: string;
+  gotoName?: string;
+}
+
+export interface SurveyJsJson {
+  questionsOnPageMode: string;
+  showPreviewBeforeComplete: string;
+  elements: SurveyJsElement[];
+  triggers: SurveyJsTrigger[];
+}
+
+/** SurveyJS 表达式里的字符串字面量：转义反斜杠与单引号。 */
+export function surveyJsStringLiteral(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+function jumpExpression(question: SurveyQuestion, answer: string): string {
+  const name = `{${question.id}}`;
+  if (question.type === 'multiple' || question.type === 'ranking') {
+    return `${name} contains ${surveyJsStringLiteral(answer)}`;
+  }
+  if (question.type === 'rating' && /^-?\d+$/.test(answer)) {
+    return `${name} = ${answer}`;
+  }
+  return `${name} = ${surveyJsStringLiteral(answer)}`;
+}
+
+export function toSurveyJsJson(questions: SurveyQuestion[]): SurveyJsJson {
+  const elements: SurveyJsElement[] = questions.map((question) => {
+    const base = { name: question.id, title: question.prompt, isRequired: true };
+    if (question.type === 'single') {
+      return { ...base, type: 'radiogroup', choices: question.options ?? [] };
+    }
+    if (question.type === 'multiple') {
+      return { ...base, type: 'checkbox', choices: question.options ?? [] };
+    }
+    if (question.type === 'text') {
+      return { ...base, type: 'comment', maxLength: textMaxLength(question) };
+    }
+    if (question.type === 'rating') {
+      return { ...base, type: 'rating', rateMin: 1, rateMax: ratingMax(question) };
+    }
+    return { ...base, type: 'ranking', choices: question.options ?? [] };
+  });
+  const triggers: SurveyJsTrigger[] = [];
+  for (const question of questions) {
+    for (const jump of question.jumps ?? []) {
+      const expression = jumpExpression(question, jump.answer);
+      if (jump.target === 'end') {
+        triggers.push({ type: 'complete', expression });
+      } else {
+        triggers.push({ type: 'skipTo', expression, gotoName: jump.target });
+      }
+    }
+  }
+  return {
+    questionsOnPageMode: 'questionPerPage',
+    showPreviewBeforeComplete: 'showAnsweredQuestions',
+    elements,
+    triggers,
+  };
+}
+
+/** SurveyJS 的 data（radiogroup 字符串 / checkbox 字符串数组 / comment
+// 字符串 / rating 数字 / ranking 字符串数组）→ 本站 SurveyAnswers。
+// 只取本站问题 id 的值，其余字段丢掉；类型不对的值丢掉（后端仍会再校验）。 */
+export function surveyJsDataToAnswers(
+  data: Record<string, unknown>,
+  questions: SurveyQuestion[],
+): SurveyAnswers {
+  const answers: SurveyAnswers = {};
+  for (const question of questions) {
+    const value = data[question.id];
+    if (value === undefined || value === null) continue;
+    if (question.type === 'single' && typeof value === 'string') {
+      answers[question.id] = value;
+    } else if (question.type === 'multiple' && Array.isArray(value)) {
+      answers[question.id] = value.filter((item): item is string => typeof item === 'string');
+    } else if (question.type === 'text' && typeof value === 'string') {
+      answers[question.id] = value;
+    } else if (question.type === 'rating' && typeof value === 'number') {
+      answers[question.id] = value;
+    } else if (question.type === 'ranking' && Array.isArray(value)) {
+      answers[question.id] = value.filter((item): item is string => typeof item === 'string');
+    }
+  }
+  return answers;
 }
 
 // ---------------------------------------------------------------------------

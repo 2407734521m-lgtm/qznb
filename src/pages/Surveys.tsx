@@ -104,6 +104,9 @@ export default function Surveys() {
                     {statusLabel(survey.status)}
                   </span>
                   {survey.mine_submitted && <span className="survey-badge survey-badge--done">已提交</span>}
+                  {survey.target_count > 0 && (
+                    <span className="survey-badge">定向 · {survey.target_count} 人</span>
+                  )}
                 </span>
                 <strong className="survey-item-title">{survey.title}</strong>
                 {survey.description && <span className="survey-item-desc">{survey.description}</span>}

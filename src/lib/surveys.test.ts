@@ -314,4 +314,45 @@ describe('SurveyJS 换装：真实 Model 回归（工单 #72 修补）', () => {
     model.tryComplete();
     expect(model.state).toBe('completed');
   });
+
+  it('预览页点提交、缺题被跳过：先退预览再跳到缺题并标错', () => {
+    // 问卷 #1 的真实结构：q2 喜欢跳 q5，q3/q4 被跳过；预览页里所有题
+    // 都不可见，focusQuestion 会直接返回 false，必须先 cancelPreview。
+    const previewQuestions: SurveyQuestion[] = [
+      { id: 'q2', type: 'single', prompt: '喜不喜欢王瑞', options: ['喜欢', '不喜欢'], jumps: [{ answer: '喜欢', target: 'q5' }, { answer: '不喜欢', target: 'q3' }] },
+      { id: 'q3', type: 'single', prompt: '喜不喜欢！', options: ['喜欢', '不喜欢'], jumps: [{ answer: '喜欢', target: 'end' }, { answer: '不喜欢', target: 'q4' }] },
+      { id: 'q4', type: 'single', prompt: '？？？喜不喜欢？', options: ['喜欢！', '喜欢！！'], jumps: [{ answer: '喜欢！！', target: 'q5' }, { answer: '喜欢！', target: 'q5' }] },
+      { id: 'q5', type: 'rating', prompt: '有多喜欢', max: 5 },
+      { id: 'q6', type: 'text', prompt: '王瑞的优点～', max_length: 2000 },
+      { id: 'q7', type: 'single', prompt: '谁是世界上最好的人0', options: ['王瑞', '王淼', '千栀'] },
+      { id: 'q8', type: 'single', prompt: '王瑞是不是最喜欢王曼芝', options: ['是', '不是'], jumps: [{ answer: '是', target: 'end' }, { answer: '不是', target: 'q9' }] },
+      { id: 'q9', type: 'single', prompt: '？啥意思呀？', options: ['是！', '是！！'] },
+    ];
+    const model = new Model(toSurveyJsJson(previewQuestions));
+    model.onCompleting.add((sender, options) => {
+      const answers = surveyJsDataToAnswers(sender.data, previewQuestions);
+      if (blockSubmitOnMissing(sender, previewQuestions, answers)) {
+        options.allowComplete = false;
+      }
+    });
+    model.setValue('q2', '喜欢');
+    model.nextPage();
+    expect(currentName(model)).toBe('q5');
+    model.setValue('q5', 5);
+    model.nextPage();
+    model.setValue('q6', '测试');
+    model.nextPage();
+    model.setValue('q7', '王瑞');
+    model.nextPage();
+    model.setValue('q8', '不是');
+    model.nextPage();
+    expect(currentName(model)).toBe('q9');
+    model.setValue('q9', '是！');
+    expect(model.showPreview()).toBe(true);
+    expect(model.state).toBe('preview');
+    model.tryComplete();
+    expect(model.state).toBe('running');
+    expect(currentName(model)).toBe('q3');
+    expect(model.getQuestionByName('q3')?.errors.length).toBeGreaterThan(0);
+  });
 });

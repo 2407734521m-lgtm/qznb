@@ -263,7 +263,9 @@ export function firstMissingQuestion(
 /** 提交拦截（SurveyDetail 的 onCompleting 里用）：有缺题时返回第一道缺题。
  * questionPerPage 下非当前题不可见，直接 validate 不会把错误显示在缺题上，
  * 点提交看起来毫无反应——必须先 focusQuestion 跳过去再校验，错误才会
- * 标在缺题上、页面才会跳过去。没有缺题返回 null，调用方继续提交。 */
+ * 标在缺题上、页面才会跳过去。预览页里所有题都不可见，focusQuestion 会
+ * 直接返回 false：必须先 cancelPreview 退出预览回到答题态，再跳过去校验。
+ * 没有缺题返回 null，调用方继续提交。 */
 export function blockSubmitOnMissing(
   model: Model,
   questions: SurveyQuestion[],
@@ -271,6 +273,9 @@ export function blockSubmitOnMissing(
 ): SurveyQuestion | null {
   const missing = firstMissingQuestion(questions, answers);
   if (!missing) return null;
+  if (model.state === 'preview') {
+    model.cancelPreview();
+  }
   model.focusQuestion(missing.id);
   model.validate(true, true);
   return missing;

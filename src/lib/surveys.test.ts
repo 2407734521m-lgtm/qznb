@@ -7,8 +7,11 @@ import {
   isNotLoggedInError,
   isResultsNotPublishedError,
   nextQuestionId,
+  pickSurveyPrompt,
+  surveyPromptDismissKey,
   validateAnswerMessage,
   type SurveyQuestion,
+  type SurveySummary,
 } from './surveys';
 
 const questions: SurveyQuestion[] = [
@@ -123,5 +126,52 @@ describe('survey error copy', () => {
     expect(friendlySubmitError('survey not found')).toBe('这份问卷不存在或已撤回');
     expect(friendlySubmitError('missing answer for question')).toBe('还有题目没有作答');
     expect(friendlySubmitError('ranking must list all options once')).toBe('排序题需要把全部选项排好序');
+  });
+});
+
+describe('survey prompt on open (工单 #70)', () => {
+  const summary = (over: Partial<SurveySummary>): SurveySummary => ({
+    id: 1,
+    title: '问卷调查',
+    description: '',
+    kind: 'survey',
+    is_anonymous: false,
+    status: 'open',
+    ends_at: null,
+    created_at: '2027-01-01T07:00:31.718188+00:00',
+    response_count: 0,
+    mine_submitted: false,
+    ...over,
+  });
+
+  it('进行中、未提交、没点过以后再说 → 挑中第一条', () => {
+    const list = [summary({ id: 1 }), summary({ id: 2 })];
+    expect(pickSurveyPrompt(list, new Set())?.id).toBe(1);
+  });
+
+  it('已提交的跳过，挑下一条未提交的', () => {
+    const list = [summary({ id: 1, mine_submitted: true }), summary({ id: 2 })];
+    expect(pickSurveyPrompt(list, new Set())?.id).toBe(2);
+  });
+
+  it('已截止的跳过', () => {
+    const list = [summary({ id: 1, status: 'closed' }), summary({ id: 2 })];
+    expect(pickSurveyPrompt(list, new Set())?.id).toBe(2);
+  });
+
+  it('点过以后再说的跳过，下一条顶上', () => {
+    const list = [summary({ id: 1 }), summary({ id: 2 })];
+    expect(pickSurveyPrompt(list, new Set([1]))?.id).toBe(2);
+  });
+
+  it('没有候选时返回 null', () => {
+    expect(pickSurveyPrompt([], new Set())).toBeNull();
+    expect(pickSurveyPrompt([summary({ mine_submitted: true })], new Set())).toBeNull();
+    expect(pickSurveyPrompt([summary({ status: 'draft' })], new Set())).toBeNull();
+  });
+
+  it('dismiss key 按问卷 id 分', () => {
+    expect(surveyPromptDismissKey(1)).toBe('qz_survey_prompt_dismissed_1');
+    expect(surveyPromptDismissKey(2)).not.toBe(surveyPromptDismissKey(1));
   });
 });

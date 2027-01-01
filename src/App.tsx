@@ -18,6 +18,7 @@ import {
   pageStackReducedExit,
 } from './components/fx6/transitions/FreeFxTransitions';
 import { supabase } from './lib/supabase';
+import { pickSurveyPrompt, surveyPromptDismissKey, type SurveySummary } from './lib/surveys';
 import { detectInstalledApp, detectInstalledAdminApp, isBelowMinCode, isInApp, isNewerAppCode } from './lib/installedApp';
 import { CallProvider } from './lib/call';
 import { GroupCallProvider } from './lib/groupCall';
@@ -32,12 +33,13 @@ import { lazyWithRetry } from './lib/lazyWithRetry';
 import { preloadRoute, preloadRouteData, warmRoute } from './lib/routePreload';
 // 只在特定时刻才出现的覆盖层/弹窗：懒加载，不占首屏包体积。
 // （WelcomeOverlay、GuideCarousel、WallpaperOnboarding、LoginSuccessOverlay、
-//  BroadcastPopup、AppAnnouncementDialog 首次打开时才下载对应分包。）
+//  BroadcastPopup、AppAnnouncementDialog、SurveyPromptDialog 首次打开时才下载对应分包。）
 const WallpaperOnboarding = lazyWithRetry(() => import('./components/WallpaperOnboarding'));
 const WelcomeOverlay = lazyWithRetry(() => import('./components/WelcomeOverlay'));
 const GuideCarousel = lazyWithRetry(() => import('./components/GuideCarousel'));
 const BroadcastPopup = lazyWithRetry(() => import('./components/BroadcastPopup'));
 const AppAnnouncementDialog = lazyWithRetry(() => import('./components/AppAnnouncementDialog'));
+const SurveyPromptDialog = lazyWithRetry(() => import('./components/SurveyPromptDialog'));
 const LoginSuccessOverlay = lazyWithRetry(() => import('./components/LoginSuccessOverlay'));
 import BlurText from './components/fx/BlurText';
 import ShinyText from './components/fx/ShinyText';
@@ -554,6 +556,8 @@ function Shell() {
   // 1.0 旧壳没有这个标识，但系统 WebView 的 UA 带「; wv)」记号，detectInstalledApp 会把它按 1.0 认出来。
   const [appUpdate, setAppUpdate] = useState<any>(null);
   const [appAnnouncements, setAppAnnouncements] = useState<Array<{ id: number; title: string; body: string; created_at: string }>>([]);
+  // 工单 #70：开站问卷提示——登录后有未提交的进行中问卷时弹一次。
+  const [surveyPrompt, setSurveyPrompt] = useState<SurveySummary | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const appUpdateCodeRef = useRef('');
   const appUpdateRequestRef = useRef(0);
@@ -601,6 +605,31 @@ function Shell() {
     }
   };
   useEffect(() => { void fetchAppUpdate(); }, [session?.user.id]);
+  // 工单 #70：打开网站时提示未填的进行中问卷。只在登录后查一次：
+  // list_surveys 只对登录用户返回（未登录报 42501），游客不提示；
+  // 已在问卷页内不弹；点过“以后再说”的问卷记 localStorage，本设备不再弹；
+  // 读不到（接口失败）就不提示，不影响进站。
+  useEffect(() => {
+    const uid = session?.user.id;
+    if (!uid) return;
+    if (loc.pathname === '/surveys' || loc.pathname.startsWith('/surveys/')) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { data, error } = await (supabase as any).rpc('list_surveys');
+        if (!alive || error) return;
+        const surveys = (data as { surveys?: unknown } | null)?.surveys;
+        if (!Array.isArray(surveys)) return;
+        const dismissed = new Set<number>();
+        for (const s of surveys as SurveySummary[]) {
+          try { if (localStorage.getItem(surveyPromptDismissKey(s.id)) === '1') dismissed.add(s.id); } catch { /* storage unavailable */ }
+        }
+        const target = pickSurveyPrompt(surveys as SurveySummary[], dismissed);
+        if (alive && target) setSurveyPrompt(target);
+      } catch { /* 问卷读不到就不提示 */ }
+    })();
+    return () => { alive = false; };
+  }, [session?.user.id]);
   // 网站更新同步（2026-12-12 定规）：小修静默同步、明显更新弹窗可稍后、
   // 不兼容必须同步。只在 App 壳内（有同步桥）检查，浏览器打开网站本身即最新。
   const [webSyncPrompt, setWebSyncPrompt] = useState<{ info: WebVersionInfo; forced: boolean } | null>(null);
@@ -1614,6 +1643,15 @@ function Shell() {
     const { error } = await supabase.rpc('mark_app_announcement_read', { p_announcement_id: id });
     if (!error) setAppAnnouncements(current => current.filter(item => item.id !== id));
   };
+  // 工单 #70：问卷提示的“以后再说”按问卷记 localStorage，本设备不再弹同一份。
+  const dismissSurveyPrompt = (id: number) => {
+    try { localStorage.setItem(surveyPromptDismissKey(id), '1'); } catch { /* storage unavailable */ }
+    setSurveyPrompt(current => (current && current.id === id ? null : current));
+  };
+  const fillSurveyPrompt = (id: number) => {
+    dismissSurveyPrompt(id);
+    nav(`/surveys/${id}`);
+  };
   const ignoreAppUpdate = () => {
     try { localStorage.setItem('qz_app_update_ignored', String(latestAppCode)); } catch { /* storage unavailable */ }
     setUpdateDismissed(true);
@@ -1648,6 +1686,12 @@ function Shell() {
       {!showAppUpdate && detectInstalledApp() && appAnnouncements.length > 0 && (
         <Suspense fallback={null}>
           <AppAnnouncementDialog announcement={appAnnouncements[0]} onDismiss={id => void dismissAppAnnouncement(id)} />
+        </Suspense>
+      )}
+      {/* 工单 #70：开站问卷提示。应用更新/软件公告优先，轮到它时再弹，避免两个弹窗叠在一起。 */}
+      {!showAppUpdate && appAnnouncements.length === 0 && surveyPrompt && (
+        <Suspense fallback={null}>
+          <SurveyPromptDialog survey={surveyPrompt} onFill={fillSurveyPrompt} onDismiss={dismissSurveyPrompt} />
         </Suspense>
       )}
       {session && (

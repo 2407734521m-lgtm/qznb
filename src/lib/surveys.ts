@@ -273,3 +273,30 @@ export function friendlySubmitError(message: string): string {
   if (message.includes('survey id is required')) return '这份问卷不存在或已撤回';
   return message ? `提交失败：${message}` : '提交失败，请稍后重试';
 }
+
+// ---------------------------------------------------------------------------
+// 开站问卷提示（工单 #70）：有未提交的进行中问卷时，打开网站弹一次提示。
+// ---------------------------------------------------------------------------
+
+/** 本设备上“以后再说”过的问卷 id 记在 localStorage，key 按问卷 id 分。 */
+export function surveyPromptDismissKey(surveyId: number): string {
+  return `qz_survey_prompt_dismissed_${surveyId}`;
+}
+
+/**
+ * 从 list_surveys 返回的列表里挑一条要提示的问卷：进行中、本人未提交、
+ * 且本设备上没点过“以后再说”。列表已按进行中优先、创建时间倒序排，
+ * 第一位候选的就是最新的一条；没有候选返回 null。
+ */
+export function pickSurveyPrompt(
+  surveys: SurveySummary[],
+  dismissedIds: ReadonlySet<number>,
+): SurveySummary | null {
+  for (const survey of surveys) {
+    if (survey.status !== 'open') continue;
+    if (survey.mine_submitted) continue;
+    if (dismissedIds.has(survey.id)) continue;
+    return survey;
+  }
+  return null;
+}
